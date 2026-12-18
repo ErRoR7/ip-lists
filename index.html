@@ -1032,6 +1032,7 @@ function showListSources(listKey) {
   if (meta) {
     const statParts = [
       `<b>${meta.entries.toLocaleString()}</b> CIDRs`,
+      `6h Δ ${renderDeltaSparkline(meta)}`,
       isV4 && typeof meta.unique_ipv4 === "number" ? `<b>${meta.unique_ipv4.toLocaleString()}</b> unique IPv4s` : (meta.broadest_cidr ? `Broadest: <code>${escHtml(meta.broadest_cidr)}</code>` : ""),
       `Size: <b>${fmtSize(meta.size_bytes)}</b>`,
       `EDL Cap: <b>${escHtml(meta.edl_cap || "")}</b>`,
