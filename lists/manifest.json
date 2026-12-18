@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-12-18 18:32 UTC",
+  "updated_utc": "2026-12-18 18:36 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -36,21 +36,19 @@
     },
     "block_high_confidence_ipv4": {
       "file": "block_high_confidence_ipv4.txt",
-      "entries": 34028,
-      "unique_ipv4": 10986922,
+      "entries": 34029,
+      "unique_ipv4": 10986923,
       "pct_ipv4": 0.2558,
-      "size_bytes": 585720,
-      "sha256": "bc935b55016930018eb831dd28386f841b1c4a2939090d46b226eb5227fbe326",
+      "size_bytes": 585737,
+      "sha256": "1efd2ba2543d4f9da681a7db87874ca1ed51ca9c7b070ed25547764386da84e6",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
       "never_block_overlap": 0,
       "edl_cap": "<=50k",
-      "valid": false,
-      "errors": [
-        "overly broad CIDR /15 < allowed /16"
-      ],
-      "circuit_breaker": "tripped_no_previous"
+      "valid": true,
+      "errors": [],
+      "circuit_breaker": "ok"
     },
     "dc_tier1_high_credibility": {
       "file": "dc_tier1_high_credibility.txt",
@@ -70,11 +68,11 @@
     },
     "dc_tier2_medium_questionable": {
       "file": "dc_tier2_medium_questionable.txt",
-      "entries": 89855,
-      "unique_ipv4": 182103240,
+      "entries": 89811,
+      "unique_ipv4": 182103246,
       "pct_ipv4": 4.2399,
-      "size_bytes": 1482244,
-      "sha256": "ddfa061ef17cf0e58f90768ca57051c1bec5e396701f7a9ea8a23186aae16c85",
+      "size_bytes": 1481459,
+      "sha256": "5d5181e99015af5d07c50e84deb9fbc5e36885bc69b493185a0ef870c5f8e044",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -86,22 +84,19 @@
     },
     "dc_tier3_low_reputability": {
       "file": "dc_tier3_low_reputability.txt",
-      "entries": 4609,
-      "unique_ipv4": 18534720,
-      "pct_ipv4": 0.4315,
-      "size_bytes": 72541,
-      "sha256": "2bf260e69c3d388d714b749fc10cf8447b26cd0eebe022a9ef39c618d2316ef7",
-      "broadest_cidr": "/12",
+      "entries": 1648,
+      "unique_ipv4": 10943235,
+      "pct_ipv4": 0.2548,
+      "size_bytes": 25926,
+      "sha256": "1e150e7c68d64bdfe842b4c498e9145b6ce36ba9df6f6b8db74650fcefdd8140",
+      "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
       "never_block_overlap": 0,
       "edl_cap": "<=50k",
-      "valid": false,
-      "errors": [
-        "overly broad CIDR /12 < allowed /16"
-      ],
-      "circuit_breaker": "tripped_kept_previous",
-      "breaker_reason": "overly broad CIDR /15 < allowed /16"
+      "valid": true,
+      "errors": [],
+      "circuit_breaker": "ok"
     },
     "good_bots_ipv4": {
       "file": "good_bots_ipv4.txt",
@@ -153,11 +148,11 @@
     },
     "malware_threats_ipv4": {
       "file": "malware_threats_ipv4.txt",
-      "entries": 33381,
-      "unique_ipv4": 47882,
+      "entries": 33382,
+      "unique_ipv4": 47883,
       "pct_ipv4": 0.0011,
-      "size_bytes": 577111,
-      "sha256": "e7c9ef98f0d9034bceefea01b0c2e1a22bdfc043e3bc3e94ad266b786823cdf2",
+      "size_bytes": 577128,
+      "sha256": "936f6b7a55f010561dc605713a5f8c9662350664d1d68c419a58491b3aab3df3",
       "broadest_cidr": "/21",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -217,11 +212,11 @@
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
-      "entries": 27373,
-      "unique_ipv4": 3276857,
+      "entries": 27376,
+      "unique_ipv4": 3276855,
       "pct_ipv4": 0.0763,
-      "size_bytes": 464243,
-      "sha256": "8e7f026df50e6f97739798207dbef29d04146be3352ab9bdd502d204bc268204",
+      "size_bytes": 464291,
+      "sha256": "0e200d9c3c0b321878c0c02b6f6ccb0ecdd7770827199c69fdee402ca4757b56",
       "broadest_cidr": "/18",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -248,8 +243,8 @@
     {
       "a": "dc_tier2_medium_questionable",
       "b": "dc_tier3_low_reputability",
-      "overlap_ips": 50176,
-      "passed": false
+      "overlap_ips": 0,
+      "passed": true
     },
     {
       "a": "dc_tier2_medium_questionable",
@@ -542,7 +537,7 @@
       "ok": true,
       "raw_entries": 56839,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:37Z"
     },
     {
       "name": "AWS_official",
@@ -550,7 +545,7 @@
       "ok": true,
       "raw_entries": 10894,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:37Z"
     },
     {
       "name": "Google_services",
@@ -558,7 +553,7 @@
       "ok": true,
       "raw_entries": 132,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:37Z"
     },
     {
       "name": "Google_GCP",
@@ -566,7 +561,7 @@
       "ok": true,
       "raw_entries": 1074,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:37Z"
     },
     {
       "name": "Oracle_OCI",
@@ -574,7 +569,7 @@
       "ok": true,
       "raw_entries": 1121,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:38Z"
     },
     {
       "name": "Cloudflare_CDN",
@@ -582,7 +577,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:38Z"
     },
     {
       "name": "Fastly_CDN",
@@ -590,7 +585,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:38Z"
     },
     {
       "name": "GitHub_official",
@@ -598,7 +593,7 @@
       "ok": true,
       "raw_entries": 6109,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:54Z"
+      "fetched_at": "2026-12-18T18:33:38Z"
     },
     {
       "name": "Spamhaus_DROP_v4",
@@ -606,7 +601,7 @@
       "ok": true,
       "raw_entries": 1763,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:55Z"
+      "fetched_at": "2026-12-18T18:33:39Z"
     },
     {
       "name": "SANS_DShield_Top20",
@@ -614,7 +609,7 @@
       "ok": true,
       "raw_entries": 20,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:55Z"
+      "fetched_at": "2026-12-18T18:33:39Z"
     },
     {
       "name": "ET_Firewall_Block_IPs",
@@ -622,7 +617,7 @@
       "ok": true,
       "raw_entries": 1777,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:55Z"
+      "fetched_at": "2026-12-18T18:33:39Z"
     },
     {
       "name": "X4BNet_datacenter",
@@ -630,31 +625,7 @@
       "ok": true,
       "raw_entries": 46204,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:56Z"
-    },
-    {
-      "name": "Avastel_1day_proxy_bots",
-      "url": "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-1day.txt",
-      "ok": true,
-      "raw_entries": 500000,
-      "error": "",
-      "fetched_at": "2026-12-18T18:30:31Z"
-    },
-    {
-      "name": "Monosans_hourly_proxies",
-      "url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies.json",
-      "ok": true,
-      "raw_entries": 3166,
-      "error": "",
-      "fetched_at": "2026-12-18T18:30:31Z"
-    },
-    {
-      "name": "IPLocate_30m_proxies",
-      "url": "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt",
-      "ok": true,
-      "raw_entries": 4105,
-      "error": "",
-      "fetched_at": "2026-12-18T18:30:32Z"
+      "fetched_at": "2026-12-18T18:33:39Z"
     },
     {
       "name": "Apple_iCloud_Private_Relay",
@@ -662,7 +633,7 @@
       "ok": true,
       "raw_entries": 41864,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:19Z"
+      "fetched_at": "2026-12-18T18:34:40Z"
     },
     {
       "name": "OpenFilters_internet_scanners",
@@ -670,7 +641,7 @@
       "ok": true,
       "raw_entries": 25904,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:19Z"
+      "fetched_at": "2026-12-18T18:34:40Z"
     },
     {
       "name": "Googlebot",
@@ -678,7 +649,7 @@
       "ok": true,
       "raw_entries": 170,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:59Z"
+      "fetched_at": "2026-12-18T18:33:44Z"
     },
     {
       "name": "Google_Special",
@@ -686,7 +657,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:00Z"
+      "fetched_at": "2026-12-18T18:33:44Z"
     },
     {
       "name": "Google_UTF",
@@ -694,7 +665,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:00Z"
+      "fetched_at": "2026-12-18T18:33:44Z"
     },
     {
       "name": "Bingbot",
@@ -702,7 +673,7 @@
       "ok": true,
       "raw_entries": 29,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:00Z"
+      "fetched_at": "2026-12-18T18:33:44Z"
     },
     {
       "name": "Applebot",
@@ -710,7 +681,7 @@
       "ok": true,
       "raw_entries": 24,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:00Z"
+      "fetched_at": "2026-12-18T18:33:45Z"
     },
     {
       "name": "DuckDuckBot",
@@ -718,7 +689,7 @@
       "ok": true,
       "raw_entries": 486,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:00Z"
+      "fetched_at": "2026-12-18T18:33:45Z"
     },
     {
       "name": "Ahrefs",
@@ -726,7 +697,7 @@
       "ok": true,
       "raw_entries": 81,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:45Z"
     },
     {
       "name": "UptimeRobot",
@@ -734,7 +705,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:45Z"
     },
     {
       "name": "OpenAI_GPTBot",
@@ -742,7 +713,7 @@
       "ok": true,
       "raw_entries": 18,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:45Z"
     },
     {
       "name": "OpenAI_SearchBot",
@@ -750,7 +721,7 @@
       "ok": true,
       "raw_entries": 39,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:45Z"
     },
     {
       "name": "OpenAI_ChatGPT",
@@ -758,7 +729,7 @@
       "ok": true,
       "raw_entries": 363,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:46Z"
     },
     {
       "name": "Anthropic_ClaudeBot",
@@ -766,7 +737,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:46Z"
     },
     {
       "name": "PerplexityBot",
@@ -774,7 +745,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:46Z"
     },
     {
       "name": "Mistral_AI",
@@ -782,15 +753,15 @@
       "ok": true,
       "raw_entries": 4,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:33:46Z"
     },
     {
       "name": "abuse.ch_SSLBL",
       "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
-      "ok": true,
+      "ok": false,
       "raw_entries": 0,
-      "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "error": "Command '['curl', '-fsSL', '--retry', '3', '--retry-delay', '2', '--connect-timeout', '15', '-A', 'ErRoR7-ip-lists/2.0 (+https://github.com/ErRoR7/ip-lists)', 'https://sslbl.abuse.ch/blacklist/sslipblacklist.txt']' timed out after 35 seconds",
+      "fetched_at": "2026-12-18T18:34:21Z"
     },
     {
       "name": "ET_Compromised",
@@ -798,7 +769,7 @@
       "ok": true,
       "raw_entries": 1790,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:01Z"
+      "fetched_at": "2026-12-18T18:34:21Z"
     },
     {
       "name": "CINS_Army",
@@ -806,7 +777,7 @@
       "ok": true,
       "raw_entries": 15000,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:02Z"
+      "fetched_at": "2026-12-18T18:34:22Z"
     },
     {
       "name": "Blocklist.de",
@@ -814,7 +785,7 @@
       "ok": true,
       "raw_entries": 25787,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:02Z"
+      "fetched_at": "2026-12-18T18:34:22Z"
     },
     {
       "name": "GreenSnow",
@@ -822,7 +793,7 @@
       "ok": true,
       "raw_entries": 2869,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:03Z"
+      "fetched_at": "2026-12-18T18:34:23Z"
     },
     {
       "name": "BinaryDefense",
@@ -830,7 +801,7 @@
       "ok": true,
       "raw_entries": 1892,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:03Z"
+      "fetched_at": "2026-12-18T18:34:23Z"
     },
     {
       "name": "IPsum_Level3+",
@@ -838,7 +809,7 @@
       "ok": true,
       "raw_entries": 20268,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:03Z"
+      "fetched_at": "2026-12-18T18:34:23Z"
     },
     {
       "name": "abuse.ch_Feodo",
@@ -846,7 +817,7 @@
       "ok": true,
       "raw_entries": 5,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:03Z"
+      "fetched_at": "2026-12-18T18:34:23Z"
     },
     {
       "name": "FireHOL_webserver",
@@ -854,7 +825,7 @@
       "ok": true,
       "raw_entries": 975,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:05Z"
+      "fetched_at": "2026-12-18T18:34:25Z"
     },
     {
       "name": "FireHOL_abusers_1d",
@@ -862,7 +833,7 @@
       "ok": true,
       "raw_entries": 3630,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:05Z"
+      "fetched_at": "2026-12-18T18:34:25Z"
     },
     {
       "name": "StopForumSpam_7d",
@@ -870,7 +841,7 @@
       "ok": true,
       "raw_entries": 10408,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:05Z"
+      "fetched_at": "2026-12-18T18:34:25Z"
     },
     {
       "name": "BotScout_7d",
@@ -878,7 +849,7 @@
       "ok": true,
       "raw_entries": 608,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:05Z"
+      "fetched_at": "2026-12-18T18:34:25Z"
     },
     {
       "name": "CleanTalk_7d",
@@ -886,7 +857,7 @@
       "ok": true,
       "raw_entries": 9233,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:05Z"
+      "fetched_at": "2026-12-18T18:34:25Z"
     },
     {
       "name": "Avastel_5d_bots",
@@ -894,7 +865,7 @@
       "ok": true,
       "raw_entries": 300,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:05Z"
+      "fetched_at": "2026-12-18T18:34:26Z"
     },
     {
       "name": "TorProject_bulkexitlist",
@@ -902,7 +873,7 @@
       "ok": true,
       "raw_entries": 1349,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:58Z"
+      "fetched_at": "2026-12-18T18:33:41Z"
     },
     {
       "name": "TorProject_exit_addresses",
@@ -910,7 +881,7 @@
       "ok": true,
       "raw_entries": 1349,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:58Z"
+      "fetched_at": "2026-12-18T18:33:42Z"
     },
     {
       "name": "SecOps_tor_exit_nodes",
@@ -918,7 +889,7 @@
       "ok": true,
       "raw_entries": 1309,
       "error": "",
-      "fetched_at": "2026-12-18T18:29:59Z"
+      "fetched_at": "2026-12-18T18:33:43Z"
     },
     {
       "name": "X4BNet_vpn",
@@ -926,7 +897,7 @@
       "ok": true,
       "raw_entries": 11420,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:09Z"
+      "fetched_at": "2026-12-18T18:34:30Z"
     },
     {
       "name": "az0_vpn_ip",
@@ -934,7 +905,7 @@
       "ok": true,
       "raw_entries": 15308,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:10Z"
+      "fetched_at": "2026-12-18T18:34:30Z"
     },
     {
       "name": "Gluetun_23_VPNs",
@@ -942,7 +913,7 @@
       "ok": true,
       "raw_entries": 22337,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:10Z"
+      "fetched_at": "2026-12-18T18:34:31Z"
     },
     {
       "name": "Live_NordVPN",
@@ -950,7 +921,7 @@
       "ok": true,
       "raw_entries": 6825,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:11Z"
+      "fetched_at": "2026-12-18T18:34:32Z"
     },
     {
       "name": "Live_Mullvad",
@@ -958,15 +929,15 @@
       "ok": true,
       "raw_entries": 576,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:12Z"
+      "fetched_at": "2026-12-18T18:34:33Z"
     },
     {
       "name": "Live_PIA",
       "url": "https://serverlist.piaservers.net/vpninfo/servers/v6",
       "ok": true,
-      "raw_entries": 1568,
+      "raw_entries": 1573,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:12Z"
+      "fetched_at": "2026-12-18T18:34:33Z"
     },
     {
       "name": "Live_IVPN",
@@ -974,7 +945,7 @@
       "ok": true,
       "raw_entries": 176,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:12Z"
+      "fetched_at": "2026-12-18T18:34:34Z"
     },
     {
       "name": "Live_AirVPN",
@@ -982,19 +953,16 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:13Z"
+      "fetched_at": "2026-12-18T18:34:35Z"
     },
     {
       "name": "Live_Surfshark",
       "url": "https://api.surfshark.com/v4/server/clusters/generic",
       "ok": true,
-      "raw_entries": 283,
+      "raw_entries": 282,
       "error": "",
-      "fetched_at": "2026-12-18T18:30:14Z"
+      "fetched_at": "2026-12-18T18:34:36Z"
     }
   ],
-  "circuit_breakers_tripped": [
-    "block_high_confidence_ipv4.txt: overly broad CIDR /15 < allowed /16",
-    "dc_tier3_low_reputability.txt: overly broad CIDR /15 < allowed /16"
-  ]
+  "circuit_breakers_tripped": []
 }
