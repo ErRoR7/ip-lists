@@ -24,7 +24,12 @@ from lib.iputils import (
     parse_v4,
     subtract_intervals,
 )
-from validate_and_score import validate_single_list
+from validate_and_score import (
+    compute_entry_diff,
+    read_entry_set,
+    resolve_updated_utc,
+    validate_single_list,
+)
 
 
 class TestIPUtils(unittest.TestCase):
@@ -181,6 +186,68 @@ class TestIPv6Utils(unittest.TestCase):
         self.assertTrue(idx.contains("2001:db8:10::1"))
         self.assertFalse(idx.contains("2001:db8:11::1"))
         self.assertFalse(idx.contains("fe80::1"))
+
+
+class TestValidatorFreshnessAndDiffs(unittest.TestCase):
+    """Manifest per-list freshness (updated_utc) and run-to-run entry diffs."""
+
+    def _write(self, dirpath: str, name: str, lines: list[str]) -> str:
+        path = os.path.join(dirpath, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        return path
+
+    def test_read_entry_set_skips_comments_and_blanks(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write(d, "a.txt", ["# header", "", "1.2.3.0/24", " 5.6.7.0/24 "])
+            self.assertEqual(read_entry_set(path), {"1.2.3.0/24", "5.6.7.0/24"})
+
+    def test_compute_entry_diff_counts_added_and_removed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            prev = self._write(d, "prev.txt", ["1.1.1.0/24", "2.2.2.0/24", "3.3.3.0/24"])
+            cur = self._write(d, "cur.txt", ["2.2.2.0/24", "3.3.3.0/24", "4.4.4.0/24", "5.5.5.0/24"])
+            self.assertEqual(compute_entry_diff(prev, cur), (2, 1))
+
+    def test_compute_entry_diff_identical_files_is_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            prev = self._write(d, "prev.txt", ["1.1.1.0/24"])
+            cur = self._write(d, "cur.txt", ["1.1.1.0/24"])
+            self.assertEqual(compute_entry_diff(prev, cur), (0, 0))
+
+    def test_compute_entry_diff_no_previous_counts_all_added(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            cur = self._write(d, "cur.txt", ["1.1.1.0/24", "2.2.2.0/24"])
+            self.assertEqual(compute_entry_diff(None, cur), (2, 0))
+            self.assertEqual(compute_entry_diff(os.path.join(d, "missing.txt"), cur), (2, 0))
+
+    def test_updated_utc_carries_forward_when_sha_unchanged(self) -> None:
+        prev = {"sha256": "abc", "updated_utc": "2026-12-18 10:00 UTC"}
+        self.assertEqual(
+            resolve_updated_utc(prev, "2026-12-18 16:00 UTC", "abc", "2026-12-18 22:00 UTC"),
+            "2026-12-18 10:00 UTC",
+        )
+
+    def test_updated_utc_advances_when_sha_changes(self) -> None:
+        prev = {"sha256": "abc", "updated_utc": "2026-12-18 10:00 UTC"}
+        self.assertEqual(
+            resolve_updated_utc(prev, "2026-12-18 16:00 UTC", "def", "2026-12-18 22:00 UTC"),
+            "2026-12-18 22:00 UTC",
+        )
+
+    def test_updated_utc_migrates_from_global_when_list_has_none(self) -> None:
+        # Manifests written before per-list timestamps: an unchanged list
+        # inherits the previous global manifest timestamp, not "now".
+        prev = {"sha256": "abc"}
+        self.assertEqual(
+            resolve_updated_utc(prev, "2026-12-18 16:00 UTC", "abc", "2026-12-18 22:00 UTC"),
+            "2026-12-18 16:00 UTC",
+        )
+
+    def test_updated_utc_new_list_gets_now(self) -> None:
+        self.assertEqual(
+            resolve_updated_utc({}, None, "abc", "2026-12-18 22:00 UTC"),
+            "2026-12-18 22:00 UTC",
+        )
 
 
 if __name__ == "__main__":

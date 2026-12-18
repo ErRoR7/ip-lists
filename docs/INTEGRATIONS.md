@@ -155,7 +155,106 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ---
 
-## 9. SIEM Analyst Pivot Deep-Link (Exabeam / Sentinel / Splunk)
+## 9. nftables / ipset (Linux)
+
+Load a bundle into an ipset and reference it from nftables (works the same for iptables with `xt_set`):
+
+```bash
+# IPv4 — Strict Perimeter as a hash:net set, swapped atomically
+curl -fsSL https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt -o /tmp/strict4.txt
+ipset create ip_lists_block4 hash:net -exist
+ipset create ip_lists_block4_tmp hash:net -exist
+ipset flush ip_lists_block4_tmp
+while read -r cidr; do ipset add ip_lists_block4_tmp "$cidr"; done < /tmp/strict4.txt
+ipset swap ip_lists_block4_tmp ip_lists_block4
+ipset destroy ip_lists_block4_tmp
+```
+
+```ini
+# /etc/nftables.conf (excerpt)
+table inet filter {
+    set ip_lists_block4 {
+        type ipv4_addr
+        flags interval
+    }
+    chain input {
+        ip saddr @ip_lists_block4 drop
+    }
+}
+# Or populate the nft set directly:
+# nft add element inet filter ip_lists_block4 { $(paste -sd, /tmp/strict4.txt) }
+```
+
+For IPv6, repeat with `hash:net family inet6` and an `ipv6_addr` set, using the `lists/ipv6/` URLs. Schedule the refresh with cron/systemd-timer at the 6h cadence (see "Consumption guidance" below); the swap pattern means a failed download never empties a live set.
+
+---
+
+## 10. MikroTik RouterOS
+
+RouterOS cannot turn a plain CIDR file into an address-list by itself, so generate a `.rsc` import script on any Linux host (or your mirror — see "Consumption guidance") and let the router fetch + import it. Keep each list within your model's memory comfort zone; the ≤50k bundles are the safe default.
+
+```bash
+# On the mirror/host: build an import script that replaces the list atomically
+{
+  echo '/ip firewall address-list remove [find list=ip_lists_block]'
+  awk '{printf "/ip firewall address-list add list=ip_lists_block address=%s\n", $1}' \
+    block_high_confidence_ipv4.txt
+} > ip-lists-hc4.rsc
+```
+
+```routeros
+# On the router (schedule every 6h):
+/tool fetch url="https://your-mirror.example/ip-lists-hc4.rsc" mode=https dst-path=ip-lists-hc4.rsc
+/import file-name=ip-lists-hc4.rsc
+```
+
+Then reference the address-list in a filter rule:
+
+```routeros
+/ip firewall filter add chain=input src-address-list=ip_lists_block action=drop comment="ip-lists high-confidence"
+```
+
+IPv6 lists work the same way under `/ipv6 firewall address-list` with the `lists/ipv6/` URLs.
+
+---
+
+## 11. Cloudflare WAF (Custom Rules + Lists)
+
+Cloudflare **Lists** (Account → Manage Account → Lists) accept bulk CIDR uploads and are the cleanest fit:
+
+1. Create an IP list (e.g. `ip_lists_strict`) and upload `block_strict_perimeter_ipv4.txt` via the dashboard or the API:
+   ```bash
+   curl -sX POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/rules/lists/$LIST_ID/items" \
+     -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \
+     --data "$(jq -R '[{ip: ., comment: "ip-lists"}]' < block_strict_perimeter_ipv4.txt | jq -c .)"
+   ```
+   (List items must be individual IPs or CIDRs; this project's files already are. Replace the list's items on each refresh rather than appending.)
+2. Reference it in a WAF custom rule:
+   ```
+   (ip.src in $ip_lists_strict) → Block
+   ```
+   or challenge instead of block for the `challenge_tag_all_ipv4` list:
+   ```
+   (ip.src in $ip_lists_challenge) → Managed Challenge
+   ```
+3. Keep `allow_trusted_all_ipv4` **out** of block rules; if you use it as a skip rule, place the block rules **above** it (see "List Precedence" at the top of this guide).
+
+Note: Cloudflare's own ASN/IP intelligence overlaps the datacenter tiers; the highest-value lists here for a Cloudflare-fronted site are `block_strict_perimeter_*`, `bad_bots_*`, and `challenge_tag_all_*`.
+
+---
+
+## Consumption guidance (all platforms)
+
+- **Refresh cadence:** the pipeline rebuilds every **6 hours**. Polling more often wastes bandwidth and can trip GitHub rate limits; polling less often leaves stale threat data. Match your platform's refresh interval to 6h (UniFi/Palo Alto EDL minimums may force 1h — that's fine, the content just won't change between pipeline runs).
+- **Which URL to use:** GitHub Pages URLs (`https://error7.github.io/ip-lists/lists/…`) and raw URLs (`https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/…`) serve identical bytes. Pages is a CDN and is the better default for many firewalls; raw has a 5-minute cache and per-IP rate limits that can bite large fleets.
+- **Caching:** responses carry standard HTTP cache headers — honor them (`If-Modified-Since` / ETag) instead of force-downloading. A `304` between pipeline runs is expected and correct.
+- **Mirroring:** for fleets or change-controlled environments, mirror the files to your own host on the 6h cadence and point devices at the mirror. Verify against `SHA256SUMS.txt` (section 8) before publishing a mirror copy, and consider pinning a commit-SHA URL (see `docs/MANIFEST_SCHEMA.md`) when you need an immutable, reviewable version.
+- **Change notifications:** subscribe to the Atom feed (`https://error7.github.io/ip-lists/lists/feed.xml`) or watch `CHANGELOG.md` to see which lists changed in each refresh and by how many entries, instead of diffing files yourself.
+- **Fail-safe:** always load into a *new* set/table and swap atomically (as in the nftables example). The pipeline's circuit breakers already guarantee a published file never collapses unexpectedly, but a failed download on your side should never empty a live blocklist either.
+
+---
+
+## 12. SIEM Analyst Pivot Deep-Link (Exabeam / Sentinel / Splunk)
 
 Configure a custom drill-down / external lookup URL in your SIEM to open any IP or CIDR directly in the live lookup tool:
 

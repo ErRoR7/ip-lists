@@ -28,7 +28,9 @@ QUICK_BUNDLES_V4 = [
 
 QUICK_BUNDLES_V6 = [
     ("block_high_confidence_ipv6", "**High-Confidence Block (IPv6)**", "Tier 3 + Malware + Tor (IPv6)"),
+    ("block_strict_perimeter_ipv6", "**Strict Perimeter (IPv6)**", "High-Confidence + Bad Bots (IPv6)"),
     ("block_perimeter_plus_vpn_ipv6", "**Perimeter + Pure VPNs (IPv6)**", "High-Confidence + Commercial VPNs (IPv6)"),
+    ("block_perimeter_plus_scanners_ipv6", "**Perimeter + Scanners (IPv6)**", "High-Confidence + Internet Scanners (IPv6)"),
     ("challenge_tag_all_ipv6", "**Challenge / Tag Tier (IPv6)**", "Amber tier — Pure VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)"),
     ("allow_trusted_all_ipv6", "**Trusted Allowlist (IPv6)**", "Tier 1 Hyperscalers/CDNs + Good Bots (IPv6)"),
 ]

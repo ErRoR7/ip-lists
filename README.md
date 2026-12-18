@@ -33,9 +33,24 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 ## Documentation & Overrides
 
 - **Interactive Web Dashboard & Custom CIDR Merger:** [https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)
-- **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
+- **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, nftables/ipset, MikroTik, Cloudflare WAF, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
+- **Manifest schema (v3):** [`docs/MANIFEST_SCHEMA.md`](docs/MANIFEST_SCHEMA.md) — every field in `lists/manifest.json`, plus how to pin a list to an immutable commit-SHA URL.
+- **Change notifications:** subscribe to the [Atom feed](https://error7.github.io/ip-lists/lists/feed.xml) (one entry per refresh, summarizing which lists changed and by how much) or read [`CHANGELOG.md`](CHANGELOG.md), which is generated from the same per-run diff data.
 - **Permanent Overrides:** [`config/never_block.txt`](config/never_block.txt) · [`config/force_block.txt`](config/force_block.txt) · [`config/reference_ips.json`](config/reference_ips.json)
 - **License & Upstream Attributions:** [`LICENSE`](LICENSE) (MIT) · [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md)
+- **Security policy:** [`SECURITY.md`](SECURITY.md) · **Contributing:** [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+### Override semantics: `force_block.txt` vs `never_block.txt`
+
+Both files live in `config/` and hold one IPv4/IPv6 address or CIDR per line (`#` comments allowed).
+
+- **`force_block.txt`** — ranges that are *always* merged into the threat-side lists (malware threats and every block bundle built from it), even if no upstream source currently lists them. Use it to pin a range you never want to lose when an upstream feed drops it. It is **not** a standalone published list; it only takes effect through the lists that consume it.
+- **`never_block.txt`** — ranges that are *always* subtracted from block lists during the build, and re-checked by the validator (any overlap trips the circuit breaker and the new list is rejected). It wins over everything, including `force_block.txt`: if a range appears in both files, `never_block.txt` takes precedence and the range will not be blocked. Core DNS, major CDN, and other critical-infrastructure ranges belong here.
+
+### Coverage notes
+
+- **Residential proxies are IPv4-only.** The upstream residential-proxy aggregators publish IPv4 addresses only, so there is no `residential_proxies_ipv6` list and none is planned until an upstream publishes IPv6 data. This is a data-availability limit, not an oversight.
+- **`ai_bots_ipv6` is normally empty.** As of Dec 2026, OpenAI, Anthropic, Perplexity, and Mistral publish IPv4-only crawler ranges, so the IPv6 AI-bots list has nothing to contain. The pipeline records this loudly — the builder logs it and the validator reports the list in the manifest's `missing_lists` — and the list will be published automatically if an upstream starts publishing IPv6 prefixes.
 
 ## Local Build & Testing
 
