@@ -1189,7 +1189,7 @@ async function runIpLookup() {
         <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
       </div>
       <button class="btn btn-xs" onclick="copyText('${link}', this)">Copy Link</button>
-    </div>`;
+    </div>${renderDeepLinkTip(link)}`;
     return;
   }
 
@@ -1233,7 +1233,7 @@ async function runIpLookup() {
           <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button></div>
-      </div>`;
+      </div>${renderDeepLinkTip(deepLink)}`;
     } else {
       const topPosture = matches[0].info.posture;
       const verdictMap = {
@@ -1266,7 +1266,7 @@ async function runIpLookup() {
           <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR &amp; IP Range</th><th>Recommended Action</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-      </div>`;
+      </div>${renderDeepLinkTip(deepLink)}`;
     }
   } catch (err) {
     statusEl.textContent = `Lookup error: ${err.message}`;
@@ -1275,13 +1275,23 @@ async function runIpLookup() {
   }
 }
 
+function renderDeepLinkTip(deepLink) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `<div style="margin-top:10px;padding:9px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:12px;color:var(--muted);line-height:1.5;">
+    <b>Deep Link:</b> The page URL updated automatically to <code style="color:var(--text);">${deepLink}</code>.
+    To pivot directly from a SIEM (Exabeam, Sentinel, Splunk), ticket, or bookmark, link to
+    <code>${base}?ip=&lt;IP_OR_CIDR&gt;#lookup</code> (add <code>&amp;res=1</code> to include full 24h Residential Proxies).
+  </div>`;
+}
+
 function syncDeepLink(query, includeRes) {
-  const params = new URLSearchParams();
-  params.set("ip", query);
-  if (includeRes) params.set("res", "1");
-  const rel = `?${params.toString()}#lookup`;
-  try { history.replaceState(null, "", rel); } catch (_) {}
-  return `${window.location.origin}${window.location.pathname}${rel}`;
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("ip", query);
+  if (includeRes) url.searchParams.set("res", "1");
+  url.hash = "lookup";
+  try { history.replaceState(null, "", url.toString()); } catch (_) {}
+  return url.toString();
 }
 
 document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
