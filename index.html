@@ -1091,9 +1091,8 @@ function validateAndParseQuery(raw) {
   return { isV6: false, query: pl !== null ? `${ipPart}/${pl}` : ipPart, isCidr: pl !== null && pl < 32, start, end };
 }
 
-// Find all CIDRs in sorted non-overlapping `ranges` that overlap [qStart, qEnd]
+// Find all [start, end, cidr] entries in sorted non-overlapping `ranges` that overlap [qStart, qEnd]
 function findOverlappingRanges(ranges, qStart, qEnd, limit = 5) {
-  // Binary search for first range with end >= qStart
   let lo = 0, hi = ranges.length - 1, first = ranges.length;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
@@ -1106,10 +1105,27 @@ function findOverlappingRanges(ranges, qStart, qEnd, limit = 5) {
   }
   const hits = [];
   for (let i = first; i < ranges.length && ranges[i][0] <= qEnd; i++) {
-    hits.push(ranges[i][2]);
+    hits.push(ranges[i]);
     if (hits.length >= limit) break;
   }
   return hits;
+}
+
+function fmtRangeDetail([s, e, cidr], isV6) {
+  const startStr = isV6 ? fmtIPv6(s) : fmtIPv4(s);
+  const endStr = isV6 ? fmtIPv6(e) : fmtIPv4(e);
+  if (s === e) {
+    return `<div><b>${cidr}</b></div><div class="muted" style="font-size:11px;">Single host (1 IP)</div>`;
+  }
+  const count = e - s + 1n;
+  let sizeStr;
+  if (!isV6) {
+    sizeStr = `${Number(count).toLocaleString()} IPs`;
+  } else {
+    const slash64s = count >> 64n;
+    sizeStr = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${count.toLocaleString()} IPs`;
+  }
+  return `<div><b>${cidr}</b></div><div class="muted" style="font-size:11px;">${startStr} – ${endStr} (${sizeStr})</div>`;
 }
 
 async function getIndexedList(file, isV6) {
@@ -1155,12 +1171,15 @@ async function runIpLookup() {
 
   const bogonHits = findOverlappingRanges(parsed.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, parsed.start, parsed.end, 1);
   if (bogonHits.length > 0 && !parsed.isCidr) {
+    const [bs, be, bcidr] = bogonHits[0];
+    const bStart = parsed.isV6 ? fmtIPv6(bs) : fmtIPv4(bs);
+    const bEnd = parsed.isV6 ? fmtIPv6(be) : fmtIPv4(be);
     statusEl.style.display = "none";
     resEl.style.display = "block";
     resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);">
       <span class="tag tag-neutral">NON-ROUTABLE / BOGON</span>
       <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
-      <span class="muted" style="margin-left:8px;">matches <code>${bogonHits[0]}</code> — stripped from all lists by design.</span>
+      <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
     </div>`;
     return;
   }
@@ -1182,8 +1201,7 @@ async function runIpLookup() {
       const ranges = await getIndexedList(map[k].file, parsed.isV6);
       const hits = findOverlappingRanges(ranges, parsed.start, parsed.end, 5);
       if (hits.length > 0) {
-        const cidrLabel = hits.length >= 5 ? `${hits.slice(0, 4).join(", ")} (+more)` : hits.join(", ");
-        matches.push({ key: k, file: map[k].file, cidr: cidrLabel, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST", action: "" } });
+        matches.push({ key: k, file: map[k].file, hits, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST", action: "" } });
       }
     }));
 
@@ -1211,12 +1229,16 @@ async function runIpLookup() {
         good: { cls: "tag-good", dot: "dot-good", border: "var(--good-border)", bg: "var(--good-soft)", text: "TRUSTED / ALLOW" },
       };
       const v = verdictMap[topPosture] || verdictMap.warn;
-      const rows = matches.map(m => `<tr>
-        <td>${postureTag(m.key)}</td>
-        <td><b>${m.info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
-        <td class="mono">${m.cidr}</td>
-        <td class="wrap-cell muted">${m.info.action}</td>
-      </tr>`).join("");
+      const rows = matches.map(m => {
+        const shown = m.hits.slice(0, 4).map(h => fmtRangeDetail(h, parsed.isV6)).join('<div style="margin-top:4px;"></div>');
+        const more = m.hits.length >= 5 ? '<div class="muted" style="font-size:11px;margin-top:3px;">+ additional overlapping CIDRs</div>' : "";
+        return `<tr>
+          <td>${postureTag(m.key)}</td>
+          <td><b>${m.info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
+          <td class="mono">${shown}${more}</td>
+          <td class="wrap-cell muted">${m.info.action}</td>
+        </tr>`;
+      }).join("");
 
       resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid ${v.border};background:${v.bg};margin-bottom:10px;">
         <span class="tag ${v.cls}"><i class="dot ${v.dot}"></i>${v.text}</span>
@@ -1225,7 +1247,7 @@ async function runIpLookup() {
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
-          <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR(s)</th><th>Recommended Action</th></tr></thead>
+          <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR &amp; IP Range</th><th>Recommended Action</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>`;
