@@ -18,19 +18,21 @@ concurrency:
   group: update-ip-lists
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  issues: write
-
 jobs:
   build-lists:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Permissions are scoped to this job (least privilege); nothing else in
+    # this workflow needs write access.
+    permissions:
+      contents: write
+      issues: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
 
@@ -64,7 +66,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add lists/ README.md
+          git add lists/ README.md CHANGELOG.md
           if [ -n "$(git status --porcelain)" ]; then
             git commit -m "chore: automated IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))"
             git push

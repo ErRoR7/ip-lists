@@ -1,0 +1,8 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Actions are pinned to full commit SHAs in the workflows; Dependabot
+    # opens PRs that bump both the SHA and the trailing version comment.
