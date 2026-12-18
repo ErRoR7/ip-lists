@@ -327,6 +327,32 @@ def resolve_updated_utc(prev_meta: dict, prev_global_utc: str | None, cur_sha256
     return now_utc
 
 
+def _is_initial_snapshot(prev_manifest: dict) -> bool:
+    """An "initial snapshot" recent_changes entry is only meaningful for the
+    very first recorded run — a previous manifest with no per-list entries at
+    all. Once any list metadata exists, a run is a normal refresh and only
+    lists whose content actually changed belong in changed_lists."""
+    return not prev_manifest.get("lists") and not prev_manifest.get("ipv6_lists")
+
+
+def _next_history(prev_meta: dict, cur_entries: int, *, promote: bool) -> list[int]:
+    """Rolling per-list entry-count history (up to the last 14 runs). Only
+    promote runs (real refreshes) append; validation-only runs carry the
+    recorded history forward untouched, so re-validating the same files can
+    neither duplicate the last value nor shift the series."""
+    hist = list(prev_meta.get("history", []))
+    if not hist and isinstance(prev_meta.get("entries"), int):
+        hist = [prev_meta["entries"]]
+    if promote:
+        hist.append(cur_entries)
+    return hist[-14:]
+
+
+def _counted(n: int, singular: str) -> str:
+    """'1 list' / '35 lists' — generated copy knows the count, so pluralize."""
+    return f"{n} {singular}" if n == 1 else f"{n} {singular}s"
+
+
 def _run_utc_to_iso(run_utc: str) -> str:
     """'2026-12-18 22:47 UTC' -> '2026-12-18T22:47:00Z' (Atom timestamps)."""
     try:
@@ -341,6 +367,15 @@ def _change_line(c: dict) -> str:
         f"{c['name']}: {c['entries']:,} entries "
         f"(+{c.get('added_entries', 0):,} / -{c.get('removed_entries', 0):,})"
     )
+
+
+def _feed_stamp(run_utc: str) -> str:
+    """'2026-12-18 22:54 UTC' -> '20261218T225400Z' (Atom entry-id suffix)."""
+    try:
+        dt = datetime.strptime(run_utc, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
+        return dt.strftime("%Y%m%dT%H%M%SZ")
+    except ValueError:
+        return run_utc.replace(" ", "T").replace(" UTC", "Z").replace(":", "").replace("-", "")
 
 
 def render_feed_xml(target_dir: str, recent_changes: list[dict]) -> None:
@@ -359,22 +394,36 @@ def render_feed_xml(target_dir: str, recent_changes: list[dict]) -> None:
         f'  <link href="{base}/"/>',
         f"  <id>{base}/lists/feed.xml</id>",
         f"  <updated>{latest_iso}</updated>",
+        # RFC 4287 §4.1.1: a feed-level author is required when entries
+        # carry none of their own.
+        "  <author><name>ErRoR7</name></author>",
     ]
     for run in recent_changes:
         changed = run.get("changed_lists", [])
         iso = _run_utc_to_iso(run["run_utc"])
-        stamp = run["run_utc"].replace(" ", "T").replace(" UTC", "").replace(":", "").replace("-", "")
+        stamp = _feed_stamp(run["run_utc"])
         suffix = " (initial snapshot)" if run.get("initial_snapshot") else ""
-        title = f"IP list refresh {run['run_utc']} — {len(changed)} list(s) changed{suffix}"
-        summary = "\n".join(_change_line(c) for c in changed) or "No list content changed."
+        title = f"IP list refresh {run['run_utc']} — {_counted(len(changed), 'list')} changed{suffix}"
+        if changed:
+            # XHTML summary with one <div> per list: several readers collapse
+            # newlines in a text summary into a single run-on paragraph.
+            lines = "".join(f"<div>{xml_escape(_change_line(c))}</div>" for c in changed)
+            summary = (
+                f'<summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">'
+                f"{lines}</div></summary>"
+            )
+        else:
+            summary = '<summary type="text">No list content changed.</summary>'
         parts += [
             "  <entry>",
             f"    <title>{xml_escape(title)}</title>",
-            f'    <link href="{base}/"/>',
+            # Entries link at the manifest — the machine-readable record of
+            # the refresh — rather than the bare homepage.
+            f'    <link href="{base}/lists/manifest.json"/>',
             f"    <id>tag:error7.github.io,2026:ip-lists/refresh-{stamp}</id>",
             f"    <updated>{iso}</updated>",
             f"    <published>{iso}</published>",
-            f'    <summary type="text">{xml_escape(summary)}</summary>',
+            f"    {summary}",
             "  </entry>",
         ]
     parts.append("</feed>")
@@ -399,7 +448,7 @@ def render_changelog(repo_root: str, recent_changes: list[dict]) -> None:
     for run in recent_changes:
         changed = run.get("changed_lists", [])
         suffix = " (initial snapshot)" if run.get("initial_snapshot") else ""
-        lines.append(f"## {run['run_utc']} — {len(changed)} list(s) changed{suffix}")
+        lines.append(f"## {run['run_utc']} — {_counted(len(changed), 'list')} changed{suffix}")
         lines.append("")
         for c in changed:
             lines.append(f"- `{c['name']}`: {_change_line(c).split(': ', 1)[1]}")
@@ -1030,21 +1079,16 @@ def main() -> None:
         prev_map = prev_manifest.get(section_key, {})
         for name, meta in cur_map.items():
             prev_meta = prev_map.get(name, {})
-            prev_entries = prev_meta.get("entries")
             cur_entries = meta.get("entries", 0)
-            meta["delta_entries"] = (cur_entries - prev_entries) if isinstance(prev_entries, int) else 0
-            hist = list(prev_meta.get("history", []))
-            if not hist and isinstance(prev_entries, int):
-                hist = [prev_entries]
-            hist.append(cur_entries)
-            meta["history"] = hist[-14:]
+            meta["history"] = _next_history(prev_meta, cur_entries, promote=bool(args.promote))
             # Per-list freshness: when this list's content last changed.
             meta["updated_utc"] = resolve_updated_utc(prev_meta, prev_global_utc, meta.get("sha256", ""), now_str)
             meta["status"] = "ok"
             # Run-to-run entry diff. Promote mode computed it against the
             # pre-promotion file; a tripped breaker kept the previous file,
-            # so its content diff is 0/0 by definition. Non-promote runs
-            # (CI) carry the previous manifest's values forward.
+            # so its content diff is 0/0 by definition. Other runs (CI
+            # validation, promote without a staged build) carry the previous
+            # manifest's recorded diff forward.
             if str(meta.get("circuit_breaker", "")).startswith("tripped"):
                 meta["added_entries"] = 0
                 meta["removed_entries"] = 0
@@ -1053,12 +1097,19 @@ def main() -> None:
             else:
                 meta["added_entries"] = int(prev_meta.get("added_entries", 0))
                 meta["removed_entries"] = int(prev_meta.get("removed_entries", 0))
+            # delta_entries is DEFINED as added - removed (see
+            # docs/MANIFEST_SCHEMA.md). Deriving it from the resolved diff —
+            # not from the previous manifest's entry count — keeps that
+            # invariant true even when the two disagree.
+            meta["delta_entries"] = meta["added_entries"] - meta["removed_entries"]
 
     # Run-to-run change log (promote runs only): which lists' content changed
-    # in this refresh. Drives lists/feed.xml and CHANGELOG.md. The first
-    # promote run against a manifest without recent_changes seeds an
-    # "initial snapshot" entry covering every list.
-    is_initial_snapshot = bool(args.promote) and "recent_changes" not in prev_manifest
+    # in this refresh. Drives lists/feed.xml and CHANGELOG.md. Only a true
+    # first run (previous manifest has no per-list entries at all) seeds an
+    # "initial snapshot" entry, and even then it covers only lists with no
+    # previous manifest entry — never lists that merely predate the
+    # recent_changes feature.
+    is_initial_snapshot = bool(args.promote) and _is_initial_snapshot(prev_manifest)
     recent_changes: list[dict] = list(prev_manifest.get("recent_changes", []))
     if args.promote:
         changed_lists: list[dict] = []
@@ -1066,7 +1117,7 @@ def main() -> None:
             prev_map = prev_manifest.get(section_key, {})
             for name, meta in cur_map.items():
                 prev_meta = prev_map.get(name, {})
-                if is_initial_snapshot:
+                if is_initial_snapshot and name not in prev_map:
                     changed_lists.append(
                         {
                             "name": name,
@@ -1109,22 +1160,46 @@ def main() -> None:
             except Exception as e:
                 print(f"[WARN] Could not read {outputs_path}: {e}", file=sys.stderr)
 
+    # Known empty-output explanations: the reason field is what a machine
+    # consumer reads, so it must carry the actual explanation, not a
+    # restatement of what missing_lists means.
+    empty_output_reasons = {
+        "ai_bots_ipv6": (
+            "builder ran but produced 0 entries — OpenAI, Anthropic, Perplexity, "
+            "and Mistral publish IPv4-only crawler ranges, so no usable IPv6 "
+            "ranges exist (see README 'Coverage notes')"
+        ),
+    }
+    generic_missing_reason = "expected list was not produced by the pipeline"
     missing_lists: list[dict] = []
     for name in LIST_POLICIES:
         if name not in manifest_lists:
-            missing_lists.append(
-                {"name": name, "family": "ipv4", "reason": "expected list was not produced by the pipeline"}
-            )
+            missing_lists.append({"name": name, "family": "ipv4", "reason": generic_missing_reason})
     for name in LIST_POLICIES_V6:
         if name not in manifest_v6:
             out = build_outputs_v6.get(name)
             if out is not None and out.get("entries", 0) == 0:
-                reason = "builder ran but produced 0 entries (upstream published no usable IPv6 ranges)"
+                reason = empty_output_reasons.get(
+                    name, "builder ran but produced 0 entries (upstream published no usable IPv6 ranges)"
+                )
             elif out is not None:
                 reason = "builder wrote the output but it was not promoted (validation rejected it or promotion was skipped)"
             else:
-                reason = "expected list was not produced by the pipeline"
+                reason = generic_missing_reason
             missing_lists.append({"name": name, "family": "ipv6", "reason": reason})
+    # Runs without a builder report (CI validation) cannot re-derive the
+    # specific reason; carry the previous manifest's explanation forward
+    # instead of degrading it to the generic one.
+    prev_missing_reasons = {
+        m.get("name"): m.get("reason", "")
+        for m in prev_manifest.get("missing_lists", [])
+        if isinstance(m, dict)
+    }
+    for m in missing_lists:
+        if m["reason"] == generic_missing_reason:
+            prev_reason = prev_missing_reasons.get(m["name"])
+            if prev_reason and prev_reason != generic_missing_reason:
+                m["reason"] = prev_reason
     if missing_lists:
         print("\n=== MISSING EXPECTED LISTS ===")
         for m in missing_lists:
@@ -1135,7 +1210,11 @@ def main() -> None:
 
     manifest = {
         "schema_version": 3,
-        "updated_utc": now_str,
+        # One run, one timestamp: updated_utc records when the last refresh
+        # (promote run) completed. Validation-only runs carry it forward so
+        # the manifest, feed, changelog, and README never disagree about
+        # which run they describe.
+        "updated_utc": now_str if args.promote else (prev_global_utc or now_str),
         "lists": manifest_lists,
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
