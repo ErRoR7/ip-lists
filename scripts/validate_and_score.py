@@ -429,6 +429,8 @@ def run_scorecard(
                 "name": anchor["name"],
                 "ip": ip,
                 "category": anchor["category"],
+                "must_be_in": must_be_in,
+                "checked_not_in": len(must_not_be_in),
                 "passed": len(missed) == 0 and len(overblocked) == 0,
                 "missed": missed,
                 "overblocked": overblocked,
@@ -455,6 +457,8 @@ def run_scorecard(
                     "name": anchor["name"],
                     "ip": ip,
                     "category": anchor["category"],
+                    "must_be_in": must_be_in,
+                    "checked_not_in": len(must_not_be_in),
                     "passed": len(missed) == 0 and len(overblocked) == 0,
                     "missed": missed,
                     "overblocked": overblocked,
@@ -469,22 +473,31 @@ def run_scorecard(
             idx = indices[list_name]
             prov_scores = {}
 
-            def resolve_host(h: str) -> list[str]:
+            def resolve_host(h: str) -> tuple[str, list[str]]:
                 try:
-                    return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)]
+                    ips = sorted({info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)})
+                    return h, ips
                 except Exception:
-                    return []
+                    return h, []
 
             for prov, hosts in providers.items():
                 resolved: set[str] = set()
+                host_details = []
                 with ThreadPoolExecutor(max_workers=8) as ex:
-                    for ips in ex.map(resolve_host, hosts):
+                    for h, ips in ex.map(resolve_host, hosts):
                         resolved.update(ips)
+                        host_details.append(
+                            {
+                                "host": h,
+                                "ips": [{"ip": ip, "hit": idx.contains(ip)} for ip in ips],
+                            }
+                        )
                 hits = sum(1 for ip in resolved if idx.contains(ip))
                 prov_scores[prov] = {
                     "hits": hits,
                     "resolved": len(resolved),
                     "recall_pct": round(hits / len(resolved) * 100, 1) if resolved else None,
+                    "probes": host_details,
                 }
             live_results[list_name] = prov_scores
 
