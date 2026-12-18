@@ -25,6 +25,10 @@ from lib.iputils import (
     subtract_intervals,
 )
 from validate_and_score import (
+    _counted,
+    _feed_stamp,
+    _is_initial_snapshot,
+    _next_history,
     compute_entry_diff,
     read_entry_set,
     resolve_updated_utc,
@@ -248,6 +252,60 @@ class TestValidatorFreshnessAndDiffs(unittest.TestCase):
             resolve_updated_utc({}, None, "abc", "2026-12-18 22:00 UTC"),
             "2026-12-18 22:00 UTC",
         )
+
+
+class TestValidatorChangeLog(unittest.TestCase):
+    """recent_changes truthfulness: delta invariant, history, snapshots."""
+
+    def test_delta_invariant_added_minus_removed(self) -> None:
+        # delta_entries is defined as added - removed; for a real file diff
+        # that must also equal the change in entry counts.
+        with tempfile.TemporaryDirectory() as d:
+            prev = os.path.join(d, "prev.txt")
+            cur = os.path.join(d, "cur.txt")
+            with open(prev, "w", encoding="utf-8") as f:
+                f.write("1.1.1.0/24\n2.2.2.0/24\n3.3.3.0/24\n")
+            with open(cur, "w", encoding="utf-8") as f:
+                f.write("2.2.2.0/24\n3.3.3.0/24\n4.4.4.0/24\n5.5.5.0/24\n")
+            added, removed = compute_entry_diff(prev, cur)
+            self.assertEqual(added - removed, len(read_entry_set(cur)) - len(read_entry_set(prev)))
+
+    def test_history_appends_once_per_promote_run(self) -> None:
+        prev = {"entries": 100, "history": [90, 100]}
+        self.assertEqual(_next_history(prev, 105, promote=True), [90, 100, 105])
+
+    def test_history_carried_forward_on_validation_only_runs(self) -> None:
+        # A non-promote run must not append: re-validating identical files
+        # previously duplicated the last history value on every run.
+        prev = {"entries": 100, "history": [90, 100]}
+        self.assertEqual(_next_history(prev, 100, promote=False), [90, 100])
+
+    def test_history_seeds_from_previous_entries(self) -> None:
+        # Manifests written before history existed: seed with the previous
+        # count, then (promote only) append the current one.
+        prev = {"entries": 100}
+        self.assertEqual(_next_history(prev, 105, promote=True), [100, 105])
+        self.assertEqual(_next_history(prev, 100, promote=False), [100])
+
+    def test_history_capped_at_14(self) -> None:
+        prev = {"entries": 1, "history": list(range(14))}
+        self.assertEqual(len(_next_history(prev, 99, promote=True)), 14)
+
+    def test_initial_snapshot_only_for_truly_first_run(self) -> None:
+        self.assertTrue(_is_initial_snapshot({}))
+        self.assertTrue(_is_initial_snapshot({"recent_changes": []}))
+        # A manifest with per-list entries is never an initial snapshot,
+        # even if it predates the recent_changes feature.
+        self.assertFalse(_is_initial_snapshot({"lists": {"a_ipv4": {"entries": 1}}}))
+        self.assertFalse(_is_initial_snapshot({"ipv6_lists": {"a_ipv6": {"entries": 1}}}))
+
+    def test_feed_stamp_is_rfc3339_shaped(self) -> None:
+        self.assertEqual(_feed_stamp("2026-12-18 22:54 UTC"), "20261218T225400Z")
+
+    def test_counted_pluralizes(self) -> None:
+        self.assertEqual(_counted(1, "list"), "1 list")
+        self.assertEqual(_counted(0, "list"), "0 lists")
+        self.assertEqual(_counted(35, "list"), "35 lists")
 
 
 if __name__ == "__main__":
