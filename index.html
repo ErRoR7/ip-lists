@@ -55,6 +55,7 @@
     }
 
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: var(--sans);
@@ -70,6 +71,9 @@
 
     /* Top bar */
     .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
       border-bottom: 1px solid var(--border);
       background: var(--surface);
     }
@@ -154,6 +158,7 @@
     .panel {
       border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
       margin-bottom: 24px;
+      scroll-margin-top: 68px;
     }
     .panel-head {
       padding: 14px 18px; border-bottom: 1px solid var(--border);
@@ -222,7 +227,7 @@
     /* Sticky output box */
     .output-box {
       border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
-      padding: 16px; position: sticky; top: 16px;
+      padding: 16px; position: sticky; top: 68px;
     }
     .output-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .alert-mix {
