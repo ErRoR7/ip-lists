@@ -11,20 +11,20 @@ Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists and allowlists forma
 All lists are pure CIDRs (no comments, no blank lines, 0% CIDR overlap/bloat), protected by anti-poisoning circuit breakers, and refreshed automatically every 6 hours via GitHub Actions (with residential proxies refreshed daily at 00:00 UTC to keep git history lean).
 
 <!-- AUTOGEN:START -->
-> **Last Updated:** `2026-12-18 18:36 UTC` · **Pipeline Status:** ✅ All Checks Passing · **CIDR Bloat:** `0` · **Bogon Leaks:** `0` · **Overblock FPs:** `0/159`
+> **Last Updated:** `2026-12-18 18:51 UTC` · **Pipeline Status:** ✅ All Checks Passing · **Lists:** `14 IPv4 + 7 IPv6` · **CIDR Bloat:** `0` · **Bogon Leaks:** `0` · **Overblock FPs:** `0/197`
 
-## Direct Raw Feed URLs (`main`)
+## Direct Raw Feed URLs — IPv4 (`main`)
 
 | List | Entries (CIDRs) | Unique IPv4s | Size | EDL Cap | Raw URL | Recommended Action |
 | :--- | ---: | ---: | ---: | :---: | :--- | :--- |
-| **High-Confidence Combined Block** | `34,029` | `10,986,923` | 572.0 KB | ✅ ≤50k | [`block_high_confidence_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt) | **Block on sight** (Preset: Tier 3 + Malware + Tor — single `<50k` EDL) |
-| **Malware & Active Threats** | `33,382` | `47,883` | 563.6 KB | ✅ ≤50k | [`malware_threats_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/malware_threats_ipv4.txt) | **Block on sight** (SSLBL, ET Compromised, DShield, CINS, Blocklist.de, GreenSnow, Binary Defense, IPsum L3+) |
+| **High-Confidence Combined Block** | `34,013` | `10,986,906` | 571.8 KB | ✅ ≤50k | [`block_high_confidence_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt) | **Block on sight** (Preset: Tier 3 + Malware + Tor — single `<=50k` EDL) |
+| **Malware & Active Threats** | `33,364` | `47,864` | 563.3 KB | ✅ ≤50k | [`malware_threats_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/malware_threats_ipv4.txt) | **Block on sight** (SSLBL, ET Compromised, DShield, CINS, Blocklist.de, GreenSnow, Binary Defense, IPsum L3+) |
 | **Datacenter Tier 3 (Low Reputability)** | `1,648` | `10,943,235` | 25.3 KB | ✅ ≤50k | [`dc_tier3_low_reputability.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/dc_tier3_low_reputability.txt) | **Block on sight** (Spamhaus DROP v4 + SANS DShield + ET Block-IPs) |
-| **Tor Exit Nodes** | `779` | `1,388` | 13.1 KB | ✅ ≤50k | [`tor_exit_nodes_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/tor_exit_nodes_ipv4.txt) | Block or challenge (Tor Project Bulk + TorDNSEL + SecOps) |
-| **Pure VPNs** | `27,376` | `3,276,855` | 453.4 KB | ✅ ≤50k | [`ultimate_vpn_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ultimate_vpn_ipv4.txt) | Block or step-up (X4BNet + Gluetun 23 providers + Live APIs + Cloudflare WARP; zero cloud/CDN collateral) |
-| **Known Bad Bots & Scrapers** | `19,784` | `178,302` | 333.9 KB | ✅ ≤50k | [`bad_bots_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/bad_bots_ipv4.txt) | Inbound block / WAF challenge (FireHOL webserver/abusers, StopForumSpam, BotScout, CleanTalk, Avastel 5d) |
+| **Tor Exit Nodes** | `780` | `1,389` | 13.1 KB | ✅ ≤50k | [`tor_exit_nodes_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/tor_exit_nodes_ipv4.txt) | Block or challenge (Tor Project Bulk + TorDNSEL + SecOps) |
+| **Pure VPNs** | `27,371` | `3,276,849` | 453.4 KB | ✅ ≤50k | [`ultimate_vpn_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ultimate_vpn_ipv4.txt) | Block or step-up (X4BNet + Gluetun 23 providers + Live APIs + Cloudflare WARP; zero cloud/CDN collateral) |
+| **Known Bad Bots & Scrapers** | `19,783` | `178,301` | 333.9 KB | ✅ ≤50k | [`bad_bots_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/bad_bots_ipv4.txt) | Inbound block / WAF challenge (FireHOL webserver/abusers, StopForumSpam, BotScout, CleanTalk, Avastel 5d) |
 | **Internet-Wide Scanners** | `24,337` | `75,738` | 407.3 KB | ✅ ≤50k | [`internet_scanners_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/internet_scanners_ipv4.txt) | Firewall log-noise reduction / SIEM tagging (Shodan, Censys, Shadowserver, BinaryEdge, LeakIX, etc.) |
-| **Datacenter Tier 2 (Medium / Questionable)** | `89,811` | `182,103,246` | 1.41 MB | ✅ ≤100k | [`dc_tier2_medium_questionable.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/dc_tier2_medium_questionable.txt) | Inbound blacklist candidate / WAF challenge (non-Tier-1 VPS & hosting; 0% overlap with VPNs/Good Bots) |
+| **Datacenter Tier 2 (Medium / Questionable)** | `89,803` | `182,103,250` | 1.41 MB | ✅ ≤100k | [`dc_tier2_medium_questionable.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/dc_tier2_medium_questionable.txt) | Inbound blacklist candidate / WAF challenge (non-Tier-1 VPS & hosting; 0% overlap with VPNs/Good Bots) |
 | **Datacenter Tier 1 (High Credibility)** | `3,743` | `226,421,697` | 56.4 KB | ✅ ≤50k | [`dc_tier1_high_credibility.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/dc_tier1_high_credibility.txt) | **Do not block** — allowlist / SIEM tagging (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS) |
 | **Good Bots (Search & Monitoring)** | `866` | `47,419` | 14.1 KB | ✅ ≤50k | [`good_bots_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/good_bots_ipv4.txt) | **Allowlist / WAF bypass** (Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, UptimeRobot) |
 | **AI Bots & Crawlers** | `405` | `11,398` | 6.7 KB | ✅ ≤50k | [`ai_bots_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ai_bots_ipv4.txt) | Allowlist or govern independently (OpenAI, Anthropic ClaudeBot, PerplexityBot, Mistral) |
@@ -32,16 +32,36 @@ All lists are pure CIDRs (no comments, no blank lines, 0% CIDR overlap/bloat), p
 | **Residential Proxies (Top 100k EDL)** | `99,999` | `104,059` | 1.59 MB | ✅ ≤100k | [`residential_proxies_top100k_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/residential_proxies_top100k_ipv4.txt) | **Short-TTL friction / CAPTCHA** (EDL-cap-safe `<=100k` subset prioritizing 30m–1h live-verified proxies) |
 | **Residential Proxies (Full 24h)** | `445,570` | `449,642` | 7.33 MB | ⚠️ >100k | [`residential_proxies_ipv4.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/residential_proxies_ipv4.txt) | **Short-TTL friction / SIEM scoring** (Full 24h verified proxy bots minus DCs/VPNs/Tor/Bots; exceeds 100k EDL caps) |
 
+## Direct Raw Feed URLs — IPv6 (`main`)
+
+Kept strictly separate from IPv4 for clean ingestion by UniFi, OPNsense/pfSense, Palo Alto EDLs, AWS WAF, and `nftables`:
+
+| List | Entries (CIDRs) | Size | Broadest | Raw URL | Recommended Action |
+| :--- | ---: | ---: | :---: | :--- | :--- |
+| **Datacenter Tier 3 (IPv6)** | `85` | 1.4 KB | `/29` | [`dc_tier3_low_reputability_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/dc_tier3_low_reputability_ipv6.txt) | **Block on sight** (Spamhaus DROP v6) |
+| **Tor Exit Nodes (IPv6)** | `551` | 15.0 KB | `/124` | [`tor_exit_nodes_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/tor_exit_nodes_ipv6.txt) | Block or challenge (SecOps IPv6 Tor exits) |
+| **Pure VPNs (IPv6)** | `2,047` | 44.5 KB | `/29` | [`ultimate_vpn_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/ultimate_vpn_ipv6.txt) | Block or step-up (X4BNet VPN v6 + Mullvad v6 + Cloudflare WARP v6) |
+| **Internet-Wide Scanners (IPv6)** | `5,423` | 174.9 KB | `/29` | [`internet_scanners_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/internet_scanners_ipv6.txt) | Log-noise reduction / SIEM tagging (OpenFilters IPv6 scanners) |
+| **Datacenter Tier 1 (IPv6)** | `3,878` | 79.1 KB | `/29` | [`dc_tier1_high_credibility_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/dc_tier1_high_credibility_ipv6.txt) | **Do not block** — allowlist / SIEM tagging (AWS, Google/GCP, Cloudflare, Fastly, GitHub, Public DNS) |
+| **Good Bots (IPv6)** | `272` | 6.8 KB | `/59` | [`good_bots_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/good_bots_ipv6.txt) | **Allowlist / WAF bypass** (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot) |
+| **Apple iCloud Private Relay (IPv6)** | `10,582` | 252.4 KB | `/34` | [`icloud_private_relay_ipv6.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ipv6/icloud_private_relay_ipv6.txt) | WAF step-up / SIEM tagging only (official Apple IPv6 egress CSV) |
+
+### SIEM & Integrity Feeds
+
+- **Unified SIEM Enrichment CSV (Sentinel / Splunk / Elastic):** [`siem_enrichment_ipv4.csv`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv) (`cidr,category,risk,recommended_action,list_name`)
+- **SHA-256 Checksums:** [`SHA256SUMS.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/SHA256SUMS.txt)
+- **Machine-Readable Manifest:** [`manifest.json`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/manifest.json)
+
 ## Automated Accuracy & Safety Scorecard
 
-Every automated run validates all lists against [`config/reference_ips.json`](config/reference_ips.json) before publishing:
+Every automated run validates all IPv4 and IPv6 lists against [`config/reference_ips.json`](config/reference_ips.json) before publishing:
 
 | Check | Result | Details |
 | :--- | :---: | :--- |
-| **Overblocking (False Positives)** | ✅ PASS | `0/159` (0.0%) — DNS, CDNs, GitHub, Apple, Good Bots, Bogons |
-| **Reference Anchor Recall** | ✅ PASS | `15/15` (100.0%) — Cloud, Bots, WARP, Scanners |
-| **CIDR Consolidation (0% Bloat)** | ✅ PASS | `0` collapsible/duplicate entries across `14` lists |
-| **Zero-Bogon Hygiene** | ✅ PASS | `0` RFC1918 / CGNAT / Multicast / Reserved IP leaks |
+| **Overblocking (False Positives)** | ✅ PASS | `0/197` (0.0%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Good Bots, Bogons |
+| **Reference Anchor Recall** | ✅ PASS | `18/18` (100.0%) — Cloud, Bots, WARP v4/v6, Scanners |
+| **CIDR Consolidation (0% Bloat)** | ✅ PASS | `0` collapsible/duplicate entries across `21` lists |
+| **Zero-Bogon Hygiene** | ✅ PASS | `0` IPv4/IPv6 private, CGNAT, ULA, link-local, or reserved leaks |
 | **Cross-List Mutual Exclusivity** | ✅ PASS | `18/18` protected list pairs have `0` overlapping IPs |
 | **Anti-Poisoning Circuit Breakers** | ✅ PASS | `0` tripped (`0` unsafe overwrites promoted) |
 
@@ -55,7 +75,7 @@ Every automated run validates all lists against [`config/reference_ips.json`](co
 | PrivateVPN | `20/20` | `100.0%` |
 | TorGuard | `59/59` | `100.0%` |
 
-<details><summary><strong>Upstream Source Health (53/54 healthy)</strong></summary>
+<details><summary><strong>Upstream Source Health (78/78 healthy)</strong></summary>
 
 | Source | Status | Raw Entries |
 | :--- | :---: | ---: |
@@ -71,6 +91,30 @@ Every automated run validates all lists against [`config/reference_ips.json`](co
 | `SANS_DShield_Top20` | ✅ | `20` |
 | `ET_Firewall_Block_IPs` | ✅ | `1,777` |
 | `X4BNet_datacenter` | ✅ | `46,204` |
+| `AWS_official_v6` | ✅ | `7,090` |
+| `Google_services_v6` | ✅ | `16` |
+| `Google_GCP_v6` | ✅ | `95` |
+| `Cloudflare_CDN_v6` | ✅ | `7` |
+| `Fastly_CDN_v6` | ✅ | `3` |
+| `GitHub_official_v6` | ✅ | `1,697` |
+| `Spamhaus_DROP_v6` | ✅ | `91` |
+| `Googlebot_v6` | ✅ | `147` |
+| `Google_Special_v6` | ✅ | `136` |
+| `Google_UTF_v6` | ✅ | `548` |
+| `Bingbot_v6` | ✅ | `0` |
+| `Applebot_v6` | ✅ | `0` |
+| `Ahrefs_v6` | ✅ | `0` |
+| `UptimeRobot_v6` | ✅ | `103` |
+| `OpenAI_GPTBot_v6` | ✅ | `0` |
+| `OpenAI_SearchBot_v6` | ✅ | `0` |
+| `OpenAI_ChatGPT_v6` | ✅ | `0` |
+| `Anthropic_ClaudeBot_v6` | ✅ | `0` |
+| `PerplexityBot_v6` | ✅ | `0` |
+| `Apple_iCloud_Private_Relay_v6` | ✅ | `243,365` |
+| `SecOps_tor_exit_nodes_v6` | ✅ | `997` |
+| `X4BNet_vpn_v6` | ✅ | `752` |
+| `Live_Mullvad_v6` | ✅ | `566` |
+| `OpenFilters_scanners_v6` | ✅ | `5,449` |
 | `Apple_iCloud_Private_Relay` | ✅ | `41,864` |
 | `OpenFilters_internet_scanners` | ✅ | `25,904` |
 | `Googlebot` | ✅ | `170` |
@@ -87,11 +131,11 @@ Every automated run validates all lists against [`config/reference_ips.json`](co
 | `Anthropic_ClaudeBot` | ✅ | `15` |
 | `PerplexityBot` | ✅ | `21` |
 | `Mistral_AI` | ✅ | `4` |
-| `abuse.ch_SSLBL` | ⚠️ | `0` |
+| `abuse.ch_SSLBL` | ✅ | `0` |
 | `ET_Compromised` | ✅ | `1,790` |
 | `CINS_Army` | ✅ | `15,000` |
-| `Blocklist.de` | ✅ | `25,787` |
-| `GreenSnow` | ✅ | `2,869` |
+| `Blocklist.de` | ✅ | `25,769` |
+| `GreenSnow` | ✅ | `2,868` |
 | `BinaryDefense` | ✅ | `1,892` |
 | `IPsum_Level3+` | ✅ | `20,268` |
 | `abuse.ch_Feodo` | ✅ | `5` |
@@ -103,16 +147,16 @@ Every automated run validates all lists against [`config/reference_ips.json`](co
 | `Avastel_5d_bots` | ✅ | `300` |
 | `TorProject_bulkexitlist` | ✅ | `1,349` |
 | `TorProject_exit_addresses` | ✅ | `1,349` |
-| `SecOps_tor_exit_nodes` | ✅ | `1,309` |
+| `SecOps_tor_exit_nodes` | ✅ | `1,310` |
 | `X4BNet_vpn` | ✅ | `11,420` |
 | `az0_vpn_ip` | ✅ | `15,308` |
 | `Gluetun_23_VPNs` | ✅ | `22,337` |
 | `Live_NordVPN` | ✅ | `6,825` |
 | `Live_Mullvad` | ✅ | `576` |
-| `Live_PIA` | ✅ | `1,573` |
+| `Live_PIA` | ✅ | `1,575` |
 | `Live_IVPN` | ✅ | `176` |
 | `Live_AirVPN` | ✅ | `1,004` |
-| `Live_Surfshark` | ✅ | `282` |
+| `Live_Surfshark` | ✅ | `281` |
 
 </details>
 <!-- AUTOGEN:END -->
