@@ -1253,8 +1253,8 @@ async function runBrowserMerge() {
     const map = getFamilyMap(builderFamily);
     const isV6 = builderFamily === "ipv6";
     const bareSingle = document.getElementById("opt-bare-ip").checked;
-    const urls = [...selectedKeys].map(k => `./lists/${map[k].file}`);
-    const texts = await Promise.all(urls.map(u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })));
+    const urls = [...selectedKeys].map(k => `./lists/${map[k].file}?t=${Date.now()}`);
+    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })));
 
     const intervals = [];
     let rawCount = 0;
@@ -1859,9 +1859,9 @@ async function loadExternalContext(ipStr, ipInt, isV6) {
 function renderDeepLinkTip(deepLink) {
   const base = `${window.location.origin}${window.location.pathname}`;
   return `<div style="margin-top:10px;padding:9px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:12px;color:var(--muted);line-height:1.5;">
-    <b>Deep Link:</b> The page URL updated automatically to <code style="color:var(--text);">${deepLink}</code>.
+    <b>Deep Link:</b> The page URL updated automatically to <code style="color:var(--text);">${escHtml(deepLink)}</code>.
     To pivot directly from a SIEM (Exabeam, Sentinel, Splunk), ticket, or bookmark, link to
-    <code>${base}?ip=&lt;IP_OR_CIDR&gt;#lookup</code> (add <code>&amp;res=1</code> to include full 24h Residential Proxies).
+    <code>${escHtml(base)}?ip=&lt;IP_OR_CIDR&gt;#lookup</code> (add <code>&amp;res=1</code> to include full 24h Residential Proxies).
   </div>`;
 }
 
@@ -1892,12 +1892,17 @@ let LAST_BULK_ROWS = [];
 let BULK_FILTER = "all";
 let LAST_RANDOM_IPS = [];
 
-function setLookupMode(mode) {
+function setLookupMode(mode, keepResults = false) {
+  EXT_LOOKUP_SEQ++;
   document.querySelectorAll("#lookup-mode-tabs button").forEach(b => {
     b.classList.toggle("active", b.dataset.mode === mode);
   });
   document.getElementById("lookup-single-wrap").style.display = mode === "single" ? "block" : "none";
   document.getElementById("lookup-bulk-wrap").style.display = mode === "bulk" ? "block" : "none";
+  if (!keepResults) {
+    document.getElementById("lookup-results").style.display = "none";
+    document.getElementById("lookup-status").style.display = "none";
+  }
 }
 
 function loadBulkSample() {
@@ -1908,12 +1913,13 @@ function loadBulkSample() {
 }
 
 function inspectFromBulk(ip) {
-  setLookupMode("single");
+  setLookupMode("single", true);
   quickLookup(ip);
 }
 
 async function runBulkLookup() {
   if (!MANIFEST) return;
+  EXT_LOOKUP_SEQ++;
   const rawText = document.getElementById("bulk-input").value || "";
   const statusEl = document.getElementById("lookup-status");
   const resEl = document.getElementById("lookup-results");
@@ -2035,17 +2041,17 @@ function renderBulkResults() {
     if (r.verdict === "warn") return `<span class="tag tag-warn"><i class="dot dot-warn"></i>CHALLENGE</span>`;
     if (r.verdict === "good") return `<span class="tag tag-good"><i class="dot dot-good"></i>ALLOW</span>`;
     if (r.verdict === "clean") return `<span class="tag tag-neutral">NOT LISTED</span>`;
-    return `<span class="tag tag-neutral">${r.label}</span>`;
+    return `<span class="tag tag-neutral">${escHtml(r.label)}</span>`;
   };
 
   const tbody = filtered.map(r => {
-    const listNames = r.matches.slice(0, 4).map(h => h.info.label).join(", ") + (r.matches.length > 4 ? ` (+${r.matches.length - 4})` : "");
-    const cidrs = r.cidrs.slice(0, 2).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
+    const listNames = r.matches.slice(0, 4).map(h => escHtml(h.info.label)).join(", ") + (r.matches.length > 4 ? ` (+${r.matches.length - 4})` : "");
+    const cidrs = r.cidrs.slice(0, 2).map(escHtml).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
     const actionBtn = r.verdict !== "invalid"
-      ? `<button class="btn btn-xs" onclick="inspectFromBulk('${r.query}')">Details</button>`
+      ? `<button class="btn btn-xs" onclick="inspectFromBulk('${escHtml(r.query)}')">Details</button>`
       : "";
     return `<tr>
-      <td class="mono"><b>${r.query}</b></td>
+      <td class="mono"><b>${escHtml(r.query)}</b></td>
       <td>${tagFor(r)}</td>
       <td class="wrap-cell muted">${listNames || (r.verdict === "bogon" ? "Non-routable bogon" : "—")}</td>
       <td class="mono muted">${cidrs || "—"}</td>
