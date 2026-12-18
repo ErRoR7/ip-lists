@@ -327,22 +327,47 @@
       <div class="panel-head">
         <div>
           <h2>IP Address Lookup</h2>
-          <div class="muted">Check any IPv4 or IPv6 address against all active lists and bundles (exact binary-search CIDR match in your browser).</div>
+          <div class="muted">Check single or bulk IPv4/IPv6 addresses and CIDRs against all active lists (exact binary-search CIDR match in your browser).</div>
         </div>
-        <div id="lookup-examples" class="muted" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-          <span>Examples:</span>
-          <span class="mono" style="font-size:11.5px;">sampling…</span>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <div class="seg" id="lookup-mode-tabs">
+            <button class="active" data-mode="single">Single IP</button>
+            <button data-mode="bulk">Bulk Lookup</button>
+          </div>
         </div>
       </div>
       <div class="panel-body">
-        <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4 or IPv6 address (e.g. 162.159.192.1 or 2606:4700:4700::1111)" autocomplete="off" spellcheck="false" />
-          <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check IP</button>
-          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
-            <input type="checkbox" id="lookup-include-res" />
-            Include full 24h Residential Proxies (7.3 MB)
-          </label>
-        </form>
+        <div id="lookup-single-wrap">
+          <div id="lookup-examples" class="muted" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">
+            <span>Examples:</span>
+            <span class="mono" style="font-size:11.5px;">sampling…</span>
+          </div>
+          <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4 or IPv6 address (e.g. 162.159.192.1 or 2606:4700:4700::1111)" autocomplete="off" spellcheck="false" />
+            <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check IP</button>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
+              <input type="checkbox" id="lookup-include-res" />
+              Include full 24h Residential Proxies (7.3 MB)
+            </label>
+          </form>
+        </div>
+
+        <div id="lookup-bulk-wrap" style="display:none;">
+          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;" placeholder="Paste IPv4/IPv6 addresses or CIDRs (one per line, or comma/space-separated, up to 500 entries)…"></textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <button class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All IPs</button>
+              <button class="btn" onclick="loadBulkSample()">Load Sample Batch</button>
+              <button class="btn" onclick="document.getElementById('bulk-input').value='';document.getElementById('lookup-results').style.display='none';document.getElementById('lookup-status').style.display='none';">Clear</button>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
+                <input type="checkbox" id="bulk-include-res" />
+                Include full 24h Residential Proxies (7.3 MB)
+              </label>
+            </div>
+            <div class="muted" style="font-size:11.5px;">Deduplicated automatically · Supports IPv4, IPv6, CIDRs, and IP:port</div>
+          </div>
+        </div>
+
         <div id="lookup-status" class="muted mono" style="margin-top:10px;display:none;"></div>
         <div id="lookup-results" style="margin-top:12px;display:none;"></div>
       </div>
@@ -1290,6 +1315,222 @@ function syncDeepLink(query, includeRes) {
   return url.toString();
 }
 
+// --- Bulk IP Lookup ---
+let LAST_BULK_ROWS = [];
+let BULK_FILTER = "all";
+let LAST_RANDOM_IPS = [];
+
+function setLookupMode(mode) {
+  document.querySelectorAll("#lookup-mode-tabs button").forEach(b => {
+    b.classList.toggle("active", b.dataset.mode === mode);
+  });
+  document.getElementById("lookup-single-wrap").style.display = mode === "single" ? "block" : "none";
+  document.getElementById("lookup-bulk-wrap").style.display = mode === "bulk" ? "block" : "none";
+}
+
+function loadBulkSample() {
+  const sample = LAST_RANDOM_IPS.length
+    ? [...LAST_RANDOM_IPS, "1.1.1.1", "10.0.0.1", "162.159.192.1"]
+    : ["1.1.1.1", "66.249.66.1", "162.159.192.1", "162.142.125.1", "185.220.101.1", "10.0.0.1", "2606:4700:d0::1"];
+  document.getElementById("bulk-input").value = [...new Set(sample)].join("\n");
+}
+
+function inspectFromBulk(ip) {
+  setLookupMode("single");
+  quickLookup(ip);
+}
+
+async function runBulkLookup() {
+  if (!MANIFEST) return;
+  const rawText = document.getElementById("bulk-input").value || "";
+  const statusEl = document.getElementById("lookup-status");
+  const resEl = document.getElementById("lookup-results");
+  const btn = document.getElementById("bulk-btn");
+
+  const tokens = [...new Set(rawText.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean))];
+  if (tokens.length === 0) {
+    statusEl.style.display = "block";
+    statusEl.textContent = "Paste at least one IPv4/IPv6 address or CIDR to check.";
+    resEl.style.display = "none";
+    return;
+  }
+  if (tokens.length > 500) {
+    statusEl.style.display = "block";
+    statusEl.textContent = `Too many entries (${tokens.length}). Please limit bulk lookups to 500 IPs per batch.`;
+    resEl.style.display = "none";
+    return;
+  }
+
+  const parsedItems = tokens.map(tok => ({ raw: tok, parsed: validateAndParseQuery(tok) }));
+  const needV4 = parsedItems.some(x => x.parsed && !x.parsed.isV6);
+  const needV6 = parsedItems.some(x => x.parsed && x.parsed.isV6);
+  const includeFullRes = document.getElementById("bulk-include-res").checked;
+
+  btn.disabled = true;
+  statusEl.style.display = "block";
+  resEl.style.display = "none";
+  const t0 = performance.now();
+  statusEl.textContent = `Loading lists and checking ${tokens.length} entries…`;
+
+  try {
+    const v4Map = getFamilyMap("ipv4");
+    const v6Map = getFamilyMap("ipv6");
+    const v4Keys = needV4 ? Object.keys(v4Map).filter(k => includeFullRes || k !== "residential_proxies_ipv4") : [];
+    const v6Keys = needV6 ? Object.keys(v6Map) : [];
+
+    // Pre-fetch & cache all needed lists in parallel once
+    const [v4Indexed, v6Indexed] = await Promise.all([
+      Promise.all(v4Keys.map(async k => ({ key: k, file: v4Map[k].file, ranges: await getIndexedList(v4Map[k].file, false) }))),
+      Promise.all(v6Keys.map(async k => ({ key: k, file: v6Map[k].file, ranges: await getIndexedList(v6Map[k].file, true) }))),
+    ]);
+
+    const order = { bad: 0, warn: 1, good: 2 };
+    const rows = [];
+
+    for (const item of parsedItems) {
+      if (!item.parsed) {
+        rows.push({ query: item.raw, verdict: "invalid", label: "INVALID", posture: "neutral", matches: [], cidrs: [] });
+        continue;
+      }
+      const p = item.parsed;
+      const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
+      if (bogon.length > 0 && !p.isCidr) {
+        rows.push({ query: p.query, verdict: "bogon", label: "BOGON", posture: "neutral", matches: [], cidrs: [bogon[0][2]] });
+        continue;
+      }
+
+      const pool = p.isV6 ? v6Indexed : v4Indexed;
+      const hits = [];
+      for (const listObj of pool) {
+        const m = findOverlappingRanges(listObj.ranges, p.start, p.end, 2);
+        if (m.length > 0) {
+          hits.push({
+            key: listObj.key,
+            info: META_INFO[listObj.key] || { label: listObj.key, posture: "warn", tag: "LIST" },
+            cidr: m[0][2],
+          });
+        }
+      }
+      hits.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
+
+      if (hits.length === 0) {
+        rows.push({ query: p.query, verdict: "clean", label: "NOT LISTED", posture: "clean", matches: [], cidrs: [] });
+      } else {
+        const top = hits[0].info.posture;
+        const lbl = top === "bad" ? "BLOCK" : top === "warn" ? "CHALLENGE" : "ALLOW";
+        rows.push({
+          query: p.query,
+          verdict: top,
+          label: lbl,
+          posture: top,
+          matches: hits,
+          cidrs: [...new Set(hits.map(h => h.cidr))],
+        });
+      }
+    }
+
+    const sortRank = { bad: 0, warn: 1, good: 2, clean: 3, bogon: 4, invalid: 5 };
+    rows.sort((a, b) => (sortRank[a.verdict] ?? 9) - (sortRank[b.verdict] ?? 9));
+
+    LAST_BULK_ROWS = rows;
+    BULK_FILTER = "all";
+    const ms = Math.round(performance.now() - t0);
+    statusEl.textContent = `Checked ${rows.length} unique entries in ${ms} ms.`;
+    renderBulkResults();
+  } catch (err) {
+    statusEl.textContent = `Bulk lookup error: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function setBulkFilter(f) {
+  BULK_FILTER = f;
+  renderBulkResults();
+}
+
+function renderBulkResults() {
+  const resEl = document.getElementById("lookup-results");
+  resEl.style.display = "block";
+  const counts = { all: LAST_BULK_ROWS.length, bad: 0, warn: 0, good: 0, clean: 0 };
+  for (const r of LAST_BULK_ROWS) {
+    if (r.verdict in counts) counts[r.verdict]++;
+  }
+  const filtered = BULK_FILTER === "all" ? LAST_BULK_ROWS : LAST_BULK_ROWS.filter(r => r.verdict === BULK_FILTER);
+
+  const tagFor = r => {
+    if (r.verdict === "bad") return `<span class="tag tag-bad"><i class="dot dot-bad"></i>BLOCK</span>`;
+    if (r.verdict === "warn") return `<span class="tag tag-warn"><i class="dot dot-warn"></i>CHALLENGE</span>`;
+    if (r.verdict === "good") return `<span class="tag tag-good"><i class="dot dot-good"></i>ALLOW</span>`;
+    if (r.verdict === "clean") return `<span class="tag tag-neutral">NOT LISTED</span>`;
+    return `<span class="tag tag-neutral">${r.label}</span>`;
+  };
+
+  const tbody = filtered.map(r => {
+    const listNames = r.matches.slice(0, 4).map(h => h.info.label).join(", ") + (r.matches.length > 4 ? ` (+${r.matches.length - 4})` : "");
+    const cidrs = r.cidrs.slice(0, 2).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
+    const actionBtn = r.verdict !== "invalid"
+      ? `<button class="btn btn-xs" onclick="inspectFromBulk('${r.query}')">Details</button>`
+      : "";
+    return `<tr>
+      <td class="mono"><b>${r.query}</b></td>
+      <td>${tagFor(r)}</td>
+      <td class="wrap-cell muted">${listNames || (r.verdict === "bogon" ? "Non-routable bogon" : "—")}</td>
+      <td class="mono muted">${cidrs || "—"}</td>
+      <td>${actionBtn}</td>
+    </tr>`;
+  }).join("");
+
+  resEl.innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      <button class="btn btn-xs ${BULK_FILTER === "all" ? "btn-primary" : ""}" onclick="setBulkFilter('all')">All (${counts.all})</button>
+      <button class="btn btn-xs ${BULK_FILTER === "bad" ? "btn-primary" : ""}" onclick="setBulkFilter('bad')"><i class="dot dot-bad"></i>Block (${counts.bad})</button>
+      <button class="btn btn-xs ${BULK_FILTER === "warn" ? "btn-primary" : ""}" onclick="setBulkFilter('warn')"><i class="dot dot-warn"></i>Challenge (${counts.warn})</button>
+      <button class="btn btn-xs ${BULK_FILTER === "good" ? "btn-primary" : ""}" onclick="setBulkFilter('good')"><i class="dot dot-good"></i>Allow (${counts.good})</button>
+      <button class="btn btn-xs ${BULK_FILTER === "clean" ? "btn-primary" : ""}" onclick="setBulkFilter('clean')">Not Listed (${counts.clean})</button>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button class="btn btn-xs" onclick="exportBulkCsv()">Export CSV</button>
+      <button class="btn btn-xs" onclick="copyBulkCsv(this)">Copy CSV</button>
+    </div>
+  </div>
+  <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:420px;overflow-y:auto;">
+    <table>
+      <thead><tr><th>IP / CIDR</th><th>Verdict</th><th>Matched Lists</th><th>Matched CIDR(s)</th><th>Inspect</th></tr></thead>
+      <tbody>${tbody || '<tr><td colspan="5" class="muted" style="text-align:center;">No entries match this filter.</td></tr>'}</tbody>
+    </table>
+  </div>`;
+}
+
+function buildBulkCsvText() {
+  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = ["query,verdict,matched_count,lists,cidrs"];
+  for (const r of LAST_BULK_ROWS) {
+    lines.push([
+      esc(r.query),
+      esc(r.label),
+      r.matches.length,
+      esc(r.matches.map(h => h.key).join(";")),
+      esc(r.cidrs.join(";")),
+    ].join(","));
+  }
+  return lines.join("\n") + "\n";
+}
+
+function exportBulkCsv() {
+  const blob = new Blob([buildBulkCsvText()], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `ip-lists_bulk_lookup_${LAST_BULK_ROWS.length}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function copyBulkCsv(btn) { copyText(buildBulkCsvText(), btn); }
+
+document.querySelectorAll("#lookup-mode-tabs button").forEach(btn => {
+  btn.addEventListener("click", () => setLookupMode(btn.dataset.mode));
+});
+
 document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#builder-family-tabs button").forEach(b => b.classList.remove("active"));
@@ -1348,6 +1589,7 @@ async function loadRandomExamples() {
     }
   }));
 
+  LAST_RANDOM_IPS = picked.map(p => p.ip);
   el.innerHTML = `<span>Try random:</span>` + picked.map(p =>
     `<button class="btn btn-xs mono" title="${p.title}" onclick="quickLookup('${p.ip}')"><i class="dot ${p.dot}"></i>${p.ip}</button>`
   ).join("");
