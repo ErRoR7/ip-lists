@@ -137,3 +137,14 @@ Every automated run publishes SHA-256 checksums in both [`lists/SHA256SUMS.txt`]
 curl -fsSLO https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
+
+---
+
+## 9. SIEM Analyst Pivot Deep-Link (Exabeam / Sentinel / Splunk)
+
+Configure a custom drill-down / external lookup URL in your SIEM to open any IP or CIDR directly in the live lookup tool:
+
+- **Standard lookup (fast):** `https://error7.github.io/ip-lists/?ip=<IP_OR_CIDR>#lookup`
+- **Include full 24h Residential Proxies:** `https://error7.github.io/ip-lists/?ip=<IP_OR_CIDR>&res=1#lookup`
+
+Example: `https://error7.github.io/ip-lists/?ip=162.159.192.1#lookup`

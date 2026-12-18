@@ -1179,12 +1179,16 @@ async function runIpLookup() {
     const [bs, be, bcidr] = bogonHits[0];
     const bStart = parsed.isV6 ? fmtIPv6(bs) : fmtIPv4(bs);
     const bEnd = parsed.isV6 ? fmtIPv6(be) : fmtIPv4(be);
+    const link = syncDeepLink(parsed.query, false);
     statusEl.style.display = "none";
     resEl.style.display = "block";
-    resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);">
-      <span class="tag tag-neutral">NON-ROUTABLE / BOGON</span>
-      <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
-      <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
+    resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+      <div>
+        <span class="tag tag-neutral">NON-ROUTABLE / BOGON</span>
+        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+        <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
+      </div>
+      <button class="btn btn-xs" onclick="copyText('${link}', this)">Copy Link</button>
     </div>`;
     return;
   }
@@ -1193,6 +1197,7 @@ async function runIpLookup() {
   const map = getFamilyMap(fam);
   const includeFullRes = document.getElementById("lookup-include-res").checked;
   const keys = Object.keys(map).filter(k => includeFullRes || k !== "residential_proxies_ipv4");
+  const deepLink = syncDeepLink(parsed.query, includeFullRes && !parsed.isV6);
 
   btn.disabled = true;
   statusEl.style.display = "block";
@@ -1219,12 +1224,15 @@ async function runIpLookup() {
 
     if (matches.length === 0) {
       const resHint = (!parsed.isV6 && !includeFullRes)
-        ? ` <button class="btn btn-xs" style="margin-left:8px;" onclick="lookupWithResidential()">Also check full 24h Residential Proxies</button>`
+        ? `<button class="btn btn-xs" onclick="lookupWithResidential()">Also check full 24h Residential Proxies</button>`
         : "";
-      resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);">
-        <span class="tag tag-good"><i class="dot dot-good"></i>NOT LISTED</span>
-        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
-        <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>${resHint}
+      resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span class="tag tag-good"><i class="dot dot-good"></i>NOT LISTED</span>
+          <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+          <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button></div>
       </div>`;
     } else {
       const topPosture = matches[0].info.posture;
@@ -1245,10 +1253,13 @@ async function runIpLookup() {
         </tr>`;
       }).join("");
 
-      resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid ${v.border};background:${v.bg};margin-bottom:10px;">
-        <span class="tag ${v.cls}"><i class="dot ${v.dot}"></i>${v.text}</span>
-        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
-        <span class="muted" style="margin-left:8px;">matched <b>${matches.length}</b> ${fam.toUpperCase()} list${matches.length === 1 ? "" : "s"}</span>
+      resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid ${v.border};background:${v.bg};margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span class="tag ${v.cls}"><i class="dot ${v.dot}"></i>${v.text}</span>
+          <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+          <span class="muted" style="margin-left:8px;">matched <b>${matches.length}</b> ${fam.toUpperCase()} list${matches.length === 1 ? "" : "s"}</span>
+        </div>
+        <button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button>
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
@@ -1262,6 +1273,15 @@ async function runIpLookup() {
   } finally {
     btn.disabled = false;
   }
+}
+
+function syncDeepLink(query, includeRes) {
+  const params = new URLSearchParams();
+  params.set("ip", query);
+  if (includeRes) params.set("res", "1");
+  const rel = `?${params.toString()}#lookup`;
+  try { history.replaceState(null, "", rel); } catch (_) {}
+  return `${window.location.origin}${window.location.pathname}${rel}`;
 }
 
 document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
@@ -1299,6 +1319,18 @@ fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
     renderBuilder();
     renderCatalog();
     renderScorecard();
+
+    // Auto-run IP lookup when opened via ?ip=... deep-link (e.g. from SIEM pivot)
+    const params = new URLSearchParams(window.location.search);
+    const qIp = params.get("ip");
+    if (qIp) {
+      document.getElementById("lookup-input").value = qIp;
+      if (params.get("res") === "1" || params.get("res") === "true") {
+        document.getElementById("lookup-include-res").checked = true;
+      }
+      document.getElementById("lookup").scrollIntoView({ behavior: "smooth" });
+      runIpLookup();
+    }
   })
   .catch(err => {
     document.getElementById("hdr-updated").textContent = "failed to load manifest.json";
