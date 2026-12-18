@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-18 22:56 UTC",
+  "updated_utc": "2026-12-18 22:54 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -17,9 +17,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        405,
         405,
         405,
         405,
@@ -29,7 +27,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "allow_trusted_all_ipv4": {
       "file": "allow_trusted_all_ipv4.txt",
@@ -46,9 +45,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        3903,
         3903,
         3903,
         3903,
@@ -58,7 +55,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "bad_bots_ipv4": {
       "file": "bad_bots_ipv4.txt",
@@ -75,9 +73,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        19787,
         19787,
         19787,
         19787,
@@ -87,7 +83,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "block_high_confidence_ipv4": {
       "file": "block_high_confidence_ipv4.txt",
@@ -104,9 +101,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        34020,
         34020,
         34020,
         34020,
@@ -116,7 +111,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "block_perimeter_plus_scanners_ipv4": {
       "file": "block_perimeter_plus_scanners_ipv4.txt",
@@ -133,9 +129,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        69633,
         69633,
         69633,
         69633,
@@ -145,7 +139,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "block_perimeter_plus_vpn_ipv4": {
       "file": "block_perimeter_plus_vpn_ipv4.txt",
@@ -162,9 +157,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        77712,
         77712,
         77712,
         77712,
@@ -174,7 +167,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "block_strict_perimeter_ipv4": {
       "file": "block_strict_perimeter_ipv4.txt",
@@ -191,9 +185,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        52995,
         52995,
         52995,
         52995,
@@ -203,7 +195,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "challenge_tag_all_ipv4": {
       "file": "challenge_tag_all_ipv4.txt",
@@ -220,9 +213,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        66291,
         66291,
         66291,
         66291,
@@ -232,7 +223,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "dc_tier1_high_credibility": {
       "file": "dc_tier1_high_credibility.txt",
@@ -249,9 +241,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        3743,
         3743,
         3743,
         3743,
@@ -261,7 +251,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "dc_tier2_medium_questionable": {
       "file": "dc_tier2_medium_questionable.txt",
@@ -278,9 +269,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        89833,
         89833,
         89833,
         89833,
@@ -290,7 +279,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "dc_tier3_low_reputability": {
       "file": "dc_tier3_low_reputability.txt",
@@ -307,9 +297,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        1648,
         1648,
         1648,
         1648,
@@ -319,7 +307,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "good_bots_ipv4": {
       "file": "good_bots_ipv4.txt",
@@ -336,9 +325,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        866,
         866,
         866,
         866,
@@ -348,7 +335,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "icloud_private_relay_ipv4": {
       "file": "icloud_private_relay_ipv4.txt",
@@ -365,9 +353,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        3381,
         3381,
         3381,
         3381,
@@ -377,7 +363,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "internet_scanners_ipv4": {
       "file": "internet_scanners_ipv4.txt",
@@ -394,9 +381,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        24337,
         24337,
         24337,
         24337,
@@ -406,7 +391,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "malware_threats_ipv4": {
       "file": "malware_threats_ipv4.txt",
@@ -423,9 +409,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        33373,
         33373,
         33373,
         33373,
@@ -435,7 +419,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "residential_proxies_ipv4": {
       "file": "residential_proxies_ipv4.txt",
@@ -452,9 +437,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        445570,
         445570,
         445570,
         445570,
@@ -464,7 +447,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "residential_proxies_top100k_ipv4": {
       "file": "residential_proxies_top100k_ipv4.txt",
@@ -481,9 +465,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        99999,
         99999,
         99999,
         99999,
@@ -493,7 +475,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "tor_exit_nodes_ipv4": {
       "file": "tor_exit_nodes_ipv4.txt",
@@ -510,9 +493,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        780,
         780,
         780,
         780,
@@ -522,7 +503,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
@@ -539,9 +521,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        27385,
         27385,
         27385,
         27385,
@@ -551,7 +531,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     }
   },
   "ipv6_lists": {
@@ -567,19 +548,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         3958,
         3958,
         3958,
         3958,
-        3959,
         3959
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 1,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 1
     },
     "bad_bots_ipv6": {
       "file": "ipv6/bad_bots_ipv6.txt",
@@ -593,15 +573,14 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        1271,
         1271
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 1271,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 1271
     },
     "block_high_confidence_ipv6": {
       "file": "ipv6/block_high_confidence_ipv6.txt",
@@ -615,19 +594,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         996,
         996,
         996,
         996,
-        1003,
         1003
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 29,
-      "removed_entries": 22
+      "removed_entries": 22,
+      "delta_entries": 7
     },
     "block_perimeter_plus_scanners_ipv6": {
       "file": "ipv6/block_perimeter_plus_scanners_ipv6.txt",
@@ -641,19 +619,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         6350,
         6350,
         6350,
         6350,
-        6356,
         6356
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 26,
-      "removed_entries": 20
+      "removed_entries": 20,
+      "delta_entries": 6
     },
     "block_perimeter_plus_vpn_ipv6": {
       "file": "ipv6/block_perimeter_plus_vpn_ipv6.txt",
@@ -667,19 +644,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         2805,
         2805,
         2805,
         2805,
-        2817,
         2817
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 34,
-      "removed_entries": 22
+      "removed_entries": 22,
+      "delta_entries": 12
     },
     "block_strict_perimeter_ipv6": {
       "file": "ipv6/block_strict_perimeter_ipv6.txt",
@@ -693,15 +669,14 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        2267,
         2267
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 2267,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 2267
     },
     "challenge_tag_all_ipv6": {
       "file": "ipv6/challenge_tag_all_ipv6.txt",
@@ -715,19 +690,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         23999,
         23999,
         23999,
         23999,
-        24188,
         24188
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 189,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 189
     },
     "dc_tier1_high_credibility_ipv6": {
       "file": "ipv6/dc_tier1_high_credibility_ipv6.txt",
@@ -741,19 +715,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         3880,
         3880,
         3880,
         3880,
-        3881,
         3881
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 1,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 1
     },
     "dc_tier2_medium_questionable_ipv6": {
       "file": "ipv6/dc_tier2_medium_questionable_ipv6.txt",
@@ -767,9 +740,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        148023,
         148023,
         148023,
         148023,
@@ -779,7 +750,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "dc_tier3_low_reputability_ipv6": {
       "file": "ipv6/dc_tier3_low_reputability_ipv6.txt",
@@ -793,9 +765,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        85,
         85,
         85,
         85,
@@ -805,7 +775,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "good_bots_ipv6": {
       "file": "ipv6/good_bots_ipv6.txt",
@@ -819,9 +790,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        272,
         272,
         272,
         272,
@@ -831,7 +800,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "icloud_private_relay_ipv6": {
       "file": "ipv6/icloud_private_relay_ipv6.txt",
@@ -845,9 +815,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        10582,
         10582,
         10582,
         10582,
@@ -857,7 +825,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "internet_scanners_ipv6": {
       "file": "ipv6/internet_scanners_ipv6.txt",
@@ -871,9 +840,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        5423,
         5423,
         5423,
         5423,
@@ -883,7 +850,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "malware_threats_ipv6": {
       "file": "ipv6/malware_threats_ipv6.txt",
@@ -897,19 +865,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         365,
         365,
         365,
         365,
-        371,
         371
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 28,
-      "removed_entries": 22
+      "removed_entries": 22,
+      "delta_entries": 6
     },
     "tor_exit_nodes_ipv6": {
       "file": "ipv6/tor_exit_nodes_ipv6.txt",
@@ -923,19 +890,18 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
         551,
         551,
         551,
         551,
-        552,
         552
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
       "status": "ok",
       "added_entries": 1,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 1
     },
     "ultimate_vpn_ipv6": {
       "file": "ipv6/ultimate_vpn_ipv6.txt",
@@ -949,9 +915,7 @@
       "valid": true,
       "errors": [],
       "circuit_breaker": "ok",
-      "delta_entries": 0,
       "history": [
-        2744,
         2744,
         2744,
         2744,
@@ -961,7 +925,8 @@
       "updated_utc": "2026-12-18 22:17 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 0
+      "removed_entries": 0,
+      "delta_entries": 0
     }
   },
   "exclusivity": [
@@ -2552,146 +2517,13 @@
   "recent_changes": [
     {
       "run_utc": "2026-12-18 22:54 UTC",
-      "initial_snapshot": true,
+      "initial_snapshot": false,
       "changed_lists": [
-        {
-          "name": "ai_bots_ipv4",
-          "family": "ipv4",
-          "entries": 405,
-          "added_entries": 405,
-          "removed_entries": 0
-        },
-        {
-          "name": "allow_trusted_all_ipv4",
-          "family": "ipv4",
-          "entries": 3903,
-          "added_entries": 3903,
-          "removed_entries": 0
-        },
-        {
-          "name": "bad_bots_ipv4",
-          "family": "ipv4",
-          "entries": 19787,
-          "added_entries": 19787,
-          "removed_entries": 0
-        },
-        {
-          "name": "block_high_confidence_ipv4",
-          "family": "ipv4",
-          "entries": 34020,
-          "added_entries": 34020,
-          "removed_entries": 0
-        },
-        {
-          "name": "block_perimeter_plus_scanners_ipv4",
-          "family": "ipv4",
-          "entries": 69633,
-          "added_entries": 69633,
-          "removed_entries": 0
-        },
-        {
-          "name": "block_perimeter_plus_vpn_ipv4",
-          "family": "ipv4",
-          "entries": 77712,
-          "added_entries": 77712,
-          "removed_entries": 0
-        },
-        {
-          "name": "block_strict_perimeter_ipv4",
-          "family": "ipv4",
-          "entries": 52995,
-          "added_entries": 52995,
-          "removed_entries": 0
-        },
-        {
-          "name": "challenge_tag_all_ipv4",
-          "family": "ipv4",
-          "entries": 66291,
-          "added_entries": 66291,
-          "removed_entries": 0
-        },
-        {
-          "name": "dc_tier1_high_credibility",
-          "family": "ipv4",
-          "entries": 3743,
-          "added_entries": 3743,
-          "removed_entries": 0
-        },
-        {
-          "name": "dc_tier2_medium_questionable",
-          "family": "ipv4",
-          "entries": 89833,
-          "added_entries": 89833,
-          "removed_entries": 0
-        },
-        {
-          "name": "dc_tier3_low_reputability",
-          "family": "ipv4",
-          "entries": 1648,
-          "added_entries": 1648,
-          "removed_entries": 0
-        },
-        {
-          "name": "good_bots_ipv4",
-          "family": "ipv4",
-          "entries": 866,
-          "added_entries": 866,
-          "removed_entries": 0
-        },
-        {
-          "name": "icloud_private_relay_ipv4",
-          "family": "ipv4",
-          "entries": 3381,
-          "added_entries": 3381,
-          "removed_entries": 0
-        },
-        {
-          "name": "internet_scanners_ipv4",
-          "family": "ipv4",
-          "entries": 24337,
-          "added_entries": 24337,
-          "removed_entries": 0
-        },
-        {
-          "name": "malware_threats_ipv4",
-          "family": "ipv4",
-          "entries": 33373,
-          "added_entries": 33373,
-          "removed_entries": 0
-        },
-        {
-          "name": "residential_proxies_ipv4",
-          "family": "ipv4",
-          "entries": 445570,
-          "added_entries": 445570,
-          "removed_entries": 0
-        },
-        {
-          "name": "residential_proxies_top100k_ipv4",
-          "family": "ipv4",
-          "entries": 99999,
-          "added_entries": 99999,
-          "removed_entries": 0
-        },
-        {
-          "name": "tor_exit_nodes_ipv4",
-          "family": "ipv4",
-          "entries": 780,
-          "added_entries": 780,
-          "removed_entries": 0
-        },
-        {
-          "name": "ultimate_vpn_ipv4",
-          "family": "ipv4",
-          "entries": 27385,
-          "added_entries": 27385,
-          "removed_entries": 0
-        },
         {
           "name": "allow_trusted_all_ipv6",
           "family": "ipv6",
           "entries": 3959,
-          "added_entries": 3959,
+          "added_entries": 1,
           "removed_entries": 0
         },
         {
@@ -2705,22 +2537,22 @@
           "name": "block_high_confidence_ipv6",
           "family": "ipv6",
           "entries": 1003,
-          "added_entries": 1003,
-          "removed_entries": 0
+          "added_entries": 29,
+          "removed_entries": 22
         },
         {
           "name": "block_perimeter_plus_scanners_ipv6",
           "family": "ipv6",
           "entries": 6356,
-          "added_entries": 6356,
-          "removed_entries": 0
+          "added_entries": 26,
+          "removed_entries": 20
         },
         {
           "name": "block_perimeter_plus_vpn_ipv6",
           "family": "ipv6",
           "entries": 2817,
-          "added_entries": 2817,
-          "removed_entries": 0
+          "added_entries": 34,
+          "removed_entries": 22
         },
         {
           "name": "block_strict_perimeter_ipv6",
@@ -2733,70 +2565,28 @@
           "name": "challenge_tag_all_ipv6",
           "family": "ipv6",
           "entries": 24188,
-          "added_entries": 24188,
+          "added_entries": 189,
           "removed_entries": 0
         },
         {
           "name": "dc_tier1_high_credibility_ipv6",
           "family": "ipv6",
           "entries": 3881,
-          "added_entries": 3881,
-          "removed_entries": 0
-        },
-        {
-          "name": "dc_tier2_medium_questionable_ipv6",
-          "family": "ipv6",
-          "entries": 148023,
-          "added_entries": 148023,
-          "removed_entries": 0
-        },
-        {
-          "name": "dc_tier3_low_reputability_ipv6",
-          "family": "ipv6",
-          "entries": 85,
-          "added_entries": 85,
-          "removed_entries": 0
-        },
-        {
-          "name": "good_bots_ipv6",
-          "family": "ipv6",
-          "entries": 272,
-          "added_entries": 272,
-          "removed_entries": 0
-        },
-        {
-          "name": "icloud_private_relay_ipv6",
-          "family": "ipv6",
-          "entries": 10582,
-          "added_entries": 10582,
-          "removed_entries": 0
-        },
-        {
-          "name": "internet_scanners_ipv6",
-          "family": "ipv6",
-          "entries": 5423,
-          "added_entries": 5423,
+          "added_entries": 1,
           "removed_entries": 0
         },
         {
           "name": "malware_threats_ipv6",
           "family": "ipv6",
           "entries": 371,
-          "added_entries": 371,
-          "removed_entries": 0
+          "added_entries": 28,
+          "removed_entries": 22
         },
         {
           "name": "tor_exit_nodes_ipv6",
           "family": "ipv6",
           "entries": 552,
-          "added_entries": 552,
-          "removed_entries": 0
-        },
-        {
-          "name": "ultimate_vpn_ipv6",
-          "family": "ipv6",
-          "entries": 2744,
-          "added_entries": 2744,
+          "added_entries": 1,
           "removed_entries": 0
         }
       ]
@@ -2806,7 +2596,7 @@
     {
       "name": "ai_bots_ipv6",
       "family": "ipv6",
-      "reason": "expected list was not produced by the pipeline"
+      "reason": "builder ran but produced 0 entries \u2014 OpenAI, Anthropic, Perplexity, and Mistral publish IPv4-only crawler ranges, so no usable IPv6 ranges exist (see README 'Coverage notes')"
     }
   ]
 }
