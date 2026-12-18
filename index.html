@@ -1031,62 +1031,90 @@ function renderSetup(key) {
   document.getElementById("setup-content").innerHTML = SETUP_SNIPPETS[key] || "";
 }
 
-// --- Fast Cached O(log n) IPv4 & IPv6 Lookup ---
+// --- Fast Cached O(log n) IPv4 & IPv6 IP / CIDR Lookup ---
 const LOOKUP_CACHE = new Map(); // file -> Array<[startBigInt, endBigInt, cidrString]>
 
 const BOGONS_V4_RANGES = [
   "0.0.0.0/8","10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16",
   "172.16.0.0/12","192.0.0.0/24","192.0.2.0/24","192.88.99.0/24","192.168.0.0/16",
   "198.18.0.0/15","198.51.100.0/24","203.0.113.0/24","224.0.0.0/3"
-].map(c => [...parseCIDR(c, false), c]);
+].map(c => [...parseCIDR(c, false), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
 const BOGONS_V6_RANGES = [
   "::/128","::1/128","::ffff:0:0/96","64:ff9b::/96","100::/64",
-  "2001:db8::/32","2001:10::/28","fc00::/7","fe80::/10","ff00::/8"
-].map(c => [...parseCIDR(c, true), c]);
+  "2001:10::/28","2001:db8::/32","fc00::/7","fe80::/10","ff00::/8"
+].map(c => [...parseCIDR(c, true), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
-function validateAndParseSingleIP(raw) {
+function validateAndParseQuery(raw) {
   let s = (raw || "").trim();
   if (!s) return null;
-  if (s.includes("/")) s = s.split("/")[0].trim();
-  if (s.includes(":")) {
-    // IPv6 validation
-    if (!/^[0-9a-fA-F:]+$/.test(s)) return null;
-    const dbl = s.split("::");
+  // Strip IPv4:port (e.g. 1.2.3.4:443) or [IPv6]:port
+  if (s.startsWith("[")) {
+    const endBracket = s.indexOf("]");
+    if (endBracket > 1) s = s.slice(1, endBracket);
+  } else if (!s.includes("/") && (s.match(/:/g) || []).length === 1) {
+    s = s.split(":")[0];
+  }
+
+  let ipPart = s;
+  let pl = null;
+  if (s.includes("/")) {
+    const pieces = s.split("/");
+    if (pieces.length !== 2 || !/^\d{1,3}$/.test(pieces[1].trim())) return null;
+    ipPart = pieces[0].trim();
+    pl = parseInt(pieces[1].trim(), 10);
+  }
+
+  if (ipPart.includes(":")) {
+    if (!/^[0-9a-fA-F:]+$/.test(ipPart)) return null;
+    const dbl = ipPart.split("::");
     if (dbl.length > 2) return null;
     const left = dbl[0] ? dbl[0].split(":") : [];
     const right = dbl.length === 2 && dbl[1] ? dbl[1].split(":") : [];
     if (dbl.length === 1 && left.length !== 8) return null;
     if (dbl.length === 2 && left.length + right.length >= 8) return null;
     if ([...left, ...right].some(g => g.length < 1 || g.length > 4)) return null;
-    return { isV6: true, ip: s, val: parseIPv6(s) };
+    if (pl !== null && (pl < 0 || pl > 128)) return null;
+    const [start, end] = parseCIDR(pl !== null ? `${ipPart}/${pl}` : ipPart, true);
+    return { isV6: true, query: pl !== null ? `${ipPart}/${pl}` : ipPart, isCidr: pl !== null && pl < 128, start, end };
   }
-  // IPv4 validation
-  const parts = s.split(".");
+
+  const parts = ipPart.split(".");
   if (parts.length !== 4) return null;
   for (const p of parts) {
     if (!/^\d{1,3}$/.test(p)) return null;
     const n = Number(p);
     if (n < 0 || n > 255) return null;
   }
-  return { isV6: false, ip: s, val: parseIPv4(s) };
+  if (pl !== null && (pl < 0 || pl > 32)) return null;
+  const [start, end] = parseCIDR(pl !== null ? `${ipPart}/${pl}` : ipPart, false);
+  return { isV6: false, query: pl !== null ? `${ipPart}/${pl}` : ipPart, isCidr: pl !== null && pl < 32, start, end };
 }
 
-function bsearchRanges(ranges, val) {
-  let lo = 0, hi = ranges.length - 1;
+// Find all CIDRs in sorted non-overlapping `ranges` that overlap [qStart, qEnd]
+function findOverlappingRanges(ranges, qStart, qEnd, limit = 5) {
+  // Binary search for first range with end >= qStart
+  let lo = 0, hi = ranges.length - 1, first = ranges.length;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    const [s, e, cidr] = ranges[mid];
-    if (val < s) hi = mid - 1;
-    else if (val > e) lo = mid + 1;
-    else return cidr;
+    if (ranges[mid][1] >= qStart) {
+      first = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
   }
-  return null;
+  const hits = [];
+  for (let i = first; i < ranges.length && ranges[i][0] <= qEnd; i++) {
+    hits.push(ranges[i][2]);
+    if (hits.length >= limit) break;
+  }
+  return hits;
 }
 
 async function getIndexedList(file, isV6) {
   if (LOOKUP_CACHE.has(file)) return LOOKUP_CACHE.get(file);
-  const resp = await fetch(`./lists/${file}`);
+  const resp = await fetch(`./lists/${file}?t=${Date.now()}`, { cache: "no-store" });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${file}`);
   const text = await resp.text();
   const ranges = [];
@@ -1105,6 +1133,11 @@ function quickLookup(ip) {
   runIpLookup();
 }
 
+function lookupWithResidential() {
+  document.getElementById("lookup-include-res").checked = true;
+  runIpLookup();
+}
+
 async function runIpLookup() {
   if (!MANIFEST) return;
   const raw = document.getElementById("lookup-input").value;
@@ -1112,22 +1145,22 @@ async function runIpLookup() {
   const resEl = document.getElementById("lookup-results");
   const btn = document.getElementById("lookup-btn");
 
-  const parsed = validateAndParseSingleIP(raw);
+  const parsed = validateAndParseQuery(raw);
   if (!parsed) {
     statusEl.style.display = "block";
-    statusEl.textContent = "Invalid IP address. Enter a valid IPv4 (e.g. 1.1.1.1) or IPv6 (e.g. 2606:4700:4700::1111) address.";
+    statusEl.textContent = "Invalid IP or CIDR. Enter a valid IPv4/CIDR (e.g. 162.159.192.1 or 162.159.192.0/24) or IPv6/CIDR (e.g. 2606:4700:d0::1).";
     resEl.style.display = "none";
     return;
   }
 
-  const bogonHit = bsearchRanges(parsed.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, parsed.val);
-  if (bogonHit) {
+  const bogonHits = findOverlappingRanges(parsed.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, parsed.start, parsed.end, 1);
+  if (bogonHits.length > 0 && !parsed.isCidr) {
     statusEl.style.display = "none";
     resEl.style.display = "block";
     resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);">
       <span class="tag tag-neutral">NON-ROUTABLE / BOGON</span>
-      <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.ip}</span>
-      <span class="muted" style="margin-left:8px;">matches <code>${bogonHit}</code> — stripped from all lists by design.</span>
+      <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+      <span class="muted" style="margin-left:8px;">matches <code>${bogonHits[0]}</code> — stripped from all lists by design.</span>
     </div>`;
     return;
   }
@@ -1141,28 +1174,34 @@ async function runIpLookup() {
   statusEl.style.display = "block";
   resEl.style.display = "none";
   const t0 = performance.now();
-  statusEl.textContent = `Checking ${parsed.ip} across ${keys.length} ${fam.toUpperCase()} lists…`;
+  statusEl.textContent = `Checking ${parsed.query} across ${keys.length} ${fam.toUpperCase()} lists…`;
 
   try {
     const matches = [];
     await Promise.all(keys.map(async k => {
       const ranges = await getIndexedList(map[k].file, parsed.isV6);
-      const cidr = bsearchRanges(ranges, parsed.val);
-      if (cidr) matches.push({ key: k, file: map[k].file, cidr, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST", action: "" } });
+      const hits = findOverlappingRanges(ranges, parsed.start, parsed.end, 5);
+      if (hits.length > 0) {
+        const cidrLabel = hits.length >= 5 ? `${hits.slice(0, 4).join(", ")} (+more)` : hits.join(", ");
+        matches.push({ key: k, file: map[k].file, cidr: cidrLabel, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST", action: "" } });
+      }
     }));
 
     const ms = Math.round(performance.now() - t0);
     const order = { bad: 0, warn: 1, good: 2 };
     matches.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
 
-    statusEl.textContent = `Checked ${keys.length} ${fam.toUpperCase()} lists in ${ms} ms${(!parsed.isV6 && !includeFullRes) ? " (excluding full 7.3 MB residential list; check box above to include)" : ""}.`;
+    statusEl.textContent = `Checked ${keys.length} ${fam.toUpperCase()} lists in ${ms} ms${(!parsed.isV6 && !includeFullRes) ? " (excluding full 7.3 MB residential list)" : ""}.`;
     resEl.style.display = "block";
 
     if (matches.length === 0) {
+      const resHint = (!parsed.isV6 && !includeFullRes)
+        ? ` <button class="btn btn-xs" style="margin-left:8px;" onclick="lookupWithResidential()">Also check full 24h Residential Proxies</button>`
+        : "";
       resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);">
         <span class="tag tag-good"><i class="dot dot-good"></i>NOT LISTED</span>
-        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.ip}</span>
-        <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
+        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+        <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>${resHint}
       </div>`;
     } else {
       const topPosture = matches[0].info.posture;
@@ -1181,12 +1220,12 @@ async function runIpLookup() {
 
       resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid ${v.border};background:${v.bg};margin-bottom:10px;">
         <span class="tag ${v.cls}"><i class="dot ${v.dot}"></i>${v.text}</span>
-        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.ip}</span>
+        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
         <span class="muted" style="margin-left:8px;">matched <b>${matches.length}</b> ${fam.toUpperCase()} list${matches.length === 1 ? "" : "s"}</span>
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
-          <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR</th><th>Recommended Action</th></tr></thead>
+          <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR(s)</th><th>Recommended Action</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>`;
