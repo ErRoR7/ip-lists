@@ -805,11 +805,13 @@ def main() -> None:
     for a, b in ALLOW_BLOCK_PAIRS_V6:
         if a in loaded_v6 and b in loaded_v6:
             entries = count_overlapping_entries_v6(loaded_v6[a], loaded_v6[b])
-            ips = overlap_count_v6(loaded_v6[a], loaded_v6[b])
+            # No overlapping_ips for IPv6: a single /56 scanner range inside a
+            # trusted range makes the address count astronomically large and
+            # meaningless as a published figure. Entries are the useful metric.
             allow_block_overlaps.append(
-                {"allow": a, "block": b, "overlapping_entries": entries, "overlapping_ips": ips}
+                {"allow": a, "block": b, "overlapping_entries": entries}
             )
-            print(f"  {b}: {entries:,} block entries inside {a} ranges ({ips:,} IPv6 addresses)")
+            print(f"  {b}: {entries:,} block entries inside {a} ranges")
 
     # Reference IP Accuracy Scorecard (IPv4 + IPv6)
     scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes)
