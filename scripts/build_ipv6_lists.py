@@ -413,13 +413,31 @@ def main() -> None:
     tier2_v6 = build_tier2_v6(tier1_v6, tier3_v6, vpn_v6, good_bots_v6, ai_bots_v6, private_relay_v6, never_block_v6, statuses)
     scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
 
+    block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + never_block_v6
+    block_guard_v6_warp = subtract_intervals_v6(block_guard_v6, CLOUDFLARE_WARP_V6)
+
     hc_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + force_block_v6),
-        BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + never_block_v6,
+        block_guard_v6,
+    )
+    perim_vpn_v6 = subtract_intervals_v6(
+        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + vpn_v6 + force_block_v6),
+        block_guard_v6_warp,
+    )
+    perim_scanners_v6 = subtract_intervals_v6(
+        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + scanners_v6 + force_block_v6),
+        block_guard_v6,
+    )
+    allow_trusted_v6 = subtract_intervals_v6(
+        collapse_nets_v6(tier1_v6 + good_bots_v6),
+        BOGONS_V6,
     )
 
     outputs = [
         ("block_high_confidence_ipv6.txt", hc_v6),
+        ("block_perimeter_plus_vpn_ipv6.txt", perim_vpn_v6),
+        ("block_perimeter_plus_scanners_ipv6.txt", perim_scanners_v6),
+        ("allow_trusted_all_ipv6.txt", allow_trusted_v6),
         ("malware_threats_ipv6.txt", malware_v6),
         ("dc_tier3_low_reputability_ipv6.txt", tier3_v6),
         ("tor_exit_nodes_ipv6.txt", tor_v6),

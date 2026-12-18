@@ -142,6 +142,34 @@ LIST_POLICIES: dict[str, dict] = {
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 3.0,
     },
+    "block_strict_perimeter_ipv4": {
+        "min_entries": 1000,
+        "min_prefixlen": 14,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.60,
+        "max_spike_ratio": 3.0,
+    },
+    "block_perimeter_plus_vpn_ipv4": {
+        "min_entries": 1000,
+        "min_prefixlen": 14,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.60,
+        "max_spike_ratio": 3.0,
+    },
+    "block_perimeter_plus_scanners_ipv4": {
+        "min_entries": 1000,
+        "min_prefixlen": 14,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.60,
+        "max_spike_ratio": 3.0,
+    },
+    "allow_trusted_all_ipv4": {
+        "min_entries": 500,
+        "min_prefixlen": 8,
+        "enforce_never_block": False,
+        "max_drop_ratio": 0.40,
+        "max_spike_ratio": 2.5,
+    },
 }
 
 EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [

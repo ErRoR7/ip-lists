@@ -4,12 +4,13 @@ build_presets.py
 1. Runs the final cross-list hygiene pass on dc_tier2_medium_questionable.txt
    so it has 0% overlap with Tier 1, Tier 3, Pure VPNs, Good Bots, AI Bots,
    and iCloud Private Relay.
-2. Builds pre-merged, pre-collapsed firewall/EDL preset lists:
-   - block_high_confidence_ipv4.txt:
-       Union of dc_tier3_low_reputability + malware_threats + tor_exit_nodes
-       + config/force_block.txt, strictly minus BOGONS, NEVER_BLOCK_STATIC,
-       good_bots_ipv4, and config/never_block.txt.
-       Designed to fit cleanly inside a single 50k EDL cap.
+2. Builds pre-merged, pre-collapsed auto-updating firewall/EDL preset bundles:
+   - block_high_confidence_ipv4.txt      (Tier 3 + Malware + Tor)
+   - block_strict_perimeter_ipv4.txt     (Tier 3 + Malware + Tor + Bad Bots)
+   - block_perimeter_plus_vpn_ipv4.txt   (Tier 3 + Malware + Tor + Bad Bots + Pure VPNs)
+   - block_perimeter_plus_scanners_ipv4.txt (Tier 3 + Malware + Tor + Bad Bots + Internet Scanners)
+   - allow_trusted_all_ipv4.txt          (Tier 1 Critical Infra + Good Bots)
+3. Builds lists/siem_enrichment_ipv4.csv for single-table SIEM lookups.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
+    CLOUDFLARE_WARP_INGRESS,
     NEVER_BLOCK_STATIC,
     TOTAL_IPV4,
     atomic_write_list,
@@ -49,6 +51,8 @@ def main() -> None:
     good_bots = load_list_file(os.path.join(out_dir, "good_bots_ipv4.txt"))
     ai_bots = load_list_file(os.path.join(out_dir, "ai_bots_ipv4.txt"))
     malware = load_list_file(os.path.join(out_dir, "malware_threats_ipv4.txt"))
+    bad_bots = load_list_file(os.path.join(out_dir, "bad_bots_ipv4.txt"))
+    scanners = load_list_file(os.path.join(out_dir, "internet_scanners_ipv4.txt"))
     private_relay = load_list_file(os.path.join(out_dir, "icloud_private_relay_ipv4.txt"))
 
     # 1. Final Tier 2 hygiene pass: ensure 0% overlap with Tier 1, Tier 3, VPNs, Bots, Private Relay
@@ -66,25 +70,48 @@ def main() -> None:
             f"(0 overlap with Tier1/Tier3/VPN/Bots/PrivateRelay)"
         )
 
-    # 2. Build block_high_confidence_ipv4.txt (Tier 3 + Malware + Tor + force_block)
-    hc_raw = collapse_nets(tier3 + malware + tor + force_block)
-    hc_clean = subtract_intervals(
-        hc_raw,
-        BOGONS + NEVER_BLOCK_STATIC + never_block + good_bots,
-    )
-    if not hc_clean:
-        raise RuntimeError("Refusing to write empty block_high_confidence_ipv4.txt")
+    # 2. Pre-built Auto-Updating Firewall Bundles (IPv4)
+    block_guard = BOGONS + NEVER_BLOCK_STATIC + never_block + good_bots
+    block_guard_with_warp = subtract_intervals(block_guard, CLOUDFLARE_WARP_INGRESS)
 
-    hc_path = os.path.join(out_dir, "block_high_confidence_ipv4.txt")
-    atomic_write_list(hc_path, hc_clean)
-    hc_ips = sum(n.num_addresses for n in hc_clean)
-    print("\n=== PRESET: BLOCK HIGH CONFIDENCE ===")
-    print(f"  File:         {os.path.basename(hc_path)} ({os.path.getsize(hc_path) / 1024:,.1f} KB)")
-    print(f"  Entries:      {len(hc_clean):,} (0.0% bloat)")
-    print(f"  Unique IPv4s: {hc_ips:,} ({hc_ips / TOTAL_IPV4 * 100:.4f}% of IPv4)")
-    print(f"  Good-bot ov:  {overlap_count(hc_clean, good_bots):,} IPs")
+    bundles = [
+        (
+            "block_high_confidence_ipv4.txt",
+            "High-Confidence Block (Tier 3 + Malware + Tor)",
+            subtract_intervals(collapse_nets(tier3 + malware + tor + force_block), block_guard),
+        ),
+        (
+            "block_strict_perimeter_ipv4.txt",
+            "Strict Perimeter (Tier 3 + Malware + Tor + Bad Bots)",
+            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + force_block), block_guard),
+        ),
+        (
+            "block_perimeter_plus_vpn_ipv4.txt",
+            "Strict Perimeter + Pure VPNs",
+            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + vpns + force_block), block_guard_with_warp),
+        ),
+        (
+            "block_perimeter_plus_scanners_ipv4.txt",
+            "Strict Perimeter + Internet Scanners",
+            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + scanners + force_block), block_guard),
+        ),
+        (
+            "allow_trusted_all_ipv4.txt",
+            "Trusted Allowlist (Tier 1 + Good Bots)",
+            subtract_intervals(collapse_nets(tier1 + good_bots), BOGONS),
+        ),
+    ]
 
-    # 3. Build unified SIEM enrichment CSV (single-table lookup for Sentinel/Splunk/Elastic)
+    print("\n=== PRE-BUILT IPv4 BUNDLES ===")
+    for fname, label, nets in bundles:
+        if not nets:
+            raise RuntimeError(f"Refusing to write empty bundle: {fname}")
+        path = os.path.join(out_dir, fname)
+        atomic_write_list(path, nets)
+        ips = sum(n.num_addresses for n in nets)
+        print(f"  {fname:40} entries={len(nets):7,} ips={ips:11,} ({os.path.getsize(path) / 1024:,.1f} KB)")
+
+    # 3. Build unified SIEM enrichment CSV (single-table lookup for Sentinel/Splunk/Exabeam/Elastic)
     siem_specs = [
         ("malware_threats_ipv4.txt", "malware_c2", "critical", "block", "malware_threats_ipv4"),
         ("dc_tier3_low_reputability.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability"),
