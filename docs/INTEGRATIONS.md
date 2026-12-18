@@ -1,0 +1,105 @@
+# Firewall, Router & SIEM Integration Guide
+
+All lists are plain-text CIDRs (1 entry per line, no comments, no blank lines, 0% overlap/bloat) served directly from GitHub `main`.
+
+> **Quick-start URL for most firewalls & home routers (block on sight, ~34k entries):**
+> `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt`
+
+---
+
+## 1. UniFi Network (Home & SMB Gateways)
+
+UniFi gateways support up to **100,000 entries** per IP list, so `block_high_confidence_ipv4.txt` (~34k), `ultimate_vpn_ipv4.txt` (~27k), `tor_exit_nodes_ipv4.txt` (~780), and `residential_proxies_top100k_ipv4.txt` (~100k) all fit cleanly.
+
+1. Open **UniFi Network** -> **Settings** -> **Profiles** -> **IP Groups** (or **Security** -> **Traffic & Firewall Rules** -> **External / Dynamic IP Lists** depending on UniFi OS version).
+2. Create a new **IP Address / Subnet List** and point it to:
+   - **Recommended Blocklist:** `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt`
+   - **Optional (VPNs):** `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/ultimate_vpn_ipv4.txt`
+   - **Optional (Scanners / Log Noise):** `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/internet_scanners_ipv4.txt`
+3. Set refresh interval to **6 hours** (or **Daily**).
+4. Create two Firewall Rules (**Internet In** -> Source = List -> **Drop**; **Internet Out** -> Destination = List -> **Drop**).
+
+---
+
+## 2. Palo Alto Networks (PAN-OS EDL)
+
+- **PA-400 / PA-800 / PA-1400 / VM-Series (50k EDL cap):** Use `block_high_confidence_ipv4.txt` (~34k entries) for combined Tier 3 + Malware + Tor in a single EDL.
+- **PA-3400 / PA-5400 / PA-7500 (150k EDL cap):** You can combine `block_high_confidence_ipv4.txt`, `ultimate_vpn_ipv4.txt`, `bad_bots_ipv4.txt`, and `internet_scanners_ipv4.txt`.
+
+1. Go to **Objects** -> **External Dynamic Lists** -> **Add**.
+2. **Type:** `IP List`
+3. **Source:** `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt`
+4. **Certificate Profile:** Select a profile trusting GitHub's root CA (DigiCert / Sectigo).
+5. **Check for Updates:** `Hourly` or `Every 6 Hours`.
+6. Reference the EDL in **Policies** -> **Security** (inbound Source = EDL -> Deny; outbound Destination = EDL -> Deny).
+7. For IPv6 policies, add separate EDLs pointing to `lists/ipv6/*_ipv6.txt`.
+
+---
+
+## 3. OPNsense / pfSense (URL Table Aliases)
+
+1. Go to **Firewall** -> **Aliases** -> **Add**.
+2. **Type:** `URL Table (IPs)`
+3. **Refresh Frequency:** `0.25` days (6 hours) or `1` day.
+4. **Content:** Paste one or more IPv4 raw URLs (keep IPv4 and IPv6 in separate aliases!).
+5. Apply in **Firewall** -> **Rules** -> **WAN** (Action: `Block`, Source: your alias).
+
+---
+
+## 4. FortiGate (External Threat Feeds)
+
+1. Go to **Security Fabric** -> **External Connectors** -> **Create New** -> **IP Address**.
+2. **URI of external resource:** `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt`
+3. **Refresh Rate:** `360` minutes (6 hours).
+4. Use the Threat Feed object as Source/Destination in Firewall Policies (Action: `DENY`).
+
+---
+
+## 5. Microsoft Sentinel (KQL — Unified SIEM Enrichment)
+
+Instead of loading 14 separate files, query [`lists/siem_enrichment_ipv4.csv`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv) in one lookup:
+
+```kql
+let IpIntel = externaldata(cidr:string, category:string, risk:string, recommended_action:string, list_name:string)
+    [@"https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv"]
+    with (format="csv", ignoreFirstRecord=true);
+CommonSecurityLog
+| where TimeGenerated > ago(24h)
+| evaluate ipv4_lookup(IpIntel, SourceIP, cidr, return_unmatched=false)
+| summarize Hits=count() by SourceIP, category, risk, recommended_action, list_name
+| order by Hits desc
+```
+
+---
+
+## 6. Splunk (SPL — Unified CIDR Lookup)
+
+1. Download `lists/siem_enrichment_ipv4.csv` into `$SPLUNK_HOME/etc/apps/<app>/lookups/ip_lists_enrichment.csv` on a 6-hour cron (or via TA/modular input).
+2. Configure `transforms.conf` with `match_type = CIDR(cidr)`:
+
+```ini
+[ip_lists_enrichment]
+filename = ip_lists_enrichment.csv
+match_type = CIDR(cidr)
+```
+
+3. Enrich any index in SPL:
+
+```spl
+index=firewall earliest=-24h
+| lookup ip_lists_enrichment cidr AS src_ip OUTPUT category risk recommended_action list_name
+| where isnotnull(category)
+| stats count by src_ip, category, risk, recommended_action
+| sort -count
+```
+
+---
+
+## 7. Checksum Verification
+
+Every automated run publishes SHA-256 checksums in both [`lists/SHA256SUMS.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/SHA256SUMS.txt) and [`lists/manifest.json`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/manifest.json).
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```

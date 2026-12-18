@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
 scripts/validate_and_score.py
-1. Validates every IPv4 list (format, strict sorting, 0% CIDR bloat, 0 bogons,
-   never_block compliance, max-prefix cap, and delta circuit breakers vs previous
-   committed lists).
+1. Validates every IPv4 and IPv6 list (strict CIDR format, strict sorting, 0%
+   CIDR bloat, 0 bogons, never_block compliance, max-prefix cap, and delta
+   circuit breakers vs previous committed lists).
 2. Promotes only validated lists from --staging into --target (keeping the last
    known-good file in --target if a circuit breaker trips).
-3. Runs the Reference IP Accuracy Scorecard (static overblock/underblock anchors
-   plus optional live DNS probes).
-4. Writes lists/manifest.json with checksums, stats, source health, and scorecard.
+3. Runs the Reference IP Accuracy Scorecard (IPv4 + IPv6 static anchors +
+   optional live DNS probes).
+4. Tracks consecutive source failures across runs, writes lists/SHA256SUMS.txt,
+   and writes lists/manifest.json.
 """
 
 from __future__ import annotations
@@ -27,21 +28,19 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
+    BOGONS_V6,
     TOTAL_IPV4,
     IntervalIndex,
+    IntervalIndexV6,
     collapse_nets,
+    collapse_nets_v6,
     config_path,
     load_overrides,
     overlap_count,
+    overlap_count_v6,
     sha256_file,
 )
 
-# Per-list safety policies:
-#   min_entries: minimum allowed CIDR count (prevents empty/truncated overwrites)
-#   min_prefixlen: broadest allowed CIDR prefix (e.g., 16 rejects /15../0)
-#   enforce_never_block: must have 0 overlap with config/never_block.txt
-#   max_drop_ratio: max allowed fractional drop vs previous list (e.g., 0.50 = 50% drop)
-#   max_spike_ratio: max allowed multiplier vs previous list (e.g., 3.0 = 3x entries)
 LIST_POLICIES: dict[str, dict] = {
     "dc_tier1_high_credibility": {
         "min_entries": 500,
@@ -167,7 +166,6 @@ EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
 
 
 def parse_strict_list(path: str) -> tuple[list[ipaddress.IPv4Network], int]:
-    """Parse a list file strictly (no comments, no blank lines, no IPv6, strict CIDR)."""
     nets: list[ipaddress.IPv4Network] = []
     bad_lines = 0
     with open(path, encoding="utf-8") as f:
@@ -178,6 +176,22 @@ def parse_strict_list(path: str) -> tuple[list[ipaddress.IPv4Network], int]:
                 continue
             try:
                 nets.append(ipaddress.IPv4Network(s, strict=True))
+            except ValueError:
+                bad_lines += 1
+    return nets, bad_lines
+
+
+def parse_strict_list_v6(path: str) -> tuple[list[ipaddress.IPv6Network], int]:
+    nets: list[ipaddress.IPv6Network] = []
+    bad_lines = 0
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            s = line.rstrip("\r\n")
+            if not s or s != s.strip() or "#" in s or ":" not in s:
+                bad_lines += 1
+                continue
+            try:
+                nets.append(ipaddress.IPv6Network(s, strict=True))
             except ValueError:
                 bad_lines += 1
     return nets, bad_lines
@@ -219,7 +233,6 @@ def validate_single_list(
     if "max_entries" in policy and len(nets) > policy["max_entries"]:
         errors.append(f"entry count {len(nets):,} > max {policy['max_entries']:,}")
 
-    # Fast check for strict sorting + 0% bloat without redundant full-sort if already sorted
     is_sorted = all(nets[i] < nets[i + 1] for i in range(len(nets) - 1)) if len(nets) > 1 else True
     if not is_sorted:
         errors.append("list is not strictly sorted")
@@ -243,7 +256,6 @@ def validate_single_list(
     if collapsed and min_pl < policy["min_prefixlen"]:
         errors.append(f"overly broad CIDR /{min_pl} < allowed /{policy['min_prefixlen']}")
 
-    # Delta circuit breaker vs previously committed list
     if check_delta and prev_path and os.path.exists(prev_path) and nets:
         prev_nets, _ = parse_strict_list(prev_path)
         prev_n = len(prev_nets)
@@ -280,8 +292,62 @@ def validate_single_list(
     return len(errors) == 0, errors, meta, collapsed
 
 
+def validate_single_list_v6(
+    name: str,
+    path: str,
+    prev_path: str | None,
+    check_delta: bool = True,
+) -> tuple[bool, list[str], dict, list[ipaddress.IPv6Network]]:
+    errors: list[str] = []
+    nets, bad_lines = parse_strict_list_v6(path)
+    if bad_lines > 0:
+        errors.append(f"{bad_lines} malformed/non-strict IPv6 line(s)")
+    if not nets:
+        errors.append("empty IPv6 list")
+
+    is_sorted = all(nets[i] < nets[i + 1] for i in range(len(nets) - 1)) if len(nets) > 1 else True
+    if not is_sorted:
+        errors.append("IPv6 list is not strictly sorted")
+
+    collapsed = collapse_nets_v6(nets) if nets else []
+    bloat = len(nets) - len(collapsed)
+    if bloat != 0:
+        errors.append(f"IPv6 CIDR bloat detected: {bloat:,}")
+
+    bogon_ov = overlap_count_v6(collapsed, BOGONS_V6) if collapsed else 0
+    if bogon_ov > 0:
+        errors.append(f"IPv6 bogon overlap detected: {bogon_ov} addresses")
+
+    min_pl = min((n.prefixlen for n in collapsed), default=128)
+    if check_delta and prev_path and os.path.exists(prev_path) and nets:
+        prev_nets, _ = parse_strict_list_v6(prev_path)
+        prev_n = len(prev_nets)
+        if prev_n >= 10:
+            drop_ratio = (prev_n - len(nets)) / prev_n
+            spike_ratio = len(nets) / prev_n
+            if drop_ratio > 0.65:
+                errors.append(f"IPv6 circuit breaker: dropped {drop_ratio * 100:.1f}% ({prev_n:,} -> {len(nets):,})")
+            if spike_ratio > 3.5:
+                errors.append(f"IPv6 circuit breaker: spiked {spike_ratio:.2f}x ({prev_n:,} -> {len(nets):,})")
+
+    meta = {
+        "file": f"ipv6/{os.path.basename(path)}",
+        "entries": len(nets),
+        "size_bytes": os.path.getsize(path),
+        "sha256": sha256_file(path),
+        "broadest_cidr": f"/{min_pl}" if collapsed else "n/a",
+        "bloat": bloat,
+        "bogon_overlap": bogon_ov,
+        "edl_cap": edl_badge(len(nets)),
+        "valid": len(errors) == 0,
+        "errors": errors,
+    }
+    return len(errors) == 0, errors, meta, collapsed
+
+
 def run_scorecard(
     loaded_lists: dict[str, list[ipaddress.IPv4Network]],
+    loaded_v6: dict[str, list[ipaddress.IPv6Network]],
     live_probes: bool = False,
 ) -> dict:
     ref_path = config_path("reference_ips.json")
@@ -291,11 +357,11 @@ def run_scorecard(
     indices = {name: IntervalIndex(nets) for name, nets in loaded_lists.items()}
     all_list_names = sorted(indices.keys())
 
+    indices_v6 = {name: IntervalIndexV6(nets) for name, nets in loaded_v6.items()}
+    all_v6_names = sorted(indices_v6.keys())
+
     anchor_results = []
-    fp_checks = 0
-    fp_hits = 0
-    tp_checks = 0
-    tp_hits = 0
+    fp_checks = fp_hits = tp_checks = tp_hits = 0
 
     for anchor in ref.get("static_anchors", []):
         ip = anchor["ip"]
@@ -321,6 +387,32 @@ def run_scorecard(
                 "overblocked": overblocked,
             }
         )
+
+    if indices_v6:
+        for anchor in ref.get("static_anchors_v6", []):
+            ip = anchor["ip"]
+            must_be_in = [n for n in anchor.get("must_be_in", []) if n in indices_v6]
+            raw_not_in = anchor.get("must_not_be_in", [])
+            must_not_be_in = all_v6_names if raw_not_in == ["*"] else [n for n in raw_not_in if n in indices_v6]
+
+            missed = [n for n in must_be_in if not indices_v6[n].contains(ip)]
+            overblocked = [n for n in must_not_be_in if indices_v6[n].contains(ip)]
+
+            tp_checks += len(must_be_in)
+            tp_hits += len(must_be_in) - len(missed)
+            fp_checks += len(must_not_be_in)
+            fp_hits += len(overblocked)
+
+            anchor_results.append(
+                {
+                    "name": anchor["name"],
+                    "ip": ip,
+                    "category": anchor["category"],
+                    "passed": len(missed) == 0 and len(overblocked) == 0,
+                    "missed": missed,
+                    "overblocked": overblocked,
+                }
+            )
 
     live_results: dict[str, dict] = {}
     if live_probes:
@@ -363,36 +455,72 @@ def run_scorecard(
     }
 
 
-def load_source_reports(report_dir: str) -> list[dict]:
+def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[dict], list[dict]]:
     if not report_dir or not os.path.isdir(report_dir):
-        return []
+        return [], []
+    prev_streaks: dict[str, int] = {}
+    if os.path.exists(prev_manifest_path):
+        try:
+            prev = json.load(open(prev_manifest_path, encoding="utf-8"))
+            for s in prev.get("sources", []):
+                prev_streaks[s["name"]] = int(s.get("consecutive_failures", 0))
+        except Exception:
+            pass
+
     sources: list[dict] = []
+    persistent: list[dict] = []
     for p in sorted(glob.glob(os.path.join(report_dir, "*.json"))):
         try:
             with open(p, encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, list):
-                    sources.extend(data)
+                    for s in data:
+                        streak = 0 if s.get("ok") else prev_streaks.get(s["name"], 0) + 1
+                        s["consecutive_failures"] = streak
+                        sources.append(s)
+                        if streak >= 3:
+                            persistent.append(s)
         except Exception as e:
             print(f"[WARN] Could not read report {p}: {e}", file=sys.stderr)
-    return sources
+    return sources, persistent
+
+
+def write_sha256sums(target_dir: str) -> None:
+    entries: list[tuple[str, str]] = []
+    for p in sorted(glob.glob(os.path.join(target_dir, "*.txt"))):
+        fname = os.path.basename(p)
+        if fname == "SHA256SUMS.txt":
+            continue
+        entries.append((sha256_file(p), fname))
+    siem_csv = os.path.join(target_dir, "siem_enrichment_ipv4.csv")
+    if os.path.exists(siem_csv):
+        entries.append((sha256_file(siem_csv), "siem_enrichment_ipv4.csv"))
+    for p in sorted(glob.glob(os.path.join(target_dir, "ipv6", "*.txt"))):
+        entries.append((sha256_file(p), f"ipv6/{os.path.basename(p)}"))
+    out = os.path.join(target_dir, "SHA256SUMS.txt")
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        for digest, rel in entries:
+            f.write(f"{digest}  {rel}\n")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Validate IP lists, enforce circuit breakers, and run scorecard.")
-    parser.add_argument("--staging", default="", help="Staging directory of newly built lists to validate & promote")
+    parser = argparse.ArgumentParser(description="Validate IPv4/IPv6 lists, enforce circuit breakers, and run scorecard.")
+    parser.add_argument("--staging", default="", help="Staging directory of newly built lists")
     parser.add_argument("--target", default="lists", help="Target directory of committed lists")
-    parser.add_argument("--report-dir", default="", help="Directory containing per-script source health JSONs")
+    parser.add_argument("--report-dir", default="", help="Directory containing source health JSONs")
     parser.add_argument("--promote", action="store_true", help="Promote validated lists from --staging into --target")
     parser.add_argument("--live-probes", action="store_true", help="Run live DNS recall probes in scorecard")
-    parser.add_argument("--no-delta", action="store_true", help="Skip delta circuit-breaker checks (e.g., first v2 migration)")
+    parser.add_argument("--no-delta", action="store_true", help="Skip delta circuit-breaker checks")
     parser.add_argument("--strict-ci", action="store_true", help="Exit non-zero if any validation or scorecard check fails")
     args = parser.parse_args()
 
     never_block = load_overrides("never_block.txt")
     src_dir = args.staging if args.staging else args.target
 
-    list_files = sorted(glob.glob(os.path.join(src_dir, "*.txt")))
+    list_files = [
+        p for p in sorted(glob.glob(os.path.join(src_dir, "*.txt")))
+        if os.path.basename(p) != "SHA256SUMS.txt"
+    ]
     if not list_files:
         print(f"[ERROR] No .txt list files found in {src_dir}", file=sys.stderr)
         sys.exit(1)
@@ -401,7 +529,7 @@ def main() -> None:
     loaded_final: dict[str, list[ipaddress.IPv4Network]] = {}
     breakers_tripped: list[str] = []
 
-    print("=== VALIDATION & CIRCUIT-BREAKER AUDIT ===")
+    print("=== IPv4 VALIDATION & CIRCUIT-BREAKER AUDIT ===")
     for path in list_files:
         fname = os.path.basename(path)
         name = fname.replace(".txt", "")
@@ -427,19 +555,13 @@ def main() -> None:
                 breakers_tripped.append(f"{fname}: {'; '.join(errors)}")
                 print(f"  [TRIP] {fname:38} -> {'; '.join(errors)}", file=sys.stderr)
                 if os.path.exists(dest_path):
-                    # Keep previous known-good file and compute its metadata
                     _, _, prev_meta, prev_collapsed = validate_single_list(
-                        name=name,
-                        path=dest_path,
-                        prev_path=None,
-                        never_block=never_block,
-                        check_delta=False,
+                        name=name, path=dest_path, prev_path=None, never_block=never_block, check_delta=False
                     )
                     prev_meta["circuit_breaker"] = "tripped_kept_previous"
                     prev_meta["breaker_reason"] = "; ".join(errors)
                     meta = prev_meta
                     loaded_final[name] = prev_collapsed
-                    print(f"         Kept previous known-good {fname} ({prev_meta['entries']:,} entries)", file=sys.stderr)
                 else:
                     meta["circuit_breaker"] = "tripped_no_previous"
                     loaded_final[name] = collapsed
@@ -453,6 +575,63 @@ def main() -> None:
 
         manifest_lists[name] = meta
 
+    # Promote SIEM CSV if present in staging
+    if args.promote and args.staging:
+        siem_src = os.path.join(args.staging, "siem_enrichment_ipv4.csv")
+        if os.path.exists(siem_src):
+            shutil.copy2(siem_src, os.path.join(args.target, "siem_enrichment_ipv4.csv"))
+
+    # IPv6 Validation & Promotion
+    manifest_v6: dict[str, dict] = {}
+    loaded_v6: dict[str, list[ipaddress.IPv6Network]] = {}
+    v6_files = sorted(glob.glob(os.path.join(src_dir, "ipv6", "*.txt")))
+    if v6_files:
+        print("\n=== IPv6 VALIDATION & CIRCUIT-BREAKER AUDIT ===")
+        for path in v6_files:
+            fname = os.path.basename(path)
+            name = fname.replace(".txt", "")
+            prev_path = os.path.join(args.target, "ipv6", fname) if args.staging else None
+
+            ok, errors, meta, collapsed_v6 = validate_single_list_v6(
+                name=name,
+                path=path,
+                prev_path=prev_path,
+                check_delta=(not args.no_delta and bool(args.staging)),
+            )
+
+            if args.promote and args.staging:
+                dest_dir = os.path.join(args.target, "ipv6")
+                os.makedirs(dest_dir, exist_ok=True)
+                dest_path = os.path.join(dest_dir, fname)
+                if ok:
+                    shutil.copy2(path, dest_path)
+                    meta["circuit_breaker"] = "ok"
+                    loaded_v6[name] = collapsed_v6
+                    print(f"  [PASS] ipv6/{fname:34} entries={meta['entries']:6,} bloat=0")
+                else:
+                    breakers_tripped.append(f"ipv6/{fname}: {'; '.join(errors)}")
+                    print(f"  [TRIP] ipv6/{fname:34} -> {'; '.join(errors)}", file=sys.stderr)
+                    if os.path.exists(dest_path):
+                        _, _, prev_meta, prev_c = validate_single_list_v6(
+                            name=name, path=dest_path, prev_path=None, check_delta=False
+                        )
+                        prev_meta["circuit_breaker"] = "tripped_kept_previous"
+                        prev_meta["breaker_reason"] = "; ".join(errors)
+                        meta = prev_meta
+                        loaded_v6[name] = prev_c
+                    else:
+                        meta["circuit_breaker"] = "tripped_no_previous"
+                        loaded_v6[name] = collapsed_v6
+            else:
+                meta["circuit_breaker"] = "ok" if ok else "failed"
+                loaded_v6[name] = collapsed_v6
+                tag = "PASS" if ok else "FAIL"
+                print(f"  [{tag}] ipv6/{fname:34} entries={meta['entries']:6,} bloat={meta['bloat']}")
+                if not ok:
+                    breakers_tripped.append(f"ipv6/{fname}: {'; '.join(errors)}")
+
+            manifest_v6[name] = meta
+
     # Cross-list mutual exclusivity audit
     print("\n=== CROSS-LIST EXCLUSIVITY AUDIT ===")
     exclusivity: list[dict] = []
@@ -465,51 +644,44 @@ def main() -> None:
     passed_ex = sum(1 for e in exclusivity if e["passed"])
     print(f"  Mutual exclusivity pairs passed: {passed_ex}/{len(exclusivity)}")
 
-    # Reference IP Accuracy Scorecard
-    scorecard = run_scorecard(loaded_final, live_probes=args.live_probes)
+    # Reference IP Accuracy Scorecard (IPv4 + IPv6)
+    scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes)
     print("\n=== REFERENCE IP ACCURACY SCORECARD ===")
-    print(
-        f"  Static anchors:   {scorecard['static_anchors_passed']}/{scorecard['static_anchors_total']} passed"
-    )
-    print(
-        f"  Anchor recall:    {scorecard['recall_hits']}/{scorecard['recall_checks']} ({scorecard['recall_pct']}%)"
-    )
-    print(
-        f"  Overblock FPs:    {scorecard['overblock_fps']}/{scorecard['overblock_checks']} ({scorecard['overblock_fp_pct']}%)"
-    )
+    print(f"  Static anchors:   {scorecard['static_anchors_passed']}/{scorecard['static_anchors_total']} passed")
+    print(f"  Anchor recall:    {scorecard['recall_hits']}/{scorecard['recall_checks']} ({scorecard['recall_pct']}%)")
+    print(f"  Overblock FPs:    {scorecard['overblock_fps']}/{scorecard['overblock_checks']} ({scorecard['overblock_fp_pct']}%)")
     for a in scorecard["anchors"]:
         if not a["passed"]:
             print(f"  [MISS/FP] {a['name']} ({a['ip']}): missed={a['missed']} overblocked={a['overblocked']}", file=sys.stderr)
 
-    if scorecard["live_dns_probes"]:
-        print("\n=== LIVE VPN DNS RECALL PROBES ===")
-        for list_name, provs in scorecard["live_dns_probes"].items():
-            for prov, st in provs.items():
-                pct = f"{st['recall_pct']}%" if st["recall_pct"] is not None else "n/a"
-                print(f"  {prov:14}: {st['hits']:2}/{st['resolved']:2} ({pct})")
+    manifest_path = os.path.join(args.target, "manifest.json")
+    sources, persistent_failures = load_source_reports(args.report_dir, manifest_path)
 
-    sources = load_source_reports(args.report_dir)
+    if args.promote:
+        write_sha256sums(args.target)
+
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "lists": manifest_lists,
+        "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
         "scorecard": scorecard,
         "sources": sources,
+        "persistent_source_failures": [s["name"] for s in persistent_failures],
         "circuit_breakers_tripped": breakers_tripped,
     }
 
-    manifest_path = os.path.join(args.target, "manifest.json")
     os.makedirs(args.target, exist_ok=True)
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
     print(f"\nWrote {manifest_path}")
 
-    # Export GitHub Actions output if running in CI
     gh_out = os.environ.get("GITHUB_OUTPUT")
     if gh_out:
         with open(gh_out, "a", encoding="utf-8") as f:
             f.write(f"circuit_breaker_tripped={'true' if breakers_tripped else 'false'}\n")
+            f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
             f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
 
     if args.strict_ci:

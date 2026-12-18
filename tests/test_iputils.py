@@ -135,5 +135,32 @@ class TestCircuitBreakers(unittest.TestCase):
             self.assertTrue(any("circuit breaker" in e for e in errs_trip))
 
 
+class TestIPv6Utils(unittest.TestCase):
+    def test_ipv6_collapse_and_warp_carveout(self) -> None:
+        from lib.iputils import (
+            BOGONS_V6,
+            CLOUDFLARE_WARP_V6,
+            IntervalIndexV6,
+            collapse_nets_v6,
+            subtract_intervals_v6,
+        )
+
+        # Two adjacent /48s collapse to /47
+        collapsed = collapse_nets_v6(CLOUDFLARE_WARP_V6)
+        self.assertEqual(collapsed, [ipaddress.IPv6Network("2606:4700:d0::/47")])
+
+        # Carving WARP v6 out of Cloudflare's 2606:4700::/32 preserves WARP v6
+        cf_v6 = [ipaddress.IPv6Network("2606:4700::/32")]
+        excl = subtract_intervals_v6(cf_v6 + BOGONS_V6, CLOUDFLARE_WARP_V6)
+        vpn_v6 = subtract_intervals_v6(
+            CLOUDFLARE_WARP_V6 + [ipaddress.IPv6Network("fe80::1/128")],
+            excl,
+        )
+        idx = IntervalIndexV6(vpn_v6)
+        self.assertTrue(idx.contains("2606:4700:d0::1"))
+        self.assertFalse(idx.contains("2606:4700:4700::1111"))
+        self.assertFalse(idx.contains("fe80::1"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -72,21 +72,30 @@ jobs:
             echo "No changes to commit."
           fi
 
-      - name: Alert if a circuit breaker tripped
-        if: steps.pipeline.outputs.circuit_breaker_tripped == 'true'
+      - name: Alert if a circuit breaker tripped or a source failed 3+ runs in a row
+        if: steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BODY=$(python3 -c '
           import json
           m = json.load(open("lists/manifest.json"))
-          lines = ["One or more anti-poisoning circuit breakers tripped during the scheduled refresh. Affected lists kept their previous known-good versions:", ""]
-          for item in m.get("circuit_breakers_tripped", []):
-              lines.append(f"- `{item}`")
-          lines.append("")
+          lines = ["Automated alert from the scheduled IP list refresh:", ""]
+          cb = m.get("circuit_breakers_tripped", [])
+          if cb:
+              lines.append("### Circuit Breakers Tripped (previous known-good lists preserved)")
+              for item in cb:
+                  lines.append(f"- `{item}`")
+              lines.append("")
+          pf = m.get("persistent_source_failures", [])
+          if pf:
+              lines.append("### Persistent Upstream Source Failures (3+ consecutive runs)")
+              for item in pf:
+                  lines.append(f"- `{item}`")
+              lines.append("")
           lines.append(f"Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
           print("\n".join(lines))
           ')
           gh issue create \
-            --title "Circuit breaker tripped during IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))" \
+            --title "IP list pipeline alert ($(date -u +'%Y-%m-%d %H:%M UTC'))" \
             --body "$BODY" || true

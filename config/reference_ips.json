@@ -250,6 +250,67 @@
       "must_not_be_in": ["*"]
     }
   ],
+  "static_anchors_v6": [
+    {
+      "name": "Cloudflare DNS IPv6",
+      "ip": "2606:4700:4700::1111",
+      "category": "public_dns_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": [
+        "dc_tier3_low_reputability_ipv6",
+        "tor_exit_nodes_ipv6",
+        "ultimate_vpn_ipv6",
+        "internet_scanners_ipv6"
+      ]
+    },
+    {
+      "name": "Google Public DNS IPv6",
+      "ip": "2001:4860:4860::8888",
+      "category": "public_dns_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": [
+        "dc_tier3_low_reputability_ipv6",
+        "tor_exit_nodes_ipv6",
+        "ultimate_vpn_ipv6",
+        "internet_scanners_ipv6"
+      ]
+    },
+    {
+      "name": "Cloudflare WARP IPv6",
+      "ip": "2606:4700:d0::1",
+      "category": "vpn_warp_v6",
+      "must_be_in": ["ultimate_vpn_ipv6"],
+      "must_not_be_in": ["tor_exit_nodes_ipv6", "good_bots_ipv6"]
+    },
+    {
+      "name": "IPv6 Loopback (::1)",
+      "ip": "::1",
+      "category": "bogon_v6",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    },
+    {
+      "name": "IPv6 Link-Local (fe80::1)",
+      "ip": "fe80::1",
+      "category": "bogon_v6",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    },
+    {
+      "name": "IPv6 ULA (fc00::1)",
+      "ip": "fc00::1",
+      "category": "bogon_v6",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    },
+    {
+      "name": "IPv6 Documentation (2001:db8::1)",
+      "ip": "2001:db8::1",
+      "category": "bogon_v6",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    }
+  ],
   "live_dns_probes": {
     "ultimate_vpn_ipv4": {
       "ExpressVPN": [

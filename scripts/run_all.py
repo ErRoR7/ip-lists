@@ -53,8 +53,14 @@ def main() -> None:
         # if a single upstream builder fails.
         if os.path.isdir(args.target):
             for fname in os.listdir(args.target):
-                if fname.endswith(".txt"):
+                if fname.endswith(".txt") and fname != "SHA256SUMS.txt":
                     shutil.copy2(os.path.join(args.target, fname), os.path.join(staging, fname))
+            v6_target = os.path.join(args.target, "ipv6")
+            if os.path.isdir(v6_target):
+                os.makedirs(os.path.join(staging, "ipv6"), exist_ok=True)
+                for fname in os.listdir(v6_target):
+                    if fname.endswith(".txt"):
+                        shutil.copy2(os.path.join(v6_target, fname), os.path.join(staging, "ipv6", fname))
 
         # 1. Datacenter Tiers (Tier 1, 2, 3)
         run_step(
@@ -91,10 +97,17 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 6. Final Tier 2 hygiene pass & High-Confidence Combined Preset
+        # 6. Final Tier 2 hygiene pass, High-Confidence Preset, and SIEM Enrichment CSV
         run_step(
-            "Run Tier 2 hygiene pass & build High-Confidence preset",
+            "Run Tier 2 hygiene pass, High-Confidence preset & SIEM CSV",
             [py, os.path.join(scripts_dir, "build_presets.py"), staging],
+            allow_fail=True,
+        )
+
+        # 7. High-Value IPv6 Lists
+        run_step(
+            "Build 8 high-value IPv6 lists",
+            [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports],
             allow_fail=True,
         )
 

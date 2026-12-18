@@ -361,3 +361,166 @@ def save_source_report(report_dir: str, script_name: str, statuses: list[SourceS
     out = os.path.join(report_dir, f"{script_name}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump([s.to_dict() for s in statuses], f, indent=2)
+
+
+# ---------------------------------------------------------------------------
+# IPv6 Constants & Helpers
+# ---------------------------------------------------------------------------
+
+BOGONS_V6: list[ipaddress.IPv6Network] = [
+    ipaddress.IPv6Network("::/128"),             # Unspecified
+    ipaddress.IPv6Network("::1/128"),            # Loopback
+    ipaddress.IPv6Network("::ffff:0:0/96"),      # IPv4-mapped
+    ipaddress.IPv6Network("64:ff9b::/96"),       # IPv4-IPv6 NAT64
+    ipaddress.IPv6Network("100::/64"),           # Discard-Only (RFC 6666)
+    ipaddress.IPv6Network("2001:db8::/32"),      # Documentation (RFC 3849)
+    ipaddress.IPv6Network("2001:10::/28"),       # ORCHID (deprecated)
+    ipaddress.IPv6Network("fc00::/7"),           # Unique Local Address (ULA)
+    ipaddress.IPv6Network("fe80::/10"),          # Link-Local
+    ipaddress.IPv6Network("ff00::/8"),           # Multicast
+]
+
+CORE_DNS_V6: list[ipaddress.IPv6Network] = [
+    ipaddress.IPv6Network("2606:4700:4700::1111/128"),  # Cloudflare DNS
+    ipaddress.IPv6Network("2606:4700:4700::1001/128"),
+    ipaddress.IPv6Network("2001:4860:4860::8888/128"),  # Google DNS
+    ipaddress.IPv6Network("2001:4860:4860::8844/128"),
+    ipaddress.IPv6Network("2620:fe::fe/128"),           # Quad9
+    ipaddress.IPv6Network("2620:fe::9/128"),
+    ipaddress.IPv6Network("2620:119:35::35/128"),       # OpenDNS
+    ipaddress.IPv6Network("2620:119:53::53/128"),
+]
+
+CLOUDFLARE_WARP_V6: list[ipaddress.IPv6Network] = [
+    ipaddress.IPv6Network("2606:4700:d0::/48"),
+    ipaddress.IPv6Network("2606:4700:d1::/48"),
+]
+
+
+def parse_v6(text: str, sep: str | None = None) -> list[ipaddress.IPv6Network]:
+    """Parse IPv6 addresses/CIDRs from plain text, ignoring comments, blank lines, and IPv4."""
+    nets: list[ipaddress.IPv6Network] = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith(";"):
+            continue
+        tok = s.split(sep, 1)[0].strip() if sep else s.split()[0]
+        tok = tok.rstrip(",;")
+        if not tok or ":" not in tok:
+            continue
+        try:
+            nets.append(ipaddress.IPv6Network(tok, strict=False))
+        except ValueError:
+            pass
+    return nets
+
+
+def collapse_nets_v6(nets: Iterable[ipaddress.IPv6Network]) -> list[ipaddress.IPv6Network]:
+    """Maximally collapse and strictly sort IPv6 networks."""
+    return list(ipaddress.collapse_addresses(nets))
+
+
+def filter_max_prefix_v6(
+    nets: Iterable[ipaddress.IPv6Network],
+    min_prefixlen: int,
+    label: str = "",
+) -> tuple[list[ipaddress.IPv6Network], list[ipaddress.IPv6Network]]:
+    kept: list[ipaddress.IPv6Network] = []
+    dropped: list[ipaddress.IPv6Network] = []
+    for n in nets:
+        if n.prefixlen < min_prefixlen:
+            dropped.append(n)
+        else:
+            kept.append(n)
+    if dropped and label:
+        sample = ", ".join(str(n) for n in dropped[:5])
+        print(
+            f"[GUARD] {label}: dropped {len(dropped)} overly broad IPv6 CIDR(s) "
+            f"(< /{min_prefixlen}): {sample}",
+            file=sys.stderr,
+        )
+    return kept, dropped
+
+
+def subtract_intervals_v6(
+    base_nets: Sequence[ipaddress.IPv6Network],
+    exclude_nets: Sequence[ipaddress.IPv6Network],
+) -> list[ipaddress.IPv6Network]:
+    """Exact interval subtraction for IPv6 networks."""
+    base = collapse_nets_v6(base_nets)
+    if not base:
+        return []
+    excl = collapse_nets_v6(exclude_nets)
+    if not excl:
+        return base
+
+    e_int = [(int(n.network_address), int(n.broadcast_address)) for n in excl]
+    result: list[ipaddress.IPv6Network] = []
+    j = 0
+    for b in base:
+        b_lo, b_hi = int(b.network_address), int(b.broadcast_address)
+        while j < len(e_int) and e_int[j][1] < b_lo:
+            j += 1
+        cur_lo = b_lo
+        k = j
+        while k < len(e_int) and e_int[k][0] <= b_hi:
+            e_lo, e_hi = e_int[k]
+            if e_lo > cur_lo:
+                result.extend(
+                    ipaddress.summarize_address_range(
+                        ipaddress.IPv6Address(cur_lo),
+                        ipaddress.IPv6Address(e_lo - 1),
+                    )
+                )
+            cur_lo = max(cur_lo, e_hi + 1)
+            if cur_lo > b_hi:
+                break
+            k += 1
+        if cur_lo <= b_hi:
+            result.extend(
+                ipaddress.summarize_address_range(
+                    ipaddress.IPv6Address(cur_lo),
+                    ipaddress.IPv6Address(b_hi),
+                )
+            )
+    return collapse_nets_v6(result)
+
+
+def overlap_count_v6(
+    a_nets: Sequence[ipaddress.IPv6Network],
+    b_nets: Sequence[ipaddress.IPv6Network],
+) -> int:
+    """Count exact overlapping IPv6 addresses between two network lists."""
+    a_c = collapse_nets_v6(a_nets)
+    b_c = collapse_nets_v6(b_nets)
+    a_int = [(int(n.network_address), int(n.broadcast_address)) for n in a_c]
+    b_int = [(int(n.network_address), int(n.broadcast_address)) for n in b_c]
+    i = j = ov = 0
+    while i < len(a_int) and j < len(b_int):
+        lo = max(a_int[i][0], b_int[j][0])
+        hi = min(a_int[i][1], b_int[j][1])
+        if lo <= hi:
+            ov += hi - lo + 1
+        if a_int[i][1] < b_int[j][1]:
+            i += 1
+        else:
+            j += 1
+    return ov
+
+
+class IntervalIndexV6:
+    """Fast O(log n) membership lookup for collapsed IPv6Network lists."""
+
+    def __init__(self, nets: Sequence[ipaddress.IPv6Network]):
+        collapsed = collapse_nets_v6(nets)
+        self.starts = [int(n.network_address) for n in collapsed]
+        self.ends = [int(n.broadcast_address) for n in collapsed]
+
+    def contains(self, ip_str: str) -> bool:
+        try:
+            ip_int = int(ipaddress.IPv6Address(ip_str))
+        except ValueError:
+            return False
+        i = bisect.bisect_right(self.starts, ip_int) - 1
+        return i >= 0 and self.starts[i] <= ip_int <= self.ends[i]
+

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 scripts/update_readme.py
-Dynamically updates the live inventory, accuracy scorecard, and upstream source
-health sections in README.md from lists/manifest.json between AUTOGEN markers.
+Dynamically updates the live IPv4 & IPv6 inventory, SIEM/checksum feeds,
+accuracy scorecard, and upstream source health sections in README.md from
+lists/manifest.json between AUTOGEN markers.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import sys
 REPO_RAW_BASE = "https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists"
 
 LIST_DESCRIPTIONS: list[tuple[str, str, str]] = [
-    ("block_high_confidence_ipv4", "**High-Confidence Combined Block**", "**Block on sight** (Preset: Tier 3 + Malware + Tor — single `<50k` EDL)"),
+    ("block_high_confidence_ipv4", "**High-Confidence Combined Block**", "**Block on sight** (Preset: Tier 3 + Malware + Tor — single `<=50k` EDL)"),
     ("malware_threats_ipv4", "**Malware & Active Threats**", "**Block on sight** (SSLBL, ET Compromised, DShield, CINS, Blocklist.de, GreenSnow, Binary Defense, IPsum L3+)"),
     ("dc_tier3_low_reputability", "**Datacenter Tier 3 (Low Reputability)**", "**Block on sight** (Spamhaus DROP v4 + SANS DShield + ET Block-IPs)"),
     ("tor_exit_nodes_ipv4", "**Tor Exit Nodes**", "Block or challenge (Tor Project Bulk + TorDNSEL + SecOps)"),
@@ -30,6 +31,17 @@ LIST_DESCRIPTIONS: list[tuple[str, str, str]] = [
     ("icloud_private_relay_ipv4", "**Apple iCloud Private Relay**", "WAF step-up / SIEM tagging only (official Apple egress CSV; do not blindly block)"),
     ("residential_proxies_top100k_ipv4", "**Residential Proxies (Top 100k EDL)**", "**Short-TTL friction / CAPTCHA** (EDL-cap-safe `<=100k` subset prioritizing 30m–1h live-verified proxies)"),
     ("residential_proxies_ipv4", "**Residential Proxies (Full 24h)**", "**Short-TTL friction / SIEM scoring** (Full 24h verified proxy bots minus DCs/VPNs/Tor/Bots; exceeds 100k EDL caps)"),
+]
+
+IPV6_DESCRIPTIONS: list[tuple[str, str, str]] = [
+    ("dc_tier3_low_reputability_ipv6", "**Datacenter Tier 3 (IPv6)**", "**Block on sight** (Spamhaus DROP v6)"),
+    ("tor_exit_nodes_ipv6", "**Tor Exit Nodes (IPv6)**", "Block or challenge (SecOps IPv6 Tor exits)"),
+    ("ultimate_vpn_ipv6", "**Pure VPNs (IPv6)**", "Block or step-up (X4BNet VPN v6 + Mullvad v6 + Cloudflare WARP v6)"),
+    ("internet_scanners_ipv6", "**Internet-Wide Scanners (IPv6)**", "Log-noise reduction / SIEM tagging (OpenFilters IPv6 scanners)"),
+    ("dc_tier1_high_credibility_ipv6", "**Datacenter Tier 1 (IPv6)**", "**Do not block** — allowlist / SIEM tagging (AWS, Google/GCP, Cloudflare, Fastly, GitHub, Public DNS)"),
+    ("good_bots_ipv6", "**Good Bots (IPv6)**", "**Allowlist / WAF bypass** (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot)"),
+    ("ai_bots_ipv6", "**AI Bots & Crawlers (IPv6)**", "Allowlist or govern independently (OpenAI, Anthropic ClaudeBot, PerplexityBot)"),
+    ("icloud_private_relay_ipv6", "**Apple iCloud Private Relay (IPv6)**", "WAF step-up / SIEM tagging only (official Apple IPv6 egress CSV)"),
 ]
 
 
@@ -50,22 +62,28 @@ def edl_icon(cap: str) -> str:
 def render_autogen_block(manifest: dict) -> str:
     updated = manifest.get("updated_utc", "unknown")
     lists_meta = manifest.get("lists", {})
+    v6_meta = manifest.get("ipv6_lists", {})
     sc = manifest.get("scorecard", {})
     exclusivity = manifest.get("exclusivity", [])
     sources = manifest.get("sources", [])
     breakers = manifest.get("circuit_breakers_tripped", [])
 
-    total_bloat = sum(m.get("bloat", 0) for m in lists_meta.values())
-    total_bogons = sum(m.get("bogon_overlap", 0) for m in lists_meta.values())
+    all_meta = list(lists_meta.values()) + list(v6_meta.values())
+    total_bloat = sum(m.get("bloat", 0) for m in all_meta)
+    total_bogons = sum(m.get("bogon_overlap", 0) for m in all_meta)
     ex_pass = sum(1 for e in exclusivity if e.get("passed"))
     ex_total = len(exclusivity)
 
     status_pill = "✅ All Checks Passing" if (not breakers and sc.get("overblock_fps", 0) == 0) else "⚠️ Attention Needed"
 
     lines: list[str] = []
-    lines.append(f"> **Last Updated:** `{updated}` · **Pipeline Status:** {status_pill} · **CIDR Bloat:** `{total_bloat}` · **Bogon Leaks:** `{total_bogons}` · **Overblock FPs:** `{sc.get('overblock_fps', 0)}/{sc.get('overblock_checks', 0)}`")
+    lines.append(
+        f"> **Last Updated:** `{updated}` · **Pipeline Status:** {status_pill} · "
+        f"**Lists:** `{len(lists_meta)} IPv4 + {len(v6_meta)} IPv6` · **CIDR Bloat:** `{total_bloat}` · "
+        f"**Bogon Leaks:** `{total_bogons}` · **Overblock FPs:** `{sc.get('overblock_fps', 0)}/{sc.get('overblock_checks', 0)}`"
+    )
     lines.append("")
-    lines.append("## Direct Raw Feed URLs (`main`)")
+    lines.append("## Direct Raw Feed URLs — IPv4 (`main`)")
     lines.append("")
     lines.append("| List | Entries (CIDRs) | Unique IPv4s | Size | EDL Cap | Raw URL | Recommended Action |")
     lines.append("| :--- | ---: | ---: | ---: | :---: | :--- | :--- |")
@@ -80,32 +98,59 @@ def render_autogen_block(manifest: dict) -> str:
             f"{edl_icon(m['edl_cap'])} | [`{m['file']}`]({raw_url}) | {action} |"
         )
 
+    if v6_meta:
+        lines.append("")
+        lines.append("## Direct Raw Feed URLs — IPv6 (`main`)")
+        lines.append("")
+        lines.append("Kept strictly separate from IPv4 for clean ingestion by UniFi, OPNsense/pfSense, Palo Alto EDLs, AWS WAF, and `nftables`:")
+        lines.append("")
+        lines.append("| List | Entries (CIDRs) | Size | Broadest | Raw URL | Recommended Action |")
+        lines.append("| :--- | ---: | ---: | :---: | :--- | :--- |")
+        for key, label, action in IPV6_DESCRIPTIONS:
+            m = v6_meta.get(key)
+            if not m:
+                continue
+            raw_url = f"{REPO_RAW_BASE}/{m['file']}"
+            fname = os.path.basename(m["file"])
+            lines.append(
+                f"| {label} | `{m['entries']:,}` | {fmt_size(m['size_bytes'])} | `{m['broadest_cidr']}` | "
+                f"[`{fname}`]({raw_url}) | {action} |"
+            )
+
+    lines.append("")
+    lines.append("### SIEM & Integrity Feeds")
+    lines.append("")
+    lines.append(
+        f"- **Unified SIEM Enrichment CSV (Sentinel / Splunk / Elastic):** [`siem_enrichment_ipv4.csv`]({REPO_RAW_BASE}/siem_enrichment_ipv4.csv) (`cidr,category,risk,recommended_action,list_name`)"
+    )
+    lines.append(f"- **SHA-256 Checksums:** [`SHA256SUMS.txt`]({REPO_RAW_BASE}/SHA256SUMS.txt)")
+    lines.append(f"- **Machine-Readable Manifest:** [`manifest.json`]({REPO_RAW_BASE}/manifest.json)")
     lines.append("")
     lines.append("## Automated Accuracy & Safety Scorecard")
     lines.append("")
-    lines.append("Every automated run validates all lists against [`config/reference_ips.json`](config/reference_ips.json) before publishing:")
+    lines.append("Every automated run validates all IPv4 and IPv6 lists against [`config/reference_ips.json`](config/reference_ips.json) before publishing:")
     lines.append("")
     lines.append("| Check | Result | Details |")
     lines.append("| :--- | :---: | :--- |")
     fp_ok = "✅ PASS" if sc.get("overblock_fps", 0) == 0 else "❌ FAIL"
     lines.append(
         f"| **Overblocking (False Positives)** | {fp_ok} | "
-        f"`{sc.get('overblock_fps', 0)}/{sc.get('overblock_checks', 0)}` ({sc.get('overblock_fp_pct', 0)}%) — DNS, CDNs, GitHub, Apple, Good Bots, Bogons |"
+        f"`{sc.get('overblock_fps', 0)}/{sc.get('overblock_checks', 0)}` ({sc.get('overblock_fp_pct', 0)}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Good Bots, Bogons |"
     )
     rc_ok = "✅ PASS" if sc.get("recall_pct", 0) == 100.0 else "⚠️ PARTIAL"
     lines.append(
         f"| **Reference Anchor Recall** | {rc_ok} | "
-        f"`{sc.get('recall_hits', 0)}/{sc.get('recall_checks', 0)}` ({sc.get('recall_pct', 0)}%) — Cloud, Bots, WARP, Scanners |"
+        f"`{sc.get('recall_hits', 0)}/{sc.get('recall_checks', 0)}` ({sc.get('recall_pct', 0)}%) — Cloud, Bots, WARP v4/v6, Scanners |"
     )
     bl_ok = "✅ PASS" if total_bloat == 0 else "❌ FAIL"
     lines.append(
         f"| **CIDR Consolidation (0% Bloat)** | {bl_ok} | "
-        f"`{total_bloat}` collapsible/duplicate entries across `{len(lists_meta)}` lists |"
+        f"`{total_bloat}` collapsible/duplicate entries across `{len(all_meta)}` lists |"
     )
     bg_ok = "✅ PASS" if total_bogons == 0 else "❌ FAIL"
     lines.append(
         f"| **Zero-Bogon Hygiene** | {bg_ok} | "
-        f"`{total_bogons}` RFC1918 / CGNAT / Multicast / Reserved IP leaks |"
+        f"`{total_bogons}` IPv4/IPv6 private, CGNAT, ULA, link-local, or reserved leaks |"
     )
     ex_ok = "✅ PASS" if ex_pass == ex_total else "⚠️ WARN"
     lines.append(
@@ -118,7 +163,6 @@ def render_autogen_block(manifest: dict) -> str:
         f"`{len(breakers)}` tripped (`0` unsafe overwrites promoted) |"
     )
 
-    # Live VPN DNS recall table (when live probes were executed)
     live_vpn = sc.get("live_dns_probes", {}).get("ultimate_vpn_ipv4", {})
     if live_vpn:
         lines.append("")
@@ -130,7 +174,6 @@ def render_autogen_block(manifest: dict) -> str:
             pct = f"`{st['recall_pct']}%`" if st.get("recall_pct") is not None else "`n/a`"
             lines.append(f"| {prov} | `{st['hits']}/{st['resolved']}` | {pct} |")
 
-    # Upstream source health summary (collapsible to keep README clean)
     if sources:
         ok_src = sum(1 for s in sources if s.get("ok"))
         lines.append("")
