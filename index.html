@@ -1660,17 +1660,16 @@ function renderCatalog() {
       const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
       const srcCount = getSourcesForKeys([k]).length;
-      return `<tr>
+      return `<tr class="click-row" onclick="showListSources('${k}')" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
-        <td><b>${info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
+        <td><b>${info.label}</b> <span class="muted" style="font-size:11px;">↗</span><div class="mono muted" style="font-size:11px;">${m.file} · ${srcCount} src</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : m.broadest_cidr}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${info.action}</td>
-        <td>
-          <button class="btn btn-xs" onclick="showListSources('${k}')">Info (${srcCount})</button>
+        <td onclick="event.stopPropagation()">
           <button class="btn btn-xs" onclick="copyText('${url}', this)">Copy URL</button>
           <a class="btn btn-xs" href="${url}" target="_blank">Raw</a>
         </td>
