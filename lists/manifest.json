@@ -2323,7 +2323,7 @@
       "consecutive_failures": 0
     },
     {
-      "name": "BinaryDefense",
+      "name": "Binary Defense",
       "url": "https://www.binarydefense.com/banlist.txt",
       "ok": true,
       "raw_entries": 1892,

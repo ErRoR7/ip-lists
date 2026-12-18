@@ -175,7 +175,7 @@ def build_malware_threats(
         ("CINS_Army", "https://cinsscore.com/list/ci-badguys.txt"),
         ("Blocklist.de", "https://lists.blocklist.de/lists/all.txt"),
         ("GreenSnow", "https://blocklist.greensnow.co/greensnow.txt"),
-        ("BinaryDefense", "https://www.binarydefense.com/banlist.txt"),
+        ("Binary Defense", "https://www.binarydefense.com/banlist.txt"),
         ("IPsum_Level3+", "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"),
         ("abuse.ch_Feodo", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"),
     ]
