@@ -36,6 +36,7 @@ from lib.iputils import (
     collapse_nets_v6,
     config_path,
     load_overrides,
+    load_overrides_v6,
     overlap_count,
     overlap_count_v6,
     sha256_file,
@@ -162,6 +163,17 @@ EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
     ("residential_proxies_ipv4", "ultimate_vpn_ipv4"),
     ("residential_proxies_ipv4", "tor_exit_nodes_ipv4"),
     ("residential_proxies_ipv4", "good_bots_ipv4"),
+]
+
+EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
+    ("dc_tier1_high_credibility_ipv6", "dc_tier2_medium_questionable_ipv6"),
+    ("dc_tier1_high_credibility_ipv6", "dc_tier3_low_reputability_ipv6"),
+    ("dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6"),
+    ("dc_tier2_medium_questionable_ipv6", "ultimate_vpn_ipv6"),
+    ("dc_tier2_medium_questionable_ipv6", "good_bots_ipv6"),
+    ("good_bots_ipv6", "malware_threats_ipv6"),
+    ("good_bots_ipv6", "block_high_confidence_ipv6"),
+    ("ultimate_vpn_ipv6", "tor_exit_nodes_ipv6"),
 ]
 
 
@@ -492,9 +504,10 @@ def write_sha256sums(target_dir: str) -> None:
         if fname == "SHA256SUMS.txt":
             continue
         entries.append((sha256_file(p), fname))
-    siem_csv = os.path.join(target_dir, "siem_enrichment_ipv4.csv")
-    if os.path.exists(siem_csv):
-        entries.append((sha256_file(siem_csv), "siem_enrichment_ipv4.csv"))
+    for csv_name in ("siem_enrichment_ipv4.csv", "siem_enrichment_ipv6.csv"):
+        csv_path = os.path.join(target_dir, csv_name)
+        if os.path.exists(csv_path):
+            entries.append((sha256_file(csv_path), csv_name))
     for p in sorted(glob.glob(os.path.join(target_dir, "ipv6", "*.txt"))):
         entries.append((sha256_file(p), f"ipv6/{os.path.basename(p)}"))
     out = os.path.join(target_dir, "SHA256SUMS.txt")
@@ -575,11 +588,12 @@ def main() -> None:
 
         manifest_lists[name] = meta
 
-    # Promote SIEM CSV if present in staging
+    # Promote SIEM CSVs if present in staging
     if args.promote and args.staging:
-        siem_src = os.path.join(args.staging, "siem_enrichment_ipv4.csv")
-        if os.path.exists(siem_src):
-            shutil.copy2(siem_src, os.path.join(args.target, "siem_enrichment_ipv4.csv"))
+        for csv_name in ("siem_enrichment_ipv4.csv", "siem_enrichment_ipv6.csv"):
+            siem_src = os.path.join(args.staging, csv_name)
+            if os.path.exists(siem_src):
+                shutil.copy2(siem_src, os.path.join(args.target, csv_name))
 
     # IPv6 Validation & Promotion
     manifest_v6: dict[str, dict] = {}
@@ -632,7 +646,7 @@ def main() -> None:
 
             manifest_v6[name] = meta
 
-    # Cross-list mutual exclusivity audit
+    # Cross-list mutual exclusivity audit (IPv4 + IPv6)
     print("\n=== CROSS-LIST EXCLUSIVITY AUDIT ===")
     exclusivity: list[dict] = []
     for a, b in EXCLUSIVITY_PAIRS:
@@ -641,6 +655,12 @@ def main() -> None:
             exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
             if ov > 0:
                 print(f"  [WARN] {a} <-> {b}: {ov:,} overlapping IPs", file=sys.stderr)
+    for a, b in EXCLUSIVITY_PAIRS_V6:
+        if a in loaded_v6 and b in loaded_v6:
+            ov = overlap_count_v6(loaded_v6[a], loaded_v6[b])
+            exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
+            if ov > 0:
+                print(f"  [WARN] {a} <-> {b}: {ov:,} overlapping IPv6 addresses", file=sys.stderr)
     passed_ex = sum(1 for e in exclusivity if e["passed"])
     print(f"  Mutual exclusivity pairs passed: {passed_ex}/{len(exclusivity)}")
 

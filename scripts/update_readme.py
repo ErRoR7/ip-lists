@@ -34,14 +34,17 @@ LIST_DESCRIPTIONS: list[tuple[str, str, str]] = [
 ]
 
 IPV6_DESCRIPTIONS: list[tuple[str, str, str]] = [
-    ("dc_tier3_low_reputability_ipv6", "**Datacenter Tier 3 (IPv6)**", "**Block on sight** (Spamhaus DROP v6)"),
+    ("block_high_confidence_ipv6", "**High-Confidence Combined Block (IPv6)**", "**Block on sight** (Preset: Tier 3 + Malware + Tor — single `<=50k` EDL)"),
+    ("malware_threats_ipv6", "**Malware & Active Threats (IPv6)**", "**Block on sight** (Blocklist.de IPv6 active attackers + `force_block.txt`)"),
+    ("dc_tier3_low_reputability_ipv6", "**Datacenter Tier 3 (Low Reputability)**", "**Block on sight** (Spamhaus DROP v6)"),
     ("tor_exit_nodes_ipv6", "**Tor Exit Nodes (IPv6)**", "Block or challenge (SecOps IPv6 Tor exits)"),
-    ("ultimate_vpn_ipv6", "**Pure VPNs (IPv6)**", "Block or step-up (X4BNet VPN v6 + Mullvad v6 + Cloudflare WARP v6)"),
-    ("internet_scanners_ipv6", "**Internet-Wide Scanners (IPv6)**", "Log-noise reduction / SIEM tagging (OpenFilters IPv6 scanners)"),
-    ("dc_tier1_high_credibility_ipv6", "**Datacenter Tier 1 (IPv6)**", "**Do not block** — allowlist / SIEM tagging (AWS, Google/GCP, Cloudflare, Fastly, GitHub, Public DNS)"),
-    ("good_bots_ipv6", "**Good Bots (IPv6)**", "**Allowlist / WAF bypass** (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot)"),
+    ("ultimate_vpn_ipv6", "**Pure VPNs (IPv6)**", "Block or step-up (X4BNet VPN v6 + Mullvad + IVPN + AirVPN + Cloudflare WARP v6; zero cloud/CDN collateral)"),
+    ("internet_scanners_ipv6", "**Internet-Wide Scanners (IPv6)**", "Firewall log-noise reduction / SIEM tagging (OpenFilters IPv6 scanners)"),
+    ("dc_tier2_medium_questionable_ipv6", "**Datacenter Tier 2 (Medium / Questionable)**", "Inbound blacklist candidate / WAF challenge (X4BNet Datacenter v6; 0% overlap with Tier 1/3, VPNs, Good Bots)"),
+    ("dc_tier1_high_credibility_ipv6", "**Datacenter Tier 1 (High Credibility)**", "**Do not block** — allowlist / SIEM tagging (AWS, Google/GCP, OCI, Cloudflare, Fastly, GitHub, Apple, Public DNS)"),
+    ("good_bots_ipv6", "**Good Bots (Search & Monitoring)**", "**Allowlist / WAF bypass** (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot IPv6)"),
     ("ai_bots_ipv6", "**AI Bots & Crawlers (IPv6)**", "Allowlist or govern independently (OpenAI, Anthropic ClaudeBot, PerplexityBot)"),
-    ("icloud_private_relay_ipv6", "**Apple iCloud Private Relay (IPv6)**", "WAF step-up / SIEM tagging only (official Apple IPv6 egress CSV)"),
+    ("icloud_private_relay_ipv6", "**Apple iCloud Private Relay (IPv6)**", "WAF step-up / SIEM tagging only (official Apple IPv6 egress CSV; do not blindly block)"),
 ]
 
 
@@ -104,8 +107,8 @@ def render_autogen_block(manifest: dict) -> str:
         lines.append("")
         lines.append("Kept strictly separate from IPv4 for clean ingestion by UniFi, OPNsense/pfSense, Palo Alto EDLs, AWS WAF, and `nftables`:")
         lines.append("")
-        lines.append("| List | Entries (CIDRs) | Size | Broadest | Raw URL | Recommended Action |")
-        lines.append("| :--- | ---: | ---: | :---: | :--- | :--- |")
+        lines.append("| List | Entries (CIDRs) | Broadest | Size | EDL Cap | Raw URL | Recommended Action |")
+        lines.append("| :--- | ---: | :---: | ---: | :---: | :--- | :--- |")
         for key, label, action in IPV6_DESCRIPTIONS:
             m = v6_meta.get(key)
             if not m:
@@ -113,15 +116,22 @@ def render_autogen_block(manifest: dict) -> str:
             raw_url = f"{REPO_RAW_BASE}/{m['file']}"
             fname = os.path.basename(m["file"])
             lines.append(
-                f"| {label} | `{m['entries']:,}` | {fmt_size(m['size_bytes'])} | `{m['broadest_cidr']}` | "
-                f"[`{fname}`]({raw_url}) | {action} |"
+                f"| {label} | `{m['entries']:,}` | `{m['broadest_cidr']}` | {fmt_size(m['size_bytes'])} | "
+                f"{edl_icon(m['edl_cap'])} | [`{fname}`]({raw_url}) | {action} |"
             )
+        lines.append("")
+        lines.append(
+            "> **Note on IPv6 coverage:** `ai_bots_ipv6` publishes automatically as soon as upstream AI vendors publish IPv6 prefixes. `bad_bots` and `residential_proxies` remain IPv4-only because consumer IPv6 `/128` addresses rotate continuously via SLAAC/privacy extensions."
+        )
 
     lines.append("")
     lines.append("### SIEM & Integrity Feeds")
     lines.append("")
     lines.append(
-        f"- **Unified SIEM Enrichment CSV (Sentinel / Splunk / Elastic):** [`siem_enrichment_ipv4.csv`]({REPO_RAW_BASE}/siem_enrichment_ipv4.csv) (`cidr,category,risk,recommended_action,list_name`)"
+        f"- **Unified SIEM Enrichment CSV (IPv4):** [`siem_enrichment_ipv4.csv`]({REPO_RAW_BASE}/siem_enrichment_ipv4.csv) (`cidr,category,risk,recommended_action,list_name`)"
+    )
+    lines.append(
+        f"- **Unified SIEM Enrichment CSV (IPv6):** [`siem_enrichment_ipv6.csv`]({REPO_RAW_BASE}/siem_enrichment_ipv6.csv) (`cidr,category,risk,recommended_action,list_name`)"
     )
     lines.append(f"- **SHA-256 Checksums:** [`SHA256SUMS.txt`]({REPO_RAW_BASE}/SHA256SUMS.txt)")
     lines.append(f"- **Machine-Readable Manifest:** [`manifest.json`]({REPO_RAW_BASE}/manifest.json)")

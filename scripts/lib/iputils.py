@@ -415,6 +415,15 @@ def parse_v6(text: str, sep: str | None = None) -> list[ipaddress.IPv6Network]:
     return nets
 
 
+def load_overrides_v6(filename: str) -> list[ipaddress.IPv6Network]:
+    """Load user-managed IPv6 override CIDRs from config/<filename>."""
+    path = config_path(filename)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return parse_v6(f.read())
+
+
 def collapse_nets_v6(nets: Iterable[ipaddress.IPv6Network]) -> list[ipaddress.IPv6Network]:
     """Maximally collapse and strictly sort IPv6 networks."""
     return list(ipaddress.collapse_addresses(nets))

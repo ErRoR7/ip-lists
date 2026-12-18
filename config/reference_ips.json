@@ -257,7 +257,10 @@
       "category": "public_dns_v6",
       "must_be_in": ["dc_tier1_high_credibility_ipv6"],
       "must_not_be_in": [
+        "dc_tier2_medium_questionable_ipv6",
         "dc_tier3_low_reputability_ipv6",
+        "malware_threats_ipv6",
+        "block_high_confidence_ipv6",
         "tor_exit_nodes_ipv6",
         "ultimate_vpn_ipv6",
         "internet_scanners_ipv6"
@@ -269,7 +272,10 @@
       "category": "public_dns_v6",
       "must_be_in": ["dc_tier1_high_credibility_ipv6"],
       "must_not_be_in": [
+        "dc_tier2_medium_questionable_ipv6",
         "dc_tier3_low_reputability_ipv6",
+        "malware_threats_ipv6",
+        "block_high_confidence_ipv6",
         "tor_exit_nodes_ipv6",
         "ultimate_vpn_ipv6",
         "internet_scanners_ipv6"
@@ -280,7 +286,11 @@
       "ip": "2606:4700:d0::1",
       "category": "vpn_warp_v6",
       "must_be_in": ["ultimate_vpn_ipv6"],
-      "must_not_be_in": ["tor_exit_nodes_ipv6", "good_bots_ipv6"]
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable_ipv6",
+        "tor_exit_nodes_ipv6",
+        "good_bots_ipv6"
+      ]
     },
     {
       "name": "IPv6 Loopback (::1)",

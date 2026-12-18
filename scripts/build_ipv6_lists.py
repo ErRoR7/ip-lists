@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """
 scripts/build_ipv6_lists.py
-Builds 8 high-value, pre-collapsed, zero-bogon IPv6 lists into <out_dir>/ipv6/:
-  1. dc_tier1_high_credibility_ipv6.txt
-  2. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
-  3. good_bots_ipv6.txt
-  4. ai_bots_ipv6.txt
-  5. icloud_private_relay_ipv6.txt
-  6. tor_exit_nodes_ipv6.txt
-  7. ultimate_vpn_ipv6.txt
-  8. internet_scanners_ipv6.txt
+Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_dir>/ipv6/:
+  1. block_high_confidence_ipv6.txt  (Preset: Tier 3 + Malware + Tor + force_block)
+  2. malware_threats_ipv6.txt        (Blocklist.de IPv6 + force_block)
+  3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
+  4. tor_exit_nodes_ipv6.txt         (SecOps IPv6 Tor exits)
+  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad + IVPN + AirVPN + WARP v6)
+  6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
+  7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
+  8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS)
+  9. good_bots_ipv6.txt              (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
+ 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity — emitted when upstream publishes v6)
+ 11. icloud_private_relay_ipv6.txt   (Official Apple IPv6 egress CSV)
+Plus <out_dir>/siem_enrichment_ipv6.csv for single-table SIEM lookups.
 """
 
 from __future__ import annotations
@@ -27,12 +31,19 @@ from lib.iputils import (
     CORE_DNS_V6,
     SourceStatus,
     atomic_write_list,
+    collapse_nets_v6,
     curl_get,
     filter_max_prefix_v6,
+    load_overrides_v6,
     parse_v6,
     save_source_report,
     subtract_intervals_v6,
 )
+
+APPLE_V6 = [
+    ipaddress.IPv6Network("2620:149::/32"),
+    ipaddress.IPv6Network("2a01:b740::/32"),
+]
 
 
 def parse_json_prefixes_v6(raw: str) -> list[ipaddress.IPv6Network]:
@@ -66,8 +77,10 @@ def parse_json_prefixes_v6(raw: str) -> list[ipaddress.IPv6Network]:
     return nets
 
 
-def build_tier1_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
-    nets: list[ipaddress.IPv6Network] = list(CORE_DNS_V6)
+def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Network], list[ipaddress.IPv6Network]]:
+    """Returns (tier1_v6, cdn_core_v6_guard)."""
+    nets: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
+    cdn_guard: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
 
     for name, url in [
         ("AWS_official_v6", "https://ip-ranges.amazonaws.com/ip-ranges.json"),
@@ -82,11 +95,27 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
+    # Oracle Cloud OCI IPv6 (if present)
+    url = "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json"
+    try:
+        oci = json.loads(curl_get(url))
+        s_nets = []
+        for reg in oci.get("regions", []):
+            for c in reg.get("cidrs", []):
+                cidr = c.get("cidr", "")
+                if ":" in cidr:
+                    s_nets.append(ipaddress.IPv6Network(cidr, strict=False))
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="Oracle_OCI_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Oracle_OCI_v6", url=url, ok=False, error=str(e)))
+
     # Cloudflare IPv6
     url = "https://www.cloudflare.com/ips-v6"
     try:
         s_nets = parse_v6(curl_get(url))
         nets.extend(s_nets)
+        cdn_guard.extend(s_nets)
         statuses.append(SourceStatus(name="Cloudflare_CDN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Cloudflare_CDN_v6", url=url, ok=False, error=str(e)))
@@ -97,6 +126,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
         f_json = json.loads(curl_get(url))
         s_nets = [ipaddress.IPv6Network(c, strict=False) for c in f_json.get("ipv6_addresses", []) if ":" in c]
         nets.extend(s_nets)
+        cdn_guard.extend(s_nets)
         statuses.append(SourceStatus(name="Fastly_CDN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Fastly_CDN_v6", url=url, ok=False, error=str(e)))
@@ -114,15 +144,17 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
                     except ValueError:
                         pass
         nets.extend(s_nets)
+        cdn_guard.extend(s_nets)
         statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=False, error=str(e)))
 
-    return subtract_intervals_v6(nets, BOGONS_V6)
+    return subtract_intervals_v6(nets, BOGONS_V6), subtract_intervals_v6(cdn_guard, BOGONS_V6)
 
 
 def build_tier3_v6(
     tier1_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
     url = "https://www.spamhaus.org/drop/drop_v6.json"
@@ -139,7 +171,7 @@ def build_tier3_v6(
         statuses.append(SourceStatus(name="Spamhaus_DROP_v6", url=url, ok=False, error=str(e)))
         print(f"[WARN] Spamhaus_DROP_v6 failed: {e}", file=sys.stderr)
     nets, _ = filter_max_prefix_v6(nets, min_prefixlen=24, label="dc_tier3_low_reputability_ipv6")
-    return subtract_intervals_v6(nets, BOGONS_V6 + tier1_v6)
+    return subtract_intervals_v6(nets, BOGONS_V6 + tier1_v6 + never_block_v6)
 
 
 def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
@@ -191,26 +223,52 @@ def build_ai_bots_v6(
     return subtract_intervals_v6(nets, BOGONS_V6 + good_bots_v6)
 
 
-def build_private_relay_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
+def build_private_relay_v6(
+    never_block_v6: list[ipaddress.IPv6Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv6Network]:
     url = "https://mask-api.icloud.com/egress-ip-ranges.csv"
     try:
         nets = parse_v6(curl_get(url, timeout=45), sep=",")
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay_v6", url=url, ok=True, raw_entries=len(nets)))
-        return subtract_intervals_v6(nets, BOGONS_V6)
+        return subtract_intervals_v6(nets, BOGONS_V6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay_v6", url=url, ok=False, error=str(e)))
         return []
 
 
-def build_tor_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
+def build_tor_v6(
+    never_block_v6: list[ipaddress.IPv6Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv6Network]:
     url = "https://raw.githubusercontent.com/SecOps-Institute/Tor-IP-Addresses/master/tor-exit-nodes.lst"
     try:
         nets = parse_v6(curl_get(url, timeout=25))
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=url, ok=True, raw_entries=len(nets)))
-        return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6)
+        return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=url, ok=False, error=str(e)))
         return []
+
+
+def build_malware_v6(
+    cdn_guard_v6: list[ipaddress.IPv6Network],
+    good_bots_v6: list[ipaddress.IPv6Network],
+    ai_bots_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
+    force_block_v6: list[ipaddress.IPv6Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv6Network]:
+    nets: list[ipaddress.IPv6Network] = list(force_block_v6)
+    url = "https://lists.blocklist.de/lists/all.txt"
+    try:
+        s_nets = parse_v6(curl_get(url, timeout=35))
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label="Blocklist.de_v6")
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=False, error=str(e)))
+    return subtract_intervals_v6(nets, BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6)
 
 
 def build_vpn_v6(
@@ -218,6 +276,7 @@ def build_vpn_v6(
     tor_v6: list[ipaddress.IPv6Network],
     good_bots_v6: list[ipaddress.IPv6Network],
     ai_bots_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = list(CLOUDFLARE_WARP_V6)
@@ -231,6 +290,7 @@ def build_vpn_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="X4BNet_vpn_v6", url=url, ok=False, error=str(e)))
 
+    # Live Mullvad IPv6
     url = "https://api.mullvad.net/www/relays/all/"
     try:
         d = json.loads(curl_get(url))
@@ -247,15 +307,76 @@ def build_vpn_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=False, error=str(e)))
 
+    # Live IVPN IPv6
+    url = "https://api.ivpn.net/v5/servers.json"
+    try:
+        d = json.loads(curl_get(url))
+        s_nets = []
+        for proto in ("wireguard", "openvpn"):
+            for s in d.get(proto, []):
+                for h in s.get("hosts", []):
+                    ip6 = (h.get("ipv6") or {}).get("local_ip") or h.get("host_v6")
+                    if isinstance(ip6, str) and ":" in ip6:
+                        try:
+                            s_nets.append(ipaddress.IPv6Network(ip6, strict=False))
+                        except ValueError:
+                            pass
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=False, error=str(e)))
+
+    # Live AirVPN IPv6
+    url = "https://airvpn.org/api/status/"
+    try:
+        d = json.loads(curl_get(url))
+        s_nets = []
+        for s in d.get("servers", []):
+            for k, v in s.items():
+                if k.startswith("ip_v6_") and isinstance(v, str) and ":" in v:
+                    try:
+                        s_nets.append(ipaddress.IPv6Network(f"{v}/128"))
+                    except ValueError:
+                        pass
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=False, error=str(e)))
+
     hard_excl = subtract_intervals_v6(
-        BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6,
+        BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6,
         CLOUDFLARE_WARP_V6,
     )
     return subtract_intervals_v6(nets, hard_excl)
 
 
+def build_tier2_v6(
+    tier1_v6: list[ipaddress.IPv6Network],
+    tier3_v6: list[ipaddress.IPv6Network],
+    vpn_v6: list[ipaddress.IPv6Network],
+    good_bots_v6: list[ipaddress.IPv6Network],
+    ai_bots_v6: list[ipaddress.IPv6Network],
+    private_relay_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv6Network]:
+    url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt"
+    try:
+        nets = parse_v6(curl_get(url))
+        nets, _ = filter_max_prefix_v6(nets, min_prefixlen=24, label="X4BNet_datacenter_v6")
+        statuses.append(SourceStatus(name="X4BNet_datacenter_v6", url=url, ok=True, raw_entries=len(nets)))
+        return subtract_intervals_v6(
+            nets,
+            BOGONS_V6 + tier1_v6 + tier3_v6 + vpn_v6 + good_bots_v6 + ai_bots_v6 + private_relay_v6 + never_block_v6,
+        )
+    except Exception as e:
+        statuses.append(SourceStatus(name="X4BNet_datacenter_v6", url=url, ok=False, error=str(e)))
+        return []
+
+
 def build_scanners_v6(
     good_bots_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
     url = "https://raw.githubusercontent.com/OpenFilters/internet-scanners/main/cidr/scanners_v6.txt"
@@ -263,40 +384,52 @@ def build_scanners_v6(
         nets = parse_v6(curl_get(url, timeout=45))
         nets, _ = filter_max_prefix_v6(nets, min_prefixlen=28, label="OpenFilters_scanners_v6")
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=True, raw_entries=len(nets)))
-        return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + good_bots_v6)
+        return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + good_bots_v6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=False, error=str(e)))
         return []
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build 8 high-value IPv6 lists.")
+    parser = argparse.ArgumentParser(description="Build IPv6 lists at parity with IPv4.")
     parser.add_argument("out_dir", nargs="?", default="lists")
     parser.add_argument("--report-dir", default="")
     args = parser.parse_args()
 
     v6_dir = os.path.join(args.out_dir, "ipv6")
     os.makedirs(v6_dir, exist_ok=True)
+    never_block_v6 = load_overrides_v6("never_block.txt")
+    force_block_v6 = load_overrides_v6("force_block.txt")
     statuses: list[SourceStatus] = []
 
-    tier1_v6 = build_tier1_v6(statuses)
-    tier3_v6 = build_tier3_v6(tier1_v6, statuses)
+    tier1_v6, cdn_guard_v6 = build_tier1_v6(statuses)
+    tier3_v6 = build_tier3_v6(tier1_v6, never_block_v6, statuses)
     good_bots_v6 = build_good_bots_v6(statuses)
     ai_bots_v6 = build_ai_bots_v6(good_bots_v6, statuses)
-    private_relay_v6 = build_private_relay_v6(statuses)
-    tor_v6 = build_tor_v6(statuses)
-    vpn_v6 = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, statuses)
-    scanners_v6 = build_scanners_v6(good_bots_v6, statuses)
+    private_relay_v6 = build_private_relay_v6(never_block_v6, statuses)
+    tor_v6 = build_tor_v6(never_block_v6, statuses)
+    malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses)
+    vpn_v6 = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, never_block_v6, statuses)
+    tier2_v6 = build_tier2_v6(tier1_v6, tier3_v6, vpn_v6, good_bots_v6, ai_bots_v6, private_relay_v6, never_block_v6, statuses)
+    scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
+
+    hc_v6 = subtract_intervals_v6(
+        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + force_block_v6),
+        BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + never_block_v6,
+    )
 
     outputs = [
-        ("dc_tier1_high_credibility_ipv6.txt", tier1_v6),
+        ("block_high_confidence_ipv6.txt", hc_v6),
+        ("malware_threats_ipv6.txt", malware_v6),
         ("dc_tier3_low_reputability_ipv6.txt", tier3_v6),
-        ("good_bots_ipv6.txt", good_bots_v6),
-        ("ai_bots_ipv6.txt", ai_bots_v6),
-        ("icloud_private_relay_ipv6.txt", private_relay_v6),
         ("tor_exit_nodes_ipv6.txt", tor_v6),
         ("ultimate_vpn_ipv6.txt", vpn_v6),
         ("internet_scanners_ipv6.txt", scanners_v6),
+        ("dc_tier2_medium_questionable_ipv6.txt", tier2_v6),
+        ("dc_tier1_high_credibility_ipv6.txt", tier1_v6),
+        ("good_bots_ipv6.txt", good_bots_v6),
+        ("ai_bots_ipv6.txt", ai_bots_v6),
+        ("icloud_private_relay_ipv6.txt", private_relay_v6),
     ]
 
     print("=== IPv6 LISTS SUMMARY ===")
@@ -307,6 +440,37 @@ def main() -> None:
         path = os.path.join(v6_dir, fname)
         atomic_write_list(path, nets)
         print(f"  {fname:38} entries={len(nets):6,} ({os.path.getsize(path) / 1024:,.1f} KB)")
+
+    # Unified SIEM Enrichment CSV for IPv6
+    siem_specs_v6 = [
+        ("malware_threats_ipv6.txt", "malware_c2", "critical", "block", "malware_threats_ipv6"),
+        ("dc_tier3_low_reputability_ipv6.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability_ipv6"),
+        ("tor_exit_nodes_ipv6.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv6"),
+        ("ultimate_vpn_ipv6.txt", "vpn", "medium", "step_up_or_block", "ultimate_vpn_ipv6"),
+        ("internet_scanners_ipv6.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv6"),
+        ("dc_tier2_medium_questionable_ipv6.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable_ipv6"),
+        ("icloud_private_relay_ipv6.txt", "privacy_relay", "low", "tag_or_step_up", "icloud_private_relay_ipv6"),
+        ("ai_bots_ipv6.txt", "ai_crawler", "info", "govern", "ai_bots_ipv6"),
+        ("good_bots_ipv6.txt", "good_bot", "benign", "allow", "good_bots_ipv6"),
+        ("dc_tier1_high_credibility_ipv6.txt", "datacenter_tier1", "benign", "allow_or_tag", "dc_tier1_high_credibility_ipv6"),
+    ]
+    siem_v6_path = os.path.join(args.out_dir, "siem_enrichment_ipv6.csv")
+    siem_tmp = f"{siem_v6_path}.tmp.{os.getpid()}"
+    rows = 0
+    with open(siem_tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write("cidr,category,risk,recommended_action,list_name\n")
+        for fname, category, risk, action, list_name in siem_specs_v6:
+            fpath = os.path.join(v6_dir, fname)
+            if not os.path.exists(fpath):
+                continue
+            with open(fpath, encoding="utf-8") as src:
+                for line in src:
+                    cidr = line.strip()
+                    if cidr:
+                        f.write(f"{cidr},{category},{risk},{action},{list_name}\n")
+                        rows += 1
+    os.replace(siem_tmp, siem_v6_path)
+    print(f"  siem_enrichment_ipv6.csv               rows={rows:7,} ({os.path.getsize(siem_v6_path) / 1024:,.1f} KB)")
 
     if args.report_dir:
         save_source_report(args.report_dir, "ipv6_lists", statuses)
