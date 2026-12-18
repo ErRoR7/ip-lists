@@ -379,6 +379,17 @@
               <span id="out-badge" class="tag tag-neutral">0 selected</span>
             </div>
 
+            <div id="out-metrics" style="display:none;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+              <div style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">
+                <div class="t-label">Total CIDRs</div>
+                <div class="mono" id="out-cidrs" style="font-size:15px;font-weight:700;margin-top:2px;">—</div>
+              </div>
+              <div style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">
+                <div class="t-label" id="out-ips-label">Total IPs</div>
+                <div class="mono" id="out-ips" style="font-size:15px;font-weight:700;margin-top:2px;">—</div>
+              </div>
+            </div>
+
             <div class="alert-mix" id="mix-warning">
               <b>Warning:</b> You have mixed <b>Allow (Green)</b> and <b>Block (Red)</b> lists together. Avoid loading allowlists into a firewall deny rule.
             </div>
@@ -747,6 +758,10 @@ function updateOutputPanel() {
 
   const badge = document.getElementById("out-badge");
   const liveSec = document.getElementById("live-url-section");
+  const metricsEl = document.getElementById("out-metrics");
+  const cidrsEl = document.getElementById("out-cidrs");
+  const ipsEl = document.getElementById("out-ips");
+  const ipsLbl = document.getElementById("out-ips-label");
   document.getElementById("btn-download").style.display = "none";
   document.getElementById("btn-copy-merged").style.display = "none";
   document.getElementById("merge-stats").textContent = "";
@@ -755,15 +770,28 @@ function updateOutputPanel() {
   if (selectedKeys.size === 0) {
     badge.className = "tag tag-neutral";
     badge.textContent = "0 selected";
+    metricsEl.style.display = "none";
     liveSec.style.display = "none";
     return;
   }
+
+  const map = getFamilyMap(builderFamily);
+  const isV4 = builderFamily === "ipv4";
+  metricsEl.style.display = "grid";
 
   if (match) {
     const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
     const rawUrl = `${RAW_BASE}/${match.meta.file}`;
     badge.className = `tag tag-${match.posture}`;
-    badge.textContent = `LIVE URL · ${match.meta.entries.toLocaleString()} CIDRs`;
+    badge.textContent = `LIVE URL · ${match.meta.edl_cap}`;
+    cidrsEl.textContent = match.meta.entries.toLocaleString();
+    if (isV4) {
+      ipsLbl.textContent = "Total Unique IPv4s";
+      ipsEl.textContent = match.meta.unique_ipv4.toLocaleString();
+    } else {
+      ipsLbl.textContent = "Broadest Prefix";
+      ipsEl.textContent = match.meta.broadest_cidr || "n/a";
+    }
     document.getElementById("live-url-input").value = pagesUrl;
     document.getElementById("open-raw-link").href = pagesUrl;
     document.getElementById("copy-raw-btn").onclick = function () { copyText(rawUrl, this); };
@@ -771,6 +799,16 @@ function updateOutputPanel() {
   } else {
     badge.className = "tag tag-neutral";
     badge.textContent = `CUSTOM · ${selectedKeys.size} lists`;
+    const estCidrs = [...selectedKeys].reduce((a, k) => a + (map[k]?.entries || 0), 0);
+    cidrsEl.textContent = `~${estCidrs.toLocaleString()}`;
+    if (isV4) {
+      const estIps = [...selectedKeys].reduce((a, k) => a + (map[k]?.unique_ipv4 || 0), 0);
+      ipsLbl.textContent = "Est. IPv4s (pre-merge)";
+      ipsEl.textContent = `≤ ${estIps.toLocaleString()}`;
+    } else {
+      ipsLbl.textContent = "Lists Combined";
+      ipsEl.textContent = `${selectedKeys.size} IPv6 feeds`;
+    }
     liveSec.style.display = "none";
   }
 }
@@ -864,12 +902,26 @@ async function runBrowserMerge() {
       else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
     }
     const cidrs = [];
-    for (const [s, e] of merged) cidrs.push(...summarizeRange(s, e, isV6, bareSingle));
+    let totalIps = 0n;
+    for (const [s, e] of merged) {
+      totalIps += (e - s + 1n);
+      cidrs.push(...summarizeRange(s, e, isV6, bareSingle));
+    }
 
     lastMergedText = cidrs.join("\n") + "\n";
     lastMergedFilename = `ip-lists_custom_${builderFamily}_${cidrs.length}.txt`;
     const saved = rawCount > 0 ? ((1 - cidrs.length / rawCount) * 100).toFixed(1) : "0.0";
-    stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed CIDRs (${saved}% reduction, 0% bloat)`;
+    document.getElementById("out-cidrs").textContent = cidrs.length.toLocaleString();
+    if (!isV6) {
+      document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";
+      document.getElementById("out-ips").textContent = Number(totalIps).toLocaleString();
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction)`;
+    } else {
+      const slash64s = totalIps >> 64n;
+      document.getElementById("out-ips-label").textContent = "Merged IPv6 Space";
+      document.getElementById("out-ips").textContent = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${totalIps.toLocaleString()} IPs`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction)`;
+    }
     document.getElementById("btn-download").style.display = "inline-flex";
     document.getElementById("btn-copy-merged").style.display = "inline-flex";
   } catch (err) {
