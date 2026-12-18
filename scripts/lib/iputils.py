@@ -97,8 +97,13 @@ def config_path(filename: str) -> str:
     return os.path.join(repo_root(), "config", filename)
 
 
-def curl_get(url: str, timeout: int = 35, retries: int = 3) -> str:
-    """Fetch a URL via curl, automatically authenticating api.github.com when GITHUB_TOKEN is set."""
+# Hard cap on a single upstream response. Every feed in this project is well
+# under 10 MB; 64 MiB leaves generous headroom while stopping a compromised or
+# malfunctioning source from exhausting memory/disk during a build.
+MAX_FETCH_BYTES = 64 * 1024 * 1024
+
+
+def _curl_cmd(url: str, timeout: int, retries: int) -> list[str]:
     cmd = [
         "curl",
         "-fsSL",
@@ -108,6 +113,10 @@ def curl_get(url: str, timeout: int = 35, retries: int = 3) -> str:
         "2",
         "--connect-timeout",
         "15",
+        "--max-time",
+        str(timeout),
+        "--max-filesize",
+        str(MAX_FETCH_BYTES),
         "-A",
         UA,
     ]
@@ -116,8 +125,21 @@ def curl_get(url: str, timeout: int = 35, retries: int = 3) -> str:
         cmd.extend(["-H", f"Authorization: Bearer {gh_token}"])
         cmd.extend(["-H", "Accept: application/vnd.github+json"])
     cmd.append(url)
-    return subprocess.check_output(cmd, timeout=timeout, stderr=subprocess.PIPE).decode(
-        "utf-8", errors="replace"
+    return cmd
+
+
+def curl_get(url: str, timeout: int = 35, retries: int = 3) -> str:
+    """Fetch a URL via curl, automatically authenticating api.github.com when GITHUB_TOKEN is set."""
+    return subprocess.check_output(
+        _curl_cmd(url, timeout, retries), timeout=timeout + 15, stderr=subprocess.PIPE
+    ).decode("utf-8", errors="replace")
+
+
+def curl_get_bytes(url: str, timeout: int = 60, retries: int = 3) -> bytes:
+    """Fetch a URL via curl and return raw bytes (for binary payloads such as
+    .zip source archives, which curl_get's text decoding would corrupt)."""
+    return subprocess.check_output(
+        _curl_cmd(url, timeout, retries), timeout=timeout + 15, stderr=subprocess.PIPE
     )
 
 

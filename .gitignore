@@ -1,3 +1,13 @@
 __pycache__/
 *.py[cod]
 .DS_Store
+
+# Secrets — never commit credentials or key material
+.env
+.env.*
+*.pem
+*.key
+id_*
+credentials*
+*.p12
+*.pfx

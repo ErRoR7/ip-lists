@@ -164,7 +164,9 @@ def main() -> None:
     # --- Layer 1: Pure VPN CIDR & Endpoint Feeds ---
     for name, urls in [
         ("X4BNet_vpn", ["https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt"]),
-        ("az0_vpn_ip", ["https://az0-vpnip-public.oooninja.com/ip.txt", "http://az0-vpnip-public.oooninja.com/ip.txt"]),
+        # HTTPS only: a plaintext-HTTP fallback would let a network attacker
+        # poison the feed. HTTPS failure = source failure (quorum handles it).
+        ("az0_vpn_ip", ["https://az0-vpnip-public.oooninja.com/ip.txt"]),
     ]:
         fetched = None
         last_err = ""
