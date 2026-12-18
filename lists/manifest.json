@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-18 19:00 UTC",
+  "updated_utc": "2026-12-18 19:06 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -39,8 +39,8 @@
       "entries": 34012,
       "unique_ipv4": 10986904,
       "pct_ipv4": 0.2558,
-      "size_bytes": 585453,
-      "sha256": "107a2f01446999d5408293a2af23ca9bcbee2c52e751fe5bf959c9e073dbe0e3",
+      "size_bytes": 585454,
+      "sha256": "461a432e737098ed54d837dd97094626d92df515f65ba230557c2d7bbf4777f2",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -68,11 +68,11 @@
     },
     "dc_tier2_medium_questionable": {
       "file": "dc_tier2_medium_questionable.txt",
-      "entries": 89805,
-      "unique_ipv4": 182087109,
+      "entries": 89853,
+      "unique_ipv4": 182087098,
       "pct_ipv4": 4.2395,
-      "size_bytes": 1481338,
-      "sha256": "0a407e5931a50b3e4c95d0c5d2a7e349792f18ad191987c267072fe8574c0fd3",
+      "size_bytes": 1482202,
+      "sha256": "543bc521ff8b41a09d6bd9c53a63a5d94915f8e4fa8ff8a9342b0beda7160698",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -151,8 +151,8 @@
       "entries": 33363,
       "unique_ipv4": 47862,
       "pct_ipv4": 0.0011,
-      "size_bytes": 576809,
-      "sha256": "bff6d9c2e5bc9aee23debec75306607e7691fda066afcb9330997865ba1fc3e6",
+      "size_bytes": 576810,
+      "sha256": "e34427bfc755c249810f67024065a609cece451b1c62bdb532065b050646e526",
       "broadest_cidr": "/21",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -212,11 +212,11 @@
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
-      "entries": 27379,
-      "unique_ipv4": 3276861,
+      "entries": 27389,
+      "unique_ipv4": 3276871,
       "pct_ipv4": 0.0763,
-      "size_bytes": 464345,
-      "sha256": "498876f1c638be9540d80c698ecc2baf94236941b35f9a73893435a24db04f8d",
+      "size_bytes": 464519,
+      "sha256": "6f19371759793602ecca02e1f615d3b7afba8e729eac5e04a8913c36f3d66622",
       "broadest_cidr": "/18",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -762,6 +762,46 @@
           "hits": 59,
           "resolved": 59,
           "recall_pct": 100.0
+        },
+        "NordVPN": {
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0
+        },
+        "Mullvad": {
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0
+        },
+        "Surfshark": {
+          "hits": 6,
+          "resolved": 8,
+          "recall_pct": 75.0
+        },
+        "ProtonVPN": {
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0
+        },
+        "CyberGhost": {
+          "hits": 44,
+          "resolved": 50,
+          "recall_pct": 88.0
+        },
+        "IVPN": {
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0
+        },
+        "AirVPN": {
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0
+        },
+        "PureVPN": {
+          "hits": 3,
+          "resolved": 5,
+          "recall_pct": 60.0
         }
       }
     }
@@ -773,7 +813,7 @@
       "ok": true,
       "raw_entries": 56839,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:31Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -782,7 +822,7 @@
       "ok": true,
       "raw_entries": 10894,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:31Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -791,7 +831,7 @@
       "ok": true,
       "raw_entries": 132,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:31Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -800,7 +840,7 @@
       "ok": true,
       "raw_entries": 1074,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:31Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -809,7 +849,7 @@
       "ok": true,
       "raw_entries": 1121,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:32Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -818,7 +858,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:32Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -827,7 +867,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:32Z",
+      "fetched_at": "2026-12-18T19:03:00Z",
       "consecutive_failures": 0
     },
     {
@@ -836,7 +876,7 @@
       "ok": true,
       "raw_entries": 6109,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:32Z",
+      "fetched_at": "2026-12-18T19:03:01Z",
       "consecutive_failures": 0
     },
     {
@@ -845,7 +885,7 @@
       "ok": true,
       "raw_entries": 1763,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:33Z",
+      "fetched_at": "2026-12-18T19:03:01Z",
       "consecutive_failures": 0
     },
     {
@@ -854,7 +894,7 @@
       "ok": true,
       "raw_entries": 20,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:33Z",
+      "fetched_at": "2026-12-18T19:03:01Z",
       "consecutive_failures": 0
     },
     {
@@ -863,7 +903,7 @@
       "ok": true,
       "raw_entries": 1777,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:33Z",
+      "fetched_at": "2026-12-18T19:03:02Z",
       "consecutive_failures": 0
     },
     {
@@ -872,7 +912,7 @@
       "ok": true,
       "raw_entries": 46204,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:34Z",
+      "fetched_at": "2026-12-18T19:03:02Z",
       "consecutive_failures": 0
     },
     {
@@ -881,7 +921,7 @@
       "ok": true,
       "raw_entries": 7090,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:05Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -890,7 +930,7 @@
       "ok": true,
       "raw_entries": 16,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:05Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -899,7 +939,7 @@
       "ok": true,
       "raw_entries": 95,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:05Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -908,7 +948,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:05Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -917,7 +957,7 @@
       "ok": true,
       "raw_entries": 7,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:05Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -926,7 +966,7 @@
       "ok": true,
       "raw_entries": 3,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:05Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -935,7 +975,7 @@
       "ok": true,
       "raw_entries": 1697,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:06Z",
+      "fetched_at": "2026-12-18T19:03:33Z",
       "consecutive_failures": 0
     },
     {
@@ -944,7 +984,7 @@
       "ok": true,
       "raw_entries": 91,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:06Z",
+      "fetched_at": "2026-12-18T19:03:34Z",
       "consecutive_failures": 0
     },
     {
@@ -953,7 +993,7 @@
       "ok": true,
       "raw_entries": 147,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:06Z",
+      "fetched_at": "2026-12-18T19:03:34Z",
       "consecutive_failures": 0
     },
     {
@@ -962,7 +1002,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:07Z",
+      "fetched_at": "2026-12-18T19:03:34Z",
       "consecutive_failures": 0
     },
     {
@@ -971,7 +1011,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:07Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -980,7 +1020,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:08Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -989,7 +1029,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:08Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -998,7 +1038,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:08Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -1007,7 +1047,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:08Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -1016,7 +1056,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:08Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -1025,7 +1065,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:08Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -1034,7 +1074,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:09Z",
+      "fetched_at": "2026-12-18T19:03:35Z",
       "consecutive_failures": 0
     },
     {
@@ -1043,7 +1083,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:09Z",
+      "fetched_at": "2026-12-18T19:03:36Z",
       "consecutive_failures": 0
     },
     {
@@ -1052,7 +1092,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:09Z",
+      "fetched_at": "2026-12-18T19:03:36Z",
       "consecutive_failures": 0
     },
     {
@@ -1061,7 +1101,7 @@
       "ok": true,
       "raw_entries": 243365,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:10Z",
+      "fetched_at": "2026-12-18T19:03:37Z",
       "consecutive_failures": 0
     },
     {
@@ -1070,7 +1110,7 @@
       "ok": true,
       "raw_entries": 997,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:11Z",
+      "fetched_at": "2026-12-18T19:03:39Z",
       "consecutive_failures": 0
     },
     {
@@ -1079,7 +1119,7 @@
       "ok": true,
       "raw_entries": 368,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:11Z",
+      "fetched_at": "2026-12-18T19:03:39Z",
       "consecutive_failures": 0
     },
     {
@@ -1088,7 +1128,7 @@
       "ok": true,
       "raw_entries": 752,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:12Z",
+      "fetched_at": "2026-12-18T19:03:39Z",
       "consecutive_failures": 0
     },
     {
@@ -1097,7 +1137,7 @@
       "ok": true,
       "raw_entries": 566,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:13Z",
+      "fetched_at": "2026-12-18T19:03:40Z",
       "consecutive_failures": 0
     },
     {
@@ -1106,7 +1146,7 @@
       "ok": true,
       "raw_entries": 85,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:13Z",
+      "fetched_at": "2026-12-18T19:03:40Z",
       "consecutive_failures": 0
     },
     {
@@ -1115,7 +1155,7 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:14Z",
+      "fetched_at": "2026-12-18T19:03:41Z",
       "consecutive_failures": 0
     },
     {
@@ -1124,7 +1164,7 @@
       "ok": true,
       "raw_entries": 8554,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:14Z",
+      "fetched_at": "2026-12-18T19:03:41Z",
       "consecutive_failures": 0
     },
     {
@@ -1133,7 +1173,7 @@
       "ok": true,
       "raw_entries": 5449,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:16Z",
+      "fetched_at": "2026-12-18T19:03:43Z",
       "consecutive_failures": 0
     },
     {
@@ -1142,7 +1182,7 @@
       "ok": true,
       "raw_entries": 41864,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:59Z",
+      "fetched_at": "2026-12-18T19:03:25Z",
       "consecutive_failures": 0
     },
     {
@@ -1151,7 +1191,7 @@
       "ok": true,
       "raw_entries": 25904,
       "error": "",
-      "fetched_at": "2026-12-18T18:59:00Z",
+      "fetched_at": "2026-12-18T19:03:26Z",
       "consecutive_failures": 0
     },
     {
@@ -1160,7 +1200,7 @@
       "ok": true,
       "raw_entries": 170,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:38Z",
+      "fetched_at": "2026-12-18T19:03:06Z",
       "consecutive_failures": 0
     },
     {
@@ -1169,7 +1209,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:38Z",
+      "fetched_at": "2026-12-18T19:03:06Z",
       "consecutive_failures": 0
     },
     {
@@ -1178,7 +1218,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:39Z",
+      "fetched_at": "2026-12-18T19:03:07Z",
       "consecutive_failures": 0
     },
     {
@@ -1187,7 +1227,7 @@
       "ok": true,
       "raw_entries": 29,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:39Z",
+      "fetched_at": "2026-12-18T19:03:07Z",
       "consecutive_failures": 0
     },
     {
@@ -1196,7 +1236,7 @@
       "ok": true,
       "raw_entries": 24,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:39Z",
+      "fetched_at": "2026-12-18T19:03:07Z",
       "consecutive_failures": 0
     },
     {
@@ -1205,7 +1245,7 @@
       "ok": true,
       "raw_entries": 486,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:39Z",
+      "fetched_at": "2026-12-18T19:03:07Z",
       "consecutive_failures": 0
     },
     {
@@ -1214,7 +1254,7 @@
       "ok": true,
       "raw_entries": 81,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:39Z",
+      "fetched_at": "2026-12-18T19:03:07Z",
       "consecutive_failures": 0
     },
     {
@@ -1223,7 +1263,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1232,7 +1272,7 @@
       "ok": true,
       "raw_entries": 18,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1241,7 +1281,7 @@
       "ok": true,
       "raw_entries": 39,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1250,7 +1290,7 @@
       "ok": true,
       "raw_entries": 363,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1259,7 +1299,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1268,7 +1308,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1277,7 +1317,7 @@
       "ok": true,
       "raw_entries": 4,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:40Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1286,7 +1326,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:41Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1295,7 +1335,7 @@
       "ok": true,
       "raw_entries": 1790,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:41Z",
+      "fetched_at": "2026-12-18T19:03:08Z",
       "consecutive_failures": 0
     },
     {
@@ -1304,7 +1344,7 @@
       "ok": true,
       "raw_entries": 15000,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:41Z",
+      "fetched_at": "2026-12-18T19:03:09Z",
       "consecutive_failures": 0
     },
     {
@@ -1313,16 +1353,16 @@
       "ok": true,
       "raw_entries": 25760,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:42Z",
+      "fetched_at": "2026-12-18T19:03:09Z",
       "consecutive_failures": 0
     },
     {
       "name": "GreenSnow",
       "url": "https://blocklist.greensnow.co/greensnow.txt",
       "ok": true,
-      "raw_entries": 2864,
+      "raw_entries": 2865,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:43Z",
+      "fetched_at": "2026-12-18T19:03:10Z",
       "consecutive_failures": 0
     },
     {
@@ -1331,7 +1371,7 @@
       "ok": true,
       "raw_entries": 1892,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:43Z",
+      "fetched_at": "2026-12-18T19:03:10Z",
       "consecutive_failures": 0
     },
     {
@@ -1340,7 +1380,7 @@
       "ok": true,
       "raw_entries": 20268,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:43Z",
+      "fetched_at": "2026-12-18T19:03:10Z",
       "consecutive_failures": 0
     },
     {
@@ -1349,7 +1389,7 @@
       "ok": true,
       "raw_entries": 5,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:44Z",
+      "fetched_at": "2026-12-18T19:03:10Z",
       "consecutive_failures": 0
     },
     {
@@ -1358,7 +1398,7 @@
       "ok": true,
       "raw_entries": 975,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:45Z",
+      "fetched_at": "2026-12-18T19:03:12Z",
       "consecutive_failures": 0
     },
     {
@@ -1367,7 +1407,7 @@
       "ok": true,
       "raw_entries": 3630,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:45Z",
+      "fetched_at": "2026-12-18T19:03:12Z",
       "consecutive_failures": 0
     },
     {
@@ -1376,7 +1416,7 @@
       "ok": true,
       "raw_entries": 10408,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:45Z",
+      "fetched_at": "2026-12-18T19:03:12Z",
       "consecutive_failures": 0
     },
     {
@@ -1385,7 +1425,7 @@
       "ok": true,
       "raw_entries": 608,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:46Z",
+      "fetched_at": "2026-12-18T19:03:12Z",
       "consecutive_failures": 0
     },
     {
@@ -1394,7 +1434,7 @@
       "ok": true,
       "raw_entries": 9233,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:46Z",
+      "fetched_at": "2026-12-18T19:03:12Z",
       "consecutive_failures": 0
     },
     {
@@ -1403,7 +1443,7 @@
       "ok": true,
       "raw_entries": 300,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:46Z",
+      "fetched_at": "2026-12-18T19:03:12Z",
       "consecutive_failures": 0
     },
     {
@@ -1412,7 +1452,7 @@
       "ok": true,
       "raw_entries": 1349,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:35Z",
+      "fetched_at": "2026-12-18T19:03:04Z",
       "consecutive_failures": 0
     },
     {
@@ -1421,7 +1461,7 @@
       "ok": true,
       "raw_entries": 1349,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:37Z",
+      "fetched_at": "2026-12-18T19:03:05Z",
       "consecutive_failures": 0
     },
     {
@@ -1430,7 +1470,7 @@
       "ok": true,
       "raw_entries": 1310,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:37Z",
+      "fetched_at": "2026-12-18T19:03:05Z",
       "consecutive_failures": 0
     },
     {
@@ -1439,7 +1479,7 @@
       "ok": true,
       "raw_entries": 11420,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:50Z",
+      "fetched_at": "2026-12-18T19:03:17Z",
       "consecutive_failures": 0
     },
     {
@@ -1448,7 +1488,7 @@
       "ok": true,
       "raw_entries": 15308,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:50Z",
+      "fetched_at": "2026-12-18T19:03:17Z",
       "consecutive_failures": 0
     },
     {
@@ -1457,7 +1497,7 @@
       "ok": true,
       "raw_entries": 22337,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:51Z",
+      "fetched_at": "2026-12-18T19:03:17Z",
       "consecutive_failures": 0
     },
     {
@@ -1466,7 +1506,7 @@
       "ok": true,
       "raw_entries": 6825,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:52Z",
+      "fetched_at": "2026-12-18T19:03:19Z",
       "consecutive_failures": 0
     },
     {
@@ -1475,16 +1515,16 @@
       "ok": true,
       "raw_entries": 576,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:53Z",
+      "fetched_at": "2026-12-18T19:03:19Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_PIA",
       "url": "https://serverlist.piaservers.net/vpninfo/servers/v6",
       "ok": true,
-      "raw_entries": 1614,
+      "raw_entries": 1597,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:53Z",
+      "fetched_at": "2026-12-18T19:03:19Z",
       "consecutive_failures": 0
     },
     {
@@ -1493,7 +1533,7 @@
       "ok": true,
       "raw_entries": 176,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:54Z",
+      "fetched_at": "2026-12-18T19:03:20Z",
       "consecutive_failures": 0
     },
     {
@@ -1502,16 +1542,16 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:55Z",
+      "fetched_at": "2026-12-18T19:03:20Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_Surfshark",
       "url": "https://api.surfshark.com/v4/server/clusters/generic",
       "ok": true,
-      "raw_entries": 280,
+      "raw_entries": 279,
       "error": "",
-      "fetched_at": "2026-12-18T18:58:55Z",
+      "fetched_at": "2026-12-18T19:03:21Z",
       "consecutive_failures": 0
     }
   ],
