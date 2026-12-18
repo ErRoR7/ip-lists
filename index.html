@@ -595,7 +595,8 @@
               <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
               <div class="divider"></div>
               <div class="btn-row">
-                <button class="btn btn-xs" onclick="copyCurlCmd(this)">Copy 1-Line curl Merge</button>
+                <button class="btn btn-xs" onclick="copyCurlCmd(this, 'unix')">Copy curl (Linux/macOS)</button>
+                <button class="btn btn-xs" onclick="copyCurlCmd(this, 'win')">Copy Windows (PowerShell)</button>
                 <button class="btn btn-xs" onclick="clearSelection()">Clear Selection</button>
               </div>
             </div>
@@ -1589,11 +1590,22 @@ function downloadMerged() {
   URL.revokeObjectURL(a.href);
 }
 function copyMerged(btn) { copyText(lastMergedText, btn); }
-function copyCurlCmd(btn) {
+function copyCurlCmd(btn, osMode = "unix") {
   if (selectedKeys.size === 0) return;
   const map = getFamilyMap(builderFamily);
   const urls = [...selectedKeys].map(k => `${PAGES_BASE}/${map[k].file}`);
-  copyText(`curl -fsSL ${urls.join(" ")} | sort -u > custom_${builderFamily}.txt`, btn);
+  const out = `custom_${builderFamily}.txt`;
+  if (osMode === "win") {
+    const cmd = urls.length === 1
+      ? `curl.exe -fsSL ${urls[0]} -o ${out}`
+      : `(curl.exe -fsSL ${urls.join(" ")}) | Where-Object { $_ } | Sort-Object -Unique | Set-Content ${out}`;
+    copyText(cmd, btn);
+    return;
+  }
+  const cmd = urls.length === 1
+    ? `curl -fsSL ${urls[0]} -o ${out}`
+    : `curl -fsSL ${urls.join(" ")} | sort -u > ${out}`;
+  copyText(cmd, btn);
 }
 
 function renderDeltaSparkline(m) {
