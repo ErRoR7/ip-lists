@@ -6,7 +6,7 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   2. malware_threats_ipv6.txt        (Blocklist.de IPv6 + force_block)
   3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
   4. tor_exit_nodes_ipv6.txt         (SecOps IPv6 Tor exits)
-  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad + IVPN + AirVPN + WARP v6)
+  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad + IVPN + AirVPN)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
   8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS)
@@ -27,7 +27,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS_V6,
-    CLOUDFLARE_WARP_V6,
     CORE_DNS_V6,
     SourceStatus,
     atomic_write_list,
@@ -279,7 +278,7 @@ def build_vpn_v6(
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
-    nets: list[ipaddress.IPv6Network] = list(CLOUDFLARE_WARP_V6)
+    nets: list[ipaddress.IPv6Network] = []
 
     url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt"
     try:
@@ -343,10 +342,7 @@ def build_vpn_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=False, error=str(e)))
 
-    hard_excl = subtract_intervals_v6(
-        BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6,
-        CLOUDFLARE_WARP_V6,
-    )
+    hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
     return subtract_intervals_v6(nets, hard_excl)
 
 
@@ -414,7 +410,6 @@ def main() -> None:
     scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
 
     block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + never_block_v6
-    block_guard_v6_warp = subtract_intervals_v6(block_guard_v6, CLOUDFLARE_WARP_V6)
 
     hc_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + force_block_v6),
@@ -422,7 +417,7 @@ def main() -> None:
     )
     perim_vpn_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + vpn_v6 + force_block_v6),
-        block_guard_v6_warp,
+        block_guard_v6,
     )
     perim_scanners_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + scanners_v6 + force_block_v6),
@@ -430,7 +425,7 @@ def main() -> None:
     )
     challenge_tag_v6 = subtract_intervals_v6(
         collapse_nets_v6(vpn_v6 + tier2_v6 + scanners_v6 + private_relay_v6 + ai_bots_v6),
-        block_guard_v6_warp,
+        block_guard_v6,
     )
     allow_trusted_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier1_v6 + good_bots_v6),

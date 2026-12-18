@@ -68,16 +68,6 @@ AKAMAI_CORE: list[ipaddress.IPv4Network] = [
     ipaddress.IPv4Network("184.84.0.0/14"),
 ]
 
-# Cloudflare WARP ingress ranges (explicitly preserved in ultimate_vpn_ipv4.txt
-# even though Cloudflare's /ips-v4 contains 162.158.0.0/15).
-CLOUDFLARE_WARP_INGRESS: list[ipaddress.IPv4Network] = [
-    ipaddress.IPv4Network("162.159.192.0/24"),
-    ipaddress.IPv4Network("162.159.193.0/24"),
-    ipaddress.IPv4Network("162.159.195.0/24"),
-    ipaddress.IPv4Network("162.159.204.0/24"),
-    ipaddress.IPv4Network("162.159.239.0/24"),
-]
-
 # Static fallback for major CDN ranges if live fetches fail during offline validation.
 NEVER_BLOCK_STATIC: list[ipaddress.IPv4Network] = list(
     ipaddress.collapse_addresses(CORE_DNS_AND_APPLE + AKAMAI_CORE)
@@ -389,11 +379,6 @@ CORE_DNS_V6: list[ipaddress.IPv6Network] = [
     ipaddress.IPv6Network("2620:fe::9/128"),
     ipaddress.IPv6Network("2620:119:35::35/128"),       # OpenDNS
     ipaddress.IPv6Network("2620:119:53::53/128"),
-]
-
-CLOUDFLARE_WARP_V6: list[ipaddress.IPv6Network] = [
-    ipaddress.IPv6Network("2606:4700:d0::/48"),
-    ipaddress.IPv6Network("2606:4700:d1::/48"),
 ]
 
 

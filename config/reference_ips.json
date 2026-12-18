@@ -204,17 +204,6 @@
       ]
     },
     {
-      "name": "Cloudflare WARP Ingress",
-      "ip": "162.159.192.1",
-      "category": "vpn_warp",
-      "must_be_in": ["ultimate_vpn_ipv4"],
-      "must_not_be_in": [
-        "tor_exit_nodes_ipv4",
-        "good_bots_ipv4",
-        "residential_proxies_ipv4"
-      ]
-    },
-    {
       "name": "Censys Scanner Sample",
       "ip": "162.142.125.1",
       "category": "internet_scanner",
@@ -279,17 +268,6 @@
         "tor_exit_nodes_ipv6",
         "ultimate_vpn_ipv6",
         "internet_scanners_ipv6"
-      ]
-    },
-    {
-      "name": "Cloudflare WARP IPv6",
-      "ip": "2606:4700:d0::1",
-      "category": "vpn_warp_v6",
-      "must_be_in": ["ultimate_vpn_ipv6"],
-      "must_not_be_in": [
-        "dc_tier2_medium_questionable_ipv6",
-        "tor_exit_nodes_ipv6",
-        "good_bots_ipv6"
       ]
     },
     {

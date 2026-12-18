@@ -70754,10 +70754,6 @@ cidr,category,risk,recommended_action,list_name
 162.141.113.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
 162.141.116.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
 162.141.138.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
-162.159.192.0/23,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
-162.159.195.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
-162.159.204.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
-162.159.239.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
 162.210.194.37/32,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
 162.218.120.66/31,vpn,medium,step_up_or_block,ultimate_vpn_ipv4
 162.218.157.0/24,vpn,medium,step_up_or_block,ultimate_vpn_ipv4

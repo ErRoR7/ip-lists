@@ -22,7 +22,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
-    CLOUDFLARE_WARP_INGRESS,
     NEVER_BLOCK_STATIC,
     TOTAL_IPV4,
     atomic_write_list,
@@ -72,7 +71,6 @@ def main() -> None:
 
     # 2. Pre-built Auto-Updating Firewall Bundles (IPv4)
     block_guard = BOGONS + NEVER_BLOCK_STATIC + never_block + good_bots
-    block_guard_with_warp = subtract_intervals(block_guard, CLOUDFLARE_WARP_INGRESS)
 
     bundles = [
         (
@@ -88,7 +86,7 @@ def main() -> None:
         (
             "block_perimeter_plus_vpn_ipv4.txt",
             "Strict Perimeter + Pure VPNs",
-            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + vpns + force_block), block_guard_with_warp),
+            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + vpns + force_block), block_guard),
         ),
         (
             "block_perimeter_plus_scanners_ipv4.txt",
@@ -100,7 +98,7 @@ def main() -> None:
             "Challenge / Tag Tier (VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots)",
             subtract_intervals(
                 collapse_nets(vpns + tier2 + scanners + private_relay + ai_bots),
-                block_guard_with_warp,
+                block_guard,
             ),
         ),
         (

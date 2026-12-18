@@ -14,7 +14,6 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 from lib.iputils import (
     BOGONS,
-    CLOUDFLARE_WARP_INGRESS,
     IntervalIndex,
     atomic_write_list,
     collapse_int_ips,
@@ -43,16 +42,14 @@ class TestIPUtils(unittest.TestCase):
         collapsed = collapse_int_ips(ips)
         self.assertEqual(collapsed, [ipaddress.IPv4Network("203.0.113.0/30")])
 
-    def test_subtract_intervals_and_warp_carveout(self) -> None:
-        # Cloudflare /ips-v4 includes 162.158.0.0/15, which contains WARP 162.159.192.0/24.
-        # Carving WARP out of hard_exclusions must preserve WARP in the final VPN list.
-        cf_cdn = [ipaddress.IPv4Network("162.158.0.0/15")]
-        hard_without_warp = subtract_intervals(cf_cdn, CLOUDFLARE_WARP_INGRESS)
-        vpn_final = subtract_intervals(CLOUDFLARE_WARP_INGRESS, hard_without_warp)
-        self.assertEqual(vpn_final, collapse_nets(CLOUDFLARE_WARP_INGRESS))
-        idx = IntervalIndex(vpn_final)
-        self.assertTrue(idx.contains("162.159.192.1"))
-        self.assertFalse(idx.contains("162.158.0.1"))
+    def test_subtract_intervals_carveout(self) -> None:
+        parent = [ipaddress.IPv4Network("198.51.100.0/23")]
+        hole = [ipaddress.IPv4Network("198.51.100.0/24")]
+        remaining = subtract_intervals(parent, hole)
+        self.assertEqual(remaining, [ipaddress.IPv4Network("198.51.101.0/24")])
+        idx = IntervalIndex(remaining)
+        self.assertTrue(idx.contains("198.51.101.1"))
+        self.assertFalse(idx.contains("198.51.100.1"))
 
     def test_filter_max_prefix_drops_broad_cidrs(self) -> None:
         nets = [
@@ -136,29 +133,30 @@ class TestCircuitBreakers(unittest.TestCase):
 
 
 class TestIPv6Utils(unittest.TestCase):
-    def test_ipv6_collapse_and_warp_carveout(self) -> None:
+    def test_ipv6_collapse_and_subtraction(self) -> None:
         from lib.iputils import (
             BOGONS_V6,
-            CLOUDFLARE_WARP_V6,
             IntervalIndexV6,
             collapse_nets_v6,
             subtract_intervals_v6,
         )
 
         # Two adjacent /48s collapse to /47
-        collapsed = collapse_nets_v6(CLOUDFLARE_WARP_V6)
-        self.assertEqual(collapsed, [ipaddress.IPv6Network("2606:4700:d0::/47")])
+        sample_v6 = [
+            ipaddress.IPv6Network("2001:db8:10::/48"),
+            ipaddress.IPv6Network("2001:db8:11::/48"),
+        ]
+        collapsed = collapse_nets_v6(sample_v6)
+        self.assertEqual(collapsed, [ipaddress.IPv6Network("2001:db8:10::/47")])
 
-        # Carving WARP v6 out of Cloudflare's 2606:4700::/32 preserves WARP v6
-        cf_v6 = [ipaddress.IPv6Network("2606:4700::/32")]
-        excl = subtract_intervals_v6(cf_v6 + BOGONS_V6, CLOUDFLARE_WARP_V6)
-        vpn_v6 = subtract_intervals_v6(
-            CLOUDFLARE_WARP_V6 + [ipaddress.IPv6Network("fe80::1/128")],
-            excl,
+        # Subtracting bogons and an excluded /48 preserves only the remaining /48
+        cleaned = subtract_intervals_v6(
+            collapsed + [ipaddress.IPv6Network("fe80::1/128")],
+            [ipaddress.IPv6Network("2001:db8:11::/48")] + [ipaddress.IPv6Network("fe80::/10")],
         )
-        idx = IntervalIndexV6(vpn_v6)
-        self.assertTrue(idx.contains("2606:4700:d0::1"))
-        self.assertFalse(idx.contains("2606:4700:4700::1111"))
+        idx = IntervalIndexV6(cleaned)
+        self.assertTrue(idx.contains("2001:db8:10::1"))
+        self.assertFalse(idx.contains("2001:db8:11::1"))
         self.assertFalse(idx.contains("fe80::1"))
 
 

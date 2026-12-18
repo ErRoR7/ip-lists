@@ -9,15 +9,12 @@ Sources (strictly VPNs):
   2. az0/vpn_ip (ip.txt)
   3. qdm12/gluetun-servers (all 23 commercial VPN provider JSONs)
   4. Live provider API scrapes: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark
-  5. Cloudflare WARP ingress ranges (preserved cleanly by carving WARP out of
-     Cloudflare's 162.158.0.0/15 exclusion)
 
 Safety guardrails:
   - Explicit IANA bogon / RFC1918 / CGNAT / multicast / reserved strip.
   - Subtracts full Tier 1 Critical Infra (AWS, Azure, GCP, OCI, Cloudflare CDN,
     Fastly, Akamai, GitHub, Apple, Public DNS), Tor Exit Nodes, Good Bots,
-    AI Bots, and config/never_block.txt — while explicitly preserving
-    Cloudflare WARP ingress ranges.
+    AI Bots, and config/never_block.txt.
   - Rejects overly broad CIDRs (< /18) from third-party VPN CIDR feeds.
   - Outputs 100% collapsed, strictly sorted, overlap-free IPv4 CIDRs.
 """
@@ -36,7 +33,6 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
-    CLOUDFLARE_WARP_INGRESS,
     TOTAL_IPV4,
     SourceStatus,
     atomic_write_list,
@@ -122,8 +118,7 @@ def build_exclusions(
 ) -> tuple[list[ipaddress.IPv4Network], list[ipaddress.IPv4Network]]:
     """
     Build hard_exclusions (never allowed in VPN list) and hyperscalers (subtracted
-    from broad CIDR feeds). Explicitly carves CLOUDFLARE_WARP_INGRESS out of
-    hard_exclusions so Cloudflare's 162.158.0.0/15 doesn't wipe out WARP.
+    from broad CIDR feeds).
     """
     hard: list[ipaddress.IPv4Network] = [*BOGONS, *load_overrides("never_block.txt")]
 
@@ -137,8 +132,7 @@ def build_exclusions(
     for fname in ("tor_exit_nodes_ipv4.txt", "good_bots_ipv4.txt", "ai_bots_ipv4.txt"):
         hard.extend(load_list_file(os.path.join(list_dir, fname)))
 
-    # Carve out Cloudflare WARP ingress ranges from hard_exclusions!
-    hard_without_warp = subtract_intervals(hard, CLOUDFLARE_WARP_INGRESS)
+    hard_collapsed = collapse_nets(hard)
 
     hyperscalers: list[ipaddress.IPv4Network] = []
     try:
@@ -153,7 +147,7 @@ def build_exclusions(
         print(f"[WARN] jhassine hyperscaler fetch failed: {e}", file=sys.stderr)
         hyperscalers = tier1
 
-    return hard_without_warp, hyperscalers
+    return hard_collapsed, hyperscalers
 
 
 def main() -> None:
@@ -300,9 +294,6 @@ def main() -> None:
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=False, error=str(e)))
         print(f"[WARN] Live_Surfshark failed: {e}", file=sys.stderr)
 
-    # Cloudflare WARP ingress ranges (explicitly preserved)
-    live_feeds["Cloudflare_WARP_Ingress"] = list(CLOUDFLARE_WARP_INGRESS)
-
     # --- Layer 4: Strict Cloud / CDN / DNS / Tor / Good-Bot Guardrails ---
     hard_exclusions, hyperscalers = build_exclusions(list_dir)
 
@@ -318,12 +309,10 @@ def main() -> None:
     atomic_write_list(args.out_path, final_nets)
 
     final_ips = sum(n.num_addresses for n in final_nets)
-    warp_ov = overlap_count(final_nets, CLOUDFLARE_WARP_INGRESS)
     print("\n=== PURE-VPN ULTIMATE LIST ===")
     print(f"  Total entries:          {len(final_nets):,} (0.0% bloat)")
     print(f"  Unique IPv4s:           {final_ips:,} ({final_ips / TOTAL_IPV4 * 100:.4f}% of IPv4)")
     print(f"  IPs per entry:          {final_ips / len(final_nets):,.1f}")
-    print(f"  Cloudflare WARP IPs:    {warp_ov:,} / {sum(n.num_addresses for n in CLOUDFLARE_WARP_INGRESS):,}")
     print(f"  Hard exclusion overlap: {overlap_count(final_nets, hard_exclusions):,} IPs")
 
     if args.report_dir:

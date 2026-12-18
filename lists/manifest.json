@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-18 20:04 UTC",
+  "updated_utc": "2026-12-18 20:34 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -84,11 +84,11 @@
     },
     "block_perimeter_plus_vpn_ipv4": {
       "file": "block_perimeter_plus_vpn_ipv4.txt",
-      "entries": 77716,
-      "unique_ipv4": 14344592,
+      "entries": 77712,
+      "unique_ipv4": 14343312,
       "pct_ipv4": 0.334,
-      "size_bytes": 1332543,
-      "sha256": "9a4b4e5181151aa64d5aa39b16c7a4bb7c07e93a92b6fb84e716d60a2ad71de4",
+      "size_bytes": 1332475,
+      "sha256": "e1aea30c6ee3f9dfcf9eb0774cc697abdc07a6fd3ddd6821daa85360aecf49ee",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -116,11 +116,11 @@
     },
     "challenge_tag_all_ipv4": {
       "file": "challenge_tag_all_ipv4.txt",
-      "entries": 66295,
-      "unique_ipv4": 185423834,
+      "entries": 66291,
+      "unique_ipv4": 185422554,
       "pct_ipv4": 4.3172,
-      "size_bytes": 1067429,
-      "sha256": "b91cd9763a4359031cf20aa87eeea54b46cd580d3a25ea9fb721012247524a3a",
+      "size_bytes": 1067361,
+      "sha256": "7f17c4216f25cd9c953293b0d4b58b4378e27d774f1911e23860df1436bdac72",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -292,11 +292,11 @@
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
-      "entries": 27389,
-      "unique_ipv4": 3276870,
+      "entries": 27385,
+      "unique_ipv4": 3275590,
       "pct_ipv4": 0.0763,
-      "size_bytes": 464514,
-      "sha256": "d24a0e3021cca9302049ad20ef7d2de8124a778a27fcfc797aebfa7ca20efbbd",
+      "size_bytes": 464446,
+      "sha256": "dbf2a00648b23e6d8e758c1db6384337ad904478ca9a06945e8d148e0c68f587",
       "broadest_cidr": "/18",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -349,9 +349,9 @@
     },
     "block_perimeter_plus_vpn_ipv6": {
       "file": "ipv6/block_perimeter_plus_vpn_ipv6.txt",
-      "entries": 2811,
-      "size_bytes": 82337,
-      "sha256": "7c719c5390319d1a67b6d6bb6cf2f279ceaf66b98351b0fcf9c29653cf76d3e5",
+      "entries": 2805,
+      "size_bytes": 82151,
+      "sha256": "acfee620a92e761997ae240062b998d4e6fb2e258212d34a7f60759184e573f9",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -362,9 +362,9 @@
     },
     "challenge_tag_all_ipv6": {
       "file": "ipv6/challenge_tag_all_ipv6.txt",
-      "entries": 24206,
-      "size_bytes": 512436,
-      "sha256": "ad8b4f3c4c79f249a3771e27d4a35c7e352a12f0237feed5b58ad6c6bfa872b4",
+      "entries": 23999,
+      "size_bytes": 505045,
+      "sha256": "4dee133123e52203c31a5b759e78a3c632a7a629c666907787cc0c07b32cc430",
       "broadest_cidr": "/24",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -479,9 +479,9 @@
     },
     "ultimate_vpn_ipv6": {
       "file": "ipv6/ultimate_vpn_ipv6.txt",
-      "entries": 2745,
-      "size_bytes": 74311,
-      "sha256": "a12294a3ecaeb3b6aae02a4ed7395e60b15feb7a22a7e1291f9b94c5a1f9e820",
+      "entries": 2744,
+      "size_bytes": 74293,
+      "sha256": "50838bfbf226aa60e69d1848a69e6fb94d3b3dc21376e04a567b715c748fb5d0",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -650,12 +650,12 @@
     }
   ],
   "scorecard": {
-    "static_anchors_total": 26,
-    "static_anchors_passed": 26,
-    "recall_checks": 18,
-    "recall_hits": 18,
+    "static_anchors_total": 24,
+    "static_anchors_passed": 24,
+    "recall_checks": 16,
+    "recall_hits": 16,
     "recall_pct": 100.0,
-    "overblock_checks": 252,
+    "overblock_checks": 246,
     "overblock_fps": 0,
     "overblock_fp_pct": 0.0,
     "anchors": [
@@ -764,14 +764,6 @@
         "overblocked": []
       },
       {
-        "name": "Cloudflare WARP Ingress",
-        "ip": "162.159.192.1",
-        "category": "vpn_warp",
-        "passed": true,
-        "missed": [],
-        "overblocked": []
-      },
-      {
         "name": "Censys Scanner Sample",
         "ip": "162.142.125.1",
         "category": "internet_scanner",
@@ -823,14 +815,6 @@
         "name": "Google Public DNS IPv6",
         "ip": "2001:4860:4860::8888",
         "category": "public_dns_v6",
-        "passed": true,
-        "missed": [],
-        "overblocked": []
-      },
-      {
-        "name": "Cloudflare WARP IPv6",
-        "ip": "2606:4700:d0::1",
-        "category": "vpn_warp_v6",
         "passed": true,
         "missed": [],
         "overblocked": []
