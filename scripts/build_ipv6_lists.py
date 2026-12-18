@@ -428,6 +428,10 @@ def main() -> None:
         collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + scanners_v6 + force_block_v6),
         block_guard_v6,
     )
+    challenge_tag_v6 = subtract_intervals_v6(
+        collapse_nets_v6(vpn_v6 + tier2_v6 + scanners_v6 + private_relay_v6 + ai_bots_v6),
+        block_guard_v6_warp,
+    )
     allow_trusted_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier1_v6 + good_bots_v6),
         BOGONS_V6,
@@ -437,6 +441,7 @@ def main() -> None:
         ("block_high_confidence_ipv6.txt", hc_v6),
         ("block_perimeter_plus_vpn_ipv6.txt", perim_vpn_v6),
         ("block_perimeter_plus_scanners_ipv6.txt", perim_scanners_v6),
+        ("challenge_tag_all_ipv6.txt", challenge_tag_v6),
         ("allow_trusted_all_ipv6.txt", allow_trusted_v6),
         ("malware_threats_ipv6.txt", malware_v6),
         ("dc_tier3_low_reputability_ipv6.txt", tier3_v6),

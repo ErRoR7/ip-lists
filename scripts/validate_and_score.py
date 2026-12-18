@@ -163,6 +163,13 @@ LIST_POLICIES: dict[str, dict] = {
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 3.0,
     },
+    "challenge_tag_all_ipv4": {
+        "min_entries": 1000,
+        "min_prefixlen": 13,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.50,
+        "max_spike_ratio": 2.5,
+    },
     "allow_trusted_all_ipv4": {
         "min_entries": 500,
         "min_prefixlen": 8,

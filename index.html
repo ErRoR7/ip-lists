@@ -197,10 +197,12 @@
       color: var(--text); cursor: pointer;
     }
     .bundle-btn.posture-bad { border-left-color: var(--bad); }
+    .bundle-btn.posture-warn { border-left-color: var(--warn); }
     .bundle-btn.posture-good { border-left-color: var(--good); }
     .bundle-btn:hover { border-color: var(--border-strong); }
     .bundle-btn.active { background: var(--surface-2); border-color: var(--link); border-left-width: 3px; }
     .bundle-btn.active.posture-bad { border-left-color: var(--bad); }
+    .bundle-btn.active.posture-warn { border-left-color: var(--warn); }
     .bundle-btn.active.posture-good { border-left-color: var(--good); }
     .b-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
     .b-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
@@ -583,6 +585,7 @@ const META_INFO = {
   block_strict_perimeter_ipv4:      { label: "Strict Perimeter",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots" },
   block_perimeter_plus_vpn_ipv4:    { label: "Perimeter + Pure VPNs", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Commercial VPNs & WARP" },
   block_perimeter_plus_scanners_ipv4:{ label: "Perimeter + Scanners", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Shodan/Censys/Mass Scanners" },
+  challenge_tag_all_ipv4:           { label: "Challenge / Tag Tier",  posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots" },
   allow_trusted_all_ipv4:           { label: "Trusted Allowlist",     posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 Cloud/CDNs + Good Bots" },
   // IPv4 Base
   malware_threats_ipv4:             { label: "Malware & Active Threats",      posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (SSLBL, ET, DShield, CINS, Blocklist.de, IPsum L3+)" },
@@ -602,6 +605,7 @@ const META_INFO = {
   block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (IPv6)" },
   block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + Pure VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + VPNs & WARP (IPv6)" },
   block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Scanners (IPv6)" },
+  challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
   allow_trusted_all_ipv6:           { label: "Trusted Allowlist v6",          posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 + Good Bots (IPv6)" },
   // IPv6 Base
   malware_threats_ipv6:             { label: "Malware & Active Threats (v6)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Blocklist.de IPv6)" },
@@ -621,12 +625,14 @@ const PRESET_BUNDLES = {
     { key: "block_strict_perimeter_ipv4",      title: "Strict Perimeter",      posture: "bad",  desc: "High-Confidence + Bad Bots",        members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4"] },
     { key: "block_perimeter_plus_vpn_ipv4",    title: "Perimeter + VPNs",      posture: "bad",  desc: "Strict Perimeter + Pure VPNs",      members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "ultimate_vpn_ipv4"] },
     { key: "block_perimeter_plus_scanners_ipv4",title: "Perimeter + Scanners", posture: "bad",  desc: "Strict Perimeter + Mass Scanners",  members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "internet_scanners_ipv4"] },
+    { key: "challenge_tag_all_ipv4",           title: "Challenge / Tag Tier",  posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay + AI", members: ["ultimate_vpn_ipv4", "dc_tier2_medium_questionable", "internet_scanners_ipv4", "icloud_private_relay_ipv4", "ai_bots_ipv4"] },
     { key: "allow_trusted_all_ipv4",           title: "Trusted Allowlist",     posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility", "good_bots_ipv4"] },
   ],
   ipv6: [
     { key: "block_high_confidence_ipv6",       title: "High-Confidence v6",    posture: "bad",  desc: "Tier 3 + Malware + Tor",            members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
     { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + VPNs & WARP",     members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
     { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners v6",posture:"bad", desc: "High-Confidence + Scanners",        members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
+    { key: "challenge_tag_all_ipv6",           title: "Challenge / Tag v6",    posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay",  members: ["ultimate_vpn_ipv6", "dc_tier2_medium_questionable_ipv6", "internet_scanners_ipv6", "icloud_private_relay_ipv6"] },
     { key: "allow_trusted_all_ipv6",           title: "Trusted Allowlist v6",  posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
   ],
 };

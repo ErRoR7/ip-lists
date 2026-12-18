@@ -96,6 +96,14 @@ def main() -> None:
             subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + scanners + force_block), block_guard),
         ),
         (
+            "challenge_tag_all_ipv4.txt",
+            "Challenge / Tag Tier (VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots)",
+            subtract_intervals(
+                collapse_nets(vpns + tier2 + scanners + private_relay + ai_bots),
+                block_guard_with_warp,
+            ),
+        ),
+        (
             "allow_trusted_all_ipv4.txt",
             "Trusted Allowlist (Tier 1 + Good Bots)",
             subtract_intervals(collapse_nets(tier1 + good_bots), BOGONS),
