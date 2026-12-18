@@ -10,6 +10,12 @@ scripts/validate_and_score.py
    optional live DNS probes).
 4. Tracks consecutive source failures across runs, writes lists/SHA256SUMS.txt,
    and writes lists/manifest.json.
+5. Records per-list freshness (updated_utc = when the content last changed)
+   and run-to-run added/removed entry counts in the manifest, maintains the
+   manifest's recent_changes log, and regenerates lists/feed.xml (Atom) and
+   CHANGELOG.md from it.
+6. Surfaces wired-but-missing expected lists (LIST_POLICIES / LIST_POLICIES_V6
+   keys with no produced file) as warnings and in manifest["missing_lists"].
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import socket
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from xml.sax.saxutils import escape as xml_escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
@@ -209,6 +216,8 @@ EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
     ("dc_tier2_medium_questionable_ipv6", "ultimate_vpn_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "good_bots_ipv6"),
     ("good_bots_ipv6", "malware_threats_ipv6"),
+    ("good_bots_ipv6", "bad_bots_ipv6"),
+    ("malware_threats_ipv6", "bad_bots_ipv6"),
     ("good_bots_ipv6", "block_high_confidence_ipv6"),
     ("ultimate_vpn_ipv6", "tor_exit_nodes_ipv6"),
 ]
@@ -237,6 +246,8 @@ ALLOW_BLOCK_PAIRS: list[tuple[str, str]] = [
 
 ALLOW_BLOCK_PAIRS_V6: list[tuple[str, str]] = [
     ("allow_trusted_all_ipv6", "block_high_confidence_ipv6"),
+    ("allow_trusted_all_ipv6", "block_strict_perimeter_ipv6"),
+    ("allow_trusted_all_ipv6", "bad_bots_ipv6"),
     ("allow_trusted_all_ipv6", "block_perimeter_plus_vpn_ipv6"),
     ("allow_trusted_all_ipv6", "block_perimeter_plus_scanners_ipv6"),
     ("allow_trusted_all_ipv6", "challenge_tag_all_ipv6"),
@@ -247,6 +258,154 @@ ALLOW_BLOCK_PAIRS_V6: list[tuple[str, str]] = [
     ("allow_trusted_all_ipv6", "dc_tier2_medium_questionable_ipv6"),
     ("allow_trusted_all_ipv6", "dc_tier3_low_reputability_ipv6"),
 ]
+
+
+# IPv6 counterpart of LIST_POLICIES. Before this existed, v6 lists were
+# validated against hardcoded thresholds with no per-list minimums, so a
+# wired-but-empty (or silently missing) v6 feed was invisible. The keys of
+# this dict are also the EXPECTED v6 lists: any key absent from the built
+# output is surfaced in the manifest's "missing_lists" (see main()).
+# min_prefixlen values sit at or below each list's current broadest CIDR so
+# they guard against future over-broadening without false-tripping today.
+LIST_POLICIES_V6: dict[str, dict] = {
+    "allow_trusted_all_ipv6": {"min_entries": 500, "min_prefixlen": 24, "max_drop_ratio": 0.40, "max_spike_ratio": 2.5},
+    "block_high_confidence_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "block_strict_perimeter_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "block_perimeter_plus_vpn_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "block_perimeter_plus_scanners_ipv6": {"min_entries": 500, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "challenge_tag_all_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
+    "dc_tier1_high_credibility_ipv6": {"min_entries": 500, "min_prefixlen": 24, "max_drop_ratio": 0.40, "max_spike_ratio": 2.5},
+    "dc_tier2_medium_questionable_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
+    "dc_tier3_low_reputability_ipv6": {"min_entries": 10, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "good_bots_ipv6": {"min_entries": 50, "min_prefixlen": 48, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
+    "ai_bots_ipv6": {"min_entries": 1, "min_prefixlen": 48, "max_drop_ratio": 0.60, "max_spike_ratio": 4.0},
+    "icloud_private_relay_ipv6": {"min_entries": 100, "min_prefixlen": 29, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
+    "internet_scanners_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "malware_threats_ipv6": {"min_entries": 50, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "bad_bots_ipv6": {"min_entries": 50, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "tor_exit_nodes_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "ultimate_vpn_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
+}
+
+# How many refreshes of history to keep in manifest["recent_changes"]
+# (drives lists/feed.xml and CHANGELOG.md).
+RECENT_CHANGES_CAP = 40
+
+
+def read_entry_set(path: str) -> set[str]:
+    """Return the set of non-comment, non-blank lines in a list file."""
+    entries: set[str] = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            s = line.strip()
+            if s and not s.startswith("#"):
+                entries.add(s)
+    return entries
+
+
+def compute_entry_diff(prev_path: str | None, cur_path: str) -> tuple[int, int]:
+    """(added, removed) entry counts of cur vs prev. With no previous file,
+    every current entry counts as added."""
+    cur = read_entry_set(cur_path)
+    if not prev_path or not os.path.exists(prev_path):
+        return len(cur), 0
+    prev = read_entry_set(prev_path)
+    return len(cur - prev), len(prev - cur)
+
+
+def resolve_updated_utc(prev_meta: dict, prev_global_utc: str | None, cur_sha256: str, now_utc: str) -> str:
+    """Per-list freshness: the timestamp of the run in which the list's
+    content last CHANGED. If the sha256 matches the previous manifest, the
+    previous per-list timestamp carries forward (falling back to the previous
+    global manifest timestamp for manifests written before per-list
+    timestamps existed); otherwise the content changed in this run."""
+    if prev_meta.get("sha256") == cur_sha256:
+        if prev_meta.get("updated_utc"):
+            return prev_meta["updated_utc"]
+        if prev_global_utc:
+            return prev_global_utc
+    return now_utc
+
+
+def _run_utc_to_iso(run_utc: str) -> str:
+    """'2026-12-18 22:47 UTC' -> '2026-12-18T22:47:00Z' (Atom timestamps)."""
+    try:
+        dt = datetime.strptime(run_utc, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _change_line(c: dict) -> str:
+    return (
+        f"{c['name']}: {c['entries']:,} entries "
+        f"(+{c.get('added_entries', 0):,} / -{c.get('removed_entries', 0):,})"
+    )
+
+
+def render_feed_xml(target_dir: str, recent_changes: list[dict]) -> None:
+    """Write lists/feed.xml: an Atom feed with one entry per refresh,
+    summarizing which lists changed. Served by GitHub Pages next to the
+    lists so consumers can subscribe instead of polling."""
+    if not recent_changes:
+        return
+    base = "https://error7.github.io/ip-lists"
+    latest_iso = _run_utc_to_iso(recent_changes[0]["run_utc"])
+    parts = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        '<feed xmlns="http://www.w3.org/2005/Atom">',
+        "  <title>ErRoR7/ip-lists — list refreshes</title>",
+        f'  <link href="{base}/lists/feed.xml" rel="self"/>',
+        f'  <link href="{base}/"/>',
+        f"  <id>{base}/lists/feed.xml</id>",
+        f"  <updated>{latest_iso}</updated>",
+    ]
+    for run in recent_changes:
+        changed = run.get("changed_lists", [])
+        iso = _run_utc_to_iso(run["run_utc"])
+        stamp = run["run_utc"].replace(" ", "T").replace(" UTC", "").replace(":", "").replace("-", "")
+        suffix = " (initial snapshot)" if run.get("initial_snapshot") else ""
+        title = f"IP list refresh {run['run_utc']} — {len(changed)} list(s) changed{suffix}"
+        summary = "\n".join(_change_line(c) for c in changed) or "No list content changed."
+        parts += [
+            "  <entry>",
+            f"    <title>{xml_escape(title)}</title>",
+            f'    <link href="{base}/"/>',
+            f"    <id>tag:error7.github.io,2026:ip-lists/refresh-{stamp}</id>",
+            f"    <updated>{iso}</updated>",
+            f"    <published>{iso}</published>",
+            f'    <summary type="text">{xml_escape(summary)}</summary>',
+            "  </entry>",
+        ]
+    parts.append("</feed>")
+    with open(os.path.join(target_dir, "feed.xml"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(parts) + "\n")
+
+
+def render_changelog(repo_root: str, recent_changes: list[dict]) -> None:
+    """Regenerate CHANGELOG.md (repo root) from the same recent_changes data
+    as the Atom feed. Fully generated — do not hand-edit."""
+    if not recent_changes:
+        return
+    lines = [
+        "# Changelog",
+        "",
+        "All notable changes to the published IP lists, generated automatically",
+        "by `scripts/validate_and_score.py` on every refresh from the run-to-run",
+        "entry diffs recorded in `lists/manifest.json` (`recent_changes`).",
+        f"Newest first; only the {RECENT_CHANGES_CAP} most recent refreshes are kept.",
+        "",
+    ]
+    for run in recent_changes:
+        changed = run.get("changed_lists", [])
+        suffix = " (initial snapshot)" if run.get("initial_snapshot") else ""
+        lines.append(f"## {run['run_utc']} — {len(changed)} list(s) changed{suffix}")
+        lines.append("")
+        for c in changed:
+            lines.append(f"- `{c['name']}`: {_change_line(c).split(': ', 1)[1]}")
+        lines.append("")
+    with open(os.path.join(repo_root, "CHANGELOG.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
 
 
 def parse_strict_list(path: str) -> tuple[list[ipaddress.IPv4Network], int]:
@@ -382,12 +541,18 @@ def validate_single_list_v6(
     prev_path: str | None,
     check_delta: bool = True,
 ) -> tuple[bool, list[str], dict, list[ipaddress.IPv6Network]]:
+    policy = LIST_POLICIES_V6.get(
+        name,
+        {"min_entries": 1, "min_prefixlen": 0, "max_drop_ratio": 0.65, "max_spike_ratio": 3.5},
+    )
     errors: list[str] = []
     nets, bad_lines = parse_strict_list_v6(path)
     if bad_lines > 0:
         errors.append(f"{bad_lines} malformed/non-strict IPv6 line(s)")
     if not nets:
         errors.append("empty IPv6 list")
+    if len(nets) < policy["min_entries"]:
+        errors.append(f"IPv6 entry count {len(nets):,} < min {policy['min_entries']:,}")
 
     is_sorted = all(nets[i] < nets[i + 1] for i in range(len(nets) - 1)) if len(nets) > 1 else True
     if not is_sorted:
@@ -403,16 +568,25 @@ def validate_single_list_v6(
         errors.append(f"IPv6 bogon overlap detected: {bogon_ov} addresses")
 
     min_pl = min((n.prefixlen for n in collapsed), default=128)
+    if collapsed and min_pl < policy["min_prefixlen"]:
+        errors.append(f"overly broad IPv6 CIDR /{min_pl} < allowed /{policy['min_prefixlen']}")
+
     if check_delta and prev_path and os.path.exists(prev_path) and nets:
         prev_nets, _ = parse_strict_list_v6(prev_path)
         prev_n = len(prev_nets)
         if prev_n >= 10:
             drop_ratio = (prev_n - len(nets)) / prev_n
             spike_ratio = len(nets) / prev_n
-            if drop_ratio > 0.65:
-                errors.append(f"IPv6 circuit breaker: dropped {drop_ratio * 100:.1f}% ({prev_n:,} -> {len(nets):,})")
-            if spike_ratio > 3.5:
-                errors.append(f"IPv6 circuit breaker: spiked {spike_ratio:.2f}x ({prev_n:,} -> {len(nets):,})")
+            if drop_ratio > policy["max_drop_ratio"]:
+                errors.append(
+                    f"IPv6 circuit breaker: dropped {drop_ratio * 100:.1f}% "
+                    f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_drop_ratio'] * 100:.0f}%)"
+                )
+            if spike_ratio > policy["max_spike_ratio"]:
+                errors.append(
+                    f"IPv6 circuit breaker: spiked {spike_ratio:.2f}x "
+                    f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_spike_ratio']:.1f}x)"
+                )
 
     meta = {
         "file": f"ipv6/{os.path.basename(path)}",
@@ -666,6 +840,9 @@ def main() -> None:
     manifest_lists: dict[str, dict] = {}
     loaded_final: dict[str, list[ipaddress.IPv4Network]] = {}
     breakers_tripped: list[str] = []
+    # (added, removed) entry counts vs the previous committed file, captured
+    # BEFORE promotion overwrites it. Promote mode only.
+    entry_diffs: dict[str, tuple[int, int]] = {}
 
     print("=== IPv4 VALIDATION & CIRCUIT-BREAKER AUDIT ===")
     for path in list_files:
@@ -680,6 +857,9 @@ def main() -> None:
             never_block=never_block,
             check_delta=(not args.no_delta and bool(args.staging)),
         )
+
+        if args.promote and args.staging:
+            entry_diffs[name] = compute_entry_diff(prev_path, path)
 
         if args.promote and args.staging:
             dest_path = os.path.join(args.target, fname)
@@ -737,6 +917,9 @@ def main() -> None:
                 prev_path=prev_path,
                 check_delta=(not args.no_delta and bool(args.staging)),
             )
+
+            if args.promote and args.staging:
+                entry_diffs[name] = compute_entry_diff(prev_path, path)
 
             if args.promote and args.staging:
                 dest_dir = os.path.join(args.target, "ipv6")
@@ -840,6 +1023,9 @@ def main() -> None:
         if prev_probes:
             scorecard["live_dns_probes"] = prev_probes
 
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    prev_global_utc = prev_manifest.get("updated_utc")
+
     for section_key, cur_map in (("lists", manifest_lists), ("ipv6_lists", manifest_v6)):
         prev_map = prev_manifest.get(section_key, {})
         for name, meta in cur_map.items():
@@ -852,13 +1038,104 @@ def main() -> None:
                 hist = [prev_entries]
             hist.append(cur_entries)
             meta["history"] = hist[-14:]
+            # Per-list freshness: when this list's content last changed.
+            meta["updated_utc"] = resolve_updated_utc(prev_meta, prev_global_utc, meta.get("sha256", ""), now_str)
+            meta["status"] = "ok"
+            # Run-to-run entry diff. Promote mode computed it against the
+            # pre-promotion file; a tripped breaker kept the previous file,
+            # so its content diff is 0/0 by definition. Non-promote runs
+            # (CI) carry the previous manifest's values forward.
+            if str(meta.get("circuit_breaker", "")).startswith("tripped"):
+                meta["added_entries"] = 0
+                meta["removed_entries"] = 0
+            elif name in entry_diffs:
+                meta["added_entries"], meta["removed_entries"] = entry_diffs[name]
+            else:
+                meta["added_entries"] = int(prev_meta.get("added_entries", 0))
+                meta["removed_entries"] = int(prev_meta.get("removed_entries", 0))
+
+    # Run-to-run change log (promote runs only): which lists' content changed
+    # in this refresh. Drives lists/feed.xml and CHANGELOG.md. The first
+    # promote run against a manifest without recent_changes seeds an
+    # "initial snapshot" entry covering every list.
+    is_initial_snapshot = bool(args.promote) and "recent_changes" not in prev_manifest
+    recent_changes: list[dict] = list(prev_manifest.get("recent_changes", []))
+    if args.promote:
+        changed_lists: list[dict] = []
+        for section_key, cur_map in (("lists", manifest_lists), ("ipv6_lists", manifest_v6)):
+            prev_map = prev_manifest.get(section_key, {})
+            for name, meta in cur_map.items():
+                prev_meta = prev_map.get(name, {})
+                if is_initial_snapshot:
+                    changed_lists.append(
+                        {
+                            "name": name,
+                            "family": "ipv6" if section_key == "ipv6_lists" else "ipv4",
+                            "entries": meta.get("entries", 0),
+                            "added_entries": meta.get("entries", 0),
+                            "removed_entries": 0,
+                        }
+                    )
+                elif prev_meta.get("sha256") != meta.get("sha256"):
+                    changed_lists.append(
+                        {
+                            "name": name,
+                            "family": "ipv6" if section_key == "ipv6_lists" else "ipv4",
+                            "entries": meta.get("entries", 0),
+                            "added_entries": meta.get("added_entries", 0),
+                            "removed_entries": meta.get("removed_entries", 0),
+                        }
+                    )
+        if changed_lists:
+            recent_changes.insert(
+                0,
+                {"run_utc": now_str, "initial_snapshot": is_initial_snapshot, "changed_lists": changed_lists},
+            )
+            recent_changes = recent_changes[:RECENT_CHANGES_CAP]
+
+    # Wired-but-missing lists: an expected list (LIST_POLICIES /
+    # LIST_POLICIES_V6 key) that the pipeline did not produce must be LOUD —
+    # in this output and in the manifest — never a silent skip. The v6
+    # builder's per-output report (build_outputs_ipv6.json in --report-dir)
+    # explains the common case: the builder ran but upstream published no
+    # usable ranges, so it wrote nothing.
+    build_outputs_v6: dict = {}
+    if args.report_dir:
+        outputs_path = os.path.join(args.report_dir, "build_outputs_ipv6.json")
+        if os.path.exists(outputs_path):
+            try:
+                with open(outputs_path, encoding="utf-8") as f:
+                    build_outputs_v6 = json.load(f).get("outputs", {})
+            except Exception as e:
+                print(f"[WARN] Could not read {outputs_path}: {e}", file=sys.stderr)
+
+    missing_lists: list[dict] = []
+    for name in LIST_POLICIES:
+        if name not in manifest_lists:
+            missing_lists.append(
+                {"name": name, "family": "ipv4", "reason": "expected list was not produced by the pipeline"}
+            )
+    for name in LIST_POLICIES_V6:
+        if name not in manifest_v6:
+            out = build_outputs_v6.get(name)
+            if out is not None and out.get("entries", 0) == 0:
+                reason = "builder ran but produced 0 entries (upstream published no usable IPv6 ranges)"
+            elif out is not None:
+                reason = "builder wrote the output but it was not promoted (validation rejected it or promotion was skipped)"
+            else:
+                reason = "expected list was not produced by the pipeline"
+            missing_lists.append({"name": name, "family": "ipv6", "reason": reason})
+    if missing_lists:
+        print("\n=== MISSING EXPECTED LISTS ===")
+        for m in missing_lists:
+            print(f"  [WARN] MISSING LIST {m['name']} ({m['family']}): {m['reason']}", file=sys.stderr)
 
     if args.promote:
         write_sha256sums(args.target)
 
     manifest = {
         "schema_version": 3,
-        "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "updated_utc": now_str,
         "lists": manifest_lists,
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
@@ -867,6 +1144,8 @@ def main() -> None:
         "sources": sources,
         "persistent_source_failures": [s["name"] for s in persistent_failures],
         "circuit_breakers_tripped": breakers_tripped,
+        "recent_changes": recent_changes,
+        "missing_lists": missing_lists,
     }
 
     os.makedirs(args.target, exist_ok=True)
@@ -874,12 +1153,20 @@ def main() -> None:
         json.dump(manifest, f, indent=2)
     print(f"\nWrote {manifest_path}")
 
+    # Change-notification artifacts, regenerated from recent_changes on every
+    # run so they stay consistent with the manifest: the Atom feed lives next
+    # to the lists (Pages serves it) and CHANGELOG.md at the repo root (the
+    # refresh workflow's commit step stages both paths).
+    render_feed_xml(args.target, recent_changes)
+    render_changelog(os.path.dirname(os.path.abspath(args.target)), recent_changes)
+
     gh_out = os.environ.get("GITHUB_OUTPUT")
     if gh_out:
         with open(gh_out, "a", encoding="utf-8") as f:
             f.write(f"circuit_breaker_tripped={'true' if breakers_tripped else 'false'}\n")
             f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
             f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
+            f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
 
     if args.strict_ci:
         if breakers_tripped or scorecard["overblock_fps"] > 0:
