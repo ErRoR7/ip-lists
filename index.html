@@ -829,7 +829,7 @@ document.querySelectorAll("#setup-tabs .tab").forEach(btn => {
 
 renderSetup("unifi");
 
-fetch("./lists/manifest.json")
+fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
   .then(r => r.json())
   .then(data => {
     MANIFEST = data;
