@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-18 20:47 UTC",
+  "updated_utc": "2026-12-18 22:06 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -19,6 +19,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        405,
         405,
         405
       ]
@@ -41,6 +42,7 @@
       "delta_entries": 0,
       "history": [
         3903,
+        3903,
         3903
       ]
     },
@@ -61,6 +63,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        19787,
         19787,
         19787
       ]
@@ -83,6 +86,7 @@
       "delta_entries": 0,
       "history": [
         34020,
+        34020,
         34020
       ]
     },
@@ -103,6 +107,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        69633,
         69633,
         69633
       ]
@@ -125,6 +130,7 @@
       "delta_entries": 0,
       "history": [
         77712,
+        77712,
         77712
       ]
     },
@@ -145,6 +151,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        52995,
         52995,
         52995
       ]
@@ -167,6 +174,7 @@
       "delta_entries": 0,
       "history": [
         66291,
+        66291,
         66291
       ]
     },
@@ -187,6 +195,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        3743,
         3743,
         3743
       ]
@@ -209,6 +218,7 @@
       "delta_entries": 0,
       "history": [
         89833,
+        89833,
         89833
       ]
     },
@@ -229,6 +239,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        1648,
         1648,
         1648
       ]
@@ -251,6 +262,7 @@
       "delta_entries": 0,
       "history": [
         866,
+        866,
         866
       ]
     },
@@ -271,6 +283,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        3381,
         3381,
         3381
       ]
@@ -293,6 +306,7 @@
       "delta_entries": 0,
       "history": [
         24337,
+        24337,
         24337
       ]
     },
@@ -313,6 +327,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        33373,
         33373,
         33373
       ]
@@ -335,6 +350,7 @@
       "delta_entries": 0,
       "history": [
         445570,
+        445570,
         445570
       ]
     },
@@ -355,6 +371,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        99999,
         99999,
         99999
       ]
@@ -377,6 +394,7 @@
       "delta_entries": 0,
       "history": [
         780,
+        780,
         780
       ]
     },
@@ -398,6 +416,7 @@
       "delta_entries": 0,
       "history": [
         27385,
+        27385,
         27385
       ]
     }
@@ -418,6 +437,7 @@
       "delta_entries": 0,
       "history": [
         3958,
+        3958,
         3958
       ]
     },
@@ -435,6 +455,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        996,
         996,
         996
       ]
@@ -454,6 +475,7 @@
       "delta_entries": 0,
       "history": [
         6350,
+        6350,
         6350
       ]
     },
@@ -471,6 +493,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        2805,
         2805,
         2805
       ]
@@ -490,6 +513,7 @@
       "delta_entries": 0,
       "history": [
         23999,
+        23999,
         23999
       ]
     },
@@ -507,6 +531,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        3880,
         3880,
         3880
       ]
@@ -526,6 +551,7 @@
       "delta_entries": 0,
       "history": [
         148023,
+        148023,
         148023
       ]
     },
@@ -543,6 +569,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        85,
         85,
         85
       ]
@@ -562,6 +589,7 @@
       "delta_entries": 0,
       "history": [
         272,
+        272,
         272
       ]
     },
@@ -579,6 +607,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        10582,
         10582,
         10582
       ]
@@ -598,6 +627,7 @@
       "delta_entries": 0,
       "history": [
         5423,
+        5423,
         5423
       ]
     },
@@ -615,6 +645,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        365,
         365,
         365
       ]
@@ -634,6 +665,7 @@
       "delta_entries": 0,
       "history": [
         551,
+        551,
         551
       ]
     },
@@ -651,6 +683,7 @@
       "circuit_breaker": "ok",
       "delta_entries": 0,
       "history": [
+        2744,
         2744,
         2744
       ]
@@ -814,6 +847,140 @@
       "passed": true
     }
   ],
+  "allow_block_overlaps": [
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "block_high_confidence_ipv4",
+      "overlapping_entries": 2416,
+      "overlapping_ips": 2724
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "block_strict_perimeter_ipv4",
+      "overlapping_entries": 2416,
+      "overlapping_ips": 2724
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "block_perimeter_plus_vpn_ipv4",
+      "overlapping_entries": 2416,
+      "overlapping_ips": 2724
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "block_perimeter_plus_scanners_ipv4",
+      "overlapping_entries": 10773,
+      "overlapping_ips": 20598
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "challenge_tag_all_ipv4",
+      "overlapping_entries": 9738,
+      "overlapping_ips": 29473
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "malware_threats_ipv4",
+      "overlapping_entries": 2416,
+      "overlapping_ips": 2724
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "tor_exit_nodes_ipv4",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "ultimate_vpn_ipv4",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "internet_scanners_ipv4",
+      "overlapping_entries": 9335,
+      "overlapping_ips": 19131
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "bad_bots_ipv4",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "dc_tier2_medium_questionable",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv4",
+      "block": "dc_tier3_low_reputability",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "block_high_confidence_ipv6",
+      "overlapping_entries": 5,
+      "overlapping_ips": 5
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "block_perimeter_plus_vpn_ipv6",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "block_perimeter_plus_scanners_ipv6",
+      "overlapping_entries": 194,
+      "overlapping_ips": 66371385177206966714556
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "challenge_tag_all_ipv6",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "malware_threats_ipv6",
+      "overlapping_entries": 5,
+      "overlapping_ips": 5
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "tor_exit_nodes_ipv6",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "ultimate_vpn_ipv6",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "internet_scanners_ipv6",
+      "overlapping_entries": 206,
+      "overlapping_ips": 66371385177206966714571
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "dc_tier2_medium_questionable_ipv6",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    },
+    {
+      "allow": "allow_trusted_all_ipv6",
+      "block": "dc_tier3_low_reputability_ipv6",
+      "overlapping_entries": 0,
+      "overlapping_ips": 0
+    }
+  ],
   "scorecard": {
     "static_anchors_total": 24,
     "static_anchors_passed": 24,
@@ -828,6 +995,10 @@
         "name": "Cloudflare DNS",
         "ip": "1.1.1.1",
         "category": "public_dns",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -836,6 +1007,10 @@
         "name": "Google Public DNS",
         "ip": "8.8.8.8",
         "category": "public_dns",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -844,6 +1019,10 @@
         "name": "Quad9 DNS",
         "ip": "9.9.9.9",
         "category": "public_dns",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -852,6 +1031,10 @@
         "name": "OpenDNS",
         "ip": "208.67.222.222",
         "category": "public_dns",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -860,6 +1043,10 @@
         "name": "Cloudflare CDN",
         "ip": "104.16.132.229",
         "category": "critical_cdn",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -868,6 +1055,10 @@
         "name": "Fastly CDN",
         "ip": "151.101.1.69",
         "category": "critical_cdn",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -876,6 +1067,10 @@
         "name": "Akamai CDN",
         "ip": "23.32.1.1",
         "category": "critical_cdn",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -884,6 +1079,10 @@
         "name": "GitHub Web",
         "ip": "140.82.121.4",
         "category": "critical_infra",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -892,6 +1091,10 @@
         "name": "Apple Core",
         "ip": "17.253.144.10",
         "category": "critical_infra",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -900,6 +1103,10 @@
         "name": "AWS EC2 Sample",
         "ip": "52.94.236.248",
         "category": "tier1_cloud",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 5,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -908,6 +1115,10 @@
         "name": "Microsoft Azure Sample",
         "ip": "20.112.250.133",
         "category": "tier1_cloud",
+        "must_be_in": [
+          "dc_tier1_high_credibility"
+        ],
+        "checked_not_in": 5,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -916,6 +1127,10 @@
         "name": "Googlebot Sample",
         "ip": "66.249.66.1",
         "category": "good_bot",
+        "must_be_in": [
+          "good_bots_ipv4"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -924,6 +1139,10 @@
         "name": "Bingbot Sample",
         "ip": "40.77.167.1",
         "category": "good_bot",
+        "must_be_in": [
+          "good_bots_ipv4"
+        ],
+        "checked_not_in": 8,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -932,6 +1151,10 @@
         "name": "Censys Scanner Sample",
         "ip": "162.142.125.1",
         "category": "internet_scanner",
+        "must_be_in": [
+          "internet_scanners_ipv4"
+        ],
+        "checked_not_in": 2,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -940,6 +1163,8 @@
         "name": "RFC1918 Private (10/8)",
         "ip": "10.0.0.1",
         "category": "bogon",
+        "must_be_in": [],
+        "checked_not_in": 19,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -948,6 +1173,8 @@
         "name": "RFC1918 Private (192.168/16)",
         "ip": "192.168.1.1",
         "category": "bogon",
+        "must_be_in": [],
+        "checked_not_in": 19,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -956,6 +1183,8 @@
         "name": "CGNAT (100.64/10)",
         "ip": "100.64.0.1",
         "category": "bogon",
+        "must_be_in": [],
+        "checked_not_in": 19,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -964,6 +1193,8 @@
         "name": "Multicast (224/4)",
         "ip": "224.0.0.1",
         "category": "bogon",
+        "must_be_in": [],
+        "checked_not_in": 19,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -972,6 +1203,10 @@
         "name": "Cloudflare DNS IPv6",
         "ip": "2606:4700:4700::1111",
         "category": "public_dns_v6",
+        "must_be_in": [
+          "dc_tier1_high_credibility_ipv6"
+        ],
+        "checked_not_in": 7,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -980,6 +1215,10 @@
         "name": "Google Public DNS IPv6",
         "ip": "2001:4860:4860::8888",
         "category": "public_dns_v6",
+        "must_be_in": [
+          "dc_tier1_high_credibility_ipv6"
+        ],
+        "checked_not_in": 7,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -988,6 +1227,8 @@
         "name": "IPv6 Loopback (::1)",
         "ip": "::1",
         "category": "bogon_v6",
+        "must_be_in": [],
+        "checked_not_in": 14,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -996,6 +1237,8 @@
         "name": "IPv6 Link-Local (fe80::1)",
         "ip": "fe80::1",
         "category": "bogon_v6",
+        "must_be_in": [],
+        "checked_not_in": 14,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -1004,6 +1247,8 @@
         "name": "IPv6 ULA (fc00::1)",
         "ip": "fc00::1",
         "category": "bogon_v6",
+        "must_be_in": [],
+        "checked_not_in": 14,
         "passed": true,
         "missed": [],
         "overblocked": []
@@ -1012,6 +1257,8 @@
         "name": "IPv6 Documentation (2001:db8::1)",
         "ip": "2001:db8::1",
         "category": "bogon_v6",
+        "must_be_in": [],
+        "checked_not_in": 14,
         "passed": true,
         "missed": [],
         "overblocked": []

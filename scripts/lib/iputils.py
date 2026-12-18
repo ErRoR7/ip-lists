@@ -255,15 +255,31 @@ def subtract_intervals(
     return collapse_nets(result)
 
 
+def _to_intervals(nets, collapse_fn):
+    """Convert networks to sorted (start, end) integer intervals.
+
+    Fast path: if the input is already sorted and non-overlapping (the
+    validator's loaded lists always are), skip the expensive re-collapse —
+    overlap_count() used to re-collapse both lists on every call, so a list
+    appearing in N audit pairs was collapsed N times per run.
+    """
+    intervals = [(int(n.network_address), int(n.broadcast_address)) for n in nets]
+    for i in range(1, len(intervals)):
+        if intervals[i][0] <= intervals[i - 1][1]:
+            break
+    else:
+        return intervals
+    collapsed = collapse_fn(nets)
+    return [(int(n.network_address), int(n.broadcast_address)) for n in collapsed]
+
+
 def overlap_count(
     a_nets: Sequence[ipaddress.IPv4Network],
     b_nets: Sequence[ipaddress.IPv4Network],
 ) -> int:
     """Count exact overlapping IPv4 addresses between two sorted/collapsed network lists."""
-    a_c = collapse_nets(a_nets)
-    b_c = collapse_nets(b_nets)
-    a_int = [(int(n.network_address), int(n.broadcast_address)) for n in a_c]
-    b_int = [(int(n.network_address), int(n.broadcast_address)) for n in b_c]
+    a_int = _to_intervals(a_nets, collapse_nets)
+    b_int = _to_intervals(b_nets, collapse_nets)
     i = j = ov = 0
     while i < len(a_int) and j < len(b_int):
         lo = max(a_int[i][0], b_int[j][0])
@@ -275,6 +291,40 @@ def overlap_count(
         else:
             j += 1
     return ov
+
+
+def _count_entries_overlapping(a_intervals, b_nets) -> int:
+    """Count entries of b_nets that overlap any interval in a_intervals."""
+    if not a_intervals or not b_nets:
+        return 0
+    starts = [iv[0] for iv in a_intervals]
+    count = 0
+    for n in b_nets:
+        s = int(n.network_address)
+        e = int(n.broadcast_address)
+        i = bisect.bisect_right(starts, s) - 1
+        hit = i >= 0 and a_intervals[i][1] >= s
+        if not hit and i + 1 < len(a_intervals) and a_intervals[i + 1][0] <= e:
+            hit = True
+        if hit:
+            count += 1
+    return count
+
+
+def count_overlapping_entries(
+    a_nets: Sequence[ipaddress.IPv4Network],
+    b_nets: Sequence[ipaddress.IPv4Network],
+) -> int:
+    """Count how many entries of b_nets overlap any network in a_nets (IPv4)."""
+    return _count_entries_overlapping(_to_intervals(a_nets, collapse_nets), b_nets)
+
+
+def count_overlapping_entries_v6(
+    a_nets: Sequence[ipaddress.IPv6Network],
+    b_nets: Sequence[ipaddress.IPv6Network],
+) -> int:
+    """Count how many entries of b_nets overlap any network in a_nets (IPv6)."""
+    return _count_entries_overlapping(_to_intervals(a_nets, collapse_nets_v6), b_nets)
 
 
 class IntervalIndex:
@@ -485,10 +535,8 @@ def overlap_count_v6(
     b_nets: Sequence[ipaddress.IPv6Network],
 ) -> int:
     """Count exact overlapping IPv6 addresses between two network lists."""
-    a_c = collapse_nets_v6(a_nets)
-    b_c = collapse_nets_v6(b_nets)
-    a_int = [(int(n.network_address), int(n.broadcast_address)) for n in a_c]
-    b_int = [(int(n.network_address), int(n.broadcast_address)) for n in b_c]
+    a_int = _to_intervals(a_nets, collapse_nets_v6)
+    b_int = _to_intervals(b_nets, collapse_nets_v6)
     i = j = ov = 0
     while i < len(a_int) and j < len(b_int):
         lo = max(a_int[i][0], b_int[j][0])

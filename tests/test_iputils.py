@@ -18,6 +18,7 @@ from lib.iputils import (
     atomic_write_list,
     collapse_int_ips,
     collapse_nets,
+    count_overlapping_entries,
     filter_max_prefix,
     overlap_count,
     parse_v4,
@@ -76,6 +77,28 @@ class TestIPUtils(unittest.TestCase):
         a = [ipaddress.IPv4Network("10.0.0.0/24")]
         b = [ipaddress.IPv4Network("10.0.0.128/25")]
         self.assertEqual(overlap_count(a, b), 128)
+
+    def test_overlap_count_uncollapsed_input(self) -> None:
+        # Unsorted/overlapping input must still give the exact union overlap
+        # (exercises the collapse fallback behind the fast path).
+        a = [
+            ipaddress.IPv4Network("10.0.0.128/25"),
+            ipaddress.IPv4Network("10.0.0.0/24"),
+        ]
+        b = [ipaddress.IPv4Network("10.0.0.0/25"), ipaddress.IPv4Network("10.0.0.192/26")]
+        self.assertEqual(overlap_count(a, b), 128 + 64)
+
+    def test_count_overlapping_entries(self) -> None:
+        allow = [ipaddress.IPv4Network("10.0.0.0/24"), ipaddress.IPv4Network("10.0.2.0/24")]
+        block = [
+            ipaddress.IPv4Network("10.0.0.5/32"),    # inside first allow range
+            ipaddress.IPv4Network("10.0.1.0/24"),    # between the two allow ranges
+            ipaddress.IPv4Network("10.0.2.128/25"),  # inside second allow range
+            ipaddress.IPv4Network("10.0.3.0/24"),    # outside entirely
+        ]
+        self.assertEqual(count_overlapping_entries(allow, block), 2)
+        self.assertEqual(count_overlapping_entries([], block), 0)
+        self.assertEqual(count_overlapping_entries(allow, []), 0)
 
 
 class TestCircuitBreakers(unittest.TestCase):
