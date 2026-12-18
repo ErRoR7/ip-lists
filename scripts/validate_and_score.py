@@ -59,7 +59,7 @@ LIST_POLICIES: dict[str, dict] = {
     },
     "dc_tier3_low_reputability": {
         "min_entries": 100,
-        "min_prefixlen": 16,
+        "min_prefixlen": 14,
         "enforce_never_block": True,
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 3.0,
@@ -137,7 +137,7 @@ LIST_POLICIES: dict[str, dict] = {
     },
     "block_high_confidence_ipv4": {
         "min_entries": 500,
-        "min_prefixlen": 16,
+        "min_prefixlen": 14,
         "enforce_never_block": True,
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 3.0,
