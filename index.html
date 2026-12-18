@@ -1,355 +1,470 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ip-lists — Automated Firewall, EDL &amp; SIEM IP Feeds</title>
+  <title>ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds</title>
   <meta name="description" content="Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
   <style>
     :root {
-      --bg: #090d16;
-      --surface: #111827;
-      --surface-2: #172033;
-      --border: #1f2b42;
-      --border-hi: #334669;
-      --text: #e5ecf6;
-      --muted: #93a4be;
-      --accent: #38bdf8;
-      --accent-2: #818cf8;
-      --green: #34d399;
-      --green-bg: rgba(52, 211, 153, 0.12);
-      --amber: #fbbf24;
-      --amber-bg: rgba(251, 191, 36, 0.12);
-      --red: #f87171;
-      --red-bg: rgba(248, 113, 113, 0.12);
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --bg: #0d1117;
+      --surface: #131820;
+      --surface-2: #1a212c;
+      --border: #262e3d;
+      --border-strong: #374357;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --link: #58a6ff;
+      --code-bg: #0a0e14;
+
+      /* Posture colors */
+      --bad: #ef4444;
+      --bad-soft: rgba(239, 68, 68, 0.12);
+      --bad-border: rgba(239, 68, 68, 0.45);
+      --warn: #eab308;
+      --warn-soft: rgba(234, 179, 8, 0.12);
+      --warn-border: rgba(234, 179, 8, 0.45);
+      --good: #22c55e;
+      --good-soft: rgba(34, 197, 94, 0.12);
+      --good-border: rgba(34, 197, 94, 0.45);
+
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f6;
+      --border: #d0d7de;
+      --border-strong: #afb8c1;
+      --text: #1f2328;
+      --muted: #59636e;
+      --link: #0969da;
+      --code-bg: #f6f8fa;
+
+      --bad: #cf222e;
+      --bad-soft: rgba(207, 34, 46, 0.08);
+      --bad-border: rgba(207, 34, 46, 0.35);
+      --warn: #9a6700;
+      --warn-soft: rgba(154, 103, 0, 0.09);
+      --warn-border: rgba(154, 103, 0, 0.35);
+      --good: #1a7f37;
+      --good-soft: rgba(26, 127, 55, 0.08);
+      --good-border: rgba(26, 127, 55, 0.35);
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: var(--sans);
-      background: radial-gradient(1200px 600px at 20% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
-                  radial-gradient(900px 500px at 90% 0%, rgba(129, 140, 248, 0.10), transparent 55%),
-                  var(--bg);
+      background: var(--bg);
       color: var(--text);
-      line-height: 1.55;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
-    a { color: var(--accent); text-decoration: none; }
+    a { color: var(--link); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 20px 64px; }
+    code { font-family: var(--mono); font-size: 0.9em; }
 
-    /* Header */
-    header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--border);
+    /* Top bar */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 42px; height: 42px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: grid; place-items: center; font-weight: 800; color: #06101f; font-size: 18px;
-      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);
+    .topbar-inner {
+      max-width: 1240px; margin: 0 auto; padding: 14px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
     }
-    h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
-    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-    .nav-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .repo-title {
+      display: flex; align-items: baseline; gap: 10px;
+    }
+    .repo-title h1 {
+      margin: 0; font-size: 16px; font-family: var(--mono); font-weight: 700; letter-spacing: -0.01em;
+    }
+    .repo-title .ver {
+      font-size: 12px; color: var(--muted); font-family: var(--mono);
+    }
+    .top-nav {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 13px;
+    }
+    .top-nav a { color: var(--muted); font-weight: 500; }
+    .top-nav a:hover { color: var(--text); text-decoration: none; }
+
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; }
+
+    /* Telemetry strip */
+    .telemetry {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+      overflow: hidden; margin-bottom: 24px;
+    }
+    .t-cell {
+      padding: 14px 16px; border-right: 1px solid var(--border);
+    }
+    .t-cell:last-child { border-right: none; }
+    @media (max-width: 800px) { .t-cell { border-right: none; border-bottom: 1px solid var(--border); } .t-cell:last-child { border-bottom: none; } }
+    .t-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+    .t-val { font-size: 20px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 3px; }
+    .t-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Buttons & Controls */
     .btn {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 8px 14px; border-radius: 9px; font-size: 13px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--surface); color: var(--text);
-      cursor: pointer; transition: all 0.15s ease;
+      padding: 6px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      cursor: pointer; font-family: var(--sans);
     }
-    .btn:hover { border-color: var(--border-hi); background: var(--surface-2); text-decoration: none; }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--accent), #0ea5e9);
-      color: #061322; border-color: transparent;
-    }
-    .btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), #0ea5e9); }
-    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .btn:hover { border-color: var(--border-strong); text-decoration: none; }
+    .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-xs { padding: 4px 8px; font-size: 11.5px; }
 
-    /* KPI Strip */
-    .kpis {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px; margin: 22px 0 28px;
+    .seg {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg);
     }
-    .kpi {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      padding: 16px 18px;
+    .seg button {
+      padding: 5px 12px; border: none; border-right: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
     }
-    .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
-    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .seg button:last-child { border-right: none; }
+    .seg button.active { background: var(--surface-2); color: var(--text); }
 
-    /* Cards & Sections */
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-      padding: 22px; margin-bottom: 24px;
+    /* Posture badges & dots */
+    .dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
     }
-    .section-head {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 16px;
-    }
-    h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
-    .muted { color: var(--muted); font-size: 13px; }
+    .dot-bad { background: var(--bad); }
+    .dot-warn { background: var(--warn); }
+    .dot-good { background: var(--good); }
 
-    /* Pills & Badges */
-    .pill {
+    .tag {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700;
+      font-family: var(--mono); letter-spacing: 0.03em; text-transform: uppercase;
+      border: 1px solid transparent;
     }
-    .pill-green { background: var(--green-bg); color: var(--green); }
-    .pill-amber { background: var(--amber-bg); color: var(--amber); }
-    .pill-red { background: var(--red-bg); color: var(--red); }
-    .pill-blue { background: rgba(56, 189, 248, 0.14); color: var(--accent); }
+    .tag-bad { background: var(--bad-soft); color: var(--bad); border-color: var(--bad-border); }
+    .tag-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .tag-good { background: var(--good-soft); color: var(--good); border-color: var(--good-border); }
+    .tag-neutral { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
 
-    /* Tabs */
-    .tabs { display: inline-flex; background: var(--bg); padding: 4px; border-radius: 10px; border: 1px solid var(--border); gap: 4px; }
-    .tab {
-      padding: 6px 14px; border-radius: 7px; font-size: 13px; font-weight: 600;
-      color: var(--muted); cursor: pointer; border: none; background: transparent;
+    /* Sections */
+    .panel {
+      border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+      margin-bottom: 24px;
     }
-    .tab.active { background: var(--surface-2); color: var(--text); }
+    .panel-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .panel-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+    .panel-body { padding: 18px; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
-    /* Builder Grid */
-    .bundle-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px; margin-bottom: 18px;
+    /* Legend */
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Builder 2-column layout */
+    .builder-layout {
+      display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 20px; align-items: start;
+    }
+    @media (max-width: 960px) { .builder-layout { grid-template-columns: 1fr; } }
+
+    .group-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin: 14px 0 8px; display: flex; align-items: center; gap: 7px;
+    }
+    .group-label:first-child { margin-top: 0; }
+
+    .bundle-list {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
+      margin-bottom: 16px;
     }
     .bundle-btn {
-      text-align: left; padding: 12px 14px; border-radius: 12px;
-      background: var(--bg); border: 1px solid var(--border); color: var(--text);
-      cursor: pointer; transition: all 0.15s ease;
+      text-align: left; padding: 10px 12px; border-radius: 6px;
+      background: var(--bg); border: 1px solid var(--border); border-left-width: 3px;
+      color: var(--text); cursor: pointer;
     }
-    .bundle-btn:hover, .bundle-btn.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
-    .bundle-title { font-weight: 700; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
-    .bundle-desc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .bundle-btn.posture-bad { border-left-color: var(--bad); }
+    .bundle-btn.posture-good { border-left-color: var(--good); }
+    .bundle-btn:hover { border-color: var(--border-strong); }
+    .bundle-btn.active { background: var(--surface-2); border-color: var(--link); border-left-width: 3px; }
+    .bundle-btn.active.posture-bad { border-left-color: var(--bad); }
+    .bundle-btn.active.posture-good { border-left-color: var(--good); }
+    .b-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+    .b-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
-    .check-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
-      gap: 10px; margin: 14px 0 18px;
+    .check-list {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px;
     }
-    .check-item {
-      display: flex; align-items: flex-start; gap: 10px;
-      padding: 11px 12px; border-radius: 10px; background: var(--bg);
-      border: 1px solid var(--border); cursor: pointer; user-select: none;
+    .check-row {
+      display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px;
+      border: 1px solid var(--border); border-left-width: 3px; border-radius: 6px;
+      background: var(--bg); cursor: pointer; user-select: none;
     }
-    .check-item:hover { border-color: var(--border-hi); }
-    .check-item.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.07); }
-    .check-item input { margin-top: 3px; accent-color: var(--accent); }
-    .check-name { font-size: 13px; font-weight: 600; }
-    .check-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+    .check-row.posture-bad { border-left-color: var(--bad); }
+    .check-row.posture-warn { border-left-color: var(--warn); }
+    .check-row.posture-good { border-left-color: var(--good); }
+    .check-row.selected { background: var(--surface-2); border-color: var(--border-strong); }
+    .check-row.selected.posture-bad { border-left-color: var(--bad); }
+    .check-row.selected.posture-warn { border-left-color: var(--warn); }
+    .check-row.selected.posture-good { border-left-color: var(--good); }
+    .check-row input { margin-top: 2px; }
+    .c-name { font-size: 12.5px; font-weight: 600; }
+    .c-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); }
 
-    /* Result Box */
-    .result-box {
-      background: #070b13; border: 1px solid var(--border-hi); border-radius: 12px;
-      padding: 16px; margin-top: 14px;
+    /* Sticky output box */
+    .output-box {
+      border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+      padding: 16px; position: sticky; top: 16px;
     }
-    .url-row {
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px;
+    .output-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .alert-mix {
+      padding: 9px 11px; border-radius: 6px; font-size: 12px; margin-bottom: 12px;
+      background: var(--bad-soft); border: 1px solid var(--bad-border); color: var(--bad);
+      display: none;
     }
-    .url-input {
-      flex: 1; min-width: 240px; padding: 9px 12px; border-radius: 8px;
-      background: var(--surface); border: 1px solid var(--border); color: var(--accent);
-      font-family: var(--mono); font-size: 12.5px;
+    .url-field {
+      width: 100%; padding: 8px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-family: var(--mono); font-size: 12px; margin-bottom: 8px;
     }
-    .builder-actions {
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
-      margin-top: 12px;
-    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .divider { height: 1px; background: var(--border); margin: 14px 0; }
 
     /* Tables */
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-    td.wrap-cell { white-space: normal; min-width: 220px; }
-    .mono { font-family: var(--mono); font-size: 12.5px; }
-    .search-input {
-      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 13px; min-width: 220px;
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--bg); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    td.wrap-cell { white-space: normal; min-width: 240px; }
+    .search-box {
+      padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 12.5px; min-width: 200px;
     }
 
-    /* Scorecard & VPN bars */
-    .score-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
-    @media (max-width: 860px) { .score-grid { grid-template-columns: 1fr; } }
-    .vpn-row { display: grid; grid-template-columns: 110px 1fr 90px; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12.5px; }
-    .bar-bg { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; border: 1px solid var(--border); }
-    .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--green)); }
+    /* Scorecard */
+    .score-cols { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
+    @media (max-width: 860px) { .score-cols { grid-template-columns: 1fr; } }
+    .vpn-row {
+      display: grid; grid-template-columns: 105px 1fr 88px; align-items: center;
+      gap: 10px; margin-bottom: 7px; font-size: 12.5px;
+    }
+    .bar-track { height: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+    .bar-val { height: 100%; background: var(--good); }
+    .bar-val.mid { background: var(--warn); }
 
-    /* Code blocks */
     pre {
-      background: #070b13; border: 1px solid var(--border); border-radius: 10px;
-      padding: 14px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px;
-      color: #cfe3ff; margin: 12px 0 0;
+      background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
+      padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 12px;
+      margin: 10px 0 0; line-height: 1.5;
     }
-    footer { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 36px; }
+    footer {
+      border-top: 1px solid var(--border); padding-top: 18px; margin-top: 32px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-size: 12px; color: var(--muted);
+    }
   </style>
 </head>
 <body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="repo-title">
+        <h1>ErRoR7/ip-lists</h1>
+        <span class="ver" id="hdr-updated">loading…</span>
+      </div>
+      <div class="top-nav">
+        <a href="#builder">List Builder</a>
+        <a href="#catalog">Feed Catalog</a>
+        <a href="#scorecard">Scorecard</a>
+        <a href="#integrations">Integrations</a>
+        <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener">GitHub ↗</a>
+        <button class="btn btn-xs" id="theme-toggle" onclick="toggleTheme()">Light mode</button>
+      </div>
+    </div>
+  </div>
+
   <div class="wrap">
-    <header>
-      <div class="brand">
-        <div class="logo">IP</div>
+    <!-- Telemetry Strip -->
+    <div class="telemetry">
+      <div class="t-cell">
+        <div class="t-label">Pipeline Status</div>
+        <div class="t-val" id="kpi-status">—</div>
+        <div class="t-sub" id="kpi-feeds">IPv4 &amp; IPv6 feeds</div>
+      </div>
+      <div class="t-cell">
+        <div class="t-label">Overblocking FPs</div>
+        <div class="t-val" id="kpi-fps">—</div>
+        <div class="t-sub" id="kpi-anchors">Static reference anchors</div>
+      </div>
+      <div class="t-cell">
+        <div class="t-label">CIDR Bloat / Bogons</div>
+        <div class="t-val" id="kpi-hygiene">—</div>
+        <div class="t-sub" id="kpi-excl">Mutually exclusive pairs</div>
+      </div>
+      <div class="t-cell">
+        <div class="t-label">Upstream Sources</div>
+        <div class="t-val" id="kpi-sources">—</div>
+        <div class="t-sub">Refreshed every 6h · Circuit-breaker protected</div>
+      </div>
+    </div>
+
+    <!-- LIST BUILDER -->
+    <section class="panel" id="builder">
+      <div class="panel-head">
         <div>
-          <h1>ErRoR7 / ip-lists</h1>
-          <p class="subtitle">Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 feeds for Firewalls, EDLs &amp; SIEMs</p>
+          <h2>Firewall &amp; Policy List Builder</h2>
+          <div class="legend" style="margin-top:4px;">
+            <span><i class="dot dot-bad"></i> <b>Red = Block</b> (known bad / threats)</span>
+            <span><i class="dot dot-warn"></i> <b>Amber = Challenge / Tag</b> (VPN, proxies, scanners, VPS)</span>
+            <span><i class="dot dot-good"></i> <b>Green = Allow</b> (trusted cloud, CDNs, good bots)</span>
+          </div>
+        </div>
+        <div class="seg" id="builder-family-tabs">
+          <button class="active" data-family="ipv4">IPv4</button>
+          <button data-family="ipv6">IPv6</button>
         </div>
       </div>
-      <div class="nav-links">
-        <span id="status-pill" class="pill pill-green">Loading live status…</span>
-        <a class="btn" href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener">GitHub Repo</a>
-        <a class="btn" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener">Setup Guides</a>
-        <a class="btn" href="./lists/manifest.json" target="_blank" rel="noopener">manifest.json</a>
-      </div>
-    </header>
 
-    <section class="kpis">
-      <div class="kpi">
-        <div class="kpi-label">Published Feeds</div>
-        <div class="kpi-val" id="kpi-lists">—</div>
-        <div class="kpi-sub" id="kpi-updated">Refreshes every 6h via GitHub Actions</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Overblocking False Positives</div>
-        <div class="kpi-val" id="kpi-fps" style="color:var(--green)">—</div>
-        <div class="kpi-sub" id="kpi-anchors">Reference anchor accuracy</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">CIDR Bloat / Bogon Leaks</div>
-        <div class="kpi-val" id="kpi-hygiene" style="color:var(--green)">—</div>
-        <div class="kpi-sub" id="kpi-excl">Cross-list mutual exclusivity</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Upstream Feed Health</div>
-        <div class="kpi-val" id="kpi-sources">—</div>
-        <div class="kpi-sub">Protected by delta circuit breakers</div>
+      <div class="panel-body">
+        <div class="builder-layout">
+          <div>
+            <div class="group-label">Pre-Built Auto-Updating Bundles (Single Device URL, Refreshed Every 6h)</div>
+            <div class="bundle-list" id="bundle-grid"></div>
+
+            <div id="builder-groups"></div>
+          </div>
+
+          <div class="output-box">
+            <div class="output-title">
+              <span>Selected Output</span>
+              <span id="out-badge" class="tag tag-neutral">0 selected</span>
+            </div>
+
+            <div class="alert-mix" id="mix-warning">
+              <b>Warning:</b> You have mixed <b>Allow (Green)</b> and <b>Block (Red)</b> lists together. Avoid loading allowlists into a firewall deny rule.
+            </div>
+
+            <div id="live-url-section" style="display:none;">
+              <div class="muted" style="margin-bottom:6px;" id="live-url-desc">Auto-updating HTTPS feed URL (paste directly into UniFi, Palo Alto EDL, OPNsense, FortiGate):</div>
+              <input id="live-url-input" class="url-field" readonly />
+              <div class="btn-row">
+                <button class="btn btn-primary" onclick="copyText(document.getElementById('live-url-input').value, this)">Copy Pages URL</button>
+                <button class="btn" id="copy-raw-btn">Copy Raw GitHub URL</button>
+                <a class="btn" id="open-raw-link" target="_blank" rel="noopener">Open ↗</a>
+              </div>
+              <div class="divider"></div>
+            </div>
+
+            <div id="custom-merge-section">
+              <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated &amp; CIDR-collapsed file locally in your browser:</div>
+              <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
+                <input type="checkbox" id="opt-bare-ip" />
+                Strip <code>/32</code> or <code>/128</code> on single host IPs
+              </label>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Collapse CIDRs</button>
+                <button class="btn" id="btn-download" style="display:none;" onclick="downloadMerged()">Download .txt</button>
+                <button class="btn" id="btn-copy-merged" style="display:none;" onclick="copyMerged(this)">Copy Output</button>
+              </div>
+              <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
+              <div class="divider"></div>
+              <div class="btn-row">
+                <button class="btn btn-xs" onclick="copyCurlCmd(this)">Copy 1-Line curl Merge</button>
+                <button class="btn btn-xs" onclick="clearSelection()">Clear Selection</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- INTERACTIVE LIST BUILDER -->
-    <section class="card">
-      <div class="section-head">
+    <!-- FEED CATALOG -->
+    <section class="panel" id="catalog">
+      <div class="panel-head">
         <div>
-          <h2>Firewall &amp; Router List Builder</h2>
-          <div class="muted">Pick a ready-made auto-updating bundle for UniFi / Palo Alto / OPNsense / FortiGate, or combine any lists and collapse CIDRs in your browser.</div>
+          <h2>Feed Catalog</h2>
+          <div class="muted">Pure CIDRs, strictly sorted, 0% overlap/bloat. Filter by name, posture, or source.</div>
         </div>
-        <div class="tabs" id="builder-family-tabs">
-          <button class="tab active" data-family="ipv4">IPv4</button>
-          <button class="tab" data-family="ipv6">IPv6</button>
-        </div>
-      </div>
-
-      <div class="muted" style="margin-bottom:8px;font-weight:600;">1-Click Auto-Updating Device Bundles (Pre-merged every 6h):</div>
-      <div class="bundle-grid" id="bundle-grid"></div>
-
-      <div class="muted" style="margin-bottom:6px;font-weight:600;">Or select individual lists to combine:</div>
-      <div class="check-grid" id="builder-checks"></div>
-
-      <div class="result-box" id="builder-result">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-          <div id="match-banner" style="font-size:13.5px;font-weight:600;">Select one or more lists above to get a live device URL or build a custom merged list.</div>
-          <label style="font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" id="opt-bare-ip" style="accent-color:var(--accent);" />
-            Strip <code>/32</code> / <code>/128</code> on single IPs (UniFi bare-IP style)
-          </label>
-        </div>
-
-        <div id="live-url-area" style="display:none;">
-          <div class="url-row">
-            <input id="live-url-input" class="url-input" readonly />
-            <button class="btn btn-primary" onclick="copyText(document.getElementById('live-url-input').value, this)">Copy Pages URL</button>
-            <button class="btn" id="copy-raw-btn">Copy Raw GitHub URL</button>
-          </div>
-          <div class="muted" style="margin-top:6px;" id="live-url-meta"></div>
-        </div>
-
-        <div class="builder-actions">
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <button class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Collapse Selected in Browser</button>
-            <button class="btn" id="btn-download" style="display:none;" onclick="downloadMerged()">Download .txt</button>
-            <button class="btn" id="btn-copy-merged" style="display:none;" onclick="copyMerged(this)">Copy Merged CIDRs</button>
-            <button class="btn" id="btn-copy-curl" onclick="copyCurlCmd(this)">Copy 1-Line curl Merge</button>
-          </div>
-          <div id="merge-stats" class="mono muted"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- LIVE FEED CATALOG -->
-    <section class="card">
-      <div class="section-head">
-        <div>
-          <h2>Live Feed Catalog</h2>
-          <div class="muted">All feeds are plain-text CIDRs (no comments, no blank lines, 0% overlap/bloat).</div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <input class="search-input" id="catalog-search" placeholder="Filter lists…" oninput="renderCatalog()" />
-          <div class="tabs" id="catalog-tabs">
-            <button class="tab active" data-tab="ipv4">IPv4</button>
-            <button class="tab" data-tab="ipv6">IPv6</button>
-            <button class="tab" data-tab="siem">SIEM &amp; Checksums</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, tor)…" oninput="renderCatalog()" />
+          <div class="seg" id="catalog-tabs">
+            <button class="active" data-tab="ipv4">IPv4</button>
+            <button data-tab="ipv6">IPv6</button>
+            <button data-tab="siem">SIEM &amp; Checksums</button>
           </div>
         </div>
       </div>
       <div class="table-wrap" id="catalog-container"></div>
     </section>
 
-    <!-- ACCURACY SCORECARD & LIVE VPN PROBES -->
-    <section class="card">
-      <div class="section-head">
+    <!-- SCORECARD -->
+    <section class="panel" id="scorecard">
+      <div class="panel-head">
         <div>
           <h2>Automated Accuracy &amp; Safety Scorecard</h2>
-          <div class="muted">Verified before every publish against <code>config/reference_ips.json</code>.</div>
+          <div class="muted">Executed on every CI build against <code>config/reference_ips.json</code> before lists are promoted.</div>
         </div>
       </div>
-      <div class="score-grid">
-        <div>
-          <table>
-            <thead><tr><th>Guardrail Check</th><th>Status</th><th>Measured Result</th></tr></thead>
-            <tbody id="scorecard-tbody"></tbody>
-          </table>
+      <div class="panel-body">
+        <div class="score-cols">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
+              <tbody id="scorecard-tbody"></tbody>
+            </table>
+          </div>
+          <div>
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;">Live VPN Endpoint Spot-Check (13 Providers)</div>
+            <div id="vpn-bars"></div>
+          </div>
         </div>
-        <div>
-          <div style="font-size:13px;font-weight:700;margin-bottom:10px;">Live VPN Endpoint Spot-Check (13 Providers)</div>
-          <div id="vpn-bars"></div>
-        </div>
+        <details style="margin-top:16px;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
+          <div class="table-wrap" style="margin-top:10px;max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
+            <table>
+              <thead><tr><th>Source</th><th>Status</th><th>Raw Entries</th></tr></thead>
+              <tbody id="sources-tbody"></tbody>
+            </table>
+          </div>
+        </details>
       </div>
-      <details style="margin-top:16px;">
-        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);" id="sources-summary">Upstream Source Health</summary>
-        <div class="table-wrap" style="margin-top:10px;max-height:320px;overflow-y:auto;">
-          <table>
-            <thead><tr><th>Source</th><th>Status</th><th>Raw Entries</th></tr></thead>
-            <tbody id="sources-tbody"></tbody>
-          </table>
-        </div>
-      </details>
     </section>
 
-    <!-- QUICK DEVICE SETUP -->
-    <section class="card">
-      <div class="section-head">
+    <!-- QUICK INTEGRATIONS -->
+    <section class="panel" id="integrations">
+      <div class="panel-head">
         <div>
-          <h2>Quick Integration Snippets</h2>
-          <div class="muted">Copy-paste configurations for home routers, enterprise firewalls, and SIEMs.</div>
+          <h2>Device &amp; SIEM Setup</h2>
+          <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener">docs/INTEGRATIONS.md</a>.</div>
         </div>
-        <div class="tabs" id="setup-tabs">
-          <button class="tab active" data-setup="unifi">UniFi</button>
-          <button class="tab" data-setup="paloalto">Palo Alto</button>
-          <button class="tab" data-setup="opnsense">OPNsense</button>
-          <button class="tab" data-setup="exabeam">Exabeam</button>
-          <button class="tab" data-setup="sentinel">Sentinel</button>
-          <button class="tab" data-setup="splunk">Splunk</button>
+        <div class="seg" id="setup-tabs">
+          <button class="active" data-setup="unifi">UniFi</button>
+          <button data-setup="paloalto">Palo Alto</button>
+          <button data-setup="opnsense">OPNsense</button>
+          <button data-setup="exabeam">Exabeam</button>
+          <button data-setup="sentinel">Sentinel</button>
+          <button data-setup="splunk">Splunk</button>
         </div>
       </div>
-      <div id="setup-content"></div>
+      <div class="panel-body" id="setup-content"></div>
     </section>
 
     <footer>
-      <a href="https://github.com/ErRoR7/ip-lists/blob/main/LICENSE">MIT License</a> ·
-      <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md">Upstream Attributions</a> ·
-      <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md">Full Integration Docs</a> ·
-      <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a>
+      <div>ErRoR7/ip-lists · Automated every 6 hours via GitHub Actions</div>
+      <div>
+        <a href="https://github.com/ErRoR7/ip-lists/blob/main/LICENSE">MIT License</a> ·
+        <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md">Attributions</a> ·
+        <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
+        <a href="./lists/manifest.json">manifest.json</a>
+      </div>
     </footer>
   </div>
 
@@ -357,67 +472,70 @@
 const PAGES_BASE = "https://error7.github.io/ip-lists/lists";
 const RAW_BASE = "https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists";
 
+// posture: "bad" (Red = Block), "warn" (Amber = Challenge/Tag), "good" (Green = Allow / Do Not Block)
 const META_INFO = {
-  // IPv4
-  block_high_confidence_ipv4: { label: "High-Confidence Block (Bundle)", action: "Block on sight — Tier 3 + Malware + Tor", kind: "bundle" },
-  block_strict_perimeter_ipv4: { label: "Strict Perimeter (Bundle)", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots", kind: "bundle" },
-  block_perimeter_plus_vpn_ipv4: { label: "Perimeter + Pure VPNs (Bundle)", action: "Strict Perimeter + Commercial VPNs & WARP", kind: "bundle" },
-  block_perimeter_plus_scanners_ipv4: { label: "Perimeter + Scanners (Bundle)", action: "Strict Perimeter + Shodan/Censys/Scanners", kind: "bundle" },
-  allow_trusted_all_ipv4: { label: "Trusted Allowlist (Bundle)", action: "Allowlist — Tier 1 Hyperscalers/CDNs + Good Bots", kind: "bundle" },
-  malware_threats_ipv4: { label: "Malware & Active Threats", action: "Block on sight (SSLBL, ET, DShield, CINS, Blocklist.de, IPsum L3+)", kind: "base" },
-  dc_tier3_low_reputability: { label: "Datacenter Tier 3 (High-Risk)", action: "Block on sight (Spamhaus DROP v4 + DShield + ET Block)", kind: "base" },
-  tor_exit_nodes_ipv4: { label: "Tor Exit Nodes", action: "Block or challenge (Tor Project + TorDNSEL + SecOps)", kind: "base" },
-  ultimate_vpn_ipv4: { label: "Pure VPNs + WARP", action: "Block or step-up (23+ providers + Live APIs + WARP; 0 cloud collateral)", kind: "base" },
-  bad_bots_ipv4: { label: "Known Bad Bots & Scrapers", action: "Inbound block / WAF challenge (FireHOL, StopForumSpam, CleanTalk, Avastel)", kind: "base" },
-  internet_scanners_ipv4: { label: "Internet-Wide Scanners", action: "Log-noise reduction / SIEM tagging (Shodan, Censys, Shadowserver, etc.)", kind: "base" },
-  dc_tier2_medium_questionable: { label: "Datacenter Tier 2 (VPS / Hosting)", action: "WAF challenge / inbound candidate (0% overlap with VPN/Good Bots)", kind: "base" },
-  dc_tier1_high_credibility: { label: "Datacenter Tier 1 (Allowlist)", action: "Do not block — AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS", kind: "base" },
-  good_bots_ipv4: { label: "Good Bots (Search & Uptime)", action: "Allowlist / WAF bypass (Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, UptimeRobot)", kind: "base" },
-  ai_bots_ipv4: { label: "AI Bots & Crawlers", action: "Allow or govern independently (OpenAI, Anthropic ClaudeBot, Perplexity, Mistral)", kind: "base" },
-  icloud_private_relay_ipv4: { label: "Apple iCloud Private Relay", action: "WAF step-up / SIEM tagging only (official Apple CSV)", kind: "base" },
-  residential_proxies_top100k_ipv4: { label: "Residential Proxies (Top 100k EDL)", action: "Short-TTL CAPTCHA / friction (fits 100k UniFi/EDL cap)", kind: "base" },
-  residential_proxies_ipv4: { label: "Residential Proxies (Full 24h)", action: "Short-TTL SIEM scoring / friction (>100k entries)", kind: "base" },
-  // IPv6
-  block_high_confidence_ipv6: { label: "High-Confidence Block v6 (Bundle)", action: "Block on sight — Tier 3 + Malware + Tor (IPv6)", kind: "bundle" },
-  block_perimeter_plus_vpn_ipv6: { label: "Perimeter + Pure VPNs v6 (Bundle)", action: "Tier 3 + Malware + Tor + VPNs & WARP (IPv6)", kind: "bundle" },
-  block_perimeter_plus_scanners_ipv6: { label: "Perimeter + Scanners v6 (Bundle)", action: "Tier 3 + Malware + Tor + Scanners (IPv6)", kind: "bundle" },
-  allow_trusted_all_ipv6: { label: "Trusted Allowlist v6 (Bundle)", action: "Allowlist — Tier 1 + Good Bots (IPv6)", kind: "bundle" },
-  malware_threats_ipv6: { label: "Malware & Active Threats (IPv6)", action: "Block on sight (Blocklist.de IPv6)", kind: "base" },
-  dc_tier3_low_reputability_ipv6: { label: "Datacenter Tier 3 (IPv6)", action: "Block on sight (Spamhaus DROP v6)", kind: "base" },
-  tor_exit_nodes_ipv6: { label: "Tor Exit Nodes (IPv6)", action: "Block or challenge (SecOps IPv6 Tor exits)", kind: "base" },
-  ultimate_vpn_ipv6: { label: "Pure VPNs + WARP (IPv6)", action: "Block or step-up (X4BNet + Mullvad + IVPN + AirVPN + WARP v6)", kind: "base" },
-  internet_scanners_ipv6: { label: "Internet-Wide Scanners (IPv6)", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)", kind: "base" },
-  dc_tier2_medium_questionable_ipv6: { label: "Datacenter Tier 2 (IPv6)", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6)", kind: "base" },
-  dc_tier1_high_credibility_ipv6: { label: "Datacenter Tier 1 (IPv6)", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS", kind: "base" },
-  good_bots_ipv6: { label: "Good Bots (IPv6)", action: "Allowlist / WAF bypass (Googlebot, UptimeRobot IPv6)", kind: "base" },
-  icloud_private_relay_ipv6: { label: "Apple iCloud Private Relay (IPv6)", action: "WAF step-up / SIEM tagging only (official Apple CSV)", kind: "base" },
+  // IPv4 Bundles
+  block_high_confidence_ipv4:       { label: "High-Confidence Block", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (≤50k EDL)" },
+  block_strict_perimeter_ipv4:      { label: "Strict Perimeter",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots" },
+  block_perimeter_plus_vpn_ipv4:    { label: "Perimeter + Pure VPNs", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Commercial VPNs & WARP" },
+  block_perimeter_plus_scanners_ipv4:{ label: "Perimeter + Scanners", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Shodan/Censys/Mass Scanners" },
+  allow_trusted_all_ipv4:           { label: "Trusted Allowlist",     posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 Cloud/CDNs + Good Bots" },
+  // IPv4 Base
+  malware_threats_ipv4:             { label: "Malware & Active Threats",      posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (SSLBL, ET, DShield, CINS, Blocklist.de, IPsum L3+)" },
+  dc_tier3_low_reputability:        { label: "Datacenter Tier 3 (High-Risk)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Spamhaus DROP v4 + DShield + ET Block)" },
+  tor_exit_nodes_ipv4:              { label: "Tor Exit Nodes",                posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (Tor Project + TorDNSEL + SecOps)" },
+  bad_bots_ipv4:                    { label: "Known Bad Bots & Scrapers",     posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (FireHOL, StopForumSpam, CleanTalk, Avastel)" },
+  ultimate_vpn_ipv4:                { label: "Pure VPNs + WARP",              posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (23+ providers + Live APIs + WARP; 0 cloud collateral)" },
+  dc_tier2_medium_questionable:     { label: "Datacenter Tier 2 (VPS/Host)",  posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (0% overlap with VPN/Good Bots)" },
+  internet_scanners_ipv4:           { label: "Internet-Wide Scanners",        posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (Shodan, Censys, Shadowserver, etc.)" },
+  icloud_private_relay_ipv4:        { label: "Apple iCloud Private Relay",    posture: "warn", tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple egress CSV)" },
+  ai_bots_ipv4:                     { label: "AI Bots & Crawlers",            posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently (OpenAI, Anthropic, Perplexity, Mistral)" },
+  residential_proxies_top100k_ipv4: { label: "Residential Proxies (Top 100k)",posture: "warn", tag: "CHALLENGE", kind: "base", action: "Short-TTL CAPTCHA / friction (fits 100k UniFi/EDL cap)" },
+  residential_proxies_ipv4:         { label: "Residential Proxies (Full 24h)",posture: "warn", tag: "TAG",       kind: "base", action: "Short-TTL SIEM scoring / friction (>100k entries)" },
+  dc_tier1_high_credibility:        { label: "Datacenter Tier 1 (Cloud/CDN)", posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS" },
+  good_bots_ipv4:                   { label: "Good Bots (Search & Uptime)",   posture: "good", tag: "ALLOW",     kind: "base", action: "Allowlist / WAF bypass (Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, UptimeRobot)" },
+  // IPv6 Bundles
+  block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (IPv6)" },
+  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + Pure VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + VPNs & WARP (IPv6)" },
+  block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Scanners (IPv6)" },
+  allow_trusted_all_ipv6:           { label: "Trusted Allowlist v6",          posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 + Good Bots (IPv6)" },
+  // IPv6 Base
+  malware_threats_ipv6:             { label: "Malware & Active Threats (v6)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Blocklist.de IPv6)" },
+  dc_tier3_low_reputability_ipv6:   { label: "Datacenter Tier 3 (v6)",        posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Spamhaus DROP v6)" },
+  tor_exit_nodes_ipv6:              { label: "Tor Exit Nodes (v6)",           posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (SecOps IPv6 Tor exits)" },
+  ultimate_vpn_ipv6:                { label: "Pure VPNs + WARP (v6)",         posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + Mullvad + IVPN + AirVPN + WARP v6)" },
+  dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6)" },
+  internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
+  icloud_private_relay_ipv6:        { label: "Apple iCloud Private Relay (v6)",posture: "warn",tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple CSV)" },
+  dc_tier1_high_credibility_ipv6:   { label: "Datacenter Tier 1 (v6)",        posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS" },
+  good_bots_ipv6:                   { label: "Good Bots (v6)",                posture: "good", tag: "ALLOW",     kind: "base", action: "Allowlist / WAF bypass (Googlebot, UptimeRobot IPv6)" },
 };
 
 const PRESET_BUNDLES = {
   ipv4: [
-    { key: "block_high_confidence_ipv4", title: "High-Confidence Block", desc: "Tier 3 + Malware + Tor (≤50k EDL)", members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4"] },
-    { key: "block_strict_perimeter_ipv4", title: "Strict Perimeter", desc: "Tier 3 + Malware + Tor + Bad Bots", members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4"] },
-    { key: "block_perimeter_plus_vpn_ipv4", title: "Perimeter + Pure VPNs", desc: "Strict Perimeter + Commercial VPNs", members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "ultimate_vpn_ipv4"] },
-    { key: "block_perimeter_plus_scanners_ipv4", title: "Perimeter + Scanners", desc: "Strict Perimeter + Mass Scanners", members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "internet_scanners_ipv4"] },
-    { key: "allow_trusted_all_ipv4", title: "Trusted Allowlist", desc: "Tier 1 Cloud/CDNs + Good Bots", members: ["dc_tier1_high_credibility", "good_bots_ipv4"] },
+    { key: "block_high_confidence_ipv4",       title: "High-Confidence Block", posture: "bad",  desc: "Tier 3 + Malware + Tor",            members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4"] },
+    { key: "block_strict_perimeter_ipv4",      title: "Strict Perimeter",      posture: "bad",  desc: "High-Confidence + Bad Bots",        members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4"] },
+    { key: "block_perimeter_plus_vpn_ipv4",    title: "Perimeter + VPNs",      posture: "bad",  desc: "Strict Perimeter + Pure VPNs",      members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "ultimate_vpn_ipv4"] },
+    { key: "block_perimeter_plus_scanners_ipv4",title: "Perimeter + Scanners", posture: "bad",  desc: "Strict Perimeter + Mass Scanners",  members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "internet_scanners_ipv4"] },
+    { key: "allow_trusted_all_ipv4",           title: "Trusted Allowlist",     posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility", "good_bots_ipv4"] },
   ],
   ipv6: [
-    { key: "block_high_confidence_ipv6", title: "High-Confidence Block v6", desc: "Tier 3 + Malware + Tor", members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
-    { key: "block_perimeter_plus_vpn_ipv6", title: "Perimeter + Pure VPNs v6", desc: "High-Confidence + VPNs & WARP", members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
-    { key: "block_perimeter_plus_scanners_ipv6", title: "Perimeter + Scanners v6", desc: "High-Confidence + Mass Scanners", members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
-    { key: "allow_trusted_all_ipv6", title: "Trusted Allowlist v6", desc: "Tier 1 Cloud/CDNs + Good Bots", members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
+    { key: "block_high_confidence_ipv6",       title: "High-Confidence v6",    posture: "bad",  desc: "Tier 3 + Malware + Tor",            members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
+    { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + VPNs & WARP",     members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
+    { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners v6",posture:"bad", desc: "High-Confidence + Scanners",        members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
+    { key: "allow_trusted_all_ipv6",           title: "Trusted Allowlist v6",  posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
   ],
 };
 
 const SETUP_SNIPPETS = {
-  unifi: `<div class="muted">UniFi gateways support up to <b>100,000 entries</b> per external IP list. Paste any bundle URL below into <b>Settings → Profiles → IP Groups / External IP Lists</b> and set refresh to <b>6 hours</b>:</div>
-<pre># Recommended Home & SMB Blocklist (~34k entries, auto-updates every 6h):
+  unifi: `<div class="muted">UniFi gateways support up to <b>100,000 entries</b> per list. Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):</div>
+<pre># Recommended Blocklist (~34k CIDRs):
 https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt
 
-# Stricter Perimeter + Commercial VPNs (~78k entries, fits 100k UniFi cap):
+# Strict Perimeter + Commercial VPNs (~78k CIDRs, fits 100k cap):
 https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt
 
-# IPv6 High-Confidence Block (~1k entries):
+# IPv6 High-Confidence Block (~1k CIDRs):
 https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt</pre>`,
   paloalto: `<div class="muted"><b>Objects → External Dynamic Lists → Add</b> (Type: <code>IP List</code>, Check for Updates: <code>Every 6 Hours</code>):</div>
 <pre># PA-400 / PA-800 / PA-1400 / VM-Series (50k EDL cap):
@@ -425,9 +543,9 @@ https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt
 
 # PA-3400 / PA-5400 / PA-7500 (150k EDL cap):
 https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt</pre>`,
-  opnsense: `<div class="muted"><b>Firewall → Aliases → Add</b> (Type: <code>URL Table (IPs)</code>, Refresh Frequency: <code>0.25</code> days). Keep IPv4 and IPv6 in separate aliases:</div>
-<pre>IPv4 Alias URL: https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt
-IPv6 Alias URL: https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt</pre>`,
+  opnsense: `<div class="muted"><b>Firewall → Aliases → Add</b> (Type: <code>URL Table (IPs)</code>, Refresh: <code>0.25</code> days). Keep IPv4 and IPv6 separate:</div>
+<pre>IPv4: https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt
+IPv6: https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt</pre>`,
   exabeam: `<div class="muted"><b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 6h):</div>
 <pre># Context Table CSV (IPv4):
 https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv
@@ -435,7 +553,7 @@ https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv
 # New-Scale Search / Correlation Rule:
 src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
 | stats count() by src_ip, dst_ip, user</pre>`,
-  sentinel: `<div class="muted">Single-table KQL lookup using <code>externaldata</code> against <code>siem_enrichment_ipv4.csv</code>:</div>
+  sentinel: `<div class="muted">Single-table KQL lookup against <code>siem_enrichment_ipv4.csv</code>:</div>
 <pre>let IpIntel = externaldata(cidr:string, category:string, risk:string, recommended_action:string, list_name:string)
     [@"https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv"]
     with (format="csv", ignoreFirstRecord=true);
@@ -443,7 +561,7 @@ CommonSecurityLog
 | where TimeGenerated > ago(24h)
 | evaluate ipv4_lookup(IpIntel, SourceIP, cidr, return_unmatched=false)
 | summarize Hits=count() by SourceIP, category, risk, recommended_action</pre>`,
-  splunk: `<div class="muted">Configure <code>match_type = CIDR(cidr)</code> in <code>transforms.conf</code> for <code>siem_enrichment_ipv4.csv</code>, then enrich in SPL:</div>
+  splunk: `<div class="muted">Configure <code>match_type = CIDR(cidr)</code> in <code>transforms.conf</code> for <code>siem_enrichment_ipv4.csv</code>:</div>
 <pre>index=firewall earliest=-24h
 | lookup ip_lists_enrichment cidr AS src_ip OUTPUT category risk recommended_action list_name
 | where isnotnull(category)
@@ -457,23 +575,32 @@ let selectedKeys = new Set(["dc_tier3_low_reputability", "malware_threats_ipv4",
 let lastMergedText = "";
 let lastMergedFilename = "custom_merged_ipv4.txt";
 
+function toggleTheme() {
+  const root = document.documentElement;
+  const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  root.setAttribute("data-theme", next);
+  document.getElementById("theme-toggle").textContent = next === "dark" ? "Light mode" : "Dark mode";
+}
 function fmtSize(b) {
   return b >= 1048576 ? (b / 1048576).toFixed(2) + " MB" : (b / 1024).toFixed(1) + " KB";
 }
-function edlPill(cap) {
-  if (cap === "<=50k") return `<span class="pill pill-green">≤50k</span>`;
-  if (cap === "<=100k") return `<span class="pill pill-blue">≤100k</span>`;
-  return `<span class="pill pill-amber">&gt;100k</span>`;
+function postureTag(k) {
+  const info = META_INFO[k] || { posture: "warn", tag: "LIST" };
+  return `<span class="tag tag-${info.posture}"><i class="dot dot-${info.posture}"></i>${info.tag}</span>`;
+}
+function edlTag(cap) {
+  if (cap === "<=50k") return `<span class="tag tag-good">≤50k</span>`;
+  if (cap === "<=100k") return `<span class="tag tag-neutral">≤100k</span>`;
+  return `<span class="tag tag-warn">&gt;100k</span>`;
 }
 function copyText(text, btn) {
   navigator.clipboard.writeText(text).then(() => {
     if (!btn) return;
     const orig = btn.textContent;
-    btn.textContent = "Copied!";
-    setTimeout(() => btn.textContent = orig, 1400);
+    btn.textContent = "Copied";
+    setTimeout(() => btn.textContent = orig, 1300);
   });
 }
-
 function getFamilyMap(fam) {
   return fam === "ipv4" ? (MANIFEST.lists || {}) : (MANIFEST.ipv6_lists || {});
 }
@@ -491,15 +618,20 @@ function renderKPIs() {
   const srcOk = srcs.filter(s => s.ok).length;
   const clean = (MANIFEST.circuit_breakers_tripped || []).length === 0 && (sc.overblock_fps || 0) === 0;
 
-  const pill = document.getElementById("status-pill");
-  pill.className = "pill " + (clean ? "pill-green" : "pill-amber");
-  pill.textContent = clean ? `All Checks Passing · ${MANIFEST.updated_utc}` : `Attention Needed · ${MANIFEST.updated_utc}`;
+  document.getElementById("hdr-updated").textContent = `updated ${MANIFEST.updated_utc}`;
+  const st = document.getElementById("kpi-status");
+  st.textContent = clean ? "PASS" : "WARN";
+  st.style.color = clean ? "var(--good)" : "var(--warn)";
+  document.getElementById("kpi-feeds").textContent = `${v4} IPv4 + ${v6} IPv6 lists`;
 
-  document.getElementById("kpi-lists").textContent = `${v4} IPv4 + ${v6} IPv6`;
-  document.getElementById("kpi-updated").textContent = `Updated ${MANIFEST.updated_utc}`;
-  document.getElementById("kpi-fps").textContent = `${sc.overblock_fps || 0} / ${sc.overblock_checks || 0}`;
+  const fp = document.getElementById("kpi-fps");
+  fp.textContent = `${sc.overblock_fps || 0} / ${sc.overblock_checks || 0}`;
+  fp.style.color = (sc.overblock_fps || 0) === 0 ? "var(--good)" : "var(--bad)";
   document.getElementById("kpi-anchors").textContent = `${sc.static_anchors_passed || 0}/${sc.static_anchors_total || 0} anchors (${sc.recall_pct || 100}% recall)`;
-  document.getElementById("kpi-hygiene").textContent = `${bloat} / ${bogons}`;
+
+  const hy = document.getElementById("kpi-hygiene");
+  hy.textContent = `${bloat} / ${bogons}`;
+  hy.style.color = (bloat === 0 && bogons === 0) ? "var(--good)" : "var(--bad)";
   document.getElementById("kpi-excl").textContent = `${exOk}/${ex.length} mutually exclusive pairs`;
   document.getElementById("kpi-sources").textContent = `${srcOk} / ${srcs.length}`;
 }
@@ -508,34 +640,44 @@ function renderBuilder() {
   const map = getFamilyMap(builderFamily);
   const bundles = PRESET_BUNDLES[builderFamily] || [];
 
-  // Render 1-click bundle buttons
-  const bg = document.getElementById("bundle-grid");
-  bg.innerHTML = bundles.map(b => {
+  document.getElementById("bundle-grid").innerHTML = bundles.map(b => {
     const m = map[b.key];
     const isMatch = b.members.length === selectedKeys.size && b.members.every(k => selectedKeys.has(k));
-    return `<button class="bundle-btn ${isMatch ? "active" : ""}" onclick="selectBundle('${b.key}')">
-      <div class="bundle-title"><span>${b.title}</span>${m ? edlPill(m.edl_cap) : ""}</div>
-      <div class="bundle-desc">${b.desc}${m ? ` · <code>${m.entries.toLocaleString()}</code> CIDRs` : ""}</div>
+    return `<button class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}" onclick="selectBundle('${b.key}')">
+      <div class="b-top">
+        <span>${b.title}</span>
+        ${m ? `<span class="mono muted" style="font-size:11px;">${m.entries.toLocaleString()}</span>` : ""}
+      </div>
+      <div class="b-sub">${b.desc}</div>
     </button>`;
   }).join("");
 
-  // Render individual base list checkboxes
-  const cg = document.getElementById("builder-checks");
   const baseKeys = Object.keys(map).filter(k => (META_INFO[k]?.kind || "base") !== "bundle");
-  cg.innerHTML = baseKeys.map(k => {
-    const m = map[k];
-    const info = META_INFO[k] || { label: k };
-    const checked = selectedKeys.has(k);
-    return `<label class="check-item ${checked ? "selected" : ""}">
-      <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleKey('${k}', this.checked)" />
-      <div>
-        <div class="check-name">${info.label}</div>
-        <div class="check-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)}</div>
-      </div>
-    </label>`;
+  const groups = [
+    { posture: "bad",  title: "Blocklists — Known Malicious / High-Risk", dot: "dot-bad" },
+    { posture: "warn", title: "Challenge / Tag — Policy-Dependent (VPN, Proxies, VPS, Scanners)", dot: "dot-warn" },
+    { posture: "good", title: "Allowlists — Trusted Infrastructure & Good Bots (Do Not Block)", dot: "dot-good" },
+  ];
+
+  document.getElementById("builder-groups").innerHTML = groups.map(g => {
+    const keys = baseKeys.filter(k => (META_INFO[k]?.posture || "warn") === g.posture);
+    if (!keys.length) return "";
+    return `<div class="group-label"><i class="dot ${g.dot}"></i> ${g.title}</div>
+      <div class="check-list">${keys.map(k => {
+        const m = map[k];
+        const info = META_INFO[k] || { label: k, posture: "warn" };
+        const checked = selectedKeys.has(k);
+        return `<label class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
+          <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleKey('${k}', this.checked)" />
+          <div>
+            <div class="c-name">${info.label}</div>
+            <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)}</div>
+          </div>
+        </label>`;
+      }).join("")}</div>`;
   }).join("");
 
-  updateMatchBanner();
+  updateOutputPanel();
 }
 
 function selectBundle(bundleKey) {
@@ -544,9 +686,12 @@ function selectBundle(bundleKey) {
   selectedKeys = new Set(b.members);
   renderBuilder();
 }
-
 function toggleKey(k, checked) {
   if (checked) selectedKeys.add(k); else selectedKeys.delete(k);
+  renderBuilder();
+}
+function clearSelection() {
+  selectedKeys.clear();
   renderBuilder();
 }
 
@@ -554,41 +699,48 @@ function findMatchingLiveFile() {
   const map = getFamilyMap(builderFamily);
   if (selectedKeys.size === 1) {
     const k = [...selectedKeys][0];
-    if (map[k]) return { key: k, meta: map[k], label: META_INFO[k]?.label || k };
+    if (map[k]) return { key: k, meta: map[k], label: META_INFO[k]?.label || k, posture: META_INFO[k]?.posture || "warn" };
   }
   for (const b of (PRESET_BUNDLES[builderFamily] || [])) {
     if (b.members.length === selectedKeys.size && b.members.every(k => selectedKeys.has(k)) && map[b.key]) {
-      return { key: b.key, meta: map[b.key], label: b.title };
+      return { key: b.key, meta: map[b.key], label: b.title, posture: b.posture };
     }
   }
   return null;
 }
 
-function updateMatchBanner() {
-  const banner = document.getElementById("match-banner");
-  const urlArea = document.getElementById("live-url-area");
-  const match = findMatchingLiveFile();
+function updateOutputPanel() {
+  const postures = new Set([...selectedKeys].map(k => META_INFO[k]?.posture || "warn"));
+  const mixedGoodBad = postures.has("good") && (postures.has("bad") || postures.has("warn"));
+  document.getElementById("mix-warning").style.display = mixedGoodBad ? "block" : "none";
+
+  const badge = document.getElementById("out-badge");
+  const liveSec = document.getElementById("live-url-section");
   document.getElementById("btn-download").style.display = "none";
   document.getElementById("btn-copy-merged").style.display = "none";
   document.getElementById("merge-stats").textContent = "";
 
+  const match = findMatchingLiveFile();
   if (selectedKeys.size === 0) {
-    banner.innerHTML = "Select one or more lists above to get a live device URL or build a custom merged list.";
-    urlArea.style.display = "none";
+    badge.className = "tag tag-neutral";
+    badge.textContent = "0 selected";
+    liveSec.style.display = "none";
     return;
   }
 
   if (match) {
     const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
     const rawUrl = `${RAW_BASE}/${match.meta.file}`;
-    banner.innerHTML = `<span class="pill pill-green">Auto-Updating Device URL Ready</span> &nbsp;${match.label} (<code>${match.meta.entries.toLocaleString()}</code> pre-collapsed CIDRs, refreshed every 6h)`;
+    badge.className = `tag tag-${match.posture}`;
+    badge.textContent = `LIVE URL · ${match.meta.entries.toLocaleString()} CIDRs`;
     document.getElementById("live-url-input").value = pagesUrl;
+    document.getElementById("open-raw-link").href = pagesUrl;
     document.getElementById("copy-raw-btn").onclick = function () { copyText(rawUrl, this); };
-    document.getElementById("live-url-meta").textContent = `Paste this single HTTPS URL into UniFi, Palo Alto EDL, OPNsense/pfSense, or FortiGate.`;
-    urlArea.style.display = "block";
+    liveSec.style.display = "block";
   } else {
-    banner.innerHTML = `<span class="pill pill-blue">Custom Combination (${selectedKeys.size} lists)</span> &nbsp;Click <b>Merge &amp; Collapse Selected in Browser</b> to deduplicate &amp; collapse CIDRs into one file.`;
-    urlArea.style.display = "none";
+    badge.className = "tag tag-neutral";
+    badge.textContent = `CUSTOM · ${selectedKeys.size} lists`;
+    liveSec.style.display = "none";
   }
 }
 
@@ -605,15 +757,13 @@ function parseIPv6(s) {
   const left = halves[0] ? halves[0].split(":").map(x => parseInt(x, 16)) : [];
   const right = halves.length > 1 && halves[1] ? halves[1].split(":").map(x => parseInt(x, 16)) : [];
   const zeros = new Array(8 - left.length - right.length).fill(0);
-  const parts = [...left, ...zeros, ...right];
   let n = 0n;
-  for (const w of parts) n = (n << 16n) | BigInt(w);
+  for (const w of [...left, ...zeros, ...right]) n = (n << 16n) | BigInt(w);
   return n;
 }
 function fmtIPv6(n) {
   const words = [];
   for (let i = 7; i >= 0; i--) words.push(((n >> BigInt(i * 16)) & 0xffffn).toString(16));
-  // RFC 5952 longest zero-run compression
   let bestStart = -1, bestLen = 0, curStart = -1, curLen = 0;
   for (let i = 0; i < 8; i++) {
     if (words[i] === "0") {
@@ -621,9 +771,7 @@ function fmtIPv6(n) {
       if (curLen > bestLen) { bestStart = curStart; bestLen = curLen; }
     } else { curStart = -1; curLen = 0; }
   }
-  if (bestLen > 1) {
-    return words.slice(0, bestStart).join(":") + "::" + words.slice(bestStart + bestLen).join(":");
-  }
+  if (bestLen > 1) return words.slice(0, bestStart).join(":") + "::" + words.slice(bestStart + bestLen).join(":");
   return words.join(":");
 }
 function parseCIDR(line, isV6) {
@@ -679,14 +827,10 @@ async function runBrowserMerge() {
     }
     intervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
 
-    // Merge overlapping & adjacent intervals
     const merged = [];
     for (const [s, e] of intervals) {
-      if (!merged.length || s > merged[merged.length - 1][1] + 1n) {
-        merged.push([s, e]);
-      } else if (e > merged[merged.length - 1][1]) {
-        merged[merged.length - 1][1] = e;
-      }
+      if (!merged.length || s > merged[merged.length - 1][1] + 1n) merged.push([s, e]);
+      else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
     }
     const cidrs = [];
     for (const [s, e] of merged) cidrs.push(...summarizeRange(s, e, isV6, bareSingle));
@@ -714,10 +858,10 @@ function downloadMerged() {
 }
 function copyMerged(btn) { copyText(lastMergedText, btn); }
 function copyCurlCmd(btn) {
+  if (selectedKeys.size === 0) return;
   const map = getFamilyMap(builderFamily);
   const urls = [...selectedKeys].map(k => `${PAGES_BASE}/${map[k].file}`);
-  const cmd = `curl -fsSL ${urls.join(" ")} | sort -u > custom_${builderFamily}.txt`;
-  copyText(cmd, btn);
+  copyText(`curl -fsSL ${urls.join(" ")} | sort -u > custom_${builderFamily}.txt`, btn);
 }
 
 function renderCatalog() {
@@ -725,36 +869,39 @@ function renderCatalog() {
   const c = document.getElementById("catalog-container");
   if (catalogTab === "siem") {
     c.innerHTML = `<table>
-      <thead><tr><th>Feed</th><th>Format</th><th>URL</th><th>Action</th></tr></thead>
+      <thead><tr><th>Feed</th><th>Format</th><th>File</th><th>Actions</th></tr></thead>
       <tbody>
-        <tr><td><b>Unified SIEM Enrichment (IPv4)</b></td><td class="mono">CSV (cidr,category,risk,action,list)</td><td class="mono"><a href="${PAGES_BASE}/siem_enrichment_ipv4.csv" target="_blank">siem_enrichment_ipv4.csv</a></td><td><button class="btn btn-sm" onclick="copyText('${PAGES_BASE}/siem_enrichment_ipv4.csv', this)">Copy URL</button></td></tr>
-        <tr><td><b>Unified SIEM Enrichment (IPv6)</b></td><td class="mono">CSV (cidr,category,risk,action,list)</td><td class="mono"><a href="${PAGES_BASE}/siem_enrichment_ipv6.csv" target="_blank">siem_enrichment_ipv6.csv</a></td><td><button class="btn btn-sm" onclick="copyText('${PAGES_BASE}/siem_enrichment_ipv6.csv', this)">Copy URL</button></td></tr>
-        <tr><td><b>SHA-256 Checksums</b></td><td class="mono">sha256sum</td><td class="mono"><a href="${PAGES_BASE}/SHA256SUMS.txt" target="_blank">SHA256SUMS.txt</a></td><td><button class="btn btn-sm" onclick="copyText('${PAGES_BASE}/SHA256SUMS.txt', this)">Copy URL</button></td></tr>
-        <tr><td><b>Machine-Readable Manifest</b></td><td class="mono">JSON</td><td class="mono"><a href="${PAGES_BASE}/manifest.json" target="_blank">manifest.json</a></td><td><button class="btn btn-sm" onclick="copyText('${PAGES_BASE}/manifest.json', this)">Copy URL</button></td></tr>
+        <tr><td><b>Unified SIEM Enrichment (IPv4)</b></td><td class="mono muted">CSV (cidr,category,risk,action,list)</td><td class="mono">siem_enrichment_ipv4.csv</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/siem_enrichment_ipv4.csv', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv4.csv" target="_blank">Open</a></td></tr>
+        <tr><td><b>Unified SIEM Enrichment (IPv6)</b></td><td class="mono muted">CSV (cidr,category,risk,action,list)</td><td class="mono">siem_enrichment_ipv6.csv</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/siem_enrichment_ipv6.csv', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv6.csv" target="_blank">Open</a></td></tr>
+        <tr><td><b>SHA-256 Checksums</b></td><td class="mono muted">sha256sum</td><td class="mono">SHA256SUMS.txt</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/SHA256SUMS.txt', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/SHA256SUMS.txt" target="_blank">Open</a></td></tr>
+        <tr><td><b>Machine-Readable Manifest</b></td><td class="mono muted">JSON</td><td class="mono">manifest.json</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/manifest.json', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/manifest.json" target="_blank">Open</a></td></tr>
       </tbody></table>`;
     return;
   }
 
   const map = getFamilyMap(catalogTab);
   const isV4 = catalogTab === "ipv4";
+  const order = { bad: 0, warn: 1, good: 2 };
   const rows = Object.entries(map)
-    .filter(([k]) => !q || k.toLowerCase().includes(q) || (META_INFO[k]?.label || "").toLowerCase().includes(q) || (META_INFO[k]?.action || "").toLowerCase().includes(q))
+    .sort((a, b) => (order[META_INFO[a[0]]?.posture] ?? 1) - (order[META_INFO[b[0]]?.posture] ?? 1))
+    .filter(([k]) => !q || k.toLowerCase().includes(q) || (META_INFO[k]?.label || "").toLowerCase().includes(q) || (META_INFO[k]?.tag || "").toLowerCase().includes(q) || (META_INFO[k]?.action || "").toLowerCase().includes(q))
     .map(([k, m]) => {
-      const info = META_INFO[k] || { label: k, action: "" };
+      const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
       return `<tr>
-        <td><b>${info.label}</b><div class="mono muted">${m.file}</div></td>
+        <td>${postureTag(k)}</td>
+        <td><b>${info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : m.broadest_cidr}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
-        <td>${edlPill(m.edl_cap)}</td>
+        <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${info.action}</td>
-        <td><button class="btn btn-sm" onclick="copyText('${url}', this)">Copy URL</button> <a class="btn btn-sm" href="${url}" target="_blank">Raw</a></td>
+        <td><button class="btn btn-xs" onclick="copyText('${url}', this)">Copy URL</button> <a class="btn btn-xs" href="${url}" target="_blank">Raw</a></td>
       </tr>`;
     }).join("");
 
   c.innerHTML = `<table>
-    <thead><tr><th>List</th><th>CIDRs</th><th>${isV4 ? "Unique IPv4s" : "Broadest"}</th><th>Size</th><th>EDL Cap</th><th>Recommended Action</th><th>Feed</th></tr></thead>
+    <thead><tr><th>Posture</th><th>List</th><th>CIDRs</th><th>${isV4 ? "Unique IPv4s" : "Broadest"}</th><th>Size</th><th>EDL</th><th>Recommended Action</th><th>Feed</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
 }
 
@@ -776,15 +923,15 @@ function renderScorecard() {
     ["Anti-Poisoning Circuit Breakers", cb === 0, `${cb} tripped (0 unsafe overwrites promoted)`],
   ];
   document.getElementById("scorecard-tbody").innerHTML = checks.map(([name, ok, desc]) =>
-    `<tr><td><b>${name}</b></td><td><span class="pill ${ok ? "pill-green" : "pill-red"}">${ok ? "PASS" : "WARN"}</span></td><td class="wrap-cell muted">${desc}</td></tr>`
+    `<tr><td><b>${name}</b></td><td><span class="tag ${ok ? "tag-good" : "tag-bad"}">${ok ? "PASS" : "FAIL"}</span></td><td class="wrap-cell muted">${desc}</td></tr>`
   ).join("");
 
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
   document.getElementById("vpn-bars").innerHTML = Object.entries(vpns).map(([prov, st]) => {
     const pct = st.recall_pct ?? 0;
     return `<div class="vpn-row">
-      <span><b>${prov}</b></span>
-      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <span>${prov}</span>
+      <div class="bar-track"><div class="bar-val ${pct < 80 ? "mid" : ""}" style="width:${pct}%"></div></div>
       <span class="mono muted" style="text-align:right">${st.hits}/${st.resolved} (${pct}%)</span>
     </div>`;
   }).join("");
@@ -793,7 +940,7 @@ function renderScorecard() {
   const okSrc = srcs.filter(s => s.ok).length;
   document.getElementById("sources-summary").textContent = `Upstream Source Health (${okSrc}/${srcs.length} healthy)`;
   document.getElementById("sources-tbody").innerHTML = srcs.map(s =>
-    `<tr><td class="mono">${s.name}</td><td><span class="pill ${s.ok ? "pill-green" : "pill-amber"}">${s.ok ? "OK" : "WARN"}</span></td><td class="mono">${(s.raw_entries || 0).toLocaleString()}</td></tr>`
+    `<tr><td class="mono">${s.name}</td><td><span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span></td><td class="mono">${(s.raw_entries || 0).toLocaleString()}</td></tr>`
   ).join("");
 }
 
@@ -801,27 +948,26 @@ function renderSetup(key) {
   document.getElementById("setup-content").innerHTML = SETUP_SNIPPETS[key] || "";
 }
 
-// Event listeners for tabs
-document.querySelectorAll("#builder-family-tabs .tab").forEach(btn => {
+document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll("#builder-family-tabs .tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll("#builder-family-tabs button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     builderFamily = btn.dataset.family;
     selectedKeys = new Set(PRESET_BUNDLES[builderFamily][0].members);
     renderBuilder();
   });
 });
-document.querySelectorAll("#catalog-tabs .tab").forEach(btn => {
+document.querySelectorAll("#catalog-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll("#catalog-tabs .tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     catalogTab = btn.dataset.tab;
     renderCatalog();
   });
 });
-document.querySelectorAll("#setup-tabs .tab").forEach(btn => {
+document.querySelectorAll("#setup-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll("#setup-tabs .tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll("#setup-tabs button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     renderSetup(btn.dataset.setup);
   });
@@ -839,7 +985,7 @@ fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
     renderScorecard();
   })
   .catch(err => {
-    document.getElementById("status-pill").textContent = "Failed to load manifest.json";
+    document.getElementById("hdr-updated").textContent = "failed to load manifest.json";
     console.error(err);
   });
 </script>
