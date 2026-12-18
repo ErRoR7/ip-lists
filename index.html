@@ -112,6 +112,24 @@
     .t-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
     .t-val { font-size: 20px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 3px; }
     .t-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .t-cell-link { cursor: pointer; transition: background 0.12s ease; }
+    .t-cell-link:hover { background: var(--surface-2); }
+    .dc-tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+    @media (max-width: 860px) { .dc-tier-grid { grid-template-columns: 1fr; } }
+    .dc-tier-card {
+      border: 1px solid var(--border); border-left-width: 3px; border-radius: 6px;
+      background: var(--bg); padding: 10px 12px;
+    }
+    .dc-tier-card.posture-good { border-left-color: var(--good); }
+    .dc-tier-card.posture-warn { border-left-color: var(--warn); }
+    .dc-tier-card.posture-bad  { border-left-color: var(--bad); }
+    .modal-explain {
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg); font-size: 12.5px; line-height: 1.55; margin-bottom: 12px;
+    }
+    .delta-up { color: var(--bad); }
+    .delta-down { color: var(--good); }
+    .delta-flat { color: var(--muted); }
 
     /* Buttons & Controls */
     .btn {
@@ -380,25 +398,25 @@
   <div class="wrap">
     <!-- Telemetry Strip -->
     <div class="telemetry">
-      <div class="t-cell">
-        <div class="t-label">Pipeline Status</div>
+      <div class="t-cell t-cell-link" onclick="jumpToScorecard()" title="Jump to Automated Accuracy &amp; Safety Scorecard">
+        <div class="t-label">Pipeline Status ↗</div>
         <div class="t-val" id="kpi-status">—</div>
         <div class="t-sub" id="kpi-feeds">IPv4 &amp; IPv6 feeds</div>
       </div>
-      <div class="t-cell">
-        <div class="t-label">Overblocking FPs</div>
+      <div class="t-cell t-cell-link" onclick="jumpToScorecard()" title="Jump to Overblocking &amp; Anchor Scorecard">
+        <div class="t-label">Overblocking FPs ↗</div>
         <div class="t-val" id="kpi-fps">—</div>
         <div class="t-sub" id="kpi-anchors">Static reference anchors</div>
       </div>
-      <div class="t-cell">
-        <div class="t-label">CIDR Bloat / Bogons</div>
+      <div class="t-cell t-cell-link" onclick="jumpToScorecard()" title="Jump to Hygiene &amp; Exclusivity Scorecard">
+        <div class="t-label">CIDR Bloat / Bogons ↗</div>
         <div class="t-val" id="kpi-hygiene">—</div>
         <div class="t-sub" id="kpi-excl">Mutually exclusive pairs</div>
       </div>
-      <div class="t-cell">
-        <div class="t-label">Upstream Sources</div>
+      <div class="t-cell t-cell-link" onclick="jumpToSources()" title="Jump to Upstream Source Health Table">
+        <div class="t-label">Upstream Sources ↗</div>
         <div class="t-val" id="kpi-sources">—</div>
-        <div class="t-sub">Refreshed every 6h · Circuit-breaker protected</div>
+        <div class="t-sub">Refreshed every 6h · Click to inspect sources</div>
       </div>
     </div>
 
@@ -406,13 +424,14 @@
     <section class="panel" id="lookup">
       <div class="panel-head">
         <div>
-          <h2>IP Address Lookup</h2>
-          <div class="muted">Check single or bulk IPv4/IPv6 addresses and CIDRs against all active lists (exact binary-search CIDR match in your browser).</div>
+          <h2>IP, Domain &amp; CIDR Lookup</h2>
+          <div class="muted">Check single or bulk IPv4/IPv6 addresses, CIDRs, or domains (auto-resolved via Google DoH) against all active lists.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
           <div class="seg" id="lookup-mode-tabs">
-            <button class="active" data-mode="single">Single IP</button>
+            <button class="active" data-mode="single">Single IP / Domain</button>
             <button data-mode="bulk">Bulk Lookup</button>
+            <button data-mode="cidr">CIDR Tool</button>
           </div>
         </div>
       </div>
@@ -423,8 +442,8 @@
             <span class="mono" style="font-size:11.5px;">sampling…</span>
           </div>
           <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4 or IPv6 address (e.g. 162.159.192.1 or 2606:4700:4700::1111)" autocomplete="off" spellcheck="false" />
-            <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check IP</button>
+            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, or domain (e.g. 1.1.1.1, 185.220.101.0/24, example.com)" autocomplete="off" spellcheck="false" />
+            <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check</button>
             <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" onclick="clearSingleLookup()">Clear</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
               <input type="checkbox" id="lookup-include-res" />
@@ -434,10 +453,10 @@
         </div>
 
         <div id="lookup-bulk-wrap" style="display:none;">
-          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;" placeholder="Paste IPv4/IPv6 addresses or CIDRs (one per line, or comma/space-separated, up to 500 entries)…"></textarea>
+          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;" placeholder="Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated, up to 500 entries)…"></textarea>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <button class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All IPs</button>
+              <button class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All</button>
               <button class="btn" onclick="loadBulkSample()">Load Sample Batch</button>
               <button class="btn" onclick="document.getElementById('bulk-input').value='';document.getElementById('lookup-results').style.display='none';document.getElementById('lookup-status').style.display='none';">Clear</button>
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
@@ -445,7 +464,38 @@
                 Include full 24h Residential Proxies (7.3 MB)
               </label>
             </div>
-            <div class="muted" style="font-size:11.5px;">Deduplicated automatically · Supports IPv4, IPv6, CIDRs, and IP:port</div>
+            <div class="muted" style="font-size:11.5px;">Deduplicated automatically · Supports IPv4, IPv6, CIDRs, IP:port &amp; domains (DoH)</div>
+          </div>
+        </div>
+
+        <div id="lookup-cidr-wrap" style="display:none;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;" class="cidr-tool-cols">
+            <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">CIDR Calculator &amp; Subnet Splitter</div>
+              <form onsubmit="event.preventDefault(); runCidrCalc();" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 192.168.10.0/24 or 2001:db8::/48" value="192.168.10.0/24" />
+                <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" onchange="runCidrCalc()">
+                  <option value="0">No split</option>
+                  <option value="1">Split +1 bit (2×)</option>
+                  <option value="2">Split +2 bits (4×)</option>
+                  <option value="3">Split +3 bits (8×)</option>
+                  <option value="4">Split +4 bits (16×)</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-xs">Calculate</button>
+              </form>
+              <div id="cidr-calc-out"></div>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">Subnet Overlap &amp; Containment Checker</div>
+              <form onsubmit="event.preventDefault(); runCidrOverlap();" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 10.0.0.0/22)" value="10.0.0.0/22" />
+                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 10.0.2.0/24)" value="10.0.2.0/24" />
+                  <button type="submit" class="btn btn-primary btn-xs">Compare</button>
+                </div>
+              </form>
+              <div id="cidr-ov-out"></div>
+            </div>
           </div>
         </div>
 
@@ -515,14 +565,31 @@
             </div>
 
             <div id="custom-merge-section">
-              <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated &amp; CIDR-collapsed file locally in your browser:</div>
+              <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
+              <details style="margin-bottom:10px;">
+                <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs or CIDRs (optional)</summary>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated)…"></textarea>
+              </details>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+                <label style="font-size:12px;color:var(--muted);">Export format:</label>
+                <select id="opt-export-format" class="search-box mono" style="flex:1;min-width:160px;font-size:11.5px;padding:4px 8px;" onchange="refreshMergedFormat()">
+                  <option value="txt">Plain CIDRs (.txt)</option>
+                  <option value="mikrotik">MikroTik RouterOS (.rsc)</option>
+                  <option value="nftables">nftables set (.nft)</option>
+                  <option value="ipset">Linux ipset (.ipset)</option>
+                  <option value="nginx">nginx deny (.conf)</option>
+                  <option value="htaccess">Apache .htaccess</option>
+                  <option value="cisco">Cisco IOS prefix-list (.txt)</option>
+                  <option value="juniper">Juniper JunOS prefix-list (.conf)</option>
+                </select>
+              </div>
               <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
                 <input type="checkbox" id="opt-bare-ip" />
-                Strip <code>/32</code> or <code>/128</code> on single host IPs
+                Strip <code>/32</code> or <code>/128</code> on single host IPs (plain .txt)
               </label>
               <div class="btn-row">
-                <button class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Collapse CIDRs</button>
-                <button class="btn" id="btn-download" style="display:none;" onclick="downloadMerged()">Download .txt</button>
+                <button class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Export</button>
+                <button class="btn" id="btn-download" style="display:none;" onclick="downloadMerged()">Download</button>
                 <button class="btn" id="btn-copy-merged" style="display:none;" onclick="copyMerged(this)">Copy Output</button>
               </div>
               <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
@@ -573,11 +640,17 @@
             </table>
           </div>
           <div>
-            <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;">Live VPN Endpoint Spot-Check (13 Providers)</div>
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</div>
+            <div class="muted" style="font-size:11.5px;margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (Pure VPNs)</div>
             <div id="vpn-bars"></div>
           </div>
         </div>
-        <details style="margin-top:16px;">
+        <div id="dc-tier-section" style="margin-top:16px;display:none;">
+          <div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)</div>
+          <div class="muted" style="font-size:11.5px;">Verifies well-known cloud, VPS, and high-risk providers land in their expected tier with 0 cross-tier leaks.</div>
+          <div class="dc-tier-grid" id="dc-tier-grid"></div>
+        </div>
+        <details id="sources-details" style="margin-top:16px;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
           <div class="table-wrap" style="margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
             <table>
@@ -871,11 +944,64 @@ function renderSourcesModalTable(sources) {
   </div>`;
 }
 
-function openSourcesModal(title, sub, tagHtml, sources) {
+const LIST_DESCRIPTIONS = {
+  // IPv4 Bundles
+  block_high_confidence_ipv4: "Drop-in, low-false-positive perimeter blocklist combining High-Risk Datacenter Tier 3 (Spamhaus DROP/DShield/ET), Active Malware/C2, and Tor Exit Nodes. Fits inside Palo Alto 50k EDL and UniFi 100k limits while strictly excluding bogons, core DNS, CDNs, and Good Bots.",
+  block_strict_perimeter_ipv4: "High-Confidence Block plus Known Bad Bots & Scrapers (FireHOL, StopForumSpam, CleanTalk, Avastel). Best for public-facing web apps, login portals, and home/office firewalls where automated abuse should be dropped at the edge.",
+  block_perimeter_plus_vpn_ipv4: "Strict Perimeter plus commercial Pure VPN egress IPs (23+ providers & live APIs). Ideal for admin portals, banking/SSO endpoints, or geo-restricted services that should not accept anonymous commercial VPN traffic. Zero cloud/CDN collateral.",
+  block_perimeter_plus_scanners_ipv4: "Strict Perimeter plus Internet-Wide Scanners (Shodan, Censys, Shadowserver, BinaryEdge, etc.). Dramatically cuts firewall log noise and port-scan alerts while keeping Tier 1 infrastructure and Good Bots untouched.",
+  challenge_tag_all_ipv4: "Unified Amber policy bundle combining Pure VPNs, Tier 2 VPS/Hosting, Internet Scanners, Apple iCloud Private Relay, and AI Crawlers. Designed for WAF step-up challenges (CAPTCHA/JS), rate limiting, or SIEM risk scoring rather than blind blocking.",
+  allow_trusted_all_ipv4: "Unified Green allowlist combining Tier 1 Hyperscalers/CDNs (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Core DNS) and verified Good Bots. Use as an allowlist or WAF bypass — never load into a deny rule.",
+  // IPv4 Base
+  malware_threats_ipv4: "Actively observed malware C2 servers, botnet controllers, brute-force attackers, and high-confidence threat indicators aggregated from abuse.ch (SSLBL/Feodo), Emerging Threats, CINS Army, Blocklist.de, GreenSnow, BinaryDefense, and IPsum Level 3+.",
+  dc_tier3_low_reputability: "High-risk / bulletproof hosting and hijacked or non-responsive netblocks sourced from Spamhaus DROP v4, SANS DShield Top 20, and Emerging Threats Firewall Block IPs. Safe to block on sight.",
+  tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
+  bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
+  ultimate_vpn_ipv4: "Commercial VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
+  dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
+  internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
+  icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
+  ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User), Anthropic (ClaudeBot), Perplexity, and Mistral. Lets you govern, allow, or rate-limit AI scraping independently of search engines.",
+  residential_proxies_top100k_ipv4: "Top 100,000 most recent open HTTP/SOCKS4/SOCKS5 residential proxy IPs, capped to fit UniFi and firewall 100k EDL limits. Because residential IPs rotate frequently, use for short-TTL CAPTCHA/WAF friction rather than permanent blocks.",
+  residential_proxies_ipv4: "Full 24-hour aggregation of open HTTP/SOCKS4/SOCKS5 residential proxies (>100k entries, refreshed daily at 00:00 UTC). Best for SIEM enrichment, fraud scoring, and WAF friction rather than small-memory firewall tables.",
+  dc_tier1_high_credibility: "Official IP ranges of major hyperscalers, CDNs, and core internet infrastructure (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Public DNS). Guaranteed 0% overlap with Tier 2 and Tier 3.",
+  good_bots_ipv4: "Officially published crawler and monitoring IP ranges for Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot. Strictly excluded from all blocklists and safe for WAF bypass/allowlisting.",
+  // IPv6 Bundles & Base
+  block_high_confidence_ipv6: "IPv6 high-confidence perimeter blocklist combining Spamhaus DROP v6, Blocklist.de IPv6 threats, and Tor IPv6 exit nodes. Strictly excludes IPv6 bogons, Core DNS, CDNs, and Good Bots.",
+  block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet, Mullvad, IVPN, AirVPN).",
+  block_perimeter_plus_scanners_ipv6: "IPv6 High-Confidence Block plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
+  challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining Pure VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",
+  allow_trusted_all_ipv6: "Unified IPv6 Green allowlist combining Tier 1 Cloud/CDNs v6 and Good Bots v6. Do not load into a deny rule.",
+  malware_threats_ipv6: "Active IPv6 attackers and brute-force sources from Blocklist.de IPv6, cleaned of bogons, CDNs, and Good Bots.",
+  dc_tier3_low_reputability_ipv6: "High-risk IPv6 netblocks published in Spamhaus DROP v6. Safe to block on sight.",
+  tor_exit_nodes_ipv6: "Active IPv6 Tor exit nodes from SecOps-Institute.",
+  ultimate_vpn_ipv6: "Commercial IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, and AirVPN APIs.",
+  dc_tier2_medium_questionable_ipv6: "IPv6 VPS and unmanaged hosting ranges from X4BNet Datacenter v6, cleaned for 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
+  internet_scanners_ipv6: "Known IPv6 internet-wide scanners from OpenFilters IPv6.",
+  icloud_private_relay_ipv6: "Official Apple iCloud Private Relay IPv6 egress ranges from Apple's published CSV.",
+  dc_tier1_high_credibility_ipv6: "Official IPv6 ranges of Tier 1 cloud providers, CDNs, GitHub, Apple, and Core DNS.",
+  good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
+};
+
+function jumpToScorecard() {
+  document.getElementById("scorecard")?.scrollIntoView({ behavior: "smooth" });
+}
+
+function jumpToSources() {
+  const det = document.getElementById("sources-details");
+  if (det) {
+    det.open = true;
+    det.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else {
+    jumpToScorecard();
+  }
+}
+
+function openSourcesModal(title, sub, tagHtml, sources, explainHtml = "") {
   document.getElementById("sources-modal-title").textContent = title;
   document.getElementById("sources-modal-sub").textContent = sub;
   document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
-  document.getElementById("sources-modal-body").innerHTML = renderSourcesModalTable(sources);
+  document.getElementById("sources-modal-body").innerHTML = explainHtml + renderSourcesModalTable(sources);
   document.getElementById("sources-modal").classList.add("open");
 }
 
@@ -891,22 +1017,60 @@ function showListSources(listKey) {
   const info = META_INFO[listKey] || { label: listKey, posture: "warn", action: "" };
   const sources = getSourcesForKeys([listKey]);
   const members = getBundleMembers(listKey);
+  const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
+  const isV4 = Boolean((MANIFEST?.lists || {})[listKey]);
+  const desc = LIST_DESCRIPTIONS[listKey] || info.action || "";
+
+  let explainHtml = `<div class="modal-explain">
+    <div>${escHtml(desc)}</div>`;
+  if (meta) {
+    const statParts = [
+      `<b>${meta.entries.toLocaleString()}</b> CIDRs`,
+      isV4 && typeof meta.unique_ipv4 === "number" ? `<b>${meta.unique_ipv4.toLocaleString()}</b> unique IPv4s` : (meta.broadest_cidr ? `Broadest: <code>${escHtml(meta.broadest_cidr)}</code>` : ""),
+      `Size: <b>${fmtSize(meta.size_bytes)}</b>`,
+      `EDL Cap: <b>${escHtml(meta.edl_cap || "")}</b>`,
+      `File: <code>${escHtml(meta.file)}</code>`,
+    ].filter(Boolean);
+    explainHtml += `<div class="muted mono" style="font-size:11.5px;margin-top:8px;">${statParts.join(" · ")}</div>`;
+  }
+  if (members && members.length) {
+    const memberTags = members.map(mk => {
+      const mi = META_INFO[mk] || { label: mk, posture: "warn" };
+      return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" onclick="showListSources('${mk}')">${escHtml(mi.label)}</button>`;
+    }).join("");
+    explainHtml += `<div style="margin-top:8px;font-size:11.5px;"><span class="muted">Combines ${members.length} lists:</span><div style="margin-top:3px;">${memberTags}</div></div>`;
+  }
+  explainHtml += `</div>`;
+
   const sub = members
-    ? `Auto-updating bundle combining ${members.length} lists · ${sources.length} upstream sources`
+    ? `Auto-updating bundle · ${members.length} member lists · ${sources.length} upstream sources`
     : `${info.action || listKey} · ${sources.length} upstream source${sources.length === 1 ? "" : "s"}`;
-  openSourcesModal(info.label, sub, postureTag(listKey), sources);
+  openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
 }
 
 function showSelectedSourcesModal() {
   if (selectedKeys.size === 0) return;
   const keys = [...selectedKeys];
+  const match = findMatchingLiveFile();
+  if (match) {
+    showListSources(match.key);
+    return;
+  }
   const sources = getSourcesForKeys(keys);
-  const labels = keys.map(k => META_INFO[k]?.label || k).join(" + ");
+  const memberTags = keys.map(mk => {
+    const mi = META_INFO[mk] || { label: mk, posture: "warn" };
+    return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" onclick="showListSources('${mk}')">${escHtml(mi.label)}</button>`;
+  }).join("");
+  const explainHtml = `<div class="modal-explain">
+    <div>Custom browser-merged selection combining <b>${keys.length}</b> lists. Click any list badge below to inspect its individual details.</div>
+    <div style="margin-top:6px;">${memberTags}</div>
+  </div>`;
   openSourcesModal(
-    `Selected Upstream Sources (${sources.length})`,
-    `Combined sources for: ${labels}`,
-    `<span class="tag tag-neutral">${keys.length} list${keys.length === 1 ? "" : "s"}</span>`,
-    sources
+    `Custom Selection (${keys.length} Lists)`,
+    `${sources.length} combined upstream sources`,
+    `<span class="tag tag-neutral">${keys.length} lists</span>`,
+    sources,
+    explainHtml
   );
 }
 
@@ -1026,13 +1190,16 @@ function renderBuilder() {
   document.getElementById("bundle-grid").innerHTML = bundles.map(b => {
     const m = map[b.key];
     const isMatch = b.members.length === selectedKeys.size && b.members.every(k => selectedKeys.has(k));
-    return `<button class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}" onclick="selectBundle('${b.key}')">
+    return `<div role="button" tabindex="0" class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}" onclick="selectBundle('${b.key}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectBundle('${b.key}');}">
       <div class="b-top">
         <span>${b.title}</span>
-        ${m ? `<span class="mono muted" style="font-size:11px;">${m.entries.toLocaleString()}</span>` : ""}
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          ${m ? `<span class="mono muted" style="font-size:11px;">${m.entries.toLocaleString()}</span>` : ""}
+          <button type="button" class="info-btn" title="About ${b.title} &amp; its upstream sources" onclick="event.preventDefault(); event.stopPropagation(); showListSources('${b.key}')">i</button>
+        </span>
       </div>
       <div class="b-sub">${b.desc}</div>
-    </button>`;
+    </div>`;
   }).join("");
 
   const baseKeys = Object.keys(map).filter(k => (META_INFO[k]?.kind || "base") !== "bundle");
@@ -1236,6 +1403,95 @@ function summarizeRange(start, end, isV6, bareSingle) {
   return out;
 }
 
+let lastMergedCidrs = [];
+let lastMergedIsV6 = false;
+
+function subtractIntervalsBigInt(src, excl) {
+  if (!excl.length) return src;
+  const out = [];
+  let j = 0;
+  for (const [s0, e0] of src) {
+    let cur = s0;
+    while (j < excl.length && excl[j][1] < cur) j++;
+    let k = j;
+    while (k < excl.length && excl[k][0] <= e0) {
+      const [es, ee] = excl[k];
+      if (es > cur) out.push([cur, es - 1n]);
+      cur = ee + 1n;
+      if (cur > e0) break;
+      k++;
+    }
+    if (cur <= e0) out.push([cur, e0]);
+  }
+  return out;
+}
+
+function formatExportedList(cidrs, isV6, fmt) {
+  const listName = `ip_lists_${isV6 ? "v6" : "v4"}`;
+  if (fmt === "mikrotik") {
+    const prefix = isV6 ? "/ipv6 firewall address-list" : "/ip firewall address-list";
+    return {
+      ext: "rsc",
+      text: `${prefix}\n` + cidrs.map(c => `add list=${listName} address=${c}`).join("\n") + "\n",
+    };
+  }
+  if (fmt === "nftables") {
+    const t = isV6 ? "ipv6_addr" : "ipv4_addr";
+    return {
+      ext: "nft",
+      text: `define ${listName} = {\n  ${cidrs.join(",\n  ")}\n}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
+    };
+  }
+  if (fmt === "ipset") {
+    const fam = isV6 ? "inet6" : "inet";
+    return {
+      ext: "ipset",
+      text: `create ${listName} hash:net family ${fam} maxelem ${Math.max(65536, cidrs.length + 1024)} -exist\n` +
+        cidrs.map(c => `add ${listName} ${c} -exist`).join("\n") + "\n",
+    };
+  }
+  if (fmt === "nginx") {
+    return {
+      ext: "conf",
+      text: `# Include inside http/server/location block\n` + cidrs.map(c => `deny ${c};`).join("\n") + "\n",
+    };
+  }
+  if (fmt === "htaccess") {
+    return {
+      ext: "htaccess",
+      text: `<RequireAll>\n  Require all granted\n` + cidrs.map(c => `  Require not ip ${c}`).join("\n") + `\n</RequireAll>\n`,
+    };
+  }
+  if (fmt === "cisco") {
+    const cmd = isV6 ? "ipv6 prefix-list" : "ip prefix-list";
+    return {
+      ext: "txt",
+      text: cidrs.map((c, i) => `${cmd} ${listName} seq ${(i + 1) * 5} permit ${c}`).join("\n") + "\n",
+    };
+  }
+  if (fmt === "juniper") {
+    return {
+      ext: "conf",
+      text: cidrs.map(c => `set policy-options prefix-list ${listName} ${c}`).join("\n") + "\n",
+    };
+  }
+  return { ext: "txt", text: cidrs.join("\n") + "\n" };
+}
+
+function refreshMergedFormat() {
+  if (!lastMergedCidrs.length) return;
+  const fmt = document.getElementById("opt-export-format").value || "txt";
+  const bareSingle = fmt === "txt" && document.getElementById("opt-bare-ip").checked;
+  const src = bareSingle
+    ? lastMergedCidrs.map(c => c.replace(/\/(32|128)$/, ""))
+    : lastMergedCidrs;
+  const res = formatExportedList(src, lastMergedIsV6, fmt);
+  lastMergedText = res.text;
+  lastMergedFilename = `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}.${res.ext}`;
+  const dlBtn = document.getElementById("btn-download");
+  if (dlBtn) dlBtn.textContent = `Download .${res.ext}`;
+}
+
 async function runBrowserMerge() {
   if (selectedKeys.size === 0) return;
   const stats = document.getElementById("merge-stats");
@@ -1246,7 +1502,6 @@ async function runBrowserMerge() {
   try {
     const map = getFamilyMap(builderFamily);
     const isV6 = builderFamily === "ipv6";
-    const bareSingle = document.getElementById("opt-bare-ip").checked;
     const urls = [...selectedKeys].map(k => `./lists/${map[k].file}?t=${Date.now()}`);
     const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })));
 
@@ -1267,26 +1522,54 @@ async function runBrowserMerge() {
       if (!merged.length || s > merged[merged.length - 1][1] + 1n) merged.push([s, e]);
       else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
     }
-    const cidrs = [];
-    let totalIps = 0n;
-    for (const [s, e] of merged) {
-      totalIps += (e - s + 1n);
-      cidrs.push(...summarizeRange(s, e, isV6, bareSingle));
+
+    // Parse optional custom exclusions & subtract from merged intervals
+    const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
+    let exclCount = 0;
+    let finalMerged = merged;
+    if (exclRaw) {
+      const exclIntervals = [];
+      for (const tok of exclRaw.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)) {
+        const p = validateAndParseQuery(tok);
+        if (p && p.isV6 === isV6) {
+          exclIntervals.push([p.start, p.end]);
+          exclCount++;
+        }
+      }
+      if (exclIntervals.length) {
+        exclIntervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
+        const exclMerged = [];
+        for (const [s, e] of exclIntervals) {
+          if (!exclMerged.length || s > exclMerged[exclMerged.length - 1][1] + 1n) exclMerged.push([s, e]);
+          else if (e > exclMerged[exclMerged.length - 1][1]) exclMerged[exclMerged.length - 1][1] = e;
+        }
+        finalMerged = subtractIntervalsBigInt(merged, exclMerged);
+      }
     }
 
-    lastMergedText = cidrs.join("\n") + "\n";
-    lastMergedFilename = `ip-lists_custom_${builderFamily}_${cidrs.length}.txt`;
+    const cidrs = [];
+    let totalIps = 0n;
+    for (const [s, e] of finalMerged) {
+      totalIps += (e - s + 1n);
+      cidrs.push(...summarizeRange(s, e, isV6, false));
+    }
+
+    lastMergedCidrs = cidrs;
+    lastMergedIsV6 = isV6;
+    refreshMergedFormat();
+
     const saved = rawCount > 0 ? ((1 - cidrs.length / rawCount) * 100).toFixed(1) : "0.0";
+    const exclNote = exclCount > 0 ? ` · ${exclCount} custom exclusion${exclCount === 1 ? "" : "s"} carved out` : "";
     document.getElementById("out-cidrs").textContent = cidrs.length.toLocaleString();
     if (!isV6) {
       document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";
       document.getElementById("out-ips").textContent = Number(totalIps).toLocaleString();
-      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction)`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction${exclNote})`;
     } else {
       const slash64s = totalIps >> 64n;
       document.getElementById("out-ips-label").textContent = "Merged IPv6 Space";
       document.getElementById("out-ips").textContent = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${totalIps.toLocaleString()} IPs`;
-      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction)`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction${exclNote})`;
     }
     document.getElementById("btn-download").style.display = "inline-flex";
     document.getElementById("btn-copy-merged").style.display = "inline-flex";
@@ -1311,6 +1594,28 @@ function copyCurlCmd(btn) {
   const map = getFamilyMap(builderFamily);
   const urls = [...selectedKeys].map(k => `${PAGES_BASE}/${map[k].file}`);
   copyText(`curl -fsSL ${urls.join(" ")} | sort -u > custom_${builderFamily}.txt`, btn);
+}
+
+function renderDeltaSparkline(m) {
+  const d = typeof m.delta_entries === "number" ? m.delta_entries : 0;
+  const cls = d > 0 ? "delta-up" : d < 0 ? "delta-down" : "delta-flat";
+  const sign = d > 0 ? "+" : "";
+  const label = d === 0 ? "0" : `${sign}${d.toLocaleString()}`;
+  const hist = Array.isArray(m.history) && m.history.length >= 2 ? m.history : null;
+  let svg = "";
+  if (hist) {
+    const min = Math.min(...hist);
+    const max = Math.max(...hist);
+    const span = max - min || 1;
+    const w = 44, h = 14;
+    const pts = hist.map((v, i) => {
+      const x = (i / (hist.length - 1)) * w;
+      const y = h - 2 - ((v - min) / span) * (h - 4);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="vertical-align:middle;margin-left:6px;"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
+  }
+  return `<span class="mono ${cls}" title="Change since previous 6h refresh">${label}${svg}</span>`;
 }
 
 function renderCatalog() {
@@ -1342,12 +1647,13 @@ function renderCatalog() {
         <td>${postureTag(k)}</td>
         <td><b>${info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
+        <td>${renderDeltaSparkline(m)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : m.broadest_cidr}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${info.action}</td>
         <td>
-          <button class="btn btn-xs" onclick="showListSources('${k}')">Sources (${srcCount})</button>
+          <button class="btn btn-xs" onclick="showListSources('${k}')">Info (${srcCount})</button>
           <button class="btn btn-xs" onclick="copyText('${url}', this)">Copy URL</button>
           <a class="btn btn-xs" href="${url}" target="_blank">Raw</a>
         </td>
@@ -1355,7 +1661,7 @@ function renderCatalog() {
     }).join("");
 
   c.innerHTML = `<table>
-    <thead><tr><th>Posture</th><th>List</th><th>CIDRs</th><th>${isV4 ? "Unique IPv4s" : "Broadest"}</th><th>Size</th><th>EDL</th><th>Recommended Action</th><th>Feed</th></tr></thead>
+    <thead><tr><th>Posture</th><th>List</th><th>CIDRs</th><th>6h Delta</th><th>${isV4 ? "Unique IPv4s" : "Broadest"}</th><th>Size</th><th>EDL</th><th>Recommended Action</th><th>Feed</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
 }
 
@@ -1381,14 +1687,45 @@ function renderScorecard() {
   ).join("");
 
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
+  const vpnCount = Object.keys(vpns).length;
+  document.getElementById("vpn-spot-title").textContent = `Live VPN Endpoint Spot-Check (${vpnCount} Providers)`;
   document.getElementById("vpn-bars").innerHTML = Object.entries(vpns).map(([prov, st]) => {
     const pct = st.recall_pct ?? 0;
     return `<div class="vpn-row">
-      <span>${prov}</span>
+      <span>${escHtml(prov)}</span>
       <div class="bar-track"><div class="bar-val ${pct < 80 ? "mid" : ""}" style="width:${pct}%"></div></div>
       <span class="mono muted" style="text-align:right">${st.hits}/${st.resolved} (${pct}%)</span>
     </div>`;
   }).join("");
+
+  // Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)
+  const dcTiers = sc.datacenter_tiers || {};
+  const dcSec = document.getElementById("dc-tier-section");
+  const dcGrid = document.getElementById("dc-tier-grid");
+  const tierMeta = [
+    { key: "dc_tier1_high_credibility", title: "Tier 1 — High-Credibility Cloud/CDN", posture: "good" },
+    { key: "dc_tier2_medium_questionable", title: "Tier 2 — VPS & Unmanaged Hosting", posture: "warn" },
+    { key: "dc_tier3_low_reputability", title: "Tier 3 — High-Risk / DROP Hosting", posture: "bad" },
+  ];
+  if (Object.keys(dcTiers).length > 0 && dcSec && dcGrid) {
+    dcSec.style.display = "block";
+    dcGrid.innerHTML = tierMeta.map(tm => {
+      const data = dcTiers[tm.key];
+      if (!data) return "";
+      const chips = (data.providers || []).map(p =>
+        `<span class="src-chip" title="${escHtml(p.ip)}${p.leaked_into?.length ? " — leaked into: " + p.leaked_into.join(", ") : ""}"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</span>`
+      ).join("");
+      return `<div class="dc-tier-card posture-${tm.posture}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+          <b style="font-size:12px;">${tm.title}</b>
+          <span class="tag ${data.passed === data.total ? "tag-good" : "tag-warn"}">${data.passed}/${data.total} (${data.accuracy_pct}%)</span>
+        </div>
+        <div class="src-chip-list" style="margin-top:4px;">${chips}</div>
+      </div>`;
+    }).join("");
+  } else if (dcSec) {
+    dcSec.style.display = "none";
+  }
 
   const srcs = MANIFEST.sources || [];
   const okSrc = srcs.filter(s => s.ok).length;
@@ -1540,6 +1877,127 @@ function lookupWithResidential() {
   runIpLookup();
 }
 
+function extractHostname(raw) {
+  let s = (raw || "").trim().toLowerCase();
+  if (!s) return null;
+  s = s.replace(/^https?:\/\//, "").split(/[/?#]/)[0].split(":")[0].replace(/\.$/, "");
+  if (!s || s.length > 253 || !s.includes(".")) return null;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return null;
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s)) return null;
+  return s;
+}
+
+async function resolveDomainViaDoH(domain) {
+  const enc = encodeURIComponent(domain);
+  const [aRes, aaaaRes] = await Promise.allSettled([
+    fetchJsonTimeout(`https://dns.google/resolve?name=${enc}&type=A`, 4500),
+    fetchJsonTimeout(`https://dns.google/resolve?name=${enc}&type=AAAA`, 4500),
+  ]);
+  const ipv4 = [];
+  const ipv6 = [];
+  if (aRes.status === "fulfilled" && Array.isArray(aRes.value?.Answer)) {
+    for (const ans of aRes.value.Answer) {
+      if (ans.type === 1 && ans.data && validateAndParseQuery(ans.data)) ipv4.push(ans.data);
+    }
+  }
+  if (aaaaRes.status === "fulfilled" && Array.isArray(aaaaRes.value?.Answer)) {
+    for (const ans of aaaaRes.value.Answer) {
+      if (ans.type === 28 && ans.data && validateAndParseQuery(ans.data)) ipv6.push(ans.data);
+    }
+  }
+  return { ipv4: [...new Set(ipv4)], ipv6: [...new Set(ipv6)] };
+}
+
+async function runDomainLookup(domain) {
+  const statusEl = document.getElementById("lookup-status");
+  const resEl = document.getElementById("lookup-results");
+  const btn = document.getElementById("lookup-btn");
+  const includeFullRes = document.getElementById("lookup-include-res").checked;
+
+  EXT_LOOKUP_SEQ++;
+  btn.disabled = true;
+  statusEl.style.display = "block";
+  resEl.style.display = "none";
+  statusEl.textContent = `Resolving ${domain} (A & AAAA) via Google DoH…`;
+
+  try {
+    const { ipv4, ipv6 } = await resolveDomainViaDoH(domain);
+    const allIps = [...ipv4, ...ipv6];
+    if (!allIps.length) {
+      statusEl.textContent = `No A or AAAA DNS records found for ${domain}.`;
+      return;
+    }
+
+    const t0 = performance.now();
+    const v4Map = getFamilyMap("ipv4");
+    const v6Map = getFamilyMap("ipv6");
+    const v4Keys = ipv4.length ? Object.keys(v4Map).filter(k => includeFullRes || k !== "residential_proxies_ipv4") : [];
+    const v6Keys = ipv6.length ? Object.keys(v6Map) : [];
+    const [v4Idx, v6Idx] = await Promise.all([
+      Promise.all(v4Keys.map(async k => ({ key: k, ranges: await getIndexedList(v4Map[k].file, false) }))),
+      Promise.all(v6Keys.map(async k => ({ key: k, ranges: await getIndexedList(v6Map[k].file, true) }))),
+    ]);
+
+    const order = { bad: 0, warn: 1, good: 2 };
+    const rows = allIps.map(ip => {
+      const p = validateAndParseQuery(ip);
+      const pool = p.isV6 ? v6Idx : v4Idx;
+      const hits = [];
+      for (const l of pool) {
+        const m = findOverlappingRanges(l.ranges, p.start, p.end, 2);
+        if (m.length) hits.push({ key: l.key, info: META_INFO[l.key] || { label: l.key, posture: "warn" }, cidr: m[0][2] });
+      }
+      hits.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
+      const top = hits.length ? hits[0].info.posture : "clean";
+      return { ip, fam: p.isV6 ? "AAAA" : "A", top, hits };
+    });
+
+    const ms = Math.round(performance.now() - t0);
+    const deepLink = syncDeepLink(domain, includeFullRes);
+    statusEl.textContent = `Resolved ${domain} → ${ipv4.length} IPv4 + ${ipv6.length} IPv6 record${allIps.length === 1 ? "" : "s"} and checked lists in ${ms} ms.`;
+    resEl.style.display = "block";
+
+    const badgeFor = top => {
+      if (top === "bad") return `<span class="tag tag-bad"><i class="dot dot-bad"></i>BLOCK</span>`;
+      if (top === "warn") return `<span class="tag tag-warn"><i class="dot dot-warn"></i>CHALLENGE</span>`;
+      if (top === "good") return `<span class="tag tag-good"><i class="dot dot-good"></i>ALLOW</span>`;
+      return `<span class="tag tag-neutral">NOT LISTED</span>`;
+    };
+
+    const trs = rows.map(r => {
+      const listsStr = r.hits.length ? r.hits.map(h => escHtml(h.info.label)).join(", ") : "—";
+      const cidrsStr = r.hits.length ? [...new Set(r.hits.map(h => escHtml(h.cidr)))].slice(0, 3).join(", ") : "—";
+      return `<tr>
+        <td><span class="tag tag-neutral">${r.fam}</span></td>
+        <td class="mono"><b>${escHtml(r.ip)}</b></td>
+        <td>${badgeFor(r.top)}</td>
+        <td class="wrap-cell muted">${listsStr}</td>
+        <td class="mono muted">${cidrsStr}</td>
+        <td><button class="btn btn-xs" onclick="quickLookup('${escHtml(r.ip)}')">Full Context</button></td>
+      </tr>`;
+    }).join("");
+
+    resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+      <div>
+        <span class="tag tag-neutral">DOMAIN (DoH)</span>
+        <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(domain)}</span>
+        <span class="muted" style="margin-left:8px;">resolved to <b>${allIps.length}</b> IP${allIps.length === 1 ? "" : "s"} (${ipv4.length} A, ${ipv6.length} AAAA)</span>
+      </div>
+      <button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button>
+    </div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Record</th><th>Resolved IP</th><th>Verdict</th><th>Matched Lists</th><th>Matched CIDR(s)</th><th>Inspect</th></tr></thead>
+        <tbody>${trs}</tbody>
+      </table>
+    </div>${renderDeepLinkTip(deepLink)}`;
+  } catch (err) {
+    statusEl.textContent = `Domain lookup error: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function runIpLookup() {
   if (!MANIFEST) return;
   const raw = document.getElementById("lookup-input").value;
@@ -1549,8 +2007,13 @@ async function runIpLookup() {
 
   const parsed = validateAndParseQuery(raw);
   if (!parsed) {
+    const dom = extractHostname(raw);
+    if (dom) {
+      await runDomainLookup(dom);
+      return;
+    }
     statusEl.style.display = "block";
-    statusEl.textContent = "Invalid IP or CIDR. Enter a valid IPv4/CIDR (e.g. 162.159.192.1 or 162.159.192.0/24) or IPv6/CIDR (e.g. 2606:4700:d0::1).";
+    statusEl.textContent = "Invalid IP, CIDR, or domain. Enter an IPv4/IPv6 address, CIDR (e.g. 185.220.101.0/24), or hostname (e.g. example.com).";
     resEl.style.display = "none";
     return;
   }
@@ -1881,9 +2344,10 @@ function clearSingleLookup() {
   input.focus();
 }
 
-// --- Bulk IP Lookup ---
+// --- Bulk IP Lookup + Domain DoH + Opt-In Enrichment + CIDR Tool ---
 let LAST_BULK_ROWS = [];
 let BULK_FILTER = "all";
+let BULK_ENRICHED = false;
 let LAST_RANDOM_IPS = [];
 
 function setLookupMode(mode, keepResults = false) {
@@ -1893,16 +2357,21 @@ function setLookupMode(mode, keepResults = false) {
   });
   document.getElementById("lookup-single-wrap").style.display = mode === "single" ? "block" : "none";
   document.getElementById("lookup-bulk-wrap").style.display = mode === "bulk" ? "block" : "none";
+  document.getElementById("lookup-cidr-wrap").style.display = mode === "cidr" ? "block" : "none";
   if (!keepResults) {
     document.getElementById("lookup-results").style.display = "none";
     document.getElementById("lookup-status").style.display = "none";
+  }
+  if (mode === "cidr") {
+    runCidrCalc();
+    runCidrOverlap();
   }
 }
 
 function loadBulkSample() {
   const sample = LAST_RANDOM_IPS.length
-    ? [...LAST_RANDOM_IPS, "1.1.1.1", "10.0.0.1", "162.159.192.1"]
-    : ["1.1.1.1", "66.249.66.1", "162.159.192.1", "162.142.125.1", "185.220.101.1", "10.0.0.1", "2606:4700:d0::1"];
+    ? [...LAST_RANDOM_IPS, "1.1.1.1", "10.0.0.1", "example.com"]
+    : ["1.1.1.1", "66.249.66.1", "162.142.125.1", "185.220.101.1", "10.0.0.1", "example.com"];
   document.getElementById("bulk-input").value = [...new Set(sample)].join("\n");
 }
 
@@ -1914,6 +2383,7 @@ function inspectFromBulk(ip) {
 async function runBulkLookup() {
   if (!MANIFEST) return;
   EXT_LOOKUP_SEQ++;
+  BULK_ENRICHED = false;
   const rawText = document.getElementById("bulk-input").value || "";
   const statusEl = document.getElementById("lookup-status");
   const resEl = document.getElementById("lookup-results");
@@ -1922,35 +2392,62 @@ async function runBulkLookup() {
   const tokens = [...new Set(rawText.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean))];
   if (tokens.length === 0) {
     statusEl.style.display = "block";
-    statusEl.textContent = "Paste at least one IPv4/IPv6 address or CIDR to check.";
+    statusEl.textContent = "Paste at least one IPv4/IPv6 address, CIDR, or domain to check.";
     resEl.style.display = "none";
     return;
   }
   if (tokens.length > 500) {
     statusEl.style.display = "block";
-    statusEl.textContent = `Too many entries (${tokens.length}). Please limit bulk lookups to 500 IPs per batch.`;
+    statusEl.textContent = `Too many entries (${tokens.length}). Please limit bulk lookups to 500 entries per batch.`;
     resEl.style.display = "none";
     return;
   }
-
-  const parsedItems = tokens.map(tok => ({ raw: tok, parsed: validateAndParseQuery(tok) }));
-  const needV4 = parsedItems.some(x => x.parsed && !x.parsed.isV6);
-  const needV6 = parsedItems.some(x => x.parsed && x.parsed.isV6);
-  const includeFullRes = document.getElementById("bulk-include-res").checked;
 
   btn.disabled = true;
   statusEl.style.display = "block";
   resEl.style.display = "none";
   const t0 = performance.now();
-  statusEl.textContent = `Loading lists and checking ${tokens.length} entries…`;
 
   try {
+    // Expand any domain tokens via Google DoH (up to 30 unique domains)
+    const parsedItems = [];
+    const domainQueue = [];
+    for (const tok of tokens) {
+      const p = validateAndParseQuery(tok);
+      if (p) {
+        parsedItems.push({ raw: tok, parsed: p, viaDomain: "" });
+      } else {
+        const dom = extractHostname(tok);
+        if (dom && domainQueue.length < 30) domainQueue.push(dom);
+        else parsedItems.push({ raw: tok, parsed: null, viaDomain: "" });
+      }
+    }
+
+    if (domainQueue.length > 0) {
+      statusEl.textContent = `Resolving ${domainQueue.length} domain${domainQueue.length === 1 ? "" : "s"} via Google DoH…`;
+      const resolvedList = await Promise.all(domainQueue.map(async d => ({ domain: d, res: await resolveDomainViaDoH(d) })));
+      for (const { domain, res } of resolvedList) {
+        const ips = [...res.ipv4, ...res.ipv6];
+        if (!ips.length) {
+          parsedItems.push({ raw: domain, parsed: null, viaDomain: "NXDOMAIN / no A/AAAA" });
+        } else {
+          for (const ip of ips) {
+            parsedItems.push({ raw: ip, parsed: validateAndParseQuery(ip), viaDomain: domain });
+          }
+        }
+      }
+    }
+
+    const needV4 = parsedItems.some(x => x.parsed && !x.parsed.isV6);
+    const needV6 = parsedItems.some(x => x.parsed && x.parsed.isV6);
+    const includeFullRes = document.getElementById("bulk-include-res").checked;
+
+    statusEl.textContent = `Loading lists and checking ${parsedItems.length} entries…`;
     const v4Map = getFamilyMap("ipv4");
     const v6Map = getFamilyMap("ipv6");
     const v4Keys = needV4 ? Object.keys(v4Map).filter(k => includeFullRes || k !== "residential_proxies_ipv4") : [];
     const v6Keys = needV6 ? Object.keys(v6Map) : [];
 
-    // Pre-fetch & cache all needed lists in parallel once
     const [v4Indexed, v6Indexed] = await Promise.all([
       Promise.all(v4Keys.map(async k => ({ key: k, file: v4Map[k].file, ranges: await getIndexedList(v4Map[k].file, false) }))),
       Promise.all(v6Keys.map(async k => ({ key: k, file: v6Map[k].file, ranges: await getIndexedList(v6Map[k].file, true) }))),
@@ -1961,13 +2458,14 @@ async function runBulkLookup() {
 
     for (const item of parsedItems) {
       if (!item.parsed) {
-        rows.push({ query: item.raw, verdict: "invalid", label: "INVALID", posture: "neutral", matches: [], cidrs: [] });
+        rows.push({ query: item.raw, viaDomain: item.viaDomain, baseIp: "", verdict: "invalid", label: "INVALID", posture: "neutral", matches: [], cidrs: [], ext: null });
         continue;
       }
       const p = item.parsed;
+      const baseIp = p.isV6 ? fmtIPv6(p.start) : fmtIPv4(p.start);
       const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
       if (bogon.length > 0 && !p.isCidr) {
-        rows.push({ query: p.query, verdict: "bogon", label: "BOGON", posture: "neutral", matches: [], cidrs: [bogon[0][2]] });
+        rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, verdict: "bogon", label: "BOGON", posture: "neutral", matches: [], cidrs: [bogon[0][2]], ext: null });
         continue;
       }
 
@@ -1986,17 +2484,20 @@ async function runBulkLookup() {
       hits.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
 
       if (hits.length === 0) {
-        rows.push({ query: p.query, verdict: "clean", label: "NOT LISTED", posture: "clean", matches: [], cidrs: [] });
+        rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, verdict: "clean", label: "NOT LISTED", posture: "clean", matches: [], cidrs: [], ext: null });
       } else {
         const top = hits[0].info.posture;
         const lbl = top === "bad" ? "BLOCK" : top === "warn" ? "CHALLENGE" : "ALLOW";
         rows.push({
           query: p.query,
+          viaDomain: item.viaDomain,
+          baseIp,
           verdict: top,
           label: lbl,
           posture: top,
           matches: hits,
           cidrs: [...new Set(hits.map(h => h.cidr))],
+          ext: null,
         });
       }
     }
@@ -2007,13 +2508,58 @@ async function runBulkLookup() {
     LAST_BULK_ROWS = rows;
     BULK_FILTER = "all";
     const ms = Math.round(performance.now() - t0);
-    statusEl.textContent = `Checked ${rows.length} unique entries in ${ms} ms.`;
+    const domNote = domainQueue.length ? ` (including ${domainQueue.length} DoH-resolved domain${domainQueue.length === 1 ? "" : "s"})` : "";
+    statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}.`;
     renderBulkResults();
   } catch (err) {
     statusEl.textContent = `Bulk lookup error: ${err.message}`;
   } finally {
     btn.disabled = false;
   }
+}
+
+async function enrichBulkResults() {
+  const candidates = LAST_BULK_ROWS.filter(r => r.baseIp && r.verdict !== "bogon" && r.verdict !== "invalid");
+  if (!candidates.length) return;
+  const targets = candidates.slice(0, 25);
+  const statusEl = document.getElementById("lookup-status");
+  const btn = document.getElementById("bulk-enrich-btn");
+  if (btn) btn.disabled = true;
+
+  let done = 0;
+  statusEl.style.display = "block";
+  statusEl.textContent = `Enriching ${targets.length} IPs (ASN / Org / Country)…`;
+
+  const batchSize = 5;
+  for (let i = 0; i < targets.length; i += batchSize) {
+    const batch = targets.slice(i, i + batchSize);
+    await Promise.all(batch.map(async r => {
+      const ip = r.baseIp;
+      if (EXT_CONTEXT_CACHE.has(ip)) {
+        const c = EXT_CONTEXT_CACHE.get(ip);
+        r.ext = { asn: c.asnMain.split(" · ")[0], org: c.asnSub, country: c.geoMain };
+      } else {
+        const enc = encodeURIComponent(ip);
+        const [ripeRes, geoRes] = await Promise.allSettled([
+          fetchJsonTimeout(`https://stat.ripe.net/data/prefix-overview/data.json?resource=${enc}`, 4000),
+          fetchJsonTimeout(`https://ipwho.is/${enc}`, 4000),
+        ]);
+        const ripe = ripeRes.status === "fulfilled" && ripeRes.value?.status === "ok" ? ripeRes.value.data : null;
+        const geo = geoRes.status === "fulfilled" && geoRes.value?.success ? geoRes.value : null;
+        const asnNum = ripe?.asns?.[0]?.asn || geo?.connection?.asn;
+        const org = ripe?.asns?.[0]?.holder || geo?.connection?.org || geo?.connection?.isp || "—";
+        const country = geo ? ([geo.city, geo.country_code || geo.country].filter(Boolean).join(", ") || "—") : "—";
+        r.ext = { asn: asnNum ? `AS${asnNum}` : "—", org, country };
+      }
+      done++;
+    }));
+    statusEl.textContent = `Enriching IPs (ASN / Org / Country): ${done}/${targets.length}…`;
+  }
+
+  BULK_ENRICHED = true;
+  const extraNote = candidates.length > 25 ? ` (capped at first 25 of ${candidates.length} valid IPs)` : "";
+  statusEl.textContent = `Enriched ${targets.length} IPs with ASN / Org / Country${extraNote}. CSV export now includes enrichment columns.`;
+  renderBulkResults();
 }
 
 function setBulkFilter(f) {
@@ -2029,6 +2575,7 @@ function renderBulkResults() {
     if (r.verdict in counts) counts[r.verdict]++;
   }
   const filtered = BULK_FILTER === "all" ? LAST_BULK_ROWS : LAST_BULK_ROWS.filter(r => r.verdict === BULK_FILTER);
+  const enrichable = LAST_BULK_ROWS.filter(r => r.baseIp && r.verdict !== "bogon" && r.verdict !== "invalid").length;
 
   const tagFor = r => {
     if (r.verdict === "bad") return `<span class="tag tag-bad"><i class="dot dot-bad"></i>BLOCK</span>`;
@@ -2041,17 +2588,28 @@ function renderBulkResults() {
   const tbody = filtered.map(r => {
     const listNames = r.matches.slice(0, 4).map(h => escHtml(h.info.label)).join(", ") + (r.matches.length > 4 ? ` (+${r.matches.length - 4})` : "");
     const cidrs = r.cidrs.slice(0, 2).map(escHtml).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
+    const domSub = r.viaDomain ? `<div class="muted" style="font-size:11px;">via ${escHtml(r.viaDomain)}</div>` : "";
     const actionBtn = r.verdict !== "invalid"
       ? `<button class="btn btn-xs" onclick="inspectFromBulk('${escHtml(r.query)}')">Details</button>`
       : "";
+    const extCells = BULK_ENRICHED
+      ? `<td class="mono muted">${r.ext ? `<b>${escHtml(r.ext.asn)}</b><div style="font-size:11px;">${escHtml(r.ext.org)}</div>` : "—"}</td>
+         <td class="muted">${r.ext ? escHtml(r.ext.country) : "—"}</td>`
+      : "";
     return `<tr>
-      <td class="mono"><b>${escHtml(r.query)}</b></td>
+      <td class="mono"><b>${escHtml(r.query)}</b>${domSub}</td>
       <td>${tagFor(r)}</td>
       <td class="wrap-cell muted">${listNames || (r.verdict === "bogon" ? "Non-routable bogon" : "—")}</td>
       <td class="mono muted">${cidrs || "—"}</td>
+      ${extCells}
       <td>${actionBtn}</td>
     </tr>`;
   }).join("");
+
+  const enrichBtn = enrichable > 0
+    ? `<button class="btn btn-xs" id="bulk-enrich-btn" onclick="enrichBulkResults()">${BULK_ENRICHED ? "Re-Enrich" : `Enrich ASN/Country (${Math.min(enrichable, 25)})`}</button>`
+    : "";
+  const colSpan = BULK_ENRICHED ? 7 : 5;
 
   resEl.innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -2061,30 +2619,39 @@ function renderBulkResults() {
       <button class="btn btn-xs ${BULK_FILTER === "good" ? "btn-primary" : ""}" onclick="setBulkFilter('good')"><i class="dot dot-good"></i>Allow (${counts.good})</button>
       <button class="btn btn-xs ${BULK_FILTER === "clean" ? "btn-primary" : ""}" onclick="setBulkFilter('clean')">Not Listed (${counts.clean})</button>
     </div>
-    <div style="display:flex;gap:6px;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      ${enrichBtn}
       <button class="btn btn-xs" onclick="exportBulkCsv()">Export CSV</button>
       <button class="btn btn-xs" onclick="copyBulkCsv(this)">Copy CSV</button>
     </div>
   </div>
   <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:420px;overflow-y:auto;">
     <table>
-      <thead><tr><th>IP / CIDR</th><th>Verdict</th><th>Matched Lists</th><th>Matched CIDR(s)</th><th>Inspect</th></tr></thead>
-      <tbody>${tbody || '<tr><td colspan="5" class="muted" style="text-align:center;">No entries match this filter.</td></tr>'}</tbody>
+      <thead><tr><th>IP / CIDR</th><th>Verdict</th><th>Matched Lists</th><th>Matched CIDR(s)</th>${BULK_ENRICHED ? "<th>ASN / Org</th><th>Location</th>" : ""}<th>Inspect</th></tr></thead>
+      <tbody>${tbody || `<tr><td colspan="${colSpan}" class="muted" style="text-align:center;">No entries match this filter.</td></tr>`}</tbody>
     </table>
   </div>`;
 }
 
 function buildBulkCsvText() {
-  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
-  const lines = ["query,verdict,matched_count,lists,cidrs"];
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header = BULK_ENRICHED
+    ? "query,domain,verdict,matched_count,lists,cidrs,asn,org,location"
+    : "query,domain,verdict,matched_count,lists,cidrs";
+  const lines = [header];
   for (const r of LAST_BULK_ROWS) {
-    lines.push([
+    const cols = [
       esc(r.query),
+      esc(r.viaDomain || ""),
       esc(r.label),
       r.matches.length,
       esc(r.matches.map(h => h.key).join(";")),
       esc(r.cidrs.join(";")),
-    ].join(","));
+    ];
+    if (BULK_ENRICHED) {
+      cols.push(esc(r.ext?.asn || ""), esc(r.ext?.org || ""), esc(r.ext?.country || ""));
+    }
+    lines.push(cols.join(","));
   }
   return lines.join("\n") + "\n";
 }
@@ -2098,6 +2665,108 @@ function exportBulkCsv() {
   URL.revokeObjectURL(a.href);
 }
 function copyBulkCsv(btn) { copyText(buildBulkCsvText(), btn); }
+
+// --- CIDR Calculator, Subnet Splitter & Overlap Checker ---
+function runCidrCalc() {
+  const raw = (document.getElementById("cidr-calc-input")?.value || "").trim();
+  const splitBits = parseInt(document.getElementById("cidr-split-select")?.value || "0", 10);
+  const out = document.getElementById("cidr-calc-out");
+  if (!out) return;
+  const p = validateAndParseQuery(raw);
+  if (!p) {
+    out.innerHTML = `<div class="muted" style="font-size:12px;">Enter a valid IPv4 or IPv6 CIDR (e.g. <code>192.168.10.0/24</code> or <code>2001:db8::/48</code>).</div>`;
+    return;
+  }
+  const bits = p.isV6 ? 128 : 32;
+  const pl = p.query.includes("/") ? parseInt(p.query.split("/")[1], 10) : bits;
+  const netStr = p.isV6 ? fmtIPv6(p.start) : fmtIPv4(p.start);
+  const endStr = p.isV6 ? fmtIPv6(p.end) : fmtIPv4(p.end);
+  const total = p.end - p.start + 1n;
+  const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
+
+  let rowsHtml = `
+    <tr><td class="muted">Canonical CIDR</td><td class="mono"><b>${escHtml(netStr)}/${pl}</b></td></tr>
+    <tr><td class="muted">First / Last IP</td><td class="mono">${escHtml(netStr)} – ${escHtml(endStr)}</td></tr>`;
+
+  if (!p.isV6) {
+    const maskInt = pl === 0 ? 0n : (((1n << 32n) - 1n) ^ ((1n << BigInt(32 - pl)) - 1n));
+    const wildInt = ((1n << 32n) - 1n) ^ maskInt;
+    const usable = total > 2n ? total - 2n : total;
+    const firstUsable = total > 2n ? fmtIPv4(p.start + 1n) : netStr;
+    const lastUsable = total > 2n ? fmtIPv4(p.end - 1n) : endStr;
+    rowsHtml += `
+      <tr><td class="muted">Netmask / Wildcard</td><td class="mono">${fmtIPv4(maskInt)} / ${fmtIPv4(wildInt)}</td></tr>
+      <tr><td class="muted">Usable Range</td><td class="mono">${firstUsable} – ${lastUsable} (${Number(usable).toLocaleString()} usable / ${Number(total).toLocaleString()} total)</td></tr>`;
+  } else {
+    const slash64s = total >> 64n;
+    rowsHtml += `<tr><td class="muted">Address Space</td><td class="mono">${slash64s > 0n ? `${slash64s.toLocaleString()} /64 subnets` : `${total.toLocaleString()} addresses`}</td></tr>`;
+  }
+  rowsHtml += `<tr><td class="muted">Routing Scope</td><td>${bogon.length ? `<span class="tag tag-neutral">BOGON (${escHtml(bogon[0][2])})</span>` : `<span class="tag tag-good">PUBLIC ROUTABLE</span>`}</td></tr>`;
+
+  let splitHtml = "";
+  if (splitBits > 0 && pl + splitBits <= bits) {
+    const newPl = pl + splitBits;
+    const count = 1 << splitBits;
+    const step = 1n << BigInt(bits - newPl);
+    const subs = [];
+    for (let i = 0; i < count; i++) {
+      const s = p.start + step * BigInt(i);
+      subs.push(`${p.isV6 ? fmtIPv6(s) : fmtIPv4(s)}/${newPl}`);
+    }
+    splitHtml = `<div style="margin-top:8px;">
+      <div class="muted" style="font-size:11.5px;margin-bottom:4px;">Split into ${count} × <code>/${newPl}</code> subnets:</div>
+      <div class="src-chip-list" style="margin-top:0;">${subs.map(s => `<span class="src-chip">${escHtml(s)}</span>`).join("")}</div>
+    </div>`;
+  } else if (splitBits > 0) {
+    splitHtml = `<div class="muted" style="font-size:11.5px;margin-top:6px;">Cannot split /${pl} by +${splitBits} bits (exceeds /${bits}).</div>`;
+  }
+
+  out.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+    <table><tbody>${rowsHtml}</tbody></table>
+  </div>${splitHtml}
+  <div style="margin-top:8px;"><button class="btn btn-xs" onclick="inspectFromBulk('${escHtml(netStr)}/${pl}')">Check ${escHtml(netStr)}/${pl} against Lists ↗</button></div>`;
+}
+
+function runCidrOverlap() {
+  const rawA = (document.getElementById("cidr-ov-a")?.value || "").trim();
+  const rawB = (document.getElementById("cidr-ov-b")?.value || "").trim();
+  const out = document.getElementById("cidr-ov-out");
+  if (!out) return;
+  const a = validateAndParseQuery(rawA);
+  const b = validateAndParseQuery(rawB);
+  if (!a || !b) {
+    out.innerHTML = `<div class="muted" style="font-size:12px;">Enter two valid IPv4 or IPv6 CIDRs to compare.</div>`;
+    return;
+  }
+  if (a.isV6 !== b.isV6) {
+    out.innerHTML = `<div class="tag tag-neutral">MISMATCH</div> <span class="muted" style="font-size:12px;margin-left:6px;">Cannot compare IPv4 with IPv6.</span>`;
+    return;
+  }
+  const ovStart = a.start > b.start ? a.start : b.start;
+  const ovEnd = a.end < b.end ? a.end : b.end;
+  const fmt = n => a.isV6 ? fmtIPv6(n) : fmtIPv4(n);
+
+  if (ovStart > ovEnd) {
+    out.innerHTML = `<div style="padding:10px 12px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12.5px;">
+      <span class="tag tag-good">DISJOINT (NO OVERLAP)</span>
+      <div class="muted" style="margin-top:5px;"><code class="mono">${escHtml(a.query)}</code> and <code class="mono">${escHtml(b.query)}</code> share <b>0</b> IP addresses.</div>
+    </div>`;
+    return;
+  }
+
+  let relation = "PARTIAL OVERLAP";
+  if (a.start === b.start && a.end === b.end) relation = "IDENTICAL";
+  else if (a.start <= b.start && a.end >= b.end) relation = "A CONTAINS B";
+  else if (b.start <= a.start && b.end >= a.end) relation = "B CONTAINS A";
+
+  const ovCount = ovEnd - ovStart + 1n;
+  const sizeStr = a.isV6 ? (ovCount >> 64n > 0n ? `${(ovCount >> 64n).toLocaleString()} /64s` : `${ovCount.toLocaleString()} IPs`) : `${Number(ovCount).toLocaleString()} IPs`;
+
+  out.innerHTML = `<div style="padding:10px 12px;border-radius:6px;border:1px solid var(--warn-border);background:var(--warn-soft);font-size:12.5px;">
+    <span class="tag tag-warn">${relation}</span>
+    <div style="margin-top:6px;">Overlap range: <code class="mono">${fmt(ovStart)} – ${fmt(ovEnd)}</code> (<b>${sizeStr}</b>)</div>
+  </div>`;
+}
 
 document.querySelectorAll("#lookup-mode-tabs button").forEach(btn => {
   btn.addEventListener("click", () => setLookupMode(btn.dataset.mode));

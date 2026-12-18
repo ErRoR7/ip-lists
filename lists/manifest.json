@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-18 20:34 UTC",
+  "updated_utc": "2026-12-18 20:47 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -16,7 +16,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        405,
+        405
+      ]
     },
     "allow_trusted_all_ipv4": {
       "file": "allow_trusted_all_ipv4.txt",
@@ -32,7 +37,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        3903,
+        3903
+      ]
     },
     "bad_bots_ipv4": {
       "file": "bad_bots_ipv4.txt",
@@ -48,7 +58,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        19787,
+        19787
+      ]
     },
     "block_high_confidence_ipv4": {
       "file": "block_high_confidence_ipv4.txt",
@@ -64,7 +79,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        34020,
+        34020
+      ]
     },
     "block_perimeter_plus_scanners_ipv4": {
       "file": "block_perimeter_plus_scanners_ipv4.txt",
@@ -80,7 +100,12 @@
       "edl_cap": "<=100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        69633,
+        69633
+      ]
     },
     "block_perimeter_plus_vpn_ipv4": {
       "file": "block_perimeter_plus_vpn_ipv4.txt",
@@ -96,7 +121,12 @@
       "edl_cap": "<=100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        77712,
+        77712
+      ]
     },
     "block_strict_perimeter_ipv4": {
       "file": "block_strict_perimeter_ipv4.txt",
@@ -112,7 +142,12 @@
       "edl_cap": "<=100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        52995,
+        52995
+      ]
     },
     "challenge_tag_all_ipv4": {
       "file": "challenge_tag_all_ipv4.txt",
@@ -128,7 +163,12 @@
       "edl_cap": "<=100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        66291,
+        66291
+      ]
     },
     "dc_tier1_high_credibility": {
       "file": "dc_tier1_high_credibility.txt",
@@ -144,7 +184,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        3743,
+        3743
+      ]
     },
     "dc_tier2_medium_questionable": {
       "file": "dc_tier2_medium_questionable.txt",
@@ -160,7 +205,12 @@
       "edl_cap": "<=100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        89833,
+        89833
+      ]
     },
     "dc_tier3_low_reputability": {
       "file": "dc_tier3_low_reputability.txt",
@@ -176,7 +226,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        1648,
+        1648
+      ]
     },
     "good_bots_ipv4": {
       "file": "good_bots_ipv4.txt",
@@ -192,7 +247,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        866,
+        866
+      ]
     },
     "icloud_private_relay_ipv4": {
       "file": "icloud_private_relay_ipv4.txt",
@@ -208,7 +268,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        3381,
+        3381
+      ]
     },
     "internet_scanners_ipv4": {
       "file": "internet_scanners_ipv4.txt",
@@ -224,7 +289,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        24337,
+        24337
+      ]
     },
     "malware_threats_ipv4": {
       "file": "malware_threats_ipv4.txt",
@@ -240,7 +310,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        33373,
+        33373
+      ]
     },
     "residential_proxies_ipv4": {
       "file": "residential_proxies_ipv4.txt",
@@ -256,7 +331,12 @@
       "edl_cap": ">100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        445570,
+        445570
+      ]
     },
     "residential_proxies_top100k_ipv4": {
       "file": "residential_proxies_top100k_ipv4.txt",
@@ -272,7 +352,12 @@
       "edl_cap": "<=100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        99999,
+        99999
+      ]
     },
     "tor_exit_nodes_ipv4": {
       "file": "tor_exit_nodes_ipv4.txt",
@@ -288,7 +373,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        780,
+        780
+      ]
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
@@ -304,7 +394,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        27385,
+        27385
+      ]
     }
   },
   "ipv6_lists": {
@@ -319,7 +414,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        3958,
+        3958
+      ]
     },
     "block_high_confidence_ipv6": {
       "file": "ipv6/block_high_confidence_ipv6.txt",
@@ -332,7 +432,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        996,
+        996
+      ]
     },
     "block_perimeter_plus_scanners_ipv6": {
       "file": "ipv6/block_perimeter_plus_scanners_ipv6.txt",
@@ -345,7 +450,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        6350,
+        6350
+      ]
     },
     "block_perimeter_plus_vpn_ipv6": {
       "file": "ipv6/block_perimeter_plus_vpn_ipv6.txt",
@@ -358,7 +468,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        2805,
+        2805
+      ]
     },
     "challenge_tag_all_ipv6": {
       "file": "ipv6/challenge_tag_all_ipv6.txt",
@@ -371,7 +486,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        23999,
+        23999
+      ]
     },
     "dc_tier1_high_credibility_ipv6": {
       "file": "ipv6/dc_tier1_high_credibility_ipv6.txt",
@@ -384,7 +504,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        3880,
+        3880
+      ]
     },
     "dc_tier2_medium_questionable_ipv6": {
       "file": "ipv6/dc_tier2_medium_questionable_ipv6.txt",
@@ -397,7 +522,12 @@
       "edl_cap": ">100k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        148023,
+        148023
+      ]
     },
     "dc_tier3_low_reputability_ipv6": {
       "file": "ipv6/dc_tier3_low_reputability_ipv6.txt",
@@ -410,7 +540,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        85,
+        85
+      ]
     },
     "good_bots_ipv6": {
       "file": "ipv6/good_bots_ipv6.txt",
@@ -423,7 +558,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        272,
+        272
+      ]
     },
     "icloud_private_relay_ipv6": {
       "file": "ipv6/icloud_private_relay_ipv6.txt",
@@ -436,7 +576,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        10582,
+        10582
+      ]
     },
     "internet_scanners_ipv6": {
       "file": "ipv6/internet_scanners_ipv6.txt",
@@ -449,7 +594,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        5423,
+        5423
+      ]
     },
     "malware_threats_ipv6": {
       "file": "ipv6/malware_threats_ipv6.txt",
@@ -462,7 +612,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        365,
+        365
+      ]
     },
     "tor_exit_nodes_ipv6": {
       "file": "ipv6/tor_exit_nodes_ipv6.txt",
@@ -475,7 +630,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        551,
+        551
+      ]
     },
     "ultimate_vpn_ipv6": {
       "file": "ipv6/ultimate_vpn_ipv6.txt",
@@ -488,7 +648,12 @@
       "edl_cap": "<=50k",
       "valid": true,
       "errors": [],
-      "circuit_breaker": "ok"
+      "circuit_breaker": "ok",
+      "delta_entries": 0,
+      "history": [
+        2744,
+        2744
+      ]
     }
   },
   "exclusivity": [
@@ -919,6 +1084,183 @@
           "resolved": 5,
           "recall_pct": 80.0
         }
+      }
+    },
+    "datacenter_tiers": {
+      "dc_tier1_high_credibility": {
+        "passed": 8,
+        "total": 8,
+        "accuracy_pct": 100.0,
+        "providers": [
+          {
+            "provider": "AWS",
+            "ip": "52.95.245.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Google Cloud (GCP)",
+            "ip": "34.117.59.81",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Microsoft Azure",
+            "ip": "20.112.250.133",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Oracle Cloud (OCI)",
+            "ip": "129.146.0.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Cloudflare",
+            "ip": "104.16.132.229",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Fastly",
+            "ip": "151.101.1.69",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Akamai",
+            "ip": "23.32.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "GitHub",
+            "ip": "140.82.121.4",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          }
+        ]
+      },
+      "dc_tier2_medium_questionable": {
+        "passed": 10,
+        "total": 10,
+        "accuracy_pct": 100.0,
+        "providers": [
+          {
+            "provider": "DigitalOcean",
+            "ip": "104.248.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Hetzner",
+            "ip": "95.216.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "OVHcloud",
+            "ip": "51.38.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Vultr",
+            "ip": "45.32.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Linode",
+            "ip": "45.33.32.156",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Contabo",
+            "ip": "173.212.192.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Scaleway",
+            "ip": "51.15.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "LeaseWeb",
+            "ip": "95.211.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "M247",
+            "ip": "185.107.56.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "IONOS / 1&1",
+            "ip": "74.208.1.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          }
+        ]
+      },
+      "dc_tier3_low_reputability": {
+        "passed": 4,
+        "total": 4,
+        "accuracy_pct": 100.0,
+        "providers": [
+          {
+            "provider": "Spamhaus DROP (1.19/16)",
+            "ip": "1.19.0.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Spamhaus DROP (1.32.128/18)",
+            "ip": "1.32.128.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Spamhaus DROP (19.200/16)",
+            "ip": "19.200.0.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          },
+          {
+            "provider": "Spamhaus DROP (27.124/18)",
+            "ip": "27.124.0.1",
+            "passed": true,
+            "in_expected": true,
+            "leaked_into": []
+          }
+        ]
       }
     }
   },

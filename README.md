@@ -8,7 +8,7 @@
 Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds—refreshed every 6 hours via GitHub Actions and protected by anti-poisoning circuit breakers.
 
 <!-- AUTOGEN:START -->
-> **Last Updated:** `2026-12-18 20:34 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `19 IPv4 + 14 IPv6` · **Sources:** `83/83` · **Overblock FPs:** `0/246` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `26/26`
+> **Last Updated:** `2026-12-18 20:47 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `19 IPv4 + 14 IPv6` · **Sources:** `83/83` · **Overblock FPs:** `0/246` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `26/26`
 
 ## Quick-Start Auto-Updating Bundles
 

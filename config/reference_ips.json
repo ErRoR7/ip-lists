@@ -391,7 +391,72 @@
         "jp2-auto-udp-obf.ptoserver.com",
         "nl2-auto-udp-obf.ptoserver.com",
         "se2-auto-udp-obf.ptoserver.com"
+      ],
+      "PIA": [
+        "us-east.privateinternetaccess.com",
+        "us-california.privateinternetaccess.com",
+        "uk-london.privateinternetaccess.com",
+        "de-frankfurt.privateinternetaccess.com",
+        "nl.privateinternetaccess.com"
+      ],
+      "Hide.me": [
+        "us-east.hideservers.net",
+        "uk.hideservers.net",
+        "de.hideservers.net",
+        "nl.hideservers.net",
+        "jp.hideservers.net"
+      ],
+      "VyprVPN": [
+        "us1.vyprvpn.com",
+        "uk1.vyprvpn.com",
+        "de1.vyprvpn.com",
+        "nl1.vyprvpn.com",
+        "jp1.vyprvpn.com"
+      ],
+      "PerfectPrivacy": [
+        "newyork.perfect-privacy.com",
+        "london.perfect-privacy.com",
+        "frankfurt.perfect-privacy.com",
+        "amsterdam.perfect-privacy.com",
+        "tokyo.perfect-privacy.com"
+      ],
+      "OVPN": [
+        "vpn01.nyc.us.ovpn.com",
+        "vpn01.lon.gb.ovpn.com",
+        "vpn01.fra.de.ovpn.com",
+        "vpn01.ams.nl.ovpn.com",
+        "vpn01.sto.se.ovpn.com"
       ]
     }
+  },
+  "datacenter_tier_checks": {
+    "dc_tier1_high_credibility": [
+      { "provider": "AWS", "ip": "52.95.245.1" },
+      { "provider": "Google Cloud (GCP)", "ip": "34.117.59.81" },
+      { "provider": "Microsoft Azure", "ip": "20.112.250.133" },
+      { "provider": "Oracle Cloud (OCI)", "ip": "129.146.0.1" },
+      { "provider": "Cloudflare", "ip": "104.16.132.229" },
+      { "provider": "Fastly", "ip": "151.101.1.69" },
+      { "provider": "Akamai", "ip": "23.32.1.1" },
+      { "provider": "GitHub", "ip": "140.82.121.4" }
+    ],
+    "dc_tier2_medium_questionable": [
+      { "provider": "DigitalOcean", "ip": "104.248.1.1" },
+      { "provider": "Hetzner", "ip": "95.216.1.1" },
+      { "provider": "OVHcloud", "ip": "51.38.1.1" },
+      { "provider": "Vultr", "ip": "45.32.1.1" },
+      { "provider": "Linode", "ip": "45.33.32.156" },
+      { "provider": "Contabo", "ip": "173.212.192.1" },
+      { "provider": "Scaleway", "ip": "51.15.1.1" },
+      { "provider": "LeaseWeb", "ip": "95.211.1.1" },
+      { "provider": "M247", "ip": "185.107.56.1" },
+      { "provider": "IONOS / 1&1", "ip": "74.208.1.1" }
+    ],
+    "dc_tier3_low_reputability": [
+      { "provider": "Spamhaus DROP (1.19/16)", "ip": "1.19.0.1" },
+      { "provider": "Spamhaus DROP (1.32.128/18)", "ip": "1.32.128.1" },
+      { "provider": "Spamhaus DROP (19.200/16)", "ip": "19.200.0.1" },
+      { "provider": "Spamhaus DROP (27.124/18)", "ip": "27.124.0.1" }
+    ]
   }
 }

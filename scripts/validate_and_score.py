@@ -488,6 +488,42 @@ def run_scorecard(
                 }
             live_results[list_name] = prov_scores
 
+    dc_tier_results: dict[str, dict] = {}
+    dc_tier_names = [
+        "dc_tier1_high_credibility",
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+    ]
+    for tier_list, checks in ref.get("datacenter_tier_checks", {}).items():
+        if tier_list not in indices:
+            continue
+        other_tiers = [t for t in dc_tier_names if t != tier_list and t in indices]
+        items = []
+        passed_cnt = 0
+        for item in checks:
+            ip = item["ip"]
+            in_expected = indices[tier_list].contains(ip)
+            leaked_into = [t for t in other_tiers if indices[t].contains(ip)]
+            ok = in_expected and len(leaked_into) == 0
+            if ok:
+                passed_cnt += 1
+            items.append(
+                {
+                    "provider": item["provider"],
+                    "ip": ip,
+                    "passed": ok,
+                    "in_expected": in_expected,
+                    "leaked_into": leaked_into,
+                }
+            )
+        total_cnt = len(items)
+        dc_tier_results[tier_list] = {
+            "passed": passed_cnt,
+            "total": total_cnt,
+            "accuracy_pct": round(passed_cnt / total_cnt * 100, 1) if total_cnt else 100.0,
+            "providers": items,
+        }
+
     return {
         "static_anchors_total": len(anchor_results),
         "static_anchors_passed": sum(1 for a in anchor_results if a["passed"]),
@@ -499,6 +535,7 @@ def run_scorecard(
         "overblock_fp_pct": round(fp_hits / fp_checks * 100, 2) if fp_checks else 0.0,
         "anchors": anchor_results,
         "live_dns_probes": live_results,
+        "datacenter_tiers": dc_tier_results,
     }
 
 
@@ -714,6 +751,33 @@ def main() -> None:
 
     manifest_path = os.path.join(args.target, "manifest.json")
     sources, persistent_failures = load_source_reports(args.report_dir, manifest_path)
+
+    # Attach 6h entry-count deltas & rolling 14-run history from previous manifest
+    prev_manifest: dict = {}
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, encoding="utf-8") as pf:
+                prev_manifest = json.load(pf)
+        except Exception:
+            prev_manifest = {}
+
+    if not args.live_probes and not scorecard.get("live_dns_probes"):
+        prev_probes = prev_manifest.get("scorecard", {}).get("live_dns_probes")
+        if prev_probes:
+            scorecard["live_dns_probes"] = prev_probes
+
+    for section_key, cur_map in (("lists", manifest_lists), ("ipv6_lists", manifest_v6)):
+        prev_map = prev_manifest.get(section_key, {})
+        for name, meta in cur_map.items():
+            prev_meta = prev_map.get(name, {})
+            prev_entries = prev_meta.get("entries")
+            cur_entries = meta.get("entries", 0)
+            meta["delta_entries"] = (cur_entries - prev_entries) if isinstance(prev_entries, int) else 0
+            hist = list(prev_meta.get("history", []))
+            if not hist and isinstance(prev_entries, int):
+                hist = [prev_entries]
+            hist.append(cur_entries)
+            meta["history"] = hist[-14:]
 
     if args.promote:
         write_sha256sums(args.target)
