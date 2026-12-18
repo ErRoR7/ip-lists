@@ -11,18 +11,29 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
   8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS)
   9. good_bots_ipv6.txt              (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
- 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity — emitted when upstream publishes v6)
+ 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral — emitted when upstream publishes v6;
+                                      as of Dec 2026 every upstream publishes IPv4-only ranges, so this
+                                      list is normally EMPTY and its absence is reported loudly via
+                                      build_outputs_ipv6.json + manifest missing_lists)
  11. icloud_private_relay_ipv6.txt   (Official Apple IPv6 egress CSV)
+ 12. bad_bots_ipv6.txt               (StopForumSpam listed IPv6, 7-day window — parity with bad_bots_ipv4)
+ 13. block_strict_perimeter_ipv6.txt (Preset: Tier 3 + Malware + Tor + Bad Bots + force_block — parity
+                                      with block_strict_perimeter_ipv4)
 Plus <out_dir>/siem_enrichment_ipv6.csv for single-table SIEM lookups.
+Every intended output (written or skipped-empty) is recorded in
+<report_dir>/build_outputs_ipv6.json so the validator can surface a
+wired-but-missing list instead of it failing silently.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import ipaddress
 import json
 import os
 import sys
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
@@ -32,6 +43,7 @@ from lib.iputils import (
     atomic_write_list,
     collapse_nets_v6,
     curl_get,
+    curl_get_bytes,
     filter_max_prefix_v6,
     load_overrides_v6,
     parse_v6,
@@ -212,6 +224,7 @@ def build_ai_bots_v6(
         ("OpenAI_ChatGPT_v6", "https://openai.com/chatgpt-user.json"),
         ("Anthropic_ClaudeBot_v6", "https://claude.com/crawling/bots.json"),
         ("PerplexityBot_v6", "https://www.perplexity.ai/perplexitybot.json"),
+        ("Mistral_AI_v6", "https://mistral.ai/mistralai-user-ips.json"),
     ]:
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
@@ -268,6 +281,40 @@ def build_malware_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=False, error=str(e)))
     return subtract_intervals_v6(nets, BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6)
+
+
+def build_bad_bots_v6(
+    tier1_v6: list[ipaddress.IPv6Network],
+    cdn_guard_v6: list[ipaddress.IPv6Network],
+    good_bots_v6: list[ipaddress.IPv6Network],
+    ai_bots_v6: list[ipaddress.IPv6Network],
+    malware_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv6Network]:
+    """IPv6 bad bots at parity with bad_bots_ipv4's FireHOL StopForumSpam_7d
+    source: StopForumSpam's own 7-day listed-IPv6 download. It is only
+    published as a .zip (the .txt URL 404s), so it is fetched as bytes and
+    extracted with the stdlib. Entries are bare addresses (host /128s)."""
+    nets: list[ipaddress.IPv6Network] = []
+    url = "https://www.stopforumspam.com/downloads/listed_ip_7_ipv6.zip"
+    try:
+        raw = curl_get_bytes(url, timeout=45)
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            member = next((n for n in zf.namelist() if n.endswith(".txt")), None)
+            if member is None:
+                raise ValueError("no .txt member in StopForumSpam IPv6 zip")
+            text = zf.read(member).decode("utf-8", errors="replace")
+        s_nets = parse_v6(text)
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=64, label="StopForumSpam_7d_v6")
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=False, error=str(e)))
+        print(f"[WARN] StopForumSpam_7d_v6 failed: {e}", file=sys.stderr)
+    return subtract_intervals_v6(
+        nets, BOGONS_V6 + cdn_guard_v6 + tier1_v6 + good_bots_v6 + ai_bots_v6 + malware_v6 + never_block_v6
+    )
 
 
 def build_vpn_v6(
@@ -408,11 +455,16 @@ def main() -> None:
     vpn_v6 = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, never_block_v6, statuses)
     tier2_v6 = build_tier2_v6(tier1_v6, tier3_v6, vpn_v6, good_bots_v6, ai_bots_v6, private_relay_v6, never_block_v6, statuses)
     scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
+    bad_bots_v6 = build_bad_bots_v6(tier1_v6, cdn_guard_v6, good_bots_v6, ai_bots_v6, malware_v6, never_block_v6, statuses)
 
     block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + never_block_v6
 
     hc_v6 = subtract_intervals_v6(
         collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + force_block_v6),
+        block_guard_v6,
+    )
+    strict_v6 = subtract_intervals_v6(
+        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + bad_bots_v6 + force_block_v6),
         block_guard_v6,
     )
     perim_vpn_v6 = subtract_intervals_v6(
@@ -434,11 +486,13 @@ def main() -> None:
 
     outputs = [
         ("block_high_confidence_ipv6.txt", hc_v6),
+        ("block_strict_perimeter_ipv6.txt", strict_v6),
         ("block_perimeter_plus_vpn_ipv6.txt", perim_vpn_v6),
         ("block_perimeter_plus_scanners_ipv6.txt", perim_scanners_v6),
         ("challenge_tag_all_ipv6.txt", challenge_tag_v6),
         ("allow_trusted_all_ipv6.txt", allow_trusted_v6),
         ("malware_threats_ipv6.txt", malware_v6),
+        ("bad_bots_ipv6.txt", bad_bots_v6),
         ("dc_tier3_low_reputability_ipv6.txt", tier3_v6),
         ("tor_exit_nodes_ipv6.txt", tor_v6),
         ("ultimate_vpn_ipv6.txt", vpn_v6),
@@ -451,9 +505,17 @@ def main() -> None:
     ]
 
     print("=== IPv6 LISTS SUMMARY ===")
+    outputs_report: dict[str, dict] = {}
     for fname, nets in outputs:
+        outputs_report[fname[: -len(".txt")]] = {"entries": len(nets), "written": bool(nets)}
         if not nets:
-            print(f"  [SKIP] {fname}: 0 entries fetched", file=sys.stderr)
+            # NOT silent: recorded in build_outputs_ipv6.json below and
+            # surfaced by the validator as a manifest missing_lists warning.
+            print(
+                f"  [EMPTY] {fname}: 0 entries — nothing written; recorded in the "
+                "build outputs report for the validator to surface",
+                file=sys.stderr,
+            )
             continue
         path = os.path.join(v6_dir, fname)
         atomic_write_list(path, nets)
@@ -464,6 +526,7 @@ def main() -> None:
         ("malware_threats_ipv6.txt", "malware_c2", "critical", "block", "malware_threats_ipv6"),
         ("dc_tier3_low_reputability_ipv6.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability_ipv6"),
         ("tor_exit_nodes_ipv6.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv6"),
+        ("bad_bots_ipv6.txt", "bad_bot", "high", "block", "bad_bots_ipv6"),
         ("ultimate_vpn_ipv6.txt", "vpn", "medium", "step_up_or_block", "ultimate_vpn_ipv6"),
         ("internet_scanners_ipv6.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv6"),
         ("dc_tier2_medium_questionable_ipv6.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable_ipv6"),
@@ -492,6 +555,9 @@ def main() -> None:
 
     if args.report_dir:
         save_source_report(args.report_dir, "ipv6_lists", statuses)
+        os.makedirs(args.report_dir, exist_ok=True)
+        with open(os.path.join(args.report_dir, "build_outputs_ipv6.json"), "w", encoding="utf-8") as f:
+            json.dump({"builder": "build_ipv6_lists", "outputs": outputs_report}, f, indent=2)
 
 
 if __name__ == "__main__":
