@@ -35,6 +35,8 @@ from lib.iputils import (
     collapse_nets,
     collapse_nets_v6,
     config_path,
+    count_overlapping_entries,
+    count_overlapping_entries_v6,
     load_overrides,
     load_overrides_v6,
     overlap_count,
@@ -209,6 +211,41 @@ EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
     ("good_bots_ipv6", "malware_threats_ipv6"),
     ("good_bots_ipv6", "block_high_confidence_ipv6"),
     ("ultimate_vpn_ipv6", "tor_exit_nodes_ipv6"),
+]
+
+# Allow-vs-block overlap is REPORTED, not required to be zero: the trusted
+# allowlist intentionally contains whole hyperscaler/CDN ranges, and block
+# lists legitimately contain individual malicious IPs inside those ranges.
+# The intended precedence is that the specific block entry carves out of the
+# broad allow range (see docs/INTEGRATIONS.md, "List Precedence"). These
+# pairs exist so the overlap is measured and visible in the manifest on
+# every run instead of silently growing.
+ALLOW_BLOCK_PAIRS: list[tuple[str, str]] = [
+    ("allow_trusted_all_ipv4", "block_high_confidence_ipv4"),
+    ("allow_trusted_all_ipv4", "block_strict_perimeter_ipv4"),
+    ("allow_trusted_all_ipv4", "block_perimeter_plus_vpn_ipv4"),
+    ("allow_trusted_all_ipv4", "block_perimeter_plus_scanners_ipv4"),
+    ("allow_trusted_all_ipv4", "challenge_tag_all_ipv4"),
+    ("allow_trusted_all_ipv4", "malware_threats_ipv4"),
+    ("allow_trusted_all_ipv4", "tor_exit_nodes_ipv4"),
+    ("allow_trusted_all_ipv4", "ultimate_vpn_ipv4"),
+    ("allow_trusted_all_ipv4", "internet_scanners_ipv4"),
+    ("allow_trusted_all_ipv4", "bad_bots_ipv4"),
+    ("allow_trusted_all_ipv4", "dc_tier2_medium_questionable"),
+    ("allow_trusted_all_ipv4", "dc_tier3_low_reputability"),
+]
+
+ALLOW_BLOCK_PAIRS_V6: list[tuple[str, str]] = [
+    ("allow_trusted_all_ipv6", "block_high_confidence_ipv6"),
+    ("allow_trusted_all_ipv6", "block_perimeter_plus_vpn_ipv6"),
+    ("allow_trusted_all_ipv6", "block_perimeter_plus_scanners_ipv6"),
+    ("allow_trusted_all_ipv6", "challenge_tag_all_ipv6"),
+    ("allow_trusted_all_ipv6", "malware_threats_ipv6"),
+    ("allow_trusted_all_ipv6", "tor_exit_nodes_ipv6"),
+    ("allow_trusted_all_ipv6", "ultimate_vpn_ipv6"),
+    ("allow_trusted_all_ipv6", "internet_scanners_ipv6"),
+    ("allow_trusted_all_ipv6", "dc_tier2_medium_questionable_ipv6"),
+    ("allow_trusted_all_ipv6", "dc_tier3_low_reputability_ipv6"),
 ]
 
 
@@ -752,6 +789,28 @@ def main() -> None:
     passed_ex = sum(1 for e in exclusivity if e["passed"])
     print(f"  Mutual exclusivity pairs passed: {passed_ex}/{len(exclusivity)}")
 
+    # Allow-vs-block overlap audit (informational — see ALLOW_BLOCK_PAIRS).
+    # Overlap here is expected by design; this makes it measured and visible
+    # in the manifest instead of a blind spot. It never trips strict CI.
+    print("\n=== ALLOW vs BLOCK OVERLAP (informational) ===")
+    allow_block_overlaps: list[dict] = []
+    for a, b in ALLOW_BLOCK_PAIRS:
+        if a in loaded_final and b in loaded_final:
+            entries = count_overlapping_entries(loaded_final[a], loaded_final[b])
+            ips = overlap_count(loaded_final[a], loaded_final[b])
+            allow_block_overlaps.append(
+                {"allow": a, "block": b, "overlapping_entries": entries, "overlapping_ips": ips}
+            )
+            print(f"  {b}: {entries:,} block entries inside {a} ranges ({ips:,} IPs)")
+    for a, b in ALLOW_BLOCK_PAIRS_V6:
+        if a in loaded_v6 and b in loaded_v6:
+            entries = count_overlapping_entries_v6(loaded_v6[a], loaded_v6[b])
+            ips = overlap_count_v6(loaded_v6[a], loaded_v6[b])
+            allow_block_overlaps.append(
+                {"allow": a, "block": b, "overlapping_entries": entries, "overlapping_ips": ips}
+            )
+            print(f"  {b}: {entries:,} block entries inside {a} ranges ({ips:,} IPv6 addresses)")
+
     # Reference IP Accuracy Scorecard (IPv4 + IPv6)
     scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes)
     print("\n=== REFERENCE IP ACCURACY SCORECARD ===")
@@ -801,6 +860,7 @@ def main() -> None:
         "lists": manifest_lists,
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
+        "allow_block_overlaps": allow_block_overlaps,
         "scorecard": scorecard,
         "sources": sources,
         "persistent_source_failures": [s["name"] for s in persistent_failures],

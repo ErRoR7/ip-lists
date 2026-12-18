@@ -7,6 +7,21 @@ All lists are plain-text CIDRs (1 entry per line, no comments, no blank lines, 0
 
 ---
 
+## List Precedence (Allow vs Block)
+
+`allow_trusted_all` intentionally contains **whole hyperscaler/CDN ranges** (AWS, GCP, Cloudflare, …), and the block lists legitimately contain **individual malicious IPs inside those same ranges** — thousands of them. Both are correct; which one wins is a property of *your* rule order, so set it deliberately:
+
+- **Most-specific match wins.** A block entry (often a /32) carves out of a broad allow range. On platforms with longest-prefix or first-match-by-specificity semantics, this happens naturally.
+- **If your platform is strictly first-match top-down**, place the block bundles **above** the trusted allowlist, or the allowlist's broad ranges will silently shadow every block entry inside them.
+- The exact overlap is measured on every pipeline run and published as `allow_block_overlaps` in [`lists/manifest.json`](../lists/manifest.json) — check it before assuming a block entry is effective.
+
+Two related cautions:
+
+- **`dc_tier1_high_credibility` is a classification feed, not a blocklist.** It catalogs high-credibility datacenter ranges — including public DNS resolver IPs (1.1.1.1, 8.8.8.8, 9.9.9.9, …) — and exists to *build* the allowlist and to be subtracted from the other tiers. Never point a firewall block rule at it.
+- **`config/never_block.txt` IPs never appear in any block list** (the pipeline subtracts and validates this), so DNS resolution to public resolvers is safe even with every block bundle loaded.
+
+---
+
 ## 1. UniFi Network (Home & SMB Gateways)
 
 UniFi gateways support up to **100,000 entries** per IP list, so `block_high_confidence_ipv4.txt` (~34k), `ultimate_vpn_ipv4.txt` (~27k), `tor_exit_nodes_ipv4.txt` (~780), and `residential_proxies_top100k_ipv4.txt` (~100k) all fit cleanly.

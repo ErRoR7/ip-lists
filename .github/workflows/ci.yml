@@ -8,6 +8,8 @@ on:
       - "scripts/**"
       - "config/**"
       - "tests/**"
+      - "lists/**"
+      - "index.html"
       - ".github/workflows/**"
 
 permissions:
