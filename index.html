@@ -9,7 +9,29 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
   <meta name="theme-color" content="#0d1117" />
+  <meta property="og:title" content="ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds" />
+  <meta property="og:description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="android-chrome-512x512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds" />
+  <meta name="twitter:description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
+  <meta name="twitter:image" content="android-chrome-512x512.png" />
+  <script>
+    // Apply the persisted theme before first paint (avoids a flash of the
+    // wrong theme); on a first visit, follow the OS color-scheme preference.
+    (function () {
+      try {
+        var t = localStorage.getItem("iplists-theme");
+        if (t !== "light" && t !== "dark") {
+          t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) { /* storage unavailable: keep the default dark theme */ }
+    })();
+  </script>
   <style>
     :root {
       --bg: #0d1117;
@@ -384,6 +406,27 @@
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
       font-size: 12px; color: var(--muted);
     }
+
+    /* Accessibility & polish */
+    :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+    tr.click-row:focus-visible, .t-cell-link:focus-visible,
+    .vpn-row:focus-visible, .dc-tier-card:focus-visible { outline-offset: -2px; }
+    .notice-banner {
+      display: none; border: 1px solid var(--warn-border); background: var(--warn-soft);
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 13px;
+    }
+    .notice-banner.show { display: block; }
+    .notice-banner.error { border-color: var(--bad-border); background: var(--bad-soft); }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+    @media print {
+      .topbar, .btn, #lookup, #builder, footer { display: none !important; }
+      body { background: #fff; color: #000; }
+      .wrap { max-width: none; padding: 0; }
+      .panel, .telemetry { break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -406,24 +449,26 @@
   </div>
 
   <div class="wrap">
+    <div id="stale-banner" class="notice-banner" role="status"></div>
+    <div id="fatal-error" class="notice-banner error" role="alert"></div>
     <!-- Telemetry Strip -->
     <div class="telemetry">
-      <div class="t-cell t-cell-link" onclick="jumpToScorecard()" title="Jump to Automated Accuracy &amp; Safety Scorecard">
+      <div class="t-cell t-cell-link" data-action="jump-scorecard" tabindex="0" role="button" title="Jump to Automated Accuracy &amp; Safety Scorecard">
         <div class="t-label">Pipeline Status ↗</div>
         <div class="t-val" id="kpi-status">—</div>
         <div class="t-sub" id="kpi-feeds">IPv4 &amp; IPv6 feeds</div>
       </div>
-      <div class="t-cell t-cell-link" onclick="jumpToScorecard()" title="Jump to Overblocking &amp; Anchor Scorecard">
+      <div class="t-cell t-cell-link" data-action="jump-scorecard" tabindex="0" role="button" title="Jump to Overblocking &amp; Anchor Scorecard">
         <div class="t-label">Overblocking FPs ↗</div>
         <div class="t-val" id="kpi-fps">—</div>
         <div class="t-sub" id="kpi-anchors">Static reference anchors</div>
       </div>
-      <div class="t-cell t-cell-link" onclick="jumpToScorecard()" title="Jump to Hygiene &amp; Exclusivity Scorecard">
+      <div class="t-cell t-cell-link" data-action="jump-scorecard" tabindex="0" role="button" title="Jump to Hygiene &amp; Exclusivity Scorecard">
         <div class="t-label">CIDR Bloat / Bogons ↗</div>
         <div class="t-val" id="kpi-hygiene">—</div>
         <div class="t-sub" id="kpi-excl">Mutually exclusive pairs</div>
       </div>
-      <div class="t-cell t-cell-link" onclick="jumpToSources()" title="Jump to Upstream Source Health Table">
+      <div class="t-cell t-cell-link" data-action="jump-sources" tabindex="0" role="button" title="Jump to Upstream Source Health Table">
         <div class="t-label">Upstream Sources ↗</div>
         <div class="t-val" id="kpi-sources">—</div>
         <div class="t-sub">Refreshed every 6h · Click to inspect sources</div>
@@ -509,8 +554,8 @@
           </div>
         </div>
 
-        <div id="lookup-status" class="muted mono" style="margin-top:10px;display:none;"></div>
-        <div id="lookup-results" style="margin-top:12px;display:none;"></div>
+        <div id="lookup-status" class="muted mono" style="margin-top:10px;display:none;" aria-live="polite"></div>
+        <div id="lookup-results" style="margin-top:12px;display:none;" aria-live="polite" aria-label="Lookup results"></div>
       </div>
     </section>
 
@@ -623,6 +668,7 @@
           <div class="muted">Pure CIDRs, strictly sorted, 0% overlap/bloat. Filter by name, posture, or source.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
           <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, tor)…" oninput="renderCatalog()" />
           <div class="seg" id="catalog-tabs">
             <button class="active" data-tab="ipv4">IPv4</button>
@@ -698,14 +744,15 @@
         <a href="https://github.com/ErRoR7/ip-lists/blob/main/LICENSE">MIT License</a> ·
         <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md">Attributions</a> ·
         <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
-        <a href="./lists/manifest.json">manifest.json</a>
+        <a href="./lists/manifest.json">manifest.json</a> ·
+        <a href="./lists/feed.xml">Atom feed</a>
       </div>
     </footer>
   </div>
 
   <!-- Upstream Sources Modal -->
   <div class="modal-backdrop" id="sources-modal" onclick="if(event.target===this) closeSourcesModal()">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sources-modal-title">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sources-modal-title" tabindex="-1">
       <div class="modal-head">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -749,6 +796,7 @@ const META_INFO = {
   good_bots_ipv4:                   { label: "Good Bots (Search & Uptime)",   posture: "good", tag: "ALLOW",     kind: "base", action: "Allowlist / WAF bypass (Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, UptimeRobot)" },
   // IPv6 Bundles
   block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (IPv6)" },
+  block_strict_perimeter_ipv6:      { label: "Strict Perimeter v6",         posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots (IPv6)" },
   block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + Pure VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Commercial VPNs (IPv6)" },
   block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Scanners (IPv6)" },
   challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
@@ -757,6 +805,8 @@ const META_INFO = {
   malware_threats_ipv6:             { label: "Malware & Active Threats (v6)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Blocklist.de IPv6)" },
   dc_tier3_low_reputability_ipv6:   { label: "Datacenter Tier 3 (v6)",        posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Spamhaus DROP v6)" },
   tor_exit_nodes_ipv6:              { label: "Tor Exit Nodes (v6)",           posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (SecOps IPv6 Tor exits)" },
+  bad_bots_ipv6:                    { label: "Known Bad Bots (v6)",         posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (StopForumSpam IPv6, 7-day)" },
+  ai_bots_ipv6:                     { label: "AI Bots & Crawlers (v6)",     posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently — empty while upstreams publish IPv4-only ranges" },
   ultimate_vpn_ipv6:                { label: "Pure VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + Mullvad + IVPN + AirVPN)" },
   dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
@@ -776,6 +826,7 @@ const PRESET_BUNDLES = {
   ],
   ipv6: [
     { key: "block_high_confidence_ipv6",       title: "High-Confidence v6",    posture: "bad",  desc: "Tier 3 + Malware + Tor",            members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
+    { key: "block_strict_perimeter_ipv6",      title: "Strict Perimeter v6", posture: "bad",  desc: "High-Confidence + Bad Bots",        members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "bad_bots_ipv6"] },
     { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + Pure VPNs",       members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
     { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners v6",posture:"bad", desc: "High-Confidence + Scanners",        members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
     { key: "challenge_tag_all_ipv6",           title: "Challenge / Tag v6",    posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay",  members: ["ultimate_vpn_ipv6", "dc_tier2_medium_questionable_ipv6", "internet_scanners_ipv6", "icloud_private_relay_ipv6"] },
@@ -851,6 +902,7 @@ const LIST_SOURCE_MAP = {
   ultimate_vpn_ipv6: ["X4BNet_vpn_v6", "Live_Mullvad_v6", "Live_IVPN_v6", "Live_AirVPN_v6"],
   tor_exit_nodes_ipv6: ["SecOps_tor_exit_nodes_v6"],
   malware_threats_ipv6: ["Blocklist.de_v6"],
+  bad_bots_ipv6: ["StopForumSpam_7d_v6"],
   internet_scanners_ipv6: ["OpenFilters_scanners_v6"],
   icloud_private_relay_ipv6: ["Apple_iCloud_Private_Relay_v6"],
   good_bots_ipv6: [
@@ -859,7 +911,7 @@ const LIST_SOURCE_MAP = {
   ],
   ai_bots_ipv6: [
     "OpenAI_GPTBot_v6", "OpenAI_SearchBot_v6", "OpenAI_ChatGPT_v6",
-    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6",
+    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6", "Mistral_AI_v6",
   ],
 };
 
@@ -935,8 +987,9 @@ function renderSourcesModalTable(sources) {
     <table>
       <thead><tr><th>Upstream Source</th><th>Feeds Into</th><th>Status</th><th>Raw Entries</th></tr></thead>
       <tbody>${sources.map(s => {
-        const nameCell = s.url
-          ? `<a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
+        const href = safeUrl(s.url);
+        const nameCell = href
+          ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
           : `<span class="mono">${escHtml(s.name)}</span>`;
         const noteHtml = s.note ? `<div class="muted" style="font-size:11px;white-space:normal;">${escHtml(s.note)}</div>` : "";
         const targetInfo = META_INFO[s.targetList] || { label: s.targetList, posture: "warn" };
@@ -979,6 +1032,9 @@ const LIST_DESCRIPTIONS = {
   good_bots_ipv4: "Officially published crawler and monitoring IP ranges for Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot. Strictly excluded from all blocklists and safe for WAF bypass/allowlisting.",
   // IPv6 Bundles & Base
   block_high_confidence_ipv6: "IPv6 high-confidence perimeter blocklist combining Spamhaus DROP v6, Blocklist.de IPv6 threats, and Tor IPv6 exit nodes. Strictly excludes IPv6 bogons, Core DNS, CDNs, and Good Bots.",
+  block_strict_perimeter_ipv6: "IPv6 Strict Perimeter: High-Confidence Block plus IPv6 Bad Bots (StopForumSpam). The IPv6 counterpart of block_strict_perimeter_ipv4 — best for public-facing dual-stack apps and login portals.",
+  bad_bots_ipv6: "Known IPv6 forum spammers and abusive bots from StopForumSpam's 7-day listed IPv6 set (the IPv6 counterpart of the FireHOL StopForumSpam_7d source used for IPv4). Strictly cleaned of Tier 1 CDNs, Good Bots, AI crawlers, and malware-list ranges.",
+  ai_bots_ipv6: "Official IPv6 crawler ranges for AI bots. As of Dec 2026 every upstream (OpenAI, Anthropic, Perplexity, Mistral) publishes IPv4-only ranges, so this list is normally empty; the pipeline records that loudly (manifest missing_lists) instead of failing silently, and the list appears automatically if an upstream starts publishing IPv6 prefixes.",
   block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet, Mullvad, IVPN, AirVPN).",
   block_perimeter_plus_scanners_ipv6: "IPv6 High-Confidence Block plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
   challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining Pure VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",
@@ -1008,20 +1064,80 @@ function jumpToSources() {
   }
 }
 
+let lastModalInvoker = null;
+function showModal() {
+  const m = document.getElementById("sources-modal");
+  lastModalInvoker = document.activeElement;
+  m.classList.add("open");
+  const card = m.querySelector(".modal-card");
+  if (card) card.focus({ preventScroll: true });
+}
+function hideModal() {
+  document.getElementById("sources-modal").classList.remove("open");
+  if (lastModalInvoker && typeof lastModalInvoker.focus === "function") {
+    lastModalInvoker.focus({ preventScroll: true });
+  }
+  lastModalInvoker = null;
+}
+
 function openSourcesModal(title, sub, tagHtml, sources, explainHtml = "") {
   document.getElementById("sources-modal-title").textContent = title;
   document.getElementById("sources-modal-sub").textContent = sub;
   document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
   document.getElementById("sources-modal-body").innerHTML = explainHtml + renderSourcesModalTable(sources);
-  document.getElementById("sources-modal").classList.add("open");
+  showModal();
 }
 
 function closeSourcesModal() {
-  document.getElementById("sources-modal").classList.remove("open");
+  hideModal();
 }
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeSourcesModal();
+});
+
+// Basic focus trap: keep Tab cycling inside the open modal dialog.
+document.addEventListener("keydown", e => {
+  if (e.key !== "Tab") return;
+  const m = document.getElementById("sources-modal");
+  if (!m || !m.classList.contains("open")) return;
+  const focusables = m.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+// Delegated activation for data-action controls. Values travel in data-*
+// attributes (HTML-attribute context, escaped with escHtml at render time)
+// instead of being interpolated into inline onclick JS string literals.
+document.addEventListener("click", e => {
+  const el = e.target instanceof Element ? e.target.closest("[data-action]") : null;
+  if (!el) return;
+  if (el.hasAttribute("data-prevent")) e.preventDefault();
+  const a = el.getAttribute("data-action");
+  if (a === "show-list") showListSources(el.getAttribute("data-key"));
+  else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
+  else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
+  else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"));
+  else if (a === "dc-tier") showDcTierModal(el.getAttribute("data-tier"), el.getAttribute("data-provider") || "");
+  else if (a === "scorecard-detail") showScorecardDetail(el.getAttribute("data-kind"));
+  else if (a === "inspect-bulk") inspectFromBulk(el.getAttribute("data-query"));
+  else if (a === "jump-scorecard") jumpToScorecard();
+  else if (a === "jump-sources") jumpToSources();
+});
+
+// Keyboard activation (Enter/Space) for non-native controls with
+// role="button" — mirrors the bundle-button pattern used in the builder.
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  if (!(e.target instanceof Element)) return;
+  const el = e.target.closest("[data-action]");
+  if (el && el.getAttribute("role") === "button" && el.tagName !== "BUTTON" && el.tagName !== "A") {
+    e.preventDefault();
+    el.click();
+  }
 });
 
 function showListSources(listKey) {
@@ -1038,6 +1154,10 @@ function showListSources(listKey) {
     const statParts = [
       `<b>${meta.entries.toLocaleString()}</b> CIDRs`,
       `6h Δ ${renderDeltaSparkline(meta)}`,
+      meta.updated_utc ? `Updated <b>${escHtml(fmtAge(meta.updated_utc))}</b>` : "",
+      (typeof meta.added_entries === "number" || typeof meta.removed_entries === "number")
+        ? `Last run <b>+${(meta.added_entries || 0).toLocaleString()}</b> / <b>-${(meta.removed_entries || 0).toLocaleString()}</b> entries`
+        : "",
       isV4 && typeof meta.unique_ipv4 === "number" ? `<b>${meta.unique_ipv4.toLocaleString()}</b> unique IPv4s` : (meta.broadest_cidr ? `Broadest: <code>${escHtml(meta.broadest_cidr)}</code>` : ""),
       `Size: <b>${fmtSize(meta.size_bytes)}</b>`,
       `EDL Cap: <b>${escHtml(meta.edl_cap || "")}</b>`,
@@ -1048,7 +1168,7 @@ function showListSources(listKey) {
   if (members && members.length) {
     const memberTags = members.map(mk => {
       const mi = META_INFO[mk] || { label: mk, posture: "warn" };
-      return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" onclick="showListSources('${mk}')">${escHtml(mi.label)}</button>`;
+      return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" data-action="show-list" data-key="${escHtml(mk)}">${escHtml(mi.label)}</button>`;
     }).join("");
     explainHtml += `<div style="margin-top:8px;font-size:11.5px;"><span class="muted">Combines ${members.length} lists:</span><div style="margin-top:3px;">${memberTags}</div></div>`;
   }
@@ -1071,7 +1191,7 @@ function showSelectedSourcesModal() {
   const sources = getSourcesForKeys(keys);
   const memberTags = keys.map(mk => {
     const mi = META_INFO[mk] || { label: mk, posture: "warn" };
-    return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" onclick="showListSources('${mk}')">${escHtml(mi.label)}</button>`;
+    return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" data-action="show-list" data-key="${escHtml(mk)}">${escHtml(mi.label)}</button>`;
   }).join("");
   const explainHtml = `<div class="modal-explain">
     <div>Custom browser-merged selection combining <b>${keys.length}</b> lists. Click any list badge below to inspect its individual details.</div>
@@ -1134,12 +1254,18 @@ let selectedKeys = new Set(["dc_tier3_low_reputability", "malware_threats_ipv4",
 let lastMergedText = "";
 let lastMergedFilename = "custom_merged_ipv4.txt";
 
+function syncThemeButton() {
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.textContent = document.documentElement.getAttribute("data-theme") === "dark" ? "Light mode" : "Dark mode";
+}
 function toggleTheme() {
   const root = document.documentElement;
   const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
   root.setAttribute("data-theme", next);
-  document.getElementById("theme-toggle").textContent = next === "dark" ? "Light mode" : "Dark mode";
+  try { localStorage.setItem("iplists-theme", next); } catch (e) { /* storage unavailable */ }
+  syncThemeButton();
 }
+syncThemeButton();
 function fmtSize(b) {
   return b >= 1048576 ? (b / 1048576).toFixed(2) + " MB" : (b / 1024).toFixed(1) + " KB";
 }
@@ -1181,7 +1307,21 @@ function renderKPIs() {
   const st = document.getElementById("kpi-status");
   st.textContent = clean ? "PASS" : "WARN";
   st.style.color = clean ? "var(--good)" : "var(--warn)";
-  document.getElementById("kpi-feeds").textContent = `${v4} IPv4 + ${v6} IPv6 lists`;
+  const missing = MANIFEST.missing_lists || [];
+  document.getElementById("kpi-feeds").textContent = `${v4} IPv4 + ${v6} IPv6 lists${missing.length ? ` · ⚠ ${missing.length} expected feed(s) missing` : ""}`;
+
+  // Staleness banner: the pipeline refreshes every 6h, so a manifest older
+  // than ~7h against the viewer's clock means refreshes are failing.
+  const staleEl = document.getElementById("stale-banner");
+  if (staleEl) {
+    const updMs = Date.parse(String(MANIFEST.updated_utc || "").replace(" UTC", "Z").replace(" ", "T"));
+    if (!isNaN(updMs) && Date.now() - updMs > 7 * 3600 * 1000) {
+      staleEl.innerHTML = `⚠ <b>These lists may be stale:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(MANIFEST.updated_utc)}). The pipeline normally refreshes every 6 hours — check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
+      staleEl.classList.add("show");
+    } else {
+      staleEl.classList.remove("show");
+    }
+  }
 
   const fp = document.getElementById("kpi-fps");
   fp.textContent = `${sc.overblock_fps || 0} / ${sc.overblock_checks || 0}`;
@@ -1207,7 +1347,7 @@ function renderBuilder() {
         <span>${b.title}</span>
         <span style="display:inline-flex;align-items:center;gap:6px;">
           ${m ? `<span class="mono muted" style="font-size:11px;">${m.entries.toLocaleString()}</span>` : ""}
-          <button type="button" class="info-btn" title="About ${b.title} &amp; its upstream sources" onclick="event.preventDefault(); event.stopPropagation(); showListSources('${b.key}')">i</button>
+          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(b.key)}" data-prevent aria-label="About ${escHtml(b.title)} and its upstream sources" title="About ${escHtml(b.title)} &amp; its upstream sources">i</button>
         </span>
       </div>
       <div class="b-sub">${b.desc}</div>
@@ -1236,7 +1376,7 @@ function renderBuilder() {
             <div class="c-name">${info.label}</div>
             <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
           </div>
-          <button type="button" class="info-btn" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}" onclick="event.preventDefault(); event.stopPropagation(); showListSources('${k}')">i</button>
+          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(k)}" data-prevent aria-label="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"} for ${escHtml(META_INFO[k]?.label || k)}" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">i</button>
         </label>`;
       }).join("")}</div>`;
   }).join("");
@@ -1308,9 +1448,10 @@ function updateOutputPanel() {
   if (selSources.length > 0) {
     const chips = selSources.map(s => {
       const dot = s.builtin ? "" : `<i class="dot ${s.ok ? "dot-good" : "dot-warn"}"></i>`;
-      return s.url
-        ? `<a class="src-chip" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" title="${escHtml(s.url)}">${dot}${escHtml(s.name)}</a>`
-        : `<span class="src-chip" title="${escHtml(s.note || "")}">${dot}${escHtml(s.name)}</span>`;
+      const href = safeUrl(s.url);
+      return href
+        ? `<a class="src-chip" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escHtml(href)}">${dot}${escHtml(s.name)}</a>`
+        : `<span class="src-chip" title="${escHtml(s.note || s.url || "")}">${dot}${escHtml(s.name)}</span>`;
     }).join("");
     sourcesWrap.innerHTML = `<details class="out-sources-box">
       <summary>
@@ -1514,8 +1655,8 @@ async function runBrowserMerge() {
   try {
     const map = getFamilyMap(builderFamily);
     const isV6 = builderFamily === "ipv6";
-    const urls = [...selectedKeys].map(k => `./lists/${map[k].file}?t=${Date.now()}`);
-    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })));
+    const urls = [...selectedKeys].map(k => `./lists/${map[k].file}`);
+    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })));
 
     const intervals = [];
     let rawCount = 0;
@@ -1589,6 +1730,36 @@ async function runBrowserMerge() {
     stats.textContent = `Merge failed: ${err.message}`;
   } finally {
     btn.disabled = false;
+  }
+}
+
+async function downloadAllLists(btn) {
+  const orig = btn.textContent;
+  btn.disabled = true;
+  try {
+    const files = [...Object.values(MANIFEST.lists || {}), ...Object.values(MANIFEST.ipv6_lists || {})]
+      .map(m => m.file)
+      .sort();
+    const chunks = [`# ErRoR7/ip-lists — all published lists, concatenated\n# Generated ${new Date().toISOString()} · manifest updated ${MANIFEST.updated_utc || "unknown"}\n`];
+    let done = 0;
+    for (const file of files) {
+      btn.textContent = `Fetching ${++done}/${files.length}…`;
+      const resp = await fetch(`./lists/${file}`, { cache: "no-cache" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${file}`);
+      const text = await resp.text();
+      chunks.push(`\n# ===== ${file} =====\n${text.replace(/\s+$/, "")}\n`);
+    }
+    const blob = new Blob(chunks, { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ip-lists_all.txt";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    btn.textContent = "Downloaded ✓";
+  } catch (err) {
+    btn.textContent = `Failed: ${err.message}`;
+  } finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 2500);
   }
 }
 
@@ -1666,12 +1837,12 @@ function renderCatalog() {
       const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
       const srcCount = getSourcesForKeys([k]).length;
-      return `<tr class="click-row" onclick="showListSources('${k}')" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
+      return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" tabindex="0" role="button" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
         <td><b>${info.label}</b> <span class="muted" style="font-size:11px;">↗</span><div class="mono muted" style="font-size:11px;">${m.file} · ${srcCount} src</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
-        <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : m.broadest_cidr}</td>
+        <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${info.action}</td>
@@ -1692,7 +1863,7 @@ function openDetailModal(title, sub, tagHtml, bodyHtml) {
   document.getElementById("sources-modal-sub").textContent = sub;
   document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
   document.getElementById("sources-modal-body").innerHTML = bodyHtml;
-  document.getElementById("sources-modal").classList.add("open");
+  showModal();
 }
 
 function lookupFromModal(ip) {
@@ -1721,7 +1892,7 @@ function showScorecardDetail(kind) {
         <td class="mono">${escHtml(a.ip)}</td>
         <td class="wrap-cell muted">${escHtml(issue || expected)}</td>
         <td><span class="tag ${a.passed ? "tag-good" : "tag-bad"}">${a.passed ? "PASS" : "FAIL"}</span></td>
-        <td><button class="btn btn-xs" onclick="lookupFromModal('${escHtml(a.ip)}')">Check IP</button></td>
+        <td><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(a.ip)}">Check IP</button></td>
       </tr>`;
     }).join("");
     const body = `<div class="modal-explain">${isOver
@@ -1843,7 +2014,7 @@ function showVpnProviderModal(prov) {
         <td class="mono">${escHtml(pr.host)}</td>
         <td class="mono"><b>${escHtml(x.ip)}</b></td>
         <td><span class="tag ${x.hit ? "tag-good" : "tag-warn"}">${x.hit ? "IN LIST" : "MISSED"}</span></td>
-        <td><button class="btn btn-xs" onclick="lookupFromModal('${escHtml(x.ip)}')">Check IP</button></td>
+        <td><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(x.ip)}">Check IP</button></td>
       </tr>`);
     }).join("");
     body += `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
@@ -1880,13 +2051,13 @@ function showDcTierModal(tierKey, focusProvider = "") {
       <td><span class="tag ${p.in_expected ? "tag-good" : "tag-bad"}">${p.in_expected ? "YES" : "NO"}</span></td>
       <td class="muted">${escHtml(leakText)}</td>
       <td><span class="tag ${p.passed ? "tag-good" : "tag-bad"}">${p.passed ? "PASS" : "FAIL"}</span></td>
-      <td><button class="btn btn-xs" onclick="lookupFromModal('${escHtml(p.ip)}')">Check IP</button></td>
+      <td><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(p.ip)}">Check IP</button></td>
     </tr>`;
   }).join("");
 
   const body = `<div class="modal-explain">
     <div>${escHtml(desc)}</div>
-    <div style="margin-top:6px;"><button class="btn btn-xs" onclick="showListSources('${tierKey}')">View Upstream Sources for ${escHtml(info.label)} ↗</button></div>
+    <div style="margin-top:6px;"><button class="btn btn-xs" data-action="show-list" data-key="${escHtml(tierKey)}">View Upstream Sources for ${escHtml(info.label)} ↗</button></div>
   </div>
   <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
     <table>
@@ -1921,7 +2092,7 @@ function renderScorecard() {
     ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0, `${cb} tripped (0 unsafe overwrites promoted)`],
   ];
   document.getElementById("scorecard-tbody").innerHTML = checks.map(([kind, name, ok, desc]) =>
-    `<tr class="click-row" onclick="showScorecardDetail('${kind}')" title="Click to inspect tested IPs &amp; full details">
+    `<tr class="click-row" data-action="scorecard-detail" data-kind="${kind}" tabindex="0" role="button" title="Click to inspect tested IPs &amp; full details">
       <td><b>${name}</b> <span class="muted" style="font-size:11px;">↗</span></td>
       <td><span class="tag ${ok ? "tag-good" : "tag-bad"}">${ok ? "PASS" : "FAIL"}</span></td>
       <td class="wrap-cell muted">${desc}</td>
@@ -1933,7 +2104,7 @@ function renderScorecard() {
   document.getElementById("vpn-spot-title").textContent = `Live VPN Endpoint Spot-Check (${vpnCount} Providers)`;
   document.getElementById("vpn-bars").innerHTML = Object.entries(vpns).map(([prov, st]) => {
     const pct = st.recall_pct ?? 0;
-    return `<div class="vpn-row clickable" onclick="showVpnProviderModal('${escHtml(prov)}')" title="Click to view probed hostnames &amp; resolved IPs for ${escHtml(prov)}">
+    return `<div class="vpn-row clickable" data-action="vpn-provider" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="Click to view probed hostnames &amp; resolved IPs for ${escHtml(prov)}">
       <span>${escHtml(prov)}</span>
       <div class="bar-track"><div class="bar-val ${pct < 80 ? "mid" : ""}" style="width:${pct}%"></div></div>
       <span class="mono muted" style="text-align:right">${st.hits}/${st.resolved} (${pct}%)</span>
@@ -1955,9 +2126,9 @@ function renderScorecard() {
       const data = dcTiers[tm.key];
       if (!data) return "";
       const chips = (data.providers || []).map(p =>
-        `<button type="button" class="src-chip" style="cursor:pointer;" onclick="event.stopPropagation(); showDcTierModal('${tm.key}', '${escHtml(p.provider)}')" title="Click to inspect ${escHtml(p.provider)} (${escHtml(p.ip)})"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</button>`
+        `<button type="button" class="src-chip" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" data-provider="${escHtml(p.provider)}" title="Click to inspect ${escHtml(p.provider)} (${escHtml(p.ip)})"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</button>`
       ).join("");
-      return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" onclick="showDcTierModal('${tm.key}')" title="Click to inspect all tested IPs for ${tm.title}">
+      return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" tabindex="0" role="button" title="Click to inspect all tested IPs for ${tm.title}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
           <b style="font-size:12px;">${tm.title} <span class="muted" style="font-weight:400;">↗</span></b>
           <span class="tag ${data.passed === data.total ? "tag-good" : "tag-warn"}">${data.passed}/${data.total} (${data.accuracy_pct}%)</span>
@@ -1973,14 +2144,15 @@ function renderScorecard() {
   const okSrc = srcs.filter(s => s.ok).length;
   document.getElementById("sources-summary").textContent = `Upstream Source Health (${okSrc}/${srcs.length} healthy)`;
   document.getElementById("sources-tbody").innerHTML = srcs.map(s => {
-    const nameHtml = s.url
-      ? `<a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
+    const href = safeUrl(s.url);
+    const nameHtml = href
+      ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
       : `<span class="mono">${escHtml(s.name)}</span>`;
     const targets = SOURCE_TO_LISTS[s.name] || [];
     const targetHtml = targets.length
       ? targets.map(tk => {
           const ti = META_INFO[tk] || { label: tk, posture: "warn" };
-          return `<button type="button" class="tag tag-${ti.posture}" style="cursor:pointer;margin-right:4px;" onclick="showListSources('${tk}')" title="View all sources for ${escHtml(ti.label)}">${escHtml(ti.label)}</button>`;
+          return `<button type="button" class="tag tag-${ti.posture}" style="cursor:pointer;margin-right:4px;" data-action="show-list" data-key="${escHtml(tk)}" title="View all sources for ${escHtml(ti.label)}">${escHtml(ti.label)}</button>`;
         }).join("")
       : `<span class="muted">—</span>`;
     return `<tr>
@@ -2095,7 +2267,7 @@ function fmtRangeDetail([s, e, cidr], isV6) {
 
 async function getIndexedList(file, isV6) {
   if (LOOKUP_CACHE.has(file)) return LOOKUP_CACHE.get(file);
-  const resp = await fetch(`./lists/${file}?t=${Date.now()}`, { cache: "no-store" });
+  const resp = await fetch(`./lists/${file}`, { cache: "no-cache" });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${file}`);
   const text = await resp.text();
   const ranges = [];
@@ -2215,7 +2387,7 @@ async function runDomainLookup(domain) {
         <td>${badgeFor(r.top)}</td>
         <td class="wrap-cell muted">${listsStr}</td>
         <td class="mono muted">${cidrsStr}</td>
-        <td><button class="btn btn-xs" onclick="quickLookup('${escHtml(r.ip)}')">Full Context</button></td>
+        <td><button class="btn btn-xs" data-action="quick-lookup" data-ip="${escHtml(r.ip)}">Full Context</button></td>
       </tr>`;
     }).join("");
 
@@ -2225,7 +2397,7 @@ async function runDomainLookup(domain) {
         <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(domain)}</span>
         <span class="muted" style="margin-left:8px;">resolved to <b>${allIps.length}</b> IP${allIps.length === 1 ? "" : "s"} (${ipv4.length} A, ${ipv6.length} AAAA)</span>
       </div>
-      <button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button>
+      <button class="btn btn-xs" onclick="copyText('${escJs(deepLink)}', this)">Copy Link</button>
     </div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
@@ -2271,10 +2443,10 @@ async function runIpLookup() {
     resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
       <div>
         <span class="tag tag-neutral">NON-ROUTABLE / BOGON</span>
-        <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+        <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
         <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
       </div>
-      <button class="btn btn-xs" onclick="copyText('${link}', this)">Copy Link</button>
+      <button class="btn btn-xs" onclick="copyText('${escJs(link)}', this)">Copy Link</button>
     </div>${renderDeepLinkTip(link)}`;
     return;
   }
@@ -2317,10 +2489,10 @@ async function runIpLookup() {
       resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
         <div>
           <span class="tag tag-good"><i class="dot dot-good"></i>NOT LISTED</span>
-          <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+          <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
           <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button></div>
+        <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" onclick="copyText('${escJs(deepLink)}', this)">Copy Link</button></div>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     } else {
       const topPosture = matches[0].info.posture;
@@ -2344,10 +2516,10 @@ async function runIpLookup() {
       resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid ${v.border};background:${v.bg};margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
         <div>
           <span class="tag ${v.cls}"><i class="dot ${v.dot}"></i>${v.text}</span>
-          <span class="mono" style="margin-left:8px;font-weight:700;">${parsed.query}</span>
+          <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
           <span class="muted" style="margin-left:8px;">matched <b>${matches.length}</b> ${fam.toUpperCase()} list${matches.length === 1 ? "" : "s"}</span>
         </div>
-        <button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button>
+        <button class="btn btn-xs" onclick="copyText('${escJs(deepLink)}', this)">Copy Link</button>
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
@@ -2372,6 +2544,39 @@ function escHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[ch]));
+}
+
+// Escape a value for interpolation into a single-quoted JS string literal
+// inside an inline handler. Prefer data-* attributes + delegation (see the
+// data-action handler); this exists for the remaining copy-link sinks whose
+// values are URLs built by syncDeepLink().
+function escJs(s) {
+  return String(s ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")
+    .replace(/</g, "\\x3C")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+// Only https: URLs may become hrefs; anything else renders as plain text.
+function safeUrl(u) {
+  const s = String(u ?? "");
+  return /^https:\/\//i.test(s) ? s : null;
+}
+
+// Human age for manifest timestamps ("2026-12-18 22:47 UTC").
+function fmtAge(utcStr) {
+  const t = Date.parse(String(utcStr || "").replace(" UTC", "Z").replace(" ", "T"));
+  if (isNaN(t)) return "";
+  const mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (mins < 60) return `${mins}m ago`;
+  const h = Math.floor(mins / 60);
+  if (h < 48) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
 }
 
 function buildPtrDomain(ipInt, isV6) {
@@ -2590,6 +2795,7 @@ function clearSingleLookup() {
 let LAST_BULK_ROWS = [];
 let BULK_FILTER = "all";
 let BULK_ENRICHED = false;
+const BULK_ENRICH_CAP = 100;
 let LAST_RANDOM_IPS = [];
 
 function setLookupMode(mode, keepResults = false) {
@@ -2763,7 +2969,7 @@ async function runBulkLookup() {
 async function enrichBulkResults() {
   const candidates = LAST_BULK_ROWS.filter(r => r.baseIp && r.verdict !== "bogon" && r.verdict !== "invalid");
   if (!candidates.length) return;
-  const targets = candidates.slice(0, 25);
+  const targets = candidates.slice(0, BULK_ENRICH_CAP);
   const statusEl = document.getElementById("lookup-status");
   const btn = document.getElementById("bulk-enrich-btn");
   if (btn) btn.disabled = true;
@@ -2799,7 +3005,7 @@ async function enrichBulkResults() {
   }
 
   BULK_ENRICHED = true;
-  const extraNote = candidates.length > 25 ? ` (capped at first 25 of ${candidates.length} valid IPs)` : "";
+  const extraNote = candidates.length > BULK_ENRICH_CAP ? ` (capped at first ${BULK_ENRICH_CAP} of ${candidates.length} valid IPs)` : "";
   statusEl.textContent = `Enriched ${targets.length} IPs with ASN / Org / Country${extraNote}. CSV export now includes enrichment columns.`;
   renderBulkResults();
 }
@@ -2832,7 +3038,7 @@ function renderBulkResults() {
     const cidrs = r.cidrs.slice(0, 2).map(escHtml).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
     const domSub = r.viaDomain ? `<div class="muted" style="font-size:11px;">via ${escHtml(r.viaDomain)}</div>` : "";
     const actionBtn = r.verdict !== "invalid"
-      ? `<button class="btn btn-xs" onclick="inspectFromBulk('${escHtml(r.query)}')">Details</button>`
+      ? `<button class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(r.query)}">Details</button>`
       : "";
     const extCells = BULK_ENRICHED
       ? `<td class="mono muted">${r.ext ? `<b>${escHtml(r.ext.asn)}</b><div style="font-size:11px;">${escHtml(r.ext.org)}</div>` : "—"}</td>
@@ -2849,7 +3055,7 @@ function renderBulkResults() {
   }).join("");
 
   const enrichBtn = enrichable > 0
-    ? `<button class="btn btn-xs" id="bulk-enrich-btn" onclick="enrichBulkResults()">${BULK_ENRICHED ? "Re-Enrich" : `Enrich ASN/Country (${Math.min(enrichable, 25)})`}</button>`
+    ? `<button class="btn btn-xs" id="bulk-enrich-btn" onclick="enrichBulkResults()">${BULK_ENRICHED ? "Re-Enrich" : `Enrich ASN/Country (${Math.min(enrichable, BULK_ENRICH_CAP)})`}</button>`
     : "";
   const colSpan = BULK_ENRICHED ? 7 : 5;
 
@@ -2966,7 +3172,7 @@ function runCidrCalc() {
   out.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
     <table><tbody>${rowsHtml}</tbody></table>
   </div>${splitHtml}
-  <div style="margin-top:8px;"><button class="btn btn-xs" onclick="inspectFromBulk('${escHtml(netStr)}/${pl}')">Check ${escHtml(netStr)}/${pl} against Lists ↗</button></div>`;
+  <div style="margin-top:8px;"><button class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(netStr)}/${pl}">Check ${escHtml(netStr)}/${pl} against Lists ↗</button></div>`;
 }
 
 function runCidrOverlap() {
@@ -3074,7 +3280,7 @@ async function loadRandomExamples() {
 
   LAST_RANDOM_IPS = picked.map(p => p.ip);
   el.innerHTML = `<span>Try random:</span>` + picked.map(p =>
-    `<button class="btn btn-xs mono" title="${p.title}" onclick="quickLookup('${p.ip}')"><i class="dot ${p.dot}"></i>${p.ip}</button>`
+    `<button class="btn btn-xs mono" title="${p.title}" data-action="quick-lookup" data-ip="${escHtml(p.ip)}"><i class="dot ${p.dot}"></i>${p.ip}</button>`
   ).join("");
 }
 
@@ -3095,34 +3301,46 @@ async function prefillVisitorIp() {
   }
 }
 
-fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
-  .then(r => r.json())
-  .then(data => {
-    MANIFEST = data;
-    renderKPIs();
-    renderBuilder();
-    renderCatalog();
-    renderScorecard();
-    loadRandomExamples();
+function initDashboard() {
+  const errBox = document.getElementById("fatal-error");
+  if (errBox) errBox.classList.remove("show");
+  fetch("./lists/manifest.json", { cache: "no-cache" })
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then(data => {
+      MANIFEST = data;
+      renderKPIs();
+      renderBuilder();
+      renderCatalog();
+      renderScorecard();
+      loadRandomExamples();
 
-    // Auto-run IP lookup when opened via ?ip=... deep-link; otherwise prefill visitor's own IP
-    const params = new URLSearchParams(window.location.search);
-    const qIp = params.get("ip");
-    if (qIp) {
-      document.getElementById("lookup-input").value = qIp;
-      if (params.get("res") === "1" || params.get("res") === "true") {
-        document.getElementById("lookup-include-res").checked = true;
+      // Auto-run IP lookup when opened via ?ip=... deep-link; otherwise prefill visitor's own IP
+      const params = new URLSearchParams(window.location.search);
+      const qIp = params.get("ip");
+      if (qIp) {
+        document.getElementById("lookup-input").value = qIp;
+        if (params.get("res") === "1" || params.get("res") === "true") {
+          document.getElementById("lookup-include-res").checked = true;
+        }
+        document.getElementById("lookup").scrollIntoView({ behavior: "smooth" });
+        runIpLookup();
+      } else {
+        prefillVisitorIp();
       }
-      document.getElementById("lookup").scrollIntoView({ behavior: "smooth" });
-      runIpLookup();
-    } else {
-      prefillVisitorIp();
-    }
-  })
-  .catch(err => {
-    document.getElementById("hdr-updated").textContent = "failed to load manifest.json";
-    console.error(err);
-  });
+    })
+    .catch(err => {
+      document.getElementById("hdr-updated").textContent = "failed to load manifest.json";
+      if (errBox) {
+        errBox.innerHTML = `<b>Could not load the list manifest.</b> The dashboard has no data to display, so the panels below are empty. <span class="mono">${escHtml(err.message)}</span><br><button class="btn btn-sm" style="margin-top:8px;" onclick="initDashboard()">Retry</button>`;
+        errBox.classList.add("show");
+      }
+      console.error(err);
+    });
+}
+initDashboard();
 </script>
 </body>
 </html>
