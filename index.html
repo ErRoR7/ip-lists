@@ -225,6 +225,49 @@
     .check-row input { margin-top: 2px; }
     .c-name { font-size: 12.5px; font-weight: 600; }
     .c-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .check-row-main { flex: 1; min-width: 0; }
+    .info-btn {
+      flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      font-size: 11px; font-weight: 700; font-family: var(--mono);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; line-height: 1; padding: 0; margin-top: 1px;
+    }
+    .info-btn:hover { border-color: var(--link); color: var(--link); background: var(--surface-2); }
+
+    /* Sources Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.55);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 720px; max-height: 82vh; overflow: hidden;
+      display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
+    }
+    .modal-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    }
+    .modal-body { padding: 14px 16px; overflow-y: auto; }
+    .out-sources-box {
+      margin-top: 10px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--surface); padding: 8px 10px; font-size: 12px;
+    }
+    .out-sources-box summary {
+      cursor: pointer; font-weight: 600; color: var(--text);
+      display: flex; align-items: center; justify-content: space-between; list-style: none;
+    }
+    .out-sources-box summary::-webkit-details-marker { display: none; }
+    .src-chip-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .src-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border);
+      background: var(--bg); font-size: 11px; font-family: var(--mono); color: var(--text);
+      text-decoration: none;
+    }
+    .src-chip:hover { border-color: var(--link); text-decoration: none; }
 
     /* Sticky output box */
     .output-box {
@@ -454,6 +497,8 @@
               </div>
             </div>
 
+            <div id="out-sources-wrap" style="display:none;margin-bottom:12px;"></div>
+
             <div class="alert-mix" id="mix-warning">
               <b>Warning:</b> You have mixed <b>Allow (Green)</b> and <b>Block (Red)</b> lists together. Avoid loading allowlists into a firewall deny rule.
             </div>
@@ -534,9 +579,9 @@
         </div>
         <details style="margin-top:16px;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
-          <div class="table-wrap" style="margin-top:10px;max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
+          <div class="table-wrap" style="margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
             <table>
-              <thead><tr><th>Source</th><th>Status</th><th>Raw Entries</th></tr></thead>
+              <thead><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th></tr></thead>
               <tbody id="sources-tbody"></tbody>
             </table>
           </div>
@@ -572,6 +617,23 @@
         <a href="./lists/manifest.json">manifest.json</a>
       </div>
     </footer>
+  </div>
+
+  <!-- Upstream Sources Modal -->
+  <div class="modal-backdrop" id="sources-modal" onclick="if(event.target===this) closeSourcesModal()">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sources-modal-title">
+      <div class="modal-head">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="sources-modal-tag"></span>
+            <h3 id="sources-modal-title" style="font-size:15px;font-weight:700;">Upstream Sources</h3>
+          </div>
+          <div id="sources-modal-sub" class="muted" style="font-size:12px;margin-top:3px;"></div>
+        </div>
+        <button class="btn btn-xs" onclick="closeSourcesModal()">Close ✕</button>
+      </div>
+      <div class="modal-body" id="sources-modal-body"></div>
+    </div>
   </div>
 
 <script>
@@ -636,6 +698,223 @@ const PRESET_BUNDLES = {
     { key: "allow_trusted_all_ipv6",           title: "Trusted Allowlist v6",  posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
   ],
 };
+
+// Authoritative mapping of each base list -> upstream source names in manifest.json
+const LIST_SOURCE_MAP = {
+  // IPv4 base lists
+  dc_tier1_high_credibility: [
+    "AWS_official", "Google_services", "Google_GCP", "Oracle_OCI",
+    "Cloudflare_CDN", "Fastly_CDN", "GitHub_official", "Azure_official",
+  ],
+  dc_tier2_medium_questionable: [
+    "jhassine_datacenters", "X4BNet_datacenter",
+  ],
+  dc_tier3_low_reputability: [
+    "Spamhaus_DROP_v4", "SANS_DShield_Top20", "ET_Firewall_Block_IPs",
+  ],
+  ultimate_vpn_ipv4: [
+    "X4BNet_vpn", "az0_vpn_ip", "Gluetun_23_VPNs",
+    "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark",
+  ],
+  tor_exit_nodes_ipv4: [
+    "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
+  ],
+  malware_threats_ipv4: [
+    "abuse.ch_SSLBL", "ET_Compromised", "CINS_Army", "Blocklist.de",
+    "GreenSnow", "BinaryDefense", "IPsum_Level3+", "abuse.ch_Feodo",
+  ],
+  bad_bots_ipv4: [
+    "FireHOL_webserver", "FireHOL_abusers_1d", "StopForumSpam_7d",
+    "BotScout_7d", "CleanTalk_7d", "Avastel_5d_bots",
+  ],
+  internet_scanners_ipv4: [
+    "OpenFilters_internet_scanners",
+  ],
+  icloud_private_relay_ipv4: [
+    "Apple_iCloud_Private_Relay",
+  ],
+  good_bots_ipv4: [
+    "Googlebot", "Google_Special", "Google_UTF", "Bingbot",
+    "Applebot", "DuckDuckBot", "Ahrefs", "UptimeRobot",
+  ],
+  ai_bots_ipv4: [
+    "OpenAI_GPTBot", "OpenAI_SearchBot", "OpenAI_ChatGPT",
+    "Anthropic_ClaudeBot", "PerplexityBot", "Mistral_AI",
+  ],
+  residential_proxies_ipv4: [
+    "proxifly_http", "proxifly_socks4", "proxifly_socks5",
+    "monosans_http", "monosans_socks4", "monosans_socks5",
+    "thespeedx_http", "thespeedx_socks4", "thespeedx_socks5",
+    "vakhov_http", "vakhov_socks4", "vakhov_socks5",
+    "zloi_http", "zloi_socks4", "zloi_socks5",
+    "openproxylist_http", "openproxylist_socks4", "openproxylist_socks5",
+  ],
+  residential_proxies_top100k_ipv4: [
+    "proxifly_http", "proxifly_socks4", "proxifly_socks5",
+    "monosans_http", "monosans_socks4", "monosans_socks5",
+    "thespeedx_http", "thespeedx_socks4", "thespeedx_socks5",
+    "vakhov_http", "vakhov_socks4", "vakhov_socks5",
+    "zloi_http", "zloi_socks4", "zloi_socks5",
+    "openproxylist_http", "openproxylist_socks4", "openproxylist_socks5",
+  ],
+  // IPv6 base lists
+  dc_tier1_high_credibility_ipv6: [
+    "AWS_official_v6", "Google_services_v6", "Google_GCP_v6", "Oracle_OCI_v6",
+    "Cloudflare_CDN_v6", "Fastly_CDN_v6", "GitHub_official_v6",
+  ],
+  dc_tier2_medium_questionable_ipv6: ["X4BNet_datacenter_v6"],
+  dc_tier3_low_reputability_ipv6: ["Spamhaus_DROP_v6"],
+  ultimate_vpn_ipv6: ["X4BNet_vpn_v6", "Live_Mullvad_v6", "Live_IVPN_v6", "Live_AirVPN_v6"],
+  tor_exit_nodes_ipv6: ["SecOps_tor_exit_nodes_v6"],
+  malware_threats_ipv6: ["Blocklist.de_v6"],
+  internet_scanners_ipv6: ["OpenFilters_scanners_v6"],
+  icloud_private_relay_ipv6: ["Apple_iCloud_Private_Relay_v6"],
+  good_bots_ipv6: [
+    "Googlebot_v6", "Google_Special_v6", "Google_UTF_v6",
+    "Bingbot_v6", "Applebot_v6", "Ahrefs_v6", "UptimeRobot_v6",
+  ],
+  ai_bots_ipv6: [
+    "OpenAI_GPTBot_v6", "OpenAI_SearchBot_v6", "OpenAI_ChatGPT_v6",
+    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6",
+  ],
+};
+
+// Built-in curated ranges or daily-only feeds not present on every 6h run
+const BUILTIN_LIST_SOURCES = {
+  dc_tier1_high_credibility: [
+    { name: "Akamai_Core_Ranges", builtin: true, note: "Curated Akamai core CDN prefixes" },
+    { name: "Core_DNS_&_Apple_Core", builtin: true, note: "1.1.1.1, 8.8.8.8, 9.9.9.9, OpenDNS, Apple 17/8" },
+  ],
+  dc_tier1_high_credibility_ipv6: [
+    { name: "Core_DNS_v6_&_Apple", builtin: true, note: "Cloudflare/Google/Quad9 DNS IPv6" },
+  ],
+  ultimate_vpn_ipv4: [
+    { name: "Cloudflare_WARP_Egress", builtin: true, note: "104.28.0.0/16 & WARP ingress ranges" },
+  ],
+  ultimate_vpn_ipv6: [
+    { name: "Cloudflare_WARP_v6", builtin: true, note: "2a09:bac0::/29 & WARP IPv6 ranges" },
+  ],
+  residential_proxies_ipv4: [
+    { name: "Daily_Residential_Proxy_Aggregators", builtin: true, note: "Refreshed daily 00:00 UTC (Proxifly, Monosans, TheSpeedX, Vakhov, Zloi, OpenProxyList — HTTP/SOCKS4/SOCKS5)" },
+  ],
+  residential_proxies_top100k_ipv4: [
+    { name: "Daily_Residential_Proxy_Aggregators", builtin: true, note: "Top 100k slice of daily 00:00 UTC aggregators (Proxifly, Monosans, TheSpeedX, Vakhov, Zloi, OpenProxyList)" },
+  ],
+};
+
+// Build reverse index: sourceName -> [listKey, ...]
+const SOURCE_TO_LISTS = {};
+for (const [listKey, srcNames] of Object.entries(LIST_SOURCE_MAP)) {
+  for (const sn of srcNames) {
+    if (!SOURCE_TO_LISTS[sn]) SOURCE_TO_LISTS[sn] = [];
+    if (!SOURCE_TO_LISTS[sn].includes(listKey)) SOURCE_TO_LISTS[sn].push(listKey);
+  }
+}
+
+function getBundleMembers(listKey) {
+  for (const arr of Object.values(PRESET_BUNDLES)) {
+    const found = arr.find(b => b.key === listKey);
+    if (found) return found.members;
+  }
+  return null;
+}
+
+function getSourcesForKeys(listKeys) {
+  const liveByName = new Map((MANIFEST?.sources || []).map(s => [s.name, s]));
+  const expanded = [];
+  for (const k of listKeys) {
+    const members = getBundleMembers(k);
+    if (members) expanded.push(...members);
+    else expanded.push(k);
+  }
+  const uniqKeys = [...new Set(expanded)];
+  const seen = new Set();
+  const out = [];
+
+  for (const k of uniqKeys) {
+    for (const sn of (LIST_SOURCE_MAP[k] || [])) {
+      if (seen.has(sn)) continue;
+      const live = liveByName.get(sn);
+      if (live) {
+        seen.add(sn);
+        out.push({ ...live, targetList: k });
+      }
+    }
+    for (const b of (BUILTIN_LIST_SOURCES[k] || [])) {
+      if (seen.has(b.name)) continue;
+      seen.add(b.name);
+      out.push({ ...b, ok: true, targetList: k });
+    }
+  }
+  return out;
+}
+
+function renderSourcesModalTable(sources) {
+  if (!sources.length) {
+    return `<div class="muted">No upstream source metadata available for this selection.</div>`;
+  }
+  return `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+    <table>
+      <thead><tr><th>Upstream Source</th><th>Feeds Into</th><th>Status</th><th>Raw Entries</th></tr></thead>
+      <tbody>${sources.map(s => {
+        const nameCell = s.url
+          ? `<a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
+          : `<span class="mono">${escHtml(s.name)}</span>`;
+        const noteHtml = s.note ? `<div class="muted" style="font-size:11px;white-space:normal;">${escHtml(s.note)}</div>` : "";
+        const targetInfo = META_INFO[s.targetList] || { label: s.targetList, posture: "warn" };
+        const statusHtml = s.builtin
+          ? `<span class="tag tag-neutral">BUILT-IN</span>`
+          : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
+        const rawHtml = s.builtin ? "curated" : (s.raw_entries || 0).toLocaleString();
+        return `<tr>
+          <td>${nameCell}${noteHtml}</td>
+          <td><span class="tag tag-${targetInfo.posture}">${escHtml(targetInfo.label)}</span></td>
+          <td>${statusHtml}</td>
+          <td class="mono">${rawHtml}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>
+  </div>`;
+}
+
+function openSourcesModal(title, sub, tagHtml, sources) {
+  document.getElementById("sources-modal-title").textContent = title;
+  document.getElementById("sources-modal-sub").textContent = sub;
+  document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
+  document.getElementById("sources-modal-body").innerHTML = renderSourcesModalTable(sources);
+  document.getElementById("sources-modal").classList.add("open");
+}
+
+function closeSourcesModal() {
+  document.getElementById("sources-modal").classList.remove("open");
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeSourcesModal();
+});
+
+function showListSources(listKey) {
+  const info = META_INFO[listKey] || { label: listKey, posture: "warn", action: "" };
+  const sources = getSourcesForKeys([listKey]);
+  const members = getBundleMembers(listKey);
+  const sub = members
+    ? `Auto-updating bundle combining ${members.length} lists · ${sources.length} upstream sources`
+    : `${info.action || listKey} · ${sources.length} upstream source${sources.length === 1 ? "" : "s"}`;
+  openSourcesModal(info.label, sub, postureTag(listKey), sources);
+}
+
+function showSelectedSourcesModal() {
+  if (selectedKeys.size === 0) return;
+  const keys = [...selectedKeys];
+  const sources = getSourcesForKeys(keys);
+  const labels = keys.map(k => META_INFO[k]?.label || k).join(" + ");
+  openSourcesModal(
+    `Selected Upstream Sources (${sources.length})`,
+    `Combined sources for: ${labels}`,
+    `<span class="tag tag-neutral">${keys.length} list${keys.length === 1 ? "" : "s"}</span>`,
+    sources
+  );
+}
 
 const SETUP_SNIPPETS = {
   unifi: `<div class="muted">UniFi gateways support up to <b>100,000 entries</b> per list. Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):</div>
@@ -777,12 +1056,14 @@ function renderBuilder() {
         const m = map[k];
         const info = META_INFO[k] || { label: k, posture: "warn" };
         const checked = selectedKeys.has(k);
+        const srcCount = getSourcesForKeys([k]).length;
         return `<label class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
           <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleKey('${k}', this.checked)" />
-          <div>
+          <div class="check-row-main">
             <div class="c-name">${info.label}</div>
-            <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)}</div>
+            <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
           </div>
+          <button type="button" class="info-btn" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}" onclick="event.preventDefault(); event.stopPropagation(); showListSources('${k}')">i</button>
         </label>`;
       }).join("")}</div>`;
   }).join("");
@@ -827,6 +1108,7 @@ function updateOutputPanel() {
   const badge = document.getElementById("out-badge");
   const liveSec = document.getElementById("live-url-section");
   const metricsEl = document.getElementById("out-metrics");
+  const sourcesWrap = document.getElementById("out-sources-wrap");
   const cidrsEl = document.getElementById("out-cidrs");
   const ipsEl = document.getElementById("out-ips");
   const ipsLbl = document.getElementById("out-ips-label");
@@ -839,6 +1121,7 @@ function updateOutputPanel() {
     badge.className = "tag tag-neutral";
     badge.textContent = "0 selected";
     metricsEl.style.display = "none";
+    sourcesWrap.style.display = "none";
     liveSec.style.display = "none";
     return;
   }
@@ -846,6 +1129,27 @@ function updateOutputPanel() {
   const map = getFamilyMap(builderFamily);
   const isV4 = builderFamily === "ipv4";
   metricsEl.style.display = "grid";
+
+  // Populate live Upstream Sources drawer for selected list(s)
+  const selSources = getSourcesForKeys([...selectedKeys]);
+  if (selSources.length > 0) {
+    const chips = selSources.map(s => {
+      const dot = s.builtin ? "" : `<i class="dot ${s.ok ? "dot-good" : "dot-warn"}"></i>`;
+      return s.url
+        ? `<a class="src-chip" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" title="${escHtml(s.url)}">${dot}${escHtml(s.name)}</a>`
+        : `<span class="src-chip" title="${escHtml(s.note || "")}">${dot}${escHtml(s.name)}</span>`;
+    }).join("");
+    sourcesWrap.innerHTML = `<details class="out-sources-box">
+      <summary>
+        <span>Upstream Sources (${selSources.length}) ▾</span>
+        <button type="button" class="btn btn-xs" onclick="event.preventDefault(); event.stopPropagation(); showSelectedSourcesModal()">Details</button>
+      </summary>
+      <div class="src-chip-list">${chips}</div>
+    </details>`;
+    sourcesWrap.style.display = "block";
+  } else {
+    sourcesWrap.style.display = "none";
+  }
 
   if (match) {
     const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
@@ -1039,6 +1343,7 @@ function renderCatalog() {
     .map(([k, m]) => {
       const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
+      const srcCount = getSourcesForKeys([k]).length;
       return `<tr>
         <td>${postureTag(k)}</td>
         <td><b>${info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
@@ -1047,7 +1352,11 @@ function renderCatalog() {
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${info.action}</td>
-        <td><button class="btn btn-xs" onclick="copyText('${url}', this)">Copy URL</button> <a class="btn btn-xs" href="${url}" target="_blank">Raw</a></td>
+        <td>
+          <button class="btn btn-xs" onclick="showListSources('${k}')">Sources (${srcCount})</button>
+          <button class="btn btn-xs" onclick="copyText('${url}', this)">Copy URL</button>
+          <a class="btn btn-xs" href="${url}" target="_blank">Raw</a>
+        </td>
       </tr>`;
     }).join("");
 
@@ -1090,9 +1399,24 @@ function renderScorecard() {
   const srcs = MANIFEST.sources || [];
   const okSrc = srcs.filter(s => s.ok).length;
   document.getElementById("sources-summary").textContent = `Upstream Source Health (${okSrc}/${srcs.length} healthy)`;
-  document.getElementById("sources-tbody").innerHTML = srcs.map(s =>
-    `<tr><td class="mono">${s.name}</td><td><span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span></td><td class="mono">${(s.raw_entries || 0).toLocaleString()}</td></tr>`
-  ).join("");
+  document.getElementById("sources-tbody").innerHTML = srcs.map(s => {
+    const nameHtml = s.url
+      ? `<a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
+      : `<span class="mono">${escHtml(s.name)}</span>`;
+    const targets = SOURCE_TO_LISTS[s.name] || [];
+    const targetHtml = targets.length
+      ? targets.map(tk => {
+          const ti = META_INFO[tk] || { label: tk, posture: "warn" };
+          return `<button type="button" class="tag tag-${ti.posture}" style="cursor:pointer;margin-right:4px;" onclick="showListSources('${tk}')" title="View all sources for ${escHtml(ti.label)}">${escHtml(ti.label)}</button>`;
+        }).join("")
+      : `<span class="muted">—</span>`;
+    return `<tr>
+      <td>${nameHtml}</td>
+      <td>${targetHtml}</td>
+      <td><span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span></td>
+      <td class="mono">${(s.raw_entries || 0).toLocaleString()}</td>
+    </tr>`;
+  }).join("");
 }
 
 function renderSetup(key) {

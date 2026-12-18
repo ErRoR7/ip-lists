@@ -503,16 +503,19 @@ def run_scorecard(
 
 
 def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[dict], list[dict]]:
-    if not report_dir or not os.path.isdir(report_dir):
-        return [], []
+    prev_sources: list[dict] = []
     prev_streaks: dict[str, int] = {}
     if os.path.exists(prev_manifest_path):
         try:
             prev = json.load(open(prev_manifest_path, encoding="utf-8"))
-            for s in prev.get("sources", []):
+            prev_sources = prev.get("sources", [])
+            for s in prev_sources:
                 prev_streaks[s["name"]] = int(s.get("consecutive_failures", 0))
         except Exception:
             pass
+
+    if not report_dir or not os.path.isdir(report_dir):
+        return prev_sources, [s for s in prev_sources if int(s.get("consecutive_failures", 0)) >= 3]
 
     sources: list[dict] = []
     persistent: list[dict] = []
