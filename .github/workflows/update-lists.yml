@@ -1,0 +1,48 @@
+name: Update IP Lists
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-lists:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build 3-tier datacenter lists
+        run: python3 scripts/build_datacenter_tiers.py lists
+
+      - name: Build Tor exit node list
+        run: python3 scripts/build_tor_exit_list.py lists/tor_exit_nodes_ipv4.txt
+
+      - name: Build pure-VPN list
+        run: python3 scripts/build_ultimate_vpn_list.py lists/ultimate_vpn_ipv4.txt
+
+      - name: Build Good Bots, Malware Threats, and Bad Bots lists
+        run: python3 scripts/build_threat_and_bot_lists.py lists
+
+      - name: Build Residential Proxy list
+        run: python3 scripts/build_residential_proxy_list.py lists
+
+      - name: Commit and push updated lists
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lists/
+          if [ -n "$(git status --porcelain)" ]; then
+            git commit -m "chore: automated IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          else
+            echo "No changes to commit."
+          fi
