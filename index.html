@@ -345,6 +345,7 @@
           <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4 or IPv6 address (e.g. 162.159.192.1 or 2606:4700:4700::1111)" autocomplete="off" spellcheck="false" />
             <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check IP</button>
+            <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" onclick="clearSingleLookup()">Clear</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
               <input type="checkbox" id="lookup-include-res" />
               Include full 24h Residential Proxies (7.3 MB)
@@ -1313,6 +1314,17 @@ function syncDeepLink(query, includeRes) {
   url.hash = "lookup";
   try { history.replaceState(null, "", url.toString()); } catch (_) {}
   return url.toString();
+}
+
+function clearSingleLookup() {
+  const input = document.getElementById("lookup-input");
+  input.value = "";
+  document.getElementById("lookup-results").style.display = "none";
+  document.getElementById("lookup-status").style.display = "none";
+  const url = new URL(window.location.href);
+  url.search = "";
+  try { history.replaceState(null, "", url.toString()); } catch (_) {}
+  input.focus();
 }
 
 // --- Bulk IP Lookup ---
