@@ -1,0 +1,292 @@
+{
+  "description": "Reference IPv4 anchors and live probes for automated accuracy, overblocking, and underblocking scorecard.",
+  "static_anchors": [
+    {
+      "name": "Cloudflare DNS",
+      "ip": "1.1.1.1",
+      "category": "public_dns",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Google Public DNS",
+      "ip": "8.8.8.8",
+      "category": "public_dns",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Quad9 DNS",
+      "ip": "9.9.9.9",
+      "category": "public_dns",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "OpenDNS",
+      "ip": "208.67.222.222",
+      "category": "public_dns",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Cloudflare CDN",
+      "ip": "104.16.132.229",
+      "category": "critical_cdn",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Fastly CDN",
+      "ip": "151.101.1.69",
+      "category": "critical_cdn",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Akamai CDN",
+      "ip": "23.32.1.1",
+      "category": "critical_cdn",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "GitHub Web",
+      "ip": "140.82.121.4",
+      "category": "critical_infra",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Apple Core",
+      "ip": "17.253.144.10",
+      "category": "critical_infra",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "AWS EC2 Sample",
+      "ip": "52.94.236.248",
+      "category": "tier1_cloud",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4"
+      ]
+    },
+    {
+      "name": "Microsoft Azure Sample",
+      "ip": "20.112.250.133",
+      "category": "tier1_cloud",
+      "must_be_in": ["dc_tier1_high_credibility"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4"
+      ]
+    },
+    {
+      "name": "Googlebot Sample",
+      "ip": "66.249.66.1",
+      "category": "good_bot",
+      "must_be_in": ["good_bots_ipv4"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Bingbot Sample",
+      "ip": "40.77.167.1",
+      "category": "good_bot",
+      "must_be_in": ["good_bots_ipv4"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
+        "bad_bots_ipv4",
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Cloudflare WARP Ingress",
+      "ip": "162.159.192.1",
+      "category": "vpn_warp",
+      "must_be_in": ["ultimate_vpn_ipv4"],
+      "must_not_be_in": [
+        "tor_exit_nodes_ipv4",
+        "good_bots_ipv4",
+        "residential_proxies_ipv4"
+      ]
+    },
+    {
+      "name": "Censys Scanner Sample",
+      "ip": "162.142.125.1",
+      "category": "internet_scanner",
+      "must_be_in": ["internet_scanners_ipv4"],
+      "must_not_be_in": ["good_bots_ipv4", "dc_tier1_high_credibility"]
+    },
+    {
+      "name": "RFC1918 Private (10/8)",
+      "ip": "10.0.0.1",
+      "category": "bogon",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    },
+    {
+      "name": "RFC1918 Private (192.168/16)",
+      "ip": "192.168.1.1",
+      "category": "bogon",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    },
+    {
+      "name": "CGNAT (100.64/10)",
+      "ip": "100.64.0.1",
+      "category": "bogon",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    },
+    {
+      "name": "Multicast (224/4)",
+      "ip": "224.0.0.1",
+      "category": "bogon",
+      "must_be_in": [],
+      "must_not_be_in": ["*"]
+    }
+  ],
+  "live_dns_probes": {
+    "ultimate_vpn_ipv4": {
+      "ExpressVPN": [
+        "usa-newyork-ca-version-2.expressnetw.com",
+        "uk-london-ca-version-2.expressnetw.com",
+        "germany-frankfurt-1-ca-version-2.expressnetw.com",
+        "netherlands-amsterdam-ca-version-2.expressnetw.com",
+        "japan-tokyo-ca-version-2.expressnetw.com"
+      ],
+      "IPVanish": [
+        "nyc-a01.ipvanish.com",
+        "chi-a01.ipvanish.com",
+        "lon-c01.ipvanish.com",
+        "fra-a01.ipvanish.com",
+        "ams-a01.ipvanish.com"
+      ],
+      "Windscribe": [
+        "us-east.windscribe.com",
+        "uk.windscribe.com",
+        "nl.windscribe.com",
+        "de.windscribe.com",
+        "jp.windscribe.com"
+      ],
+      "PrivateVPN": [
+        "us-nyc.pvdata.host",
+        "uk-lon.pvdata.host",
+        "de-fra.pvdata.host",
+        "nl-ams.pvdata.host",
+        "jp-tok.pvdata.host"
+      ],
+      "TorGuard": [
+        "ny.usa.torguardvpnaccess.com",
+        "uk.torguardvpnaccess.com",
+        "nl.torguardvpnaccess.com",
+        "ger.torguardvpnaccess.com",
+        "jp.torguardvpnaccess.com"
+      ]
+    }
+  }
+}

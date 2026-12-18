@@ -4,9 +4,23 @@ on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
+    inputs:
+      skip_residential:
+        description: "Skip rebuilding 24h residential proxy lists (reuse existing)"
+        type: boolean
+        default: false
+      no_delta:
+        description: "Bypass delta circuit breakers (use only after intentional source changes)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: update-ip-lists
+  cancel-in-progress: false
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build-lists:
@@ -20,29 +34,59 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Build 3-tier datacenter lists
-        run: python3 scripts/build_datacenter_tiers.py lists
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
 
-      - name: Build Tor exit node list
-        run: python3 scripts/build_tor_exit_list.py lists/tor_exit_nodes_ipv4.txt
+      - name: Build, validate, score, and update README
+        id: pipeline
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARGS=""
+          # On scheduled runs, refresh the 7.7 MB residential proxy list once daily at 00:00 UTC
+          # to keep git history lean while still refreshing all other lists every 6 hours.
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            HOUR=$(date -u +%H)
+            if [ "$HOUR" != "00" ]; then
+              ARGS="$ARGS --skip-residential"
+            fi
+          elif [ "${{ inputs.skip_residential }}" = "true" ]; then
+            ARGS="$ARGS --skip-residential"
+          fi
 
-      - name: Build pure-VPN list
-        run: python3 scripts/build_ultimate_vpn_list.py lists/ultimate_vpn_ipv4.txt
+          if [ "${{ inputs.no_delta }}" = "true" ]; then
+            ARGS="$ARGS --no-delta"
+          fi
 
-      - name: Build Good Bots, Malware Threats, and Bad Bots lists
-        run: python3 scripts/build_threat_and_bot_lists.py lists
+          python3 scripts/run_all.py $ARGS
 
-      - name: Build Residential Proxy list
-        run: python3 scripts/build_residential_proxy_list.py lists
-
-      - name: Commit and push updated lists
+      - name: Commit and push updated lists and README
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add lists/
+          git add lists/ README.md
           if [ -n "$(git status --porcelain)" ]; then
             git commit -m "chore: automated IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))"
             git push
           else
             echo "No changes to commit."
           fi
+
+      - name: Alert if a circuit breaker tripped
+        if: steps.pipeline.outputs.circuit_breaker_tripped == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BODY=$(python3 -c '
+          import json
+          m = json.load(open("lists/manifest.json"))
+          lines = ["One or more anti-poisoning circuit breakers tripped during the scheduled refresh. Affected lists kept their previous known-good versions:", ""]
+          for item in m.get("circuit_breakers_tripped", []):
+              lines.append(f"- `{item}`")
+          lines.append("")
+          lines.append(f"Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
+          print("\n".join(lines))
+          ')
+          gh issue create \
+            --title "Circuit breaker tripped during IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))" \
+            --body "$BODY" || true

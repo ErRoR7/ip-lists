@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""
+scripts/lib/iputils.py
+Shared IPv4 CIDR processing, safety guardrails, source fetching, and atomic I/O
+used by all list builders and validators in ErRoR7/ip-lists.
+"""
+
+from __future__ import annotations
+
+import bisect
+import hashlib
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from typing import Iterable, Sequence
+
+UA = "ErRoR7-ip-lists/2.0 (+https://github.com/ErRoR7/ip-lists)"
+TOTAL_IPV4 = 2**32
+
+# Explicit IANA bogon / RFC1918 / CGNAT / documentation / multicast / reserved ranges.
+# None of these may ever appear in any generated list.
+BOGONS: list[ipaddress.IPv4Network] = [
+    ipaddress.IPv4Network("0.0.0.0/8"),          # "This" network (RFC 1122)
+    ipaddress.IPv4Network("10.0.0.0/8"),         # Private-Use (RFC 1918)
+    ipaddress.IPv4Network("100.64.0.0/10"),      # Shared Address Space / CGNAT (RFC 6598)
+    ipaddress.IPv4Network("127.0.0.0/8"),        # Loopback (RFC 1122)
+    ipaddress.IPv4Network("169.254.0.0/16"),     # Link-Local (RFC 3927)
+    ipaddress.IPv4Network("172.16.0.0/12"),      # Private-Use (RFC 1918)
+    ipaddress.IPv4Network("192.0.0.0/24"),       # IETF Protocol Assignments (RFC 6890)
+    ipaddress.IPv4Network("192.0.2.0/24"),       # TEST-NET-1 (RFC 5737)
+    ipaddress.IPv4Network("192.88.99.0/24"),     # 6to4 Relay Anycast (RFC 7526)
+    ipaddress.IPv4Network("192.168.0.0/16"),     # Private-Use (RFC 1918)
+    ipaddress.IPv4Network("198.18.0.0/15"),      # Benchmarking (RFC 2544)
+    ipaddress.IPv4Network("198.51.100.0/24"),    # TEST-NET-2 (RFC 5737)
+    ipaddress.IPv4Network("203.0.113.0/24"),     # TEST-NET-3 (RFC 5737)
+    ipaddress.IPv4Network("224.0.0.0/3"),        # Multicast (224/4) + Reserved (240/4)
+]
+
+# Critical public DNS resolvers and Apple 17/8 — never block on any blocklist.
+CORE_DNS_AND_APPLE: list[ipaddress.IPv4Network] = [
+    ipaddress.IPv4Network("17.0.0.0/8"),         # Apple Inc.
+    ipaddress.IPv4Network("1.1.1.1/32"),         # Cloudflare DNS
+    ipaddress.IPv4Network("1.0.0.1/32"),
+    ipaddress.IPv4Network("8.8.8.8/32"),         # Google Public DNS
+    ipaddress.IPv4Network("8.8.4.4/32"),
+    ipaddress.IPv4Network("9.9.9.9/32"),         # Quad9
+    ipaddress.IPv4Network("149.112.112.112/32"),
+    ipaddress.IPv4Network("208.67.222.222/32"),  # OpenDNS
+    ipaddress.IPv4Network("208.67.220.220/32"),
+    ipaddress.IPv4Network("76.76.2.0/24"),       # Control D
+    ipaddress.IPv4Network("45.90.28.0/24"),      # NextDNS
+    ipaddress.IPv4Network("45.90.30.0/24"),
+]
+
+# Major Akamai CDN core allocations (critical internet infrastructure).
+AKAMAI_CORE: list[ipaddress.IPv4Network] = [
+    ipaddress.IPv4Network("2.16.0.0/13"),
+    ipaddress.IPv4Network("23.0.0.0/12"),
+    ipaddress.IPv4Network("23.32.0.0/11"),
+    ipaddress.IPv4Network("23.192.0.0/11"),
+    ipaddress.IPv4Network("104.64.0.0/10"),
+    ipaddress.IPv4Network("184.24.0.0/13"),
+    ipaddress.IPv4Network("184.50.0.0/15"),
+    ipaddress.IPv4Network("184.84.0.0/14"),
+]
+
+# Cloudflare WARP ingress ranges (explicitly preserved in ultimate_vpn_ipv4.txt
+# even though Cloudflare's /ips-v4 contains 162.158.0.0/15).
+CLOUDFLARE_WARP_INGRESS: list[ipaddress.IPv4Network] = [
+    ipaddress.IPv4Network("162.159.192.0/24"),
+    ipaddress.IPv4Network("162.159.193.0/24"),
+    ipaddress.IPv4Network("162.159.195.0/24"),
+    ipaddress.IPv4Network("162.159.204.0/24"),
+    ipaddress.IPv4Network("162.159.239.0/24"),
+]
+
+# Static fallback for major CDN ranges if live fetches fail during offline validation.
+NEVER_BLOCK_STATIC: list[ipaddress.IPv4Network] = list(
+    ipaddress.collapse_addresses(CORE_DNS_AND_APPLE + AKAMAI_CORE)
+)
+
+
+@dataclass
+class SourceStatus:
+    name: str
+    url: str
+    ok: bool
+    raw_entries: int = 0
+    error: str = ""
+    fetched_at: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def repo_root() -> str:
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def config_path(filename: str) -> str:
+    return os.path.join(repo_root(), "config", filename)
+
+
+def curl_get(url: str, timeout: int = 35, retries: int = 3) -> str:
+    """Fetch a URL via curl, automatically authenticating api.github.com when GITHUB_TOKEN is set."""
+    cmd = [
+        "curl",
+        "-fsSL",
+        "--retry",
+        str(retries),
+        "--retry-delay",
+        "2",
+        "--connect-timeout",
+        "15",
+        "-A",
+        UA,
+    ]
+    gh_token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if gh_token and "api.github.com" in url:
+        cmd.extend(["-H", f"Authorization: Bearer {gh_token}"])
+        cmd.extend(["-H", "Accept: application/vnd.github+json"])
+    cmd.append(url)
+    return subprocess.check_output(cmd, timeout=timeout, stderr=subprocess.PIPE).decode(
+        "utf-8", errors="replace"
+    )
+
+
+def parse_v4(text: str, sep: str | None = None) -> list[ipaddress.IPv4Network]:
+    """Parse IPv4 addresses/CIDRs from plain text, ignoring comments, blank lines, and IPv6."""
+    nets: list[ipaddress.IPv4Network] = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith(";"):
+            continue
+        tok = s.split(sep, 1)[0].strip() if sep else s.split()[0]
+        tok = tok.rstrip(",;")
+        if not tok or ":" in tok:
+            continue
+        try:
+            nets.append(ipaddress.IPv4Network(tok, strict=False))
+        except ValueError:
+            pass
+    return nets
+
+
+def load_list_file(path: str) -> list[ipaddress.IPv4Network]:
+    """Load an IPv4 CIDR list file if it exists, returning [] otherwise."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return parse_v4(f.read())
+
+
+def load_overrides(filename: str) -> list[ipaddress.IPv4Network]:
+    """Load user-managed override CIDRs from config/<filename>."""
+    return load_list_file(config_path(filename))
+
+
+def collapse_nets(nets: Iterable[ipaddress.IPv4Network]) -> list[ipaddress.IPv4Network]:
+    """Maximally collapse and strictly sort IPv4 networks (0% overlap/bloat)."""
+    return list(ipaddress.collapse_addresses(nets))
+
+
+def collapse_int_ips(ip_ints: Iterable[int]) -> list[ipaddress.IPv4Network]:
+    """Fast O(n log n) collapse of sorted integer IPv4 addresses into minimal CIDRs."""
+    sorted_ints = sorted(set(ip_ints))
+    if not sorted_ints:
+        return []
+    collapsed: list[ipaddress.IPv4Network] = []
+    run_start = run_prev = sorted_ints[0]
+    for v in sorted_ints[1:]:
+        if v == run_prev + 1:
+            run_prev = v
+        else:
+            collapsed.extend(
+                ipaddress.summarize_address_range(
+                    ipaddress.IPv4Address(run_start),
+                    ipaddress.IPv4Address(run_prev),
+                )
+            )
+            run_start = run_prev = v
+    collapsed.extend(
+        ipaddress.summarize_address_range(
+            ipaddress.IPv4Address(run_start),
+            ipaddress.IPv4Address(run_prev),
+        )
+    )
+    return collapsed
+
+
+def filter_max_prefix(
+    nets: Iterable[ipaddress.IPv4Network],
+    min_prefixlen: int,
+    label: str = "",
+) -> tuple[list[ipaddress.IPv4Network], list[ipaddress.IPv4Network]]:
+    """
+    Drop any network broader than min_prefixlen (i.e. prefixlen < min_prefixlen).
+    For example, min_prefixlen=18 rejects /17, /16, ..., /0.
+    Returns (kept, dropped).
+    """
+    kept: list[ipaddress.IPv4Network] = []
+    dropped: list[ipaddress.IPv4Network] = []
+    for n in nets:
+        if n.prefixlen < min_prefixlen:
+            dropped.append(n)
+        else:
+            kept.append(n)
+    if dropped and label:
+        sample = ", ".join(str(n) for n in dropped[:5])
+        print(
+            f"[GUARD] {label}: dropped {len(dropped)} overly broad CIDR(s) "
+            f"(< /{min_prefixlen}): {sample}",
+            file=sys.stderr,
+        )
+    return kept, dropped
+
+
+def subtract_intervals(
+    base_nets: Sequence[ipaddress.IPv4Network],
+    exclude_nets: Sequence[ipaddress.IPv4Network],
+) -> list[ipaddress.IPv4Network]:
+    """Exact interval subtraction: returns maximally collapsed (base_nets - exclude_nets)."""
+    base = collapse_nets(base_nets)
+    if not base:
+        return []
+    excl = collapse_nets(exclude_nets)
+    if not excl:
+        return base
+
+    e_int = [(int(n.network_address), int(n.broadcast_address)) for n in excl]
+    result: list[ipaddress.IPv4Network] = []
+    j = 0
+    for b in base:
+        b_lo, b_hi = int(b.network_address), int(b.broadcast_address)
+        while j < len(e_int) and e_int[j][1] < b_lo:
+            j += 1
+        cur_lo = b_lo
+        k = j
+        while k < len(e_int) and e_int[k][0] <= b_hi:
+            e_lo, e_hi = e_int[k]
+            if e_lo > cur_lo:
+                result.extend(
+                    ipaddress.summarize_address_range(
+                        ipaddress.IPv4Address(cur_lo),
+                        ipaddress.IPv4Address(e_lo - 1),
+                    )
+                )
+            cur_lo = max(cur_lo, e_hi + 1)
+            if cur_lo > b_hi:
+                break
+            k += 1
+        if cur_lo <= b_hi:
+            result.extend(
+                ipaddress.summarize_address_range(
+                    ipaddress.IPv4Address(cur_lo),
+                    ipaddress.IPv4Address(b_hi),
+                )
+            )
+    return collapse_nets(result)
+
+
+def overlap_count(
+    a_nets: Sequence[ipaddress.IPv4Network],
+    b_nets: Sequence[ipaddress.IPv4Network],
+) -> int:
+    """Count exact overlapping IPv4 addresses between two sorted/collapsed network lists."""
+    a_c = collapse_nets(a_nets)
+    b_c = collapse_nets(b_nets)
+    a_int = [(int(n.network_address), int(n.broadcast_address)) for n in a_c]
+    b_int = [(int(n.network_address), int(n.broadcast_address)) for n in b_c]
+    i = j = ov = 0
+    while i < len(a_int) and j < len(b_int):
+        lo = max(a_int[i][0], b_int[j][0])
+        hi = min(a_int[i][1], b_int[j][1])
+        if lo <= hi:
+            ov += hi - lo + 1
+        if a_int[i][1] < b_int[j][1]:
+            i += 1
+        else:
+            j += 1
+    return ov
+
+
+class IntervalIndex:
+    """Fast O(log n) membership lookup for collapsed IPv4Network lists."""
+
+    def __init__(self, nets: Sequence[ipaddress.IPv4Network]):
+        collapsed = collapse_nets(nets)
+        self.starts = [int(n.network_address) for n in collapsed]
+        self.ends = [int(n.broadcast_address) for n in collapsed]
+
+    def contains_int(self, ip_int: int) -> bool:
+        i = bisect.bisect_right(self.starts, ip_int) - 1
+        return i >= 0 and self.starts[i] <= ip_int <= self.ends[i]
+
+    def contains(self, ip_str: str) -> bool:
+        try:
+            return self.contains_int(int(ipaddress.IPv4Address(ip_str)))
+        except ValueError:
+            return False
+
+
+def atomic_write_list(path: str, nets: Sequence[ipaddress.IPv4Network]) -> None:
+    """Atomically write collapsed IPv4 CIDRs to path (via temp file + os.replace)."""
+    abs_path = os.path.abspath(path)
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    tmp_path = f"{abs_path}.tmp.{os.getpid()}"
+    try:
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
+            for n in nets:
+                f.write(f"{n}\n")
+        os.replace(tmp_path, abs_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fetch_cdn_and_infra_guard() -> list[ipaddress.IPv4Network]:
+    """Fetch critical CDN & infrastructure ranges (Cloudflare, Fastly, GitHub) + static core."""
+    nets: list[ipaddress.IPv4Network] = list(CORE_DNS_AND_APPLE) + list(AKAMAI_CORE)
+    try:
+        nets.extend(parse_v4(curl_get("https://www.cloudflare.com/ips-v4")))
+    except Exception as e:
+        print(f"[WARN] Cloudflare guard fetch failed: {e}", file=sys.stderr)
+    try:
+        f_json = json.loads(curl_get("https://api.fastly.com/public-ip-list"))
+        for c in f_json.get("addresses", []):
+            if ":" not in c:
+                nets.append(ipaddress.IPv4Network(c, strict=False))
+    except Exception as e:
+        print(f"[WARN] Fastly guard fetch failed: {e}", file=sys.stderr)
+    try:
+        gh_json = json.loads(curl_get("https://api.github.com/meta"))
+        for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
+            for c in gh_json.get(k, []):
+                if ":" not in c:
+                    nets.append(ipaddress.IPv4Network(c, strict=False))
+    except Exception as e:
+        print(f"[WARN] GitHub meta guard fetch failed: {e}", file=sys.stderr)
+    return collapse_nets(nets)
+
+
+def save_source_report(report_dir: str, script_name: str, statuses: list[SourceStatus]) -> None:
+    """Persist per-script source health JSON for aggregation into manifest.json & README."""
+    os.makedirs(report_dir, exist_ok=True)
+    out = os.path.join(report_dir, f"{script_name}.json")
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump([s.to_dict() for s in statuses], f, indent=2)

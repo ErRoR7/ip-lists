@@ -12,301 +12,296 @@ datacenter lists segmented by credibility and risk:
 
   - dc_tier3_low_reputability.txt:
       High-risk / bulletproof / cybercrime-controlled netblocks
-      (Spamhaus DROP v4 + FireHOL Level 1 global/routable entries only,
-      with all IANA bogons/multicast/reserved and Tier 1 strictly subtracted).
-      Safe to block on sight.
+      (Spamhaus DROP v4 + SANS DShield Top 20 + Proofpoint ET Block-IPs,
+      with max-prefix cap </16 rejected, and BOGONS + Tier 1 + never_block subtracted).
+      Safe to block on sight without stale fullbogons collateral.
 
   - dc_tier2_medium_questionable.txt:
       General, budget VPS, bare-metal, and questionable hosting datacenters
-      (X4BNet/datacenter + NazgulCoder/IPLists minus Tier 1, Tier 3, and bogons).
-      Candidate for inbound blacklisting, WAF challenge, or bot friction.
-
-Guarantees:
-  - 0% overlap between Tier 1, Tier 2, and Tier 3.
-  - 0% internal CIDR bloat (maximally collapsed, strictly sorted).
-  - 0 RFC1918 / CGNAT / multicast / reserved / bogon ranges (including 224.0.0.0/3).
-  - Pure IPv4 CIDR format (no comments/blank lines) for direct EDL/firewall import.
+      (X4BNet/datacenter with max-prefix cap </13 rejected, minus Tier 1, Tier 3,
+      BOGONS, and never_block; build_presets.py also subtracts VPNs, Good/AI Bots,
+      and iCloud Private Relay in the final hygiene pass).
 """
 
+from __future__ import annotations
+
+import argparse
 import csv
 import io
 import ipaddress
 import json
 import os
-import subprocess
 import sys
 
-UA = (
-    "Mozilla/5.0 (compatible; Google-Agent; "
-    "+https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib.iputils import (
+    AKAMAI_CORE,
+    BOGONS,
+    CORE_DNS_AND_APPLE,
+    TOTAL_IPV4,
+    SourceStatus,
+    atomic_write_list,
+    curl_get,
+    filter_max_prefix,
+    load_overrides,
+    overlap_count,
+    parse_v4,
+    save_source_report,
+    subtract_intervals,
 )
-TOTAL_IPV4 = 2**32
-
-# Explicit IANA bogon / non-routable / multicast / reserved ranges
-BOGONS = [
-    ipaddress.IPv4Network("0.0.0.0/8"),
-    ipaddress.IPv4Network("10.0.0.0/8"),
-    ipaddress.IPv4Network("100.64.0.0/10"),
-    ipaddress.IPv4Network("127.0.0.0/8"),
-    ipaddress.IPv4Network("169.254.0.0/16"),
-    ipaddress.IPv4Network("172.16.0.0/12"),
-    ipaddress.IPv4Network("192.0.0.0/24"),
-    ipaddress.IPv4Network("192.0.2.0/24"),
-    ipaddress.IPv4Network("192.168.0.0/16"),
-    ipaddress.IPv4Network("198.18.0.0/15"),
-    ipaddress.IPv4Network("198.51.100.0/24"),
-    ipaddress.IPv4Network("203.0.113.0/24"),
-    ipaddress.IPv4Network("224.0.0.0/3"),  # Multicast (224/4) + Class E Reserved (240/4)
-]
-
-# Major Akamai CDN core allocations (critical infrastructure)
-AKAMAI_CORE = [
-    ipaddress.IPv4Network("2.16.0.0/13"),
-    ipaddress.IPv4Network("23.0.0.0/12"),
-    ipaddress.IPv4Network("23.32.0.0/11"),
-    ipaddress.IPv4Network("23.192.0.0/11"),
-    ipaddress.IPv4Network("104.64.0.0/10"),
-    ipaddress.IPv4Network("184.24.0.0/13"),
-    ipaddress.IPv4Network("184.50.0.0/15"),
-    ipaddress.IPv4Network("184.84.0.0/14"),
-]
 
 
-def curl_get(url: str, timeout: int = 35) -> str:
-    cmd = ["curl", "-fsSL", "--retry", "3", "-A", UA, url]
-    return subprocess.check_output(cmd, timeout=timeout).decode("utf-8", errors="replace")
-
-
-def parse_v4(text: str) -> list[ipaddress.IPv4Network]:
-    nets = []
+def parse_dshield_block(text: str) -> list[ipaddress.IPv4Network]:
+    """Parse SANS DShield block.txt (tab-separated start_ip, end_ip, prefixlen)."""
+    nets: list[ipaddress.IPv4Network] = []
     for line in text.splitlines():
         s = line.strip()
-        if not s or s.startswith("#") or s.startswith(";"):
+        if not s or s.startswith("#") or s.lower().startswith("start"):
             continue
-        s = s.split()[0]
-        if ":" in s:
-            continue
-        try:
-            nets.append(ipaddress.IPv4Network(s, strict=False))
-        except Exception:
-            pass
+        parts = s.split()
+        if len(parts) >= 3:
+            try:
+                nets.append(ipaddress.IPv4Network(f"{parts[0]}/{parts[2]}", strict=False))
+            except ValueError:
+                pass
     return nets
 
 
-def subtract_intervals(
-    base_nets: list[ipaddress.IPv4Network],
-    exclude_nets: list[ipaddress.IPv4Network],
-) -> list[ipaddress.IPv4Network]:
-    base = list(ipaddress.collapse_addresses(base_nets))
-    excl = list(ipaddress.collapse_addresses(exclude_nets))
-    if not excl:
-        return base
-
-    e_int = [(int(n.network_address), int(n.broadcast_address)) for n in excl]
-    result = []
-    j = 0
-    for b in base:
-        b_lo, b_hi = int(b.network_address), int(b.broadcast_address)
-        while j < len(e_int) and e_int[j][1] < b_lo:
-            j += 1
-        cur_lo = b_lo
-        k = j
-        while k < len(e_int) and e_int[k][0] <= b_hi:
-            e_lo, e_hi = e_int[k]
-            if e_lo > cur_lo:
-                result.extend(
-                    ipaddress.summarize_address_range(
-                        ipaddress.IPv4Address(cur_lo),
-                        ipaddress.IPv4Address(e_lo - 1),
-                    )
-                )
-            cur_lo = max(cur_lo, e_hi + 1)
-            if cur_lo > b_hi:
-                break
-            k += 1
-        if cur_lo <= b_hi:
-            result.extend(
-                ipaddress.summarize_address_range(
-                    ipaddress.IPv4Address(cur_lo),
-                    ipaddress.IPv4Address(b_hi),
-                )
-            )
-    return list(ipaddress.collapse_addresses(result))
-
-
-def overlap_count(
-    a_nets: list[ipaddress.IPv4Network],
-    b_nets: list[ipaddress.IPv4Network],
-) -> int:
-    a_int = [(int(n.network_address), int(n.broadcast_address)) for n in a_nets]
-    b_int = [(int(n.network_address), int(n.broadcast_address)) for n in b_nets]
-    i = j = ov = 0
-    while i < len(a_int) and j < len(b_int):
-        lo = max(a_int[i][0], b_int[j][0])
-        hi = min(a_int[i][1], b_int[j][1])
-        if lo <= hi:
-            ov += hi - lo + 1
-        if a_int[i][1] < b_int[j][1]:
-            i += 1
-        else:
-            j += 1
-    return ov
-
-
-def build_tier1() -> list[ipaddress.IPv4Network]:
+def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
     """Tier 1: Critical Infrastructure, Hyperscalers & Major CDNs."""
-    nets: list[ipaddress.IPv4Network] = [
-        ipaddress.IPv4Network("17.0.0.0/8"),         # Apple
-        ipaddress.IPv4Network("1.1.1.1/32"),         # Cloudflare DNS
-        ipaddress.IPv4Network("1.0.0.1/32"),
-        ipaddress.IPv4Network("8.8.8.8/32"),         # Google DNS
-        ipaddress.IPv4Network("8.8.4.4/32"),
-        ipaddress.IPv4Network("9.9.9.9/32"),         # Quad9
-        ipaddress.IPv4Network("149.112.112.112/32"),
-        ipaddress.IPv4Network("208.67.222.222/32"),  # OpenDNS
-        ipaddress.IPv4Network("208.67.220.220/32"),
-        ipaddress.IPv4Network("76.76.2.0/24"),       # Control D
-        ipaddress.IPv4Network("45.90.28.0/24"),      # NextDNS
-        ipaddress.IPv4Network("45.90.30.0/24"),
-        *AKAMAI_CORE,
-    ]
+    nets: list[ipaddress.IPv4Network] = [*CORE_DNS_AND_APPLE, *AKAMAI_CORE]
+    ok_count = 0
 
-    # Azure, AWS, GCP, Cloudflare from jhassine/server-ip-addresses
-    jh_csv = curl_get(
-        "https://raw.githubusercontent.com/jhassine/server-ip-addresses/master/data/datacenters.csv"
-    )
-    for row in csv.DictReader(io.StringIO(jh_csv)):
-        c = (row.get("cidr") or "").strip()
-        if c and ":" not in c:
-            nets.append(ipaddress.IPv4Network(c, strict=False))
+    def record(name: str, url: str, fetched: list[ipaddress.IPv4Network]) -> None:
+        nonlocal ok_count
+        nets.extend(fetched)
+        statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(fetched)))
+        ok_count += 1
 
-    # Official AWS
-    aws = json.loads(curl_get("https://ip-ranges.amazonaws.com/ip-ranges.json"))
-    for p in aws.get("prefixes", []):
-        if "ip_prefix" in p:
-            nets.append(ipaddress.IPv4Network(p["ip_prefix"], strict=False))
-
-    # Official Google (services + GCP)
-    for url in (
-        "https://www.gstatic.com/ipranges/goog.json",
-        "https://www.gstatic.com/ipranges/cloud.json",
-    ):
-        g = json.loads(curl_get(url))
-        for p in g.get("prefixes", []):
-            if "ipv4Prefix" in p:
-                nets.append(ipaddress.IPv4Network(p["ipv4Prefix"], strict=False))
-
-    # Official Oracle Cloud (OCI)
+    # 1. jhassine/server-ip-addresses (Azure, AWS, GCP, Cloudflare, OCI)
+    url = "https://raw.githubusercontent.com/jhassine/server-ip-addresses/master/data/datacenters.csv"
     try:
-        oci = json.loads(
-            curl_get("https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json")
-        )
+        jh_csv = curl_get(url)
+        s_nets = []
+        for row in csv.DictReader(io.StringIO(jh_csv)):
+            c = (row.get("cidr") or "").strip()
+            if c and ":" not in c:
+                try:
+                    s_nets.append(ipaddress.IPv4Network(c, strict=False))
+                except ValueError:
+                    pass
+        record("jhassine_datacenters", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="jhassine_datacenters", url=url, ok=False, error=str(e)))
+        print(f"[WARN] jhassine_datacenters failed: {e}", file=sys.stderr)
+
+    # 2. Official AWS
+    url = "https://ip-ranges.amazonaws.com/ip-ranges.json"
+    try:
+        aws = json.loads(curl_get(url))
+        s_nets = [
+            ipaddress.IPv4Network(p["ip_prefix"], strict=False)
+            for p in aws.get("prefixes", [])
+            if "ip_prefix" in p
+        ]
+        record("AWS_official", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="AWS_official", url=url, ok=False, error=str(e)))
+        print(f"[WARN] AWS_official failed: {e}", file=sys.stderr)
+
+    # 3. Official Google (services + GCP)
+    for name, url in (
+        ("Google_services", "https://www.gstatic.com/ipranges/goog.json"),
+        ("Google_GCP", "https://www.gstatic.com/ipranges/cloud.json"),
+    ):
+        try:
+            g = json.loads(curl_get(url))
+            s_nets = [
+                ipaddress.IPv4Network(p["ipv4Prefix"], strict=False)
+                for p in g.get("prefixes", [])
+                if "ipv4Prefix" in p
+            ]
+            record(name, url, s_nets)
+        except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+
+    # 4. Official Oracle Cloud (OCI)
+    url = "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json"
+    try:
+        oci = json.loads(curl_get(url))
+        s_nets = []
         for reg in oci.get("regions", []):
             for c in reg.get("cidrs", []):
                 cidr = c.get("cidr", "")
                 if cidr and ":" not in cidr:
-                    nets.append(ipaddress.IPv4Network(cidr, strict=False))
+                    s_nets.append(ipaddress.IPv4Network(cidr, strict=False))
+        record("Oracle_OCI", url, s_nets)
     except Exception as e:
-        print(f"[WARN] Oracle Cloud fetch failed: {e}", file=sys.stderr)
+        statuses.append(SourceStatus(name="Oracle_OCI", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Oracle_OCI failed: {e}", file=sys.stderr)
 
-    # Official Cloudflare proxy
-    nets.extend(parse_v4(curl_get("https://www.cloudflare.com/ips-v4")))
+    # 5. Official Cloudflare
+    url = "https://www.cloudflare.com/ips-v4"
+    try:
+        s_nets = parse_v4(curl_get(url))
+        record("Cloudflare_CDN", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Cloudflare_CDN", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Cloudflare_CDN failed: {e}", file=sys.stderr)
 
-    # Official Fastly CDN
-    f_json = json.loads(curl_get("https://api.fastly.com/public-ip-list"))
-    for c in f_json.get("addresses", []):
-        if ":" not in c:
-            nets.append(ipaddress.IPv4Network(c, strict=False))
+    # 6. Official Fastly CDN
+    url = "https://api.fastly.com/public-ip-list"
+    try:
+        f_json = json.loads(curl_get(url))
+        s_nets = [
+            ipaddress.IPv4Network(c, strict=False)
+            for c in f_json.get("addresses", [])
+            if ":" not in c
+        ]
+        record("Fastly_CDN", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Fastly_CDN", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Fastly_CDN failed: {e}", file=sys.stderr)
 
-    # Official GitHub
-    gh_json = json.loads(curl_get("https://api.github.com/meta"))
-    for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
-        for c in gh_json.get(k, []):
-            if ":" not in c:
-                nets.append(ipaddress.IPv4Network(c, strict=False))
+    # 7. Official GitHub (uses GITHUB_TOKEN automatically via curl_get)
+    url = "https://api.github.com/meta"
+    try:
+        gh_json = json.loads(curl_get(url))
+        s_nets = []
+        for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
+            for c in gh_json.get(k, []):
+                if ":" not in c:
+                    s_nets.append(ipaddress.IPv4Network(c, strict=False))
+        record("GitHub_official", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="GitHub_official", url=url, ok=False, error=str(e)))
+        print(f"[WARN] GitHub_official failed: {e}", file=sys.stderr)
+
+    if ok_count < 3:
+        raise RuntimeError(f"Tier 1 quorum not met: only {ok_count} upstream sources succeeded")
 
     return subtract_intervals(nets, BOGONS)
 
 
-def build_tier3(tier1: list[ipaddress.IPv4Network]) -> list[ipaddress.IPv4Network]:
-    """Tier 3: Low Reputability / High-Risk & Bulletproof Netblocks (Block for sure)."""
+def build_tier3(
+    tier1: list[ipaddress.IPv4Network],
+    never_block: list[ipaddress.IPv4Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv4Network]:
+    """Tier 3: Low Reputability / High-Risk & Bulletproof Netblocks (Block on sight)."""
     nets: list[ipaddress.IPv4Network] = []
+    ok_count = 0
 
-    # Spamhaus DROP v4 (hijacked / cybercrime-controlled netblocks)
-    drop_raw = curl_get("https://www.spamhaus.org/drop/drop_v4.json")
-    for line in drop_raw.splitlines():
-        if not line.strip():
-            continue
-        obj = json.loads(line)
-        if "cidr" in obj:
-            nets.append(ipaddress.IPv4Network(obj["cidr"], strict=False))
+    # 1. Spamhaus DROP v4 (hijacked / cybercrime-controlled netblocks; includes legacy EDROP)
+    url = "https://www.spamhaus.org/drop/drop_v4.json"
+    try:
+        drop_raw = curl_get(url)
+        s_nets = []
+        for line in drop_raw.splitlines():
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            if "cidr" in obj:
+                s_nets.append(ipaddress.IPv4Network(obj["cidr"], strict=False))
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="Spamhaus_DROP_v4", url=url, ok=True, raw_entries=len(s_nets)))
+        ok_count += 1
+    except Exception as e:
+        statuses.append(SourceStatus(name="Spamhaus_DROP_v4", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Spamhaus_DROP_v4 failed: {e}", file=sys.stderr)
 
-    # FireHOL Level 1 (global/routable only after explicit BOGONS subtraction)
-    fh1 = curl_get(
-        "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_level1.netset"
-    )
-    nets.extend(parse_v4(fh1))
+    # 2. SANS DShield Top 20 attacking /24 subnets
+    url = "https://feeds.dshield.org/block.txt"
+    try:
+        s_nets = parse_dshield_block(curl_get(url))
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="SANS_DShield_Top20", url=url, ok=True, raw_entries=len(s_nets)))
+        ok_count += 1
+    except Exception as e:
+        statuses.append(SourceStatus(name="SANS_DShield_Top20", url=url, ok=False, error=str(e)))
+        print(f"[WARN] SANS_DShield_Top20 failed: {e}", file=sys.stderr)
 
-    return subtract_intervals(nets, BOGONS + tier1)
+    # 3. Proofpoint Emerging Threats Firewall Block IPs (Spamhaus + DShield + abuse.ch — no stale fullbogons)
+    url = "https://rules.emergingthreats.net/fwrules/emerging-Block-IPs.txt"
+    try:
+        s_nets = parse_v4(curl_get(url))
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="ET_Firewall_Block_IPs", url=url, ok=True, raw_entries=len(s_nets)))
+        ok_count += 1
+    except Exception as e:
+        statuses.append(SourceStatus(name="ET_Firewall_Block_IPs", url=url, ok=False, error=str(e)))
+        print(f"[WARN] ET_Firewall_Block_IPs failed: {e}", file=sys.stderr)
+
+    if ok_count < 1:
+        raise RuntimeError("Tier 3 quorum not met: 0 upstream sources succeeded")
+
+    # Guardrail: reject overly broad prefixes (< /16) from Tier 3 block-on-sight list
+    nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="dc_tier3_low_reputability")
+    return subtract_intervals(nets, BOGONS + tier1 + never_block)
 
 
 def build_tier2(
     tier1: list[ipaddress.IPv4Network],
     tier3: list[ipaddress.IPv4Network],
+    never_block: list[ipaddress.IPv4Network],
+    statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
     """Tier 2: Medium Credibility / General & Questionable Datacenters (VPS/Bare-Metal)."""
     nets: list[ipaddress.IPv4Network] = []
+    ok_count = 0
 
-    nets.extend(
-        parse_v4(
-            curl_get(
-                "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt"
-            )
-        )
-    )
-    nets.extend(
-        parse_v4(
-            curl_get(
-                "https://raw.githubusercontent.com/NazgulCoder/IPLists/main/output/vpn-ipv4.txt"
-            )
-        )
-    )
+    url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt"
+    try:
+        s_nets = parse_v4(curl_get(url))
+        nets.extend(s_nets)
+        statuses.append(SourceStatus(name="X4BNet_datacenter", url=url, ok=True, raw_entries=len(s_nets)))
+        ok_count += 1
+    except Exception as e:
+        statuses.append(SourceStatus(name="X4BNet_datacenter", url=url, ok=False, error=str(e)))
+        print(f"[WARN] X4BNet_datacenter failed: {e}", file=sys.stderr)
 
-    return subtract_intervals(nets, BOGONS + tier1 + tier3)
+    if ok_count < 1:
+        raise RuntimeError("Tier 2 quorum not met: X4BNet_datacenter failed")
 
-
-def write_list(path: str, nets: list[ipaddress.IPv4Network]) -> None:
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        for n in nets:
-            f.write(f"{n}\n")
+    # Guardrail: reject overly broad prefixes (< /13) to avoid massive ISP/legacy blocks
+    nets, _ = filter_max_prefix(nets, min_prefixlen=13, label="dc_tier2_medium_questionable")
+    return subtract_intervals(nets, BOGONS + tier1 + tier3 + never_block)
 
 
 def main() -> None:
-    out_dir = sys.argv[1] if len(sys.argv) > 1 else "."
+    parser = argparse.ArgumentParser(description="Build 3-tier datacenter IPv4 lists.")
+    parser.add_argument("out_dir", nargs="?", default="lists", help="Output directory")
+    parser.add_argument("--report-dir", default="", help="Optional directory to write source status JSON")
+    args = parser.parse_args()
 
-    tier1 = build_tier1()
-    tier3 = build_tier3(tier1)
-    tier2 = build_tier2(tier1, tier3)
+    never_block = load_overrides("never_block.txt")
+    statuses: list[SourceStatus] = []
+
+    tier1 = build_tier1(statuses)
+    tier3 = build_tier3(tier1, never_block, statuses)
+    tier2 = build_tier2(tier1, tier3, never_block, statuses)
 
     paths = {
         "Tier 1 (High Credibility / Critical Infra)": (
-            os.path.join(out_dir, "dc_tier1_high_credibility.txt"),
+            os.path.join(args.out_dir, "dc_tier1_high_credibility.txt"),
             tier1,
         ),
         "Tier 2 (Medium / Questionable Datacenters)": (
-            os.path.join(out_dir, "dc_tier2_medium_questionable.txt"),
+            os.path.join(args.out_dir, "dc_tier2_medium_questionable.txt"),
             tier2,
         ),
         "Tier 3 (Low Reputability / High-Risk Block)": (
-            os.path.join(out_dir, "dc_tier3_low_reputability.txt"),
+            os.path.join(args.out_dir, "dc_tier3_low_reputability.txt"),
             tier3,
         ),
     }
 
     print("=== 3-TIER DATACENTER LISTS SUMMARY ===")
     for label, (path, nets) in paths.items():
-        write_list(path, nets)
+        if not nets:
+            raise RuntimeError(f"Refusing to write empty list: {path}")
+        atomic_write_list(path, nets)
         ips = sum(n.num_addresses for n in nets)
         size_kb = os.path.getsize(path) / 1024
         largest = sorted(nets, key=lambda n: n.num_addresses, reverse=True)[:3]
@@ -322,6 +317,9 @@ def main() -> None:
     print(f"  Tier 1 <-> Tier 2 overlap: {overlap_count(tier1, tier2):,} IPs")
     print(f"  Tier 1 <-> Tier 3 overlap: {overlap_count(tier1, tier3):,} IPs")
     print(f"  Tier 2 <-> Tier 3 overlap: {overlap_count(tier2, tier3):,} IPs")
+
+    if args.report_dir:
+        save_source_report(args.report_dir, "datacenter_tiers", statuses)
 
 
 if __name__ == "__main__":

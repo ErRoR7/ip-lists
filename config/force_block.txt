@@ -1,0 +1,5 @@
+# config/force_block.txt
+# Permanent user-managed IPv4 denylist.
+# Any IP or CIDR listed here is merged into malware_threats_ipv4.txt and
+# block_high_confidence_ipv4.txt (still respecting BOGONS and never_block.txt).
+# One IPv4 address or CIDR per line. Comments (#) and blank lines are ignored.

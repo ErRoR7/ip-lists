@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""
+scripts/run_all.py
+End-to-end pipeline orchestrator for ErRoR7/ip-lists:
+  1. Stages all list builds into a temporary build directory so failed or
+     poisoned builds can NEVER overwrite production lists in lists/.
+  2. Runs builders in strict dependency order.
+  3. Runs validate_and_score.py with circuit breakers & promotes only
+     validated lists into lists/.
+  4. Dynamically updates README.md from lists/manifest.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def run_step(label: str, cmd: list[str], allow_fail: bool = False) -> bool:
+    print(f"\n{'=' * 60}\n>>> {label}\n{'=' * 60}", flush=True)
+    res = subprocess.run(cmd)
+    if res.returncode != 0:
+        msg = f"[{'WARN' if allow_fail else 'ERROR'}] Step failed ({res.returncode}): {label}"
+        print(msg, file=sys.stderr, flush=True)
+        if not allow_fail:
+            sys.exit(res.returncode)
+        return False
+    return True
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run full ip-lists build, validation, scorecard, and README pipeline.")
+    parser.add_argument("--target", default="lists", help="Target directory for published lists")
+    parser.add_argument("--skip-residential", action="store_true", help="Skip rebuilding residential proxy lists (reuse existing)")
+    parser.add_argument("--no-live-probes", action="store_true", help="Disable live DNS probes in scorecard")
+    parser.add_argument("--no-delta", action="store_true", help="Disable delta circuit breakers (e.g., initial migration)")
+    args = parser.parse_args()
+
+    py = sys.executable
+    scripts_dir = os.path.dirname(os.path.abspath(__file__))
+
+    with tempfile.TemporaryDirectory(prefix="ip-lists-build-") as tmp:
+        staging = os.path.join(tmp, "lists")
+        reports = os.path.join(tmp, "reports")
+        os.makedirs(staging, exist_ok=True)
+        os.makedirs(reports, exist_ok=True)
+
+        # Seed staging with existing lists so downstream steps still have fallback inputs
+        # if a single upstream builder fails.
+        if os.path.isdir(args.target):
+            for fname in os.listdir(args.target):
+                if fname.endswith(".txt"):
+                    shutil.copy2(os.path.join(args.target, fname), os.path.join(staging, fname))
+
+        # 1. Datacenter Tiers (Tier 1, 2, 3)
+        run_step(
+            "Build 3-tier datacenter lists",
+            [py, os.path.join(scripts_dir, "build_datacenter_tiers.py"), staging, "--report-dir", reports],
+            allow_fail=True,
+        )
+
+        # 2. Tor Exit Nodes
+        run_step(
+            "Build Tor exit node list",
+            [py, os.path.join(scripts_dir, "build_tor_exit_list.py"), os.path.join(staging, "tor_exit_nodes_ipv4.txt"), "--report-dir", reports],
+            allow_fail=True,
+        )
+
+        # 3. Good Bots, AI Bots, Malware Threats, Bad Bots
+        run_step(
+            "Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists",
+            [py, os.path.join(scripts_dir, "build_threat_and_bot_lists.py"), staging, "--report-dir", reports],
+            allow_fail=True,
+        )
+
+        # 4. Pure VPNs (depends on Tier 1, Tor, Good/AI Bots)
+        run_step(
+            "Build Pure-VPN list (with Cloudflare WARP)",
+            [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
+            allow_fail=True,
+        )
+
+        # 5. Specialized Lists (iCloud Private Relay, Internet Scanners)
+        run_step(
+            "Build iCloud Private Relay & Internet Scanners lists",
+            [py, os.path.join(scripts_dir, "build_special_lists.py"), staging, "--report-dir", reports],
+            allow_fail=True,
+        )
+
+        # 6. Final Tier 2 hygiene pass & High-Confidence Combined Preset
+        run_step(
+            "Run Tier 2 hygiene pass & build High-Confidence preset",
+            [py, os.path.join(scripts_dir, "build_presets.py"), staging],
+            allow_fail=True,
+        )
+
+        # 7. Residential Proxies (optional skip on non-daily runs to limit git history bloat)
+        if not args.skip_residential:
+            run_step(
+                "Build Residential Proxy lists (Full + Top 100k EDL)",
+                [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--report-dir", reports],
+                allow_fail=True,
+            )
+        else:
+            print("\n>>> Skipping residential proxy rebuild (--skip-residential); reusing existing lists.")
+
+        # 8. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
+        val_cmd = [
+            py,
+            os.path.join(scripts_dir, "validate_and_score.py"),
+            "--staging",
+            staging,
+            "--target",
+            args.target,
+            "--report-dir",
+            reports,
+            "--promote",
+        ]
+        if not args.no_live_probes:
+            val_cmd.append("--live-probes")
+        if args.no_delta:
+            val_cmd.append("--no-delta")
+        run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
+
+        # 9. Dynamically update README.md
+        run_step(
+            "Update README.md from manifest.json",
+            [py, os.path.join(scripts_dir, "update_readme.py"), "--manifest", os.path.join(args.target, "manifest.json")],
+        )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,214 +1,175 @@
 #!/usr/bin/env python3
 """
 build_threat_and_bot_lists.py
-Builds three mutually exclusive, pre-collapsed, pure-IPv4 firewall/EDL lists:
+Builds four mutually exclusive, pre-collapsed, pure-IPv4 firewall/EDL lists:
 
   1. good_bots_ipv4.txt (Allowlist / WAF Bypass):
-     Official vendor-published IPv4 ranges for Googlebot, Google Special Crawlers,
-     Google User-Triggered Fetchers, Bingbot, Applebot, OpenAI (GPTBot,
-     OAI-SearchBot, ChatGPT-User), PerplexityBot, UptimeRobot, and Ahrefs.
+     Official vendor-published IPv4 ranges for search engines & monitoring:
+     Googlebot, Google Special Crawlers, Google User-Triggered Fetchers,
+     Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot.
 
-  2. malware_threats_ipv4.txt (Block on Sight — Inbound & Outbound):
+  2. ai_bots_ipv4.txt (AI Crawlers & User-Triggered AI Fetchers):
+     Official vendor-published IPv4 ranges for OpenAI (GPTBot, OAI-SearchBot,
+     ChatGPT-User), Anthropic (ClaudeBot / Claude-User), PerplexityBot, and
+     Mistral — separated from good_bots_ipv4.txt so teams can allowlist search
+     engines while independently governing AI crawlers.
+
+  3. malware_threats_ipv4.txt (Block on Sight — Inbound & Outbound):
      High-confidence C2, botnet, and active malicious host feeds:
-     abuse.ch Feodo Tracker, abuse.ch SSLBL, Emerging Threats Compromised IPs,
-     CINS Army, Blocklist.de, GreenSnow, Binary Defense, and stamparm/ipsum L3+.
-     Subtracts Good Bots, Cloudflare/Fastly/Apple/Public DNS, and Bogons.
+     abuse.ch SSLBL, Emerging Threats Compromised IPs, SANS DShield Top 20,
+     CINS Army, Blocklist.de, GreenSnow, Binary Defense, stamparm/ipsum L3+,
+     optional abuse.ch Feodo Tracker, and config/force_block.txt.
+     Subtracts Good Bots, AI Bots, CDN/Core Infra guard (Cloudflare, Fastly,
+     Akamai, GitHub, Apple, Public DNS), config/never_block.txt, and Bogons.
 
-  3. bad_bots_ipv4.txt (Block / Challenge Inbound):
+  4. bad_bots_ipv4.txt (Block / Challenge Inbound):
      Automated web attackers, spam/form-stuffing bots, scrapers, and bot farms:
      FireHOL webserver, FireHOL abusers (1d), StopForumSpam (7d), BotScout (7d),
-     CleanTalk (7d), and Avastel 5-day proxy bot blocklist (confidence 1.0).
-     Strictly deduped against Good Bots, Tier 1 Critical Infra, Malware Threats,
-     and Bogons.
-
-Guarantees:
-  - 0% overlap between Good Bots, Malware Threats, and Bad Bots.
-  - 0% internal CIDR bloat (maximally collapsed, strictly sorted).
-  - 0 bogons / RFC1918 / multicast / reserved (224.0.0.0/3).
-  - Pure IPv4 CIDR format (no comments/blank lines).
+     CleanTalk (7d), and Avastel 5-day proxy bot blocklist (confidence >= 0.9).
+     Strictly deduped against Good Bots, AI Bots, Tier 1 Critical Infra,
+     Malware Threats, config/never_block.txt, and Bogons.
 """
 
+from __future__ import annotations
+
+import argparse
 import ipaddress
 import json
 import os
-import subprocess
 import sys
 
-UA = (
-    "Mozilla/5.0 (compatible; Google-Agent; "
-    "+https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib.iputils import (
+    BOGONS,
+    TOTAL_IPV4,
+    SourceStatus,
+    atomic_write_list,
+    curl_get,
+    fetch_cdn_and_infra_guard,
+    filter_max_prefix,
+    load_list_file,
+    load_overrides,
+    overlap_count,
+    parse_v4,
+    save_source_report,
+    subtract_intervals,
 )
-TOTAL_IPV4 = 2**32
-
-BOGONS = [
-    ipaddress.IPv4Network("0.0.0.0/8"),
-    ipaddress.IPv4Network("10.0.0.0/8"),
-    ipaddress.IPv4Network("100.64.0.0/10"),
-    ipaddress.IPv4Network("127.0.0.0/8"),
-    ipaddress.IPv4Network("169.254.0.0/16"),
-    ipaddress.IPv4Network("172.16.0.0/12"),
-    ipaddress.IPv4Network("192.0.0.0/24"),
-    ipaddress.IPv4Network("192.0.2.0/24"),
-    ipaddress.IPv4Network("192.168.0.0/16"),
-    ipaddress.IPv4Network("198.18.0.0/15"),
-    ipaddress.IPv4Network("198.51.100.0/24"),
-    ipaddress.IPv4Network("203.0.113.0/24"),
-    ipaddress.IPv4Network("224.0.0.0/3"),
-]
-
-CORE_DNS_AND_APPLE = [
-    ipaddress.IPv4Network("17.0.0.0/8"),
-    ipaddress.IPv4Network("1.1.1.1/32"),
-    ipaddress.IPv4Network("1.0.0.1/32"),
-    ipaddress.IPv4Network("8.8.8.8/32"),
-    ipaddress.IPv4Network("8.8.4.4/32"),
-    ipaddress.IPv4Network("9.9.9.9/32"),
-    ipaddress.IPv4Network("149.112.112.112/32"),
-    ipaddress.IPv4Network("208.67.222.222/32"),
-    ipaddress.IPv4Network("208.67.220.220/32"),
-    ipaddress.IPv4Network("76.76.2.0/24"),
-    ipaddress.IPv4Network("45.90.28.0/24"),
-    ipaddress.IPv4Network("45.90.30.0/24"),
-]
 
 
-def curl_get(url: str, timeout: int = 30) -> str:
-    cmd = ["curl", "-fsSL", "--retry", "2", "-A", UA, url]
-    return subprocess.check_output(cmd, timeout=timeout).decode("utf-8", errors="replace")
-
-
-def parse_plain_v4(text: str, sep: str | None = None) -> list[ipaddress.IPv4Network]:
-    nets = []
-    for line in text.splitlines():
-        s = line.strip()
-        if not s or s.startswith("#") or s.startswith(";"):
-            continue
-        tok = s.split(sep, 1)[0].strip() if sep else s.split()[0]
-        if ":" in tok:
-            continue
-        try:
-            nets.append(ipaddress.IPv4Network(tok, strict=False))
-        except Exception:
-            pass
-    return nets
-
-
-def parse_json_prefixes(url: str) -> list[ipaddress.IPv4Network]:
-    data = json.loads(curl_get(url))
-    nets = []
-    # Standard Google/Bing/Apple/OpenAI/Perplexity format: {"prefixes": [{"ipv4Prefix": "..."}]}
-    for p in data.get("prefixes", []):
-        c = p.get("ipv4Prefix") or p.get("ip_prefix")
-        if c and ":" not in c:
-            nets.append(ipaddress.IPv4Network(c, strict=False))
-    # Ahrefs format: {"ips": [{"ip_address": "..."}]}
-    for p in data.get("ips", []):
-        c = p.get("ip_address")
-        if c and ":" not in c:
-            nets.append(ipaddress.IPv4Network(c, strict=False))
-    return nets
-
-
-def subtract_intervals(
-    base_nets: list[ipaddress.IPv4Network],
-    exclude_nets: list[ipaddress.IPv4Network],
-) -> list[ipaddress.IPv4Network]:
-    base = list(ipaddress.collapse_addresses(base_nets))
-    excl = list(ipaddress.collapse_addresses(exclude_nets))
-    if not excl:
-        return base
-
-    e_int = [(int(n.network_address), int(n.broadcast_address)) for n in excl]
-    result = []
-    j = 0
-    for b in base:
-        b_lo, b_hi = int(b.network_address), int(b.broadcast_address)
-        while j < len(e_int) and e_int[j][1] < b_lo:
-            j += 1
-        cur_lo = b_lo
-        k = j
-        while k < len(e_int) and e_int[k][0] <= b_hi:
-            e_lo, e_hi = e_int[k]
-            if e_lo > cur_lo:
-                result.extend(
-                    ipaddress.summarize_address_range(
-                        ipaddress.IPv4Address(cur_lo),
-                        ipaddress.IPv4Address(e_lo - 1),
-                    )
-                )
-            cur_lo = max(cur_lo, e_hi + 1)
-            if cur_lo > b_hi:
-                break
-            k += 1
-        if cur_lo <= b_hi:
-            result.extend(
-                ipaddress.summarize_address_range(
-                    ipaddress.IPv4Address(cur_lo),
-                    ipaddress.IPv4Address(b_hi),
-                )
-            )
-    return list(ipaddress.collapse_addresses(result))
-
-
-def overlap_count(
-    a_nets: list[ipaddress.IPv4Network],
-    b_nets: list[ipaddress.IPv4Network],
-) -> int:
-    a_int = [(int(n.network_address), int(n.broadcast_address)) for n in a_nets]
-    b_int = [(int(n.network_address), int(n.broadcast_address)) for n in b_nets]
-    i = j = ov = 0
-    while i < len(a_int) and j < len(b_int):
-        lo = max(a_int[i][0], b_int[j][0])
-        hi = min(a_int[i][1], b_int[j][1])
-        if lo <= hi:
-            ov += hi - lo + 1
-        if a_int[i][1] < b_int[j][1]:
-            i += 1
-        else:
-            j += 1
-    return ov
-
-
-def build_good_bots() -> list[ipaddress.IPv4Network]:
+def parse_json_prefixes(raw: str) -> list[ipaddress.IPv4Network]:
+    data = json.loads(raw)
     nets: list[ipaddress.IPv4Network] = []
+    # Standard Google/Bing/Apple/OpenAI/Anthropic/Perplexity/DuckDuckGo/Mistral format
+    for p in data.get("prefixes", []):
+        if isinstance(p, str):
+            c = p
+        elif isinstance(p, dict):
+            c = p.get("ipv4Prefix") or p.get("ip_prefix") or p.get("cidr")
+        else:
+            c = None
+        if c and ":" not in c:
+            try:
+                nets.append(ipaddress.IPv4Network(c, strict=False))
+            except ValueError:
+                pass
+    # Ahrefs format: {"ips": [{"ip_address": "..."}]} or list of strings
+    for p in data.get("ips", []):
+        c = p if isinstance(p, str) else (p.get("ip_address") if isinstance(p, dict) else None)
+        if c and ":" not in c:
+            try:
+                nets.append(ipaddress.IPv4Network(c, strict=False))
+            except ValueError:
+                pass
+    return nets
+
+
+def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
+    nets: list[ipaddress.IPv4Network] = []
+    ok_count = 0
     json_sources = [
         ("Googlebot", "https://developers.google.com/static/search/apis/ipranges/googlebot.json"),
         ("Google_Special", "https://developers.google.com/static/search/apis/ipranges/special-crawlers.json"),
         ("Google_UTF", "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers.json"),
         ("Bingbot", "https://www.bing.com/toolbox/bingbot.json"),
         ("Applebot", "https://search.developer.apple.com/applebot.json"),
-        ("OpenAI_GPTBot", "https://openai.com/gptbot.json"),
-        ("OpenAI_SearchBot", "https://openai.com/searchbot.json"),
-        ("OpenAI_ChatGPT", "https://openai.com/chatgpt-user.json"),
-        ("PerplexityBot", "https://www.perplexity.ai/perplexitybot.json"),
+        ("DuckDuckBot", "https://duckduckgo.com/duckduckbot.json"),
         ("Ahrefs", "https://api.ahrefs.com/v3/public/crawler-ip-ranges"),
     ]
     print("=== GOOD BOT SOURCES ===")
     for name, url in json_sources:
         try:
-            s_nets = parse_json_prefixes(url)
+            s_nets = parse_json_prefixes(curl_get(url))
+            # Reject abnormally broad prefixes (< /17) in bot allowlists
+            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
             nets.extend(s_nets)
+            ok_count += 1
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
         except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"  [WARN] {name} failed: {e}", file=sys.stderr)
 
+    url = "https://uptimerobot.com/inc/files/ips/IPv4.txt"
     try:
-        ur = parse_plain_v4(curl_get("https://uptimerobot.com/inc/files/ips/IPv4.txt"))
+        ur = parse_v4(curl_get(url))
         nets.extend(ur)
+        ok_count += 1
+        statuses.append(SourceStatus(name="UptimeRobot", url=url, ok=True, raw_entries=len(ur)))
         print(f"  {'UptimeRobot':20}: {len(ur):4,} CIDRs ({sum(n.num_addresses for n in ur):,} IPs)")
     except Exception as e:
+        statuses.append(SourceStatus(name="UptimeRobot", url=url, ok=False, error=str(e)))
         print(f"  [WARN] UptimeRobot failed: {e}", file=sys.stderr)
+
+    if ok_count < 2:
+        raise RuntimeError(f"Good Bots quorum not met: only {ok_count} sources succeeded")
 
     return subtract_intervals(nets, BOGONS)
 
 
-def build_malware_threats(
+def build_ai_bots(
     good_bots: list[ipaddress.IPv4Network],
-    cdn_guard: list[ipaddress.IPv4Network],
+    statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
+    ok_count = 0
+    json_sources = [
+        ("OpenAI_GPTBot", "https://openai.com/gptbot.json"),
+        ("OpenAI_SearchBot", "https://openai.com/searchbot.json"),
+        ("OpenAI_ChatGPT", "https://openai.com/chatgpt-user.json"),
+        ("Anthropic_ClaudeBot", "https://claude.com/crawling/bots.json"),
+        ("PerplexityBot", "https://www.perplexity.ai/perplexitybot.json"),
+        ("Mistral_AI", "https://mistral.ai/mistralai-user-ips.json"),
+    ]
+    print("\n=== AI BOT SOURCES ===")
+    for name, url in json_sources:
+        try:
+            s_nets = parse_json_prefixes(curl_get(url))
+            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
+            nets.extend(s_nets)
+            ok_count += 1
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            print(f"  {name:20}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
+        except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+            print(f"  [WARN] {name} failed: {e}", file=sys.stderr)
+
+    if ok_count < 1:
+        raise RuntimeError("AI Bots quorum not met: 0 sources succeeded")
+
+    return subtract_intervals(nets, BOGONS + good_bots)
+
+
+def build_malware_threats(
+    good_bots: list[ipaddress.IPv4Network],
+    ai_bots: list[ipaddress.IPv4Network],
+    cdn_guard: list[ipaddress.IPv4Network],
+    never_block: list[ipaddress.IPv4Network],
+    force_block: list[ipaddress.IPv4Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv4Network]:
+    nets: list[ipaddress.IPv4Network] = list(force_block)
+    ok_count = 0
     sources = [
-        ("abuse.ch_Feodo", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"),
         ("abuse.ch_SSLBL", "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt"),
         ("ET_Compromised", "https://rules.emergingthreats.net/blockrules/compromised-ips.txt"),
         ("CINS_Army", "https://cinsscore.com/list/ci-badguys.txt"),
@@ -216,25 +177,38 @@ def build_malware_threats(
         ("GreenSnow", "https://blocklist.greensnow.co/greensnow.txt"),
         ("BinaryDefense", "https://www.binarydefense.com/banlist.txt"),
         ("IPsum_Level3+", "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"),
+        ("abuse.ch_Feodo", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"),
     ]
     print("\n=== MALWARE / THREAT SOURCES ===")
     for name, url in sources:
         try:
-            s_nets = parse_plain_v4(curl_get(url))
+            s_nets = parse_v4(curl_get(url))
+            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=20, label=name)
             nets.extend(s_nets)
+            ok_count += 1
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):6,} raw entries")
         except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"  [WARN] {name} failed: {e}", file=sys.stderr)
 
-    return subtract_intervals(nets, BOGONS + CORE_DNS_AND_APPLE + cdn_guard + good_bots)
+    if ok_count < 2:
+        raise RuntimeError(f"Malware Threats quorum not met: only {ok_count} sources succeeded")
+
+    return subtract_intervals(nets, BOGONS + cdn_guard + good_bots + ai_bots + never_block)
 
 
 def build_bad_bots(
     good_bots: list[ipaddress.IPv4Network],
+    ai_bots: list[ipaddress.IPv4Network],
     malware: list[ipaddress.IPv4Network],
     tier1_infra: list[ipaddress.IPv4Network],
+    cdn_guard: list[ipaddress.IPv4Network],
+    never_block: list[ipaddress.IPv4Network],
+    statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
+    ok_count = 0
     plain_sources = [
         ("FireHOL_webserver", "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_webserver.netset"),
         ("FireHOL_abusers_1d", "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_abusers_1d.netset"),
@@ -245,17 +219,20 @@ def build_bad_bots(
     print("\n=== BAD BOT / SCRAPER SOURCES ===")
     for name, url in plain_sources:
         try:
-            s_nets = parse_plain_v4(curl_get(url))
+            s_nets = parse_v4(curl_get(url))
+            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=19, label=name)
             nets.extend(s_nets)
+            ok_count += 1
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):6,} raw entries")
         except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"  [WARN] {name} failed: {e}", file=sys.stderr)
 
-    # Avastel 5-day proxy bot blocklist (semicolon-delimited, confidence == 1.0)
+    # Avastel 5-day proxy bot blocklist (semicolon-delimited, confidence >= 0.9)
+    url = "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-blocklist-5days.txt"
     try:
-        av_txt = curl_get(
-            "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-blocklist-5days.txt"
-        )
+        av_txt = curl_get(url)
         av_nets = []
         for line in av_txt.splitlines():
             s = line.strip()
@@ -267,48 +244,56 @@ def build_bad_bots(
                     conf = float(parts[2].strip())
                     if conf >= 0.9:
                         av_nets.append(ipaddress.IPv4Network(parts[0].strip(), strict=False))
-                except Exception:
+                except ValueError:
                     pass
         nets.extend(av_nets)
+        ok_count += 1
+        statuses.append(SourceStatus(name="Avastel_5d_bots", url=url, ok=True, raw_entries=len(av_nets)))
         print(f"  {'Avastel_5d_bots':20}: {len(av_nets):6,} CIDRs ({sum(n.num_addresses for n in av_nets):,} IPs)")
     except Exception as e:
+        statuses.append(SourceStatus(name="Avastel_5d_bots", url=url, ok=False, error=str(e)))
         print(f"  [WARN] Avastel 5d failed: {e}", file=sys.stderr)
 
-    return subtract_intervals(nets, BOGONS + CORE_DNS_AND_APPLE + tier1_infra + good_bots + malware)
+    if ok_count < 2:
+        raise RuntimeError(f"Bad Bots quorum not met: only {ok_count} sources succeeded")
 
-
-def write_list(path: str, nets: list[ipaddress.IPv4Network]) -> None:
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        for n in nets:
-            f.write(f"{n}\n")
+    return subtract_intervals(
+        nets,
+        BOGONS + cdn_guard + tier1_infra + good_bots + ai_bots + malware + never_block,
+    )
 
 
 def main() -> None:
-    out_dir = sys.argv[1] if len(sys.argv) > 1 else "."
+    parser = argparse.ArgumentParser(description="Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists.")
+    parser.add_argument("out_dir", nargs="?", default="lists")
+    parser.add_argument("--report-dir", default="")
+    args = parser.parse_args()
 
-    # Shared CDN safety guard (Cloudflare + Fastly)
-    cdn_guard = parse_plain_v4(curl_get("https://www.cloudflare.com/ips-v4"))
-    f_json = json.loads(curl_get("https://api.fastly.com/public-ip-list"))
-    cdn_guard.extend(ipaddress.IPv4Network(c) for c in f_json.get("addresses", []) if ":" not in c)
+    never_block = load_overrides("never_block.txt")
+    force_block = load_overrides("force_block.txt")
+    statuses: list[SourceStatus] = []
 
-    # Load Tier 1 Critical Infra if present
-    tier1_path = os.path.join(out_dir, "dc_tier1_high_credibility.txt")
-    tier1_infra = parse_plain_v4(open(tier1_path).read()) if os.path.exists(tier1_path) else cdn_guard
+    cdn_guard = fetch_cdn_and_infra_guard()
+    tier1_path = os.path.join(args.out_dir, "dc_tier1_high_credibility.txt")
+    tier1_infra = load_list_file(tier1_path) or cdn_guard
 
-    good_bots = build_good_bots()
-    malware = build_malware_threats(good_bots, cdn_guard)
-    bad_bots = build_bad_bots(good_bots, malware, tier1_infra)
+    good_bots = build_good_bots(statuses)
+    ai_bots = build_ai_bots(good_bots, statuses)
+    malware = build_malware_threats(good_bots, ai_bots, cdn_guard, never_block, force_block, statuses)
+    bad_bots = build_bad_bots(good_bots, ai_bots, malware, tier1_infra, cdn_guard, never_block, statuses)
 
     outputs = [
-        ("Good Bots (Allowlist)", os.path.join(out_dir, "good_bots_ipv4.txt"), good_bots),
-        ("Malware & Active Threats (Block)", os.path.join(out_dir, "malware_threats_ipv4.txt"), malware),
-        ("Known Bad Bots & Scrapers (Block/Challenge)", os.path.join(out_dir, "bad_bots_ipv4.txt"), bad_bots),
+        ("Good Bots (Allowlist)", os.path.join(args.out_dir, "good_bots_ipv4.txt"), good_bots),
+        ("AI Bots & Crawlers (Allow/Govern)", os.path.join(args.out_dir, "ai_bots_ipv4.txt"), ai_bots),
+        ("Malware & Active Threats (Block)", os.path.join(args.out_dir, "malware_threats_ipv4.txt"), malware),
+        ("Known Bad Bots & Scrapers (Block/Challenge)", os.path.join(args.out_dir, "bad_bots_ipv4.txt"), bad_bots),
     ]
 
     print("\n=== FINAL LISTS SUMMARY ===")
     for label, path, nets in outputs:
-        write_list(path, nets)
+        if not nets:
+            raise RuntimeError(f"Refusing to write empty list: {path}")
+        atomic_write_list(path, nets)
         ips = sum(n.num_addresses for n in nets)
         print(f"\n{label}")
         print(f"  File:         {os.path.basename(path)} ({os.path.getsize(path) / 1024:,.1f} KB)")
@@ -317,9 +302,14 @@ def main() -> None:
         print(f"  IPs / entry:  {ips / len(nets):,.1f}")
 
     print("\n=== MUTUAL EXCLUSIVITY CHECK ===")
-    print(f"  Good Bots <-> Malware: {overlap_count(good_bots, malware):,} IPs")
-    print(f"  Good Bots <-> Bad Bots:{overlap_count(good_bots, bad_bots):,} IPs")
-    print(f"  Malware   <-> Bad Bots:{overlap_count(malware, bad_bots):,} IPs")
+    print(f"  Good Bots <-> AI Bots:  {overlap_count(good_bots, ai_bots):,} IPs")
+    print(f"  Good Bots <-> Malware:  {overlap_count(good_bots, malware):,} IPs")
+    print(f"  Good Bots <-> Bad Bots: {overlap_count(good_bots, bad_bots):,} IPs")
+    print(f"  AI Bots   <-> Malware:  {overlap_count(ai_bots, malware):,} IPs")
+    print(f"  Malware   <-> Bad Bots: {overlap_count(malware, bad_bots):,} IPs")
+
+    if args.report_dir:
+        save_source_report(args.report_dir, "threat_and_bot_lists", statuses)
 
 
 if __name__ == "__main__":
