@@ -258,6 +258,41 @@
     /* Scorecard */
     .score-cols { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
     @media (max-width: 860px) { .score-cols { grid-template-columns: 1fr; } }
+
+    /* External IP Context & SOC Pivots */
+    .ext-card {
+      margin-top: 10px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg); overflow: hidden;
+    }
+    .ext-head {
+      padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 12px;
+    }
+    .ext-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 1px; background: var(--border);
+    }
+    @media (max-width: 900px) { .ext-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .ext-grid { grid-template-columns: 1fr; } }
+    .ext-cell { background: var(--bg); padding: 10px 12px; min-width: 0; }
+    .ext-label {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); margin-bottom: 3px;
+    }
+    .ext-val {
+      font-size: 12.5px; font-weight: 600; color: var(--text);
+      word-break: break-word;
+    }
+    .ext-sub {
+      font-size: 11px; color: var(--muted); margin-top: 2px;
+      word-break: break-word;
+    }
+    .pivot-bar {
+      padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      font-size: 11.5px; color: var(--muted);
+    }
     .vpn-row {
       display: grid; grid-template-columns: 105px 1fr 88px; align-items: center;
       gap: 10px; margin-bottom: 7px; font-size: 12.5px;
@@ -1243,6 +1278,8 @@ async function runIpLookup() {
 
     statusEl.textContent = `Checked ${keys.length} ${fam.toUpperCase()} lists in ${ms} ms${(!parsed.isV6 && !includeFullRes) ? " (excluding full 7.3 MB residential list)" : ""}.`;
     resEl.style.display = "block";
+    const baseIp = parsed.isV6 ? fmtIPv6(parsed.start) : fmtIPv4(parsed.start);
+    const extShell = renderExternalContextShell(baseIp, parsed.isCidr);
 
     if (matches.length === 0) {
       const resHint = (!parsed.isV6 && !includeFullRes)
@@ -1255,7 +1292,7 @@ async function runIpLookup() {
           <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" onclick="copyText('${deepLink}', this)">Copy Link</button></div>
-      </div>${renderDeepLinkTip(deepLink)}`;
+      </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     } else {
       const topPosture = matches[0].info.posture;
       const verdictMap = {
@@ -1288,13 +1325,205 @@ async function runIpLookup() {
           <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR &amp; IP Range</th><th>Recommended Action</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-      </div>${renderDeepLinkTip(deepLink)}`;
+      </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     }
+    loadExternalContext(baseIp, parsed.start, parsed.isV6);
   } catch (err) {
     statusEl.textContent = `Lookup error: ${err.message}`;
   } finally {
     btn.disabled = false;
   }
+}
+
+// --- External IP Context & SOC Pivot Links ---
+let EXT_LOOKUP_SEQ = 0;
+const EXT_CONTEXT_CACHE = new Map();
+
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function buildPtrDomain(ipInt, isV6) {
+  if (!isV6) {
+    return [
+      Number((ipInt >> 24n) & 255n),
+      Number((ipInt >> 16n) & 255n),
+      Number((ipInt >> 8n) & 255n),
+      Number(ipInt & 255n),
+    ].reverse().join(".") + ".in-addr.arpa";
+  }
+  return ipInt.toString(16).padStart(32, "0").split("").reverse().join(".") + ".ip6.arpa";
+}
+
+async function fetchJsonTimeout(url, timeoutMs = 4500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { signal: ctrl.signal });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extractRdapAbuse(entities) {
+  if (!Array.isArray(entities)) return null;
+  for (const ent of entities) {
+    const roles = Array.isArray(ent.roles) ? ent.roles : [];
+    if (roles.includes("abuse") && Array.isArray(ent.vcardArray) && Array.isArray(ent.vcardArray[1])) {
+      for (const item of ent.vcardArray[1]) {
+        if (Array.isArray(item) && item[0] === "email" && item[3]) return String(item[3]);
+      }
+    }
+    const nested = extractRdapAbuse(ent.entities);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function renderPivotLinks(ipStr) {
+  const enc = encodeURIComponent(ipStr);
+  const pivots = [
+    { name: "VirusTotal", url: `https://www.virustotal.com/gui/ip-address/${enc}` },
+    { name: "AbuseIPDB",  url: `https://www.abuseipdb.com/check/${enc}` },
+    { name: "GreyNoise",  url: `https://viz.greynoise.io/ip/${enc}` },
+    { name: "Shodan",     url: `https://www.shodan.io/host/${enc}` },
+    { name: "Censys",     url: `https://search.censys.io/hosts/${enc}` },
+    { name: "BGP.he.net", url: `https://bgp.he.net/ip/${enc}` },
+    { name: "Talos",      url: `https://talosintelligence.com/reputation_center/lookup?search=${enc}` },
+  ];
+  return `<div class="pivot-bar">
+    <span style="font-weight:600;color:var(--text);margin-right:2px;">SOC Pivots:</span>
+    ${pivots.map(p => `<a class="btn btn-xs" href="${p.url}" target="_blank" rel="noopener noreferrer">${p.name} ↗</a>`).join("")}
+  </div>`;
+}
+
+function renderExternalContextShell(ipStr, isCidr) {
+  const note = isCidr ? ` <span class="muted">(base IP <code class="mono">${escHtml(ipStr)}</code>)</span>` : "";
+  return `<div class="ext-card" id="ext-context-card">
+    <div class="ext-head">
+      <div><b>External IP Context</b>${note}</div>
+      <div class="muted" style="font-size:11px;">RIPEstat · ipwho.is · Google DoH · RDAP</div>
+    </div>
+    <div class="ext-grid" id="ext-context-body">
+      <div class="ext-cell"><div class="ext-label">ASN &amp; BGP Prefix</div><div class="ext-val muted">Loading…</div></div>
+      <div class="ext-cell"><div class="ext-label">Reverse DNS (PTR)</div><div class="ext-val muted">Loading…</div></div>
+      <div class="ext-cell"><div class="ext-label">Location &amp; ISP</div><div class="ext-val muted">Loading…</div></div>
+      <div class="ext-cell"><div class="ext-label">RIR / RDAP</div><div class="ext-val muted">Loading…</div></div>
+    </div>
+    ${renderPivotLinks(ipStr)}
+  </div>`;
+}
+
+function paintExternalContext(ctx) {
+  const body = document.getElementById("ext-context-body");
+  if (!body) return;
+  body.innerHTML = `
+    <div class="ext-cell">
+      <div class="ext-label">ASN &amp; BGP Prefix</div>
+      <div class="ext-val mono">${escHtml(ctx.asnMain)}</div>
+      <div class="ext-sub">${escHtml(ctx.asnSub)}</div>
+    </div>
+    <div class="ext-cell">
+      <div class="ext-label">Reverse DNS (PTR)</div>
+      <div class="ext-val mono">${escHtml(ctx.ptrMain)}</div>
+      <div class="ext-sub">${escHtml(ctx.ptrSub)}</div>
+    </div>
+    <div class="ext-cell">
+      <div class="ext-label">Location &amp; ISP</div>
+      <div class="ext-val">${escHtml(ctx.geoMain)}</div>
+      <div class="ext-sub">${escHtml(ctx.geoSub)}</div>
+    </div>
+    <div class="ext-cell">
+      <div class="ext-label">RIR / RDAP</div>
+      <div class="ext-val mono">${escHtml(ctx.rdapMain)}</div>
+      <div class="ext-sub">${escHtml(ctx.rdapSub)}</div>
+    </div>`;
+}
+
+async function loadExternalContext(ipStr, ipInt, isV6) {
+  const reqId = ++EXT_LOOKUP_SEQ;
+  if (EXT_CONTEXT_CACHE.has(ipStr)) {
+    paintExternalContext(EXT_CONTEXT_CACHE.get(ipStr));
+    return;
+  }
+
+  const enc = encodeURIComponent(ipStr);
+  const ptrDomain = buildPtrDomain(ipInt, isV6);
+
+  const [ripeRes, geoRes, ptrRes, rdapRes] = await Promise.allSettled([
+    fetchJsonTimeout(`https://stat.ripe.net/data/prefix-overview/data.json?resource=${enc}`),
+    fetchJsonTimeout(`https://ipwho.is/${enc}`),
+    fetchJsonTimeout(`https://dns.google/resolve?name=${encodeURIComponent(ptrDomain)}&type=PTR`),
+    fetchJsonTimeout(`https://rdap.org/ip/${enc}`),
+  ]);
+
+  if (reqId !== EXT_LOOKUP_SEQ) return;
+
+  const ripe = ripeRes.status === "fulfilled" && ripeRes.value?.status === "ok" ? ripeRes.value.data : null;
+  const geo = geoRes.status === "fulfilled" && geoRes.value?.success ? geoRes.value : null;
+  const ptr = ptrRes.status === "fulfilled" ? ptrRes.value : null;
+  const rdap = rdapRes.status === "fulfilled" && rdapRes.value ? rdapRes.value : null;
+
+  // 1. ASN & BGP Prefix
+  let asnMain = "Unavailable";
+  let asnSub = "Not announced or lookup blocked";
+  const ripeAsn = ripe?.asns?.[0];
+  if (ripeAsn) {
+    asnMain = `AS${ripeAsn.asn}${ripe?.resource ? ` · ${ripe.resource}` : ""}`;
+    asnSub = ripeAsn.holder || geo?.connection?.org || "BGP announced";
+  } else if (geo?.connection?.asn) {
+    asnMain = `AS${geo.connection.asn}`;
+    asnSub = geo.connection.org || geo.connection.isp || "Via ipwho.is";
+  } else if (ripe && ripe.announced === false) {
+    asnMain = "Unannounced";
+    asnSub = "No active BGP route";
+  }
+
+  // 2. Reverse DNS (PTR)
+  let ptrMain = "No PTR record";
+  let ptrSub = isV6 ? "ip6.arpa" : "in-addr.arpa";
+  if (ptr && Array.isArray(ptr.Answer)) {
+    const ptrAns = ptr.Answer.find(a => a.type === 12 && a.data);
+    if (ptrAns) {
+      ptrMain = String(ptrAns.data).replace(/\.$/, "");
+      ptrSub = "Resolved via Google DoH";
+    }
+  } else if (ptrRes.status === "rejected") {
+    ptrMain = "Unavailable";
+    ptrSub = "DoH lookup failed";
+  }
+
+  // 3. Location & ISP
+  let geoMain = "Unavailable";
+  let geoSub = "Geo lookup failed or rate-limited";
+  if (geo) {
+    const locParts = [geo.city, geo.region, geo.country_code || geo.country].filter(Boolean);
+    geoMain = locParts.length ? locParts.join(", ") : (geo.country || "Unknown");
+    const ispParts = [geo.connection?.isp, geo.connection?.org].filter(Boolean);
+    const uniqIsp = [...new Set(ispParts)];
+    geoSub = uniqIsp.join(" · ") || (geo.timezone?.id || "—");
+  } else if (rdap?.country) {
+    geoMain = rdap.country;
+    geoSub = "Country via RDAP";
+  }
+
+  // 4. RIR / RDAP
+  let rdapMain = "Unavailable";
+  let rdapSub = "RDAP lookup failed";
+  if (rdap) {
+    rdapMain = rdap.name || rdap.handle || "Registered";
+    const abuse = extractRdapAbuse(rdap.entities);
+    const rangeStr = rdap.startAddress && rdap.endAddress ? `${rdap.startAddress} – ${rdap.endAddress}` : (rdap.handle || "");
+    rdapSub = abuse ? `Abuse: ${abuse}` : (rangeStr || "RIR allocation");
+  }
+
+  const ctx = { asnMain, asnSub, ptrMain, ptrSub, geoMain, geoSub, rdapMain, rdapSub };
+  EXT_CONTEXT_CACHE.set(ipStr, ctx);
+  paintExternalContext(ctx);
 }
 
 function renderDeepLinkTip(deepLink) {
@@ -1317,6 +1546,7 @@ function syncDeepLink(query, includeRes) {
 }
 
 function clearSingleLookup() {
+  EXT_LOOKUP_SEQ++;
   const input = document.getElementById("lookup-input");
   input.value = "";
   document.getElementById("lookup-results").style.display = "none";
