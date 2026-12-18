@@ -3,9 +3,9 @@
 [![Update IP Lists](https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml/badge.svg)](https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml)
 [![CI Validation](https://github.com/ErRoR7/ip-lists/actions/workflows/ci.yml/badge.svg)](https://github.com/ErRoR7/ip-lists/actions/workflows/ci.yml)
 
-Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists and allowlists formatted for direct ingestion by firewalls, EDLs (Palo Alto PAN-OS, UniFi, OPNsense/pfSense, FortiGate), WAFs, and SIEMs (Microsoft Sentinel, Splunk, Elastic).
+Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists and allowlists formatted for direct ingestion by firewalls, EDLs (Palo Alto PAN-OS, UniFi, OPNsense/pfSense, FortiGate), WAFs, and SIEMs (Exabeam, Microsoft Sentinel, Splunk, Elastic).
 
-- **Setup Guides (UniFi, Palo Alto, OPNsense, FortiGate, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
+- **Setup Guides (UniFi, Palo Alto, OPNsense, FortiGate, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
 - **License & Upstream Attributions:** [`LICENSE`](LICENSE) (MIT) · [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md)
 
 All lists are pure CIDRs (no comments, no blank lines, 0% CIDR overlap/bloat), protected by anti-poisoning circuit breakers, and refreshed automatically every 6 hours via GitHub Actions (with residential proxies refreshed daily at 00:00 UTC to keep git history lean).

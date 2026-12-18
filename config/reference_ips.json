@@ -357,6 +357,62 @@
         "nl.torguardvpnaccess.com",
         "ger.torguardvpnaccess.com",
         "jp.torguardvpnaccess.com"
+      ],
+      "NordVPN": [
+        "us-ca100.nordvpn.com",
+        "de1550.nordvpn.com",
+        "jp1208.nordvpn.com",
+        "nl-onion8.nordvpn.com",
+        "se-onion1.nordvpn.com"
+      ],
+      "Mullvad": [
+        "ca-yyc-wg-201.relays.mullvad.net",
+        "de-ber-wg-001.relays.mullvad.net",
+        "jp-osa-wg-101.relays.mullvad.net",
+        "nl-ams-wg-004.relays.mullvad.net",
+        "se-got-wg-001.relays.mullvad.net"
+      ],
+      "Surfshark": [
+        "ca-mon.prod.surfshark.com",
+        "de-ber.prod.surfshark.com",
+        "jp-tok-st014.prod.surfshark.com",
+        "nl-ams-mp001.prod.surfshark.com",
+        "se-sto.prod.surfshark.com"
+      ],
+      "ProtonVPN": [
+        "node-ca-18.protonvpn.net",
+        "node-de-26.protonvpn.net",
+        "node-jp-14.protonvpn.net",
+        "node-nl-165.protonvpn.net",
+        "node-se-05.protonvpn.net"
+      ],
+      "CyberGhost": [
+        "87-1-ca.cg-dialup.net",
+        "87-1-de.cg-dialup.net",
+        "87-1-jp.cg-dialup.net",
+        "87-1-nl.cg-dialup.net",
+        "87-1-se.cg-dialup.net"
+      ],
+      "IVPN": [
+        "ca-qc1.gw.ivpn.net",
+        "de2.gw.ivpn.net",
+        "jp2.gw.ivpn.net",
+        "nl2.gw.ivpn.net",
+        "se1.gw.ivpn.net"
+      ],
+      "AirVPN": [
+        "ca.vpn.airdns.org",
+        "de.vpn.airdns.org",
+        "jp.vpn.airdns.org",
+        "nl.vpn.airdns.org",
+        "se.vpn.airdns.org"
+      ],
+      "PureVPN": [
+        "ca2-auto-udp-obf.ptoserver.com",
+        "de2-obf-udp.ptoserver.com",
+        "jp2-auto-udp-obf.ptoserver.com",
+        "nl2-auto-udp-obf.ptoserver.com",
+        "se2-auto-udp-obf.ptoserver.com"
       ]
     }
   }

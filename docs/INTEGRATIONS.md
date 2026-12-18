@@ -95,7 +95,41 @@ index=firewall earliest=-24h
 
 ---
 
-## 7. Checksum Verification
+## 7. Exabeam (New-Scale SIEM / Fusion & Advanced Analytics)
+
+Exabeam supports CSV-backed **Context Tables** that enrich incoming firewall, proxy, VPN, and auth logs in real time and can be referenced directly in Correlation Rules, Threat Detection, and Search.
+
+### Option A: Exabeam New-Scale SIEM / Fusion (Context Management)
+
+1. Navigate to **Settings** -> **Context Management** -> **Add Context Table**.
+2. **Table Name:** `ip_lists_enrichment`
+3. **Source Type:** **CSV Upload** or **Scheduled Collector / API Sync** pulling:
+   - IPv4: `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv`
+   - IPv6 (optional separate table `ip_lists_enrichment_v6`): `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv6.csv`
+4. **Key Column:** `cidr` (enable CIDR / IP subnet matching).
+5. **Attribute Columns:** `category`, `risk`, `recommended_action`, `list_name`.
+6. **Refresh Schedule:** Every **6 hours** (matches GitHub Actions cadence).
+
+Example **New-Scale Search / Correlation Rule** query flagging traffic from high-risk IPs:
+
+```text
+src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
+| stats count() by src_ip, dst_ip, user
+```
+
+### Option B: Exabeam Advanced Analytics (Legacy Context Tables)
+
+1. Sync `lists/siem_enrichment_ipv4.csv` to your Exabeam collector/context server via cron every 6 hours:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv \
+     -o /opt/exabeam/data/context/ip_lists_enrichment.csv
+   ```
+2. Register the CSV in **Settings** -> **Context Tables** -> **Custom Context Tables** with Key = `cidr` and Attributes = `category,risk,recommended_action,list_name`.
+3. Reference `InContextTable('ip_lists_enrichment', src_ip)` inside custom **Rule Expressions** (e.g., boost risk score on VPN/Tor/Bad-Bot logins, or suppress noise from `internet_scanner` and `good_bot`).
+
+---
+
+## 8. Checksum Verification
 
 Every automated run publishes SHA-256 checksums in both [`lists/SHA256SUMS.txt`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/SHA256SUMS.txt) and [`lists/manifest.json`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/manifest.json).
 
