@@ -1,6 +1,6 @@
 # Firewall, Router & SIEM Integration Guide
 
-All lists are plain-text CIDRs (1 entry per line, no comments, no blank lines, 0% overlap/bloat) served directly from GitHub `main`.
+All lists are plain-text CIDRs (1 entry per line, no comments, no blank lines, no duplicate or collapsible entries within any file) served directly from GitHub `main`. Bundles deliberately combine base lists, and allow-vs-block overlap exists by design — it is measured and published (see "List Precedence" below).
 
 > **Quick-start URL for most firewalls & home routers (block on sight, ~34k entries):**
 > `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/block_high_confidence_ipv4.txt`
@@ -72,7 +72,7 @@ UniFi gateways support up to **100,000 entries** per IP list, so `block_high_con
 
 ## 5. Microsoft Sentinel (KQL — Unified SIEM Enrichment)
 
-Instead of loading 14 separate files, query [`lists/siem_enrichment_ipv4.csv`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv) in one lookup:
+Instead of loading 11 separate files, query [`lists/siem_enrichment_ipv4.csv`](https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/siem_enrichment_ipv4.csv) in one lookup:
 
 ```kql
 let IpIntel = externaldata(cidr:string, category:string, risk:string, recommended_action:string, list_name:string)
@@ -243,17 +243,6 @@ Note: Cloudflare's own ASN/IP intelligence overlaps the datacenter tiers; the hi
 
 ---
 
-## Consumption guidance (all platforms)
-
-- **Refresh cadence:** the pipeline rebuilds every **6 hours**. Polling more often wastes bandwidth and can trip GitHub rate limits; polling less often leaves stale threat data. Match your platform's refresh interval to 6h (UniFi/Palo Alto EDL minimums may force 1h — that's fine, the content just won't change between pipeline runs).
-- **Which URL to use:** GitHub Pages URLs (`https://error7.github.io/ip-lists/lists/…`) and raw URLs (`https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/…`) serve identical bytes. Pages is a CDN and is the better default for many firewalls; raw has a 5-minute cache and per-IP rate limits that can bite large fleets.
-- **Caching:** responses carry standard HTTP cache headers — honor them (`If-Modified-Since` / ETag) instead of force-downloading. A `304` between pipeline runs is expected and correct.
-- **Mirroring:** for fleets or change-controlled environments, mirror the files to your own host on the 6h cadence and point devices at the mirror. Verify against `SHA256SUMS.txt` (section 8) before publishing a mirror copy, and consider pinning a commit-SHA URL (see `docs/MANIFEST_SCHEMA.md`) when you need an immutable, reviewable version.
-- **Change notifications:** subscribe to the Atom feed (`https://error7.github.io/ip-lists/lists/feed.xml`) or watch `CHANGELOG.md` to see which lists changed in each refresh and by how many entries, instead of diffing files yourself.
-- **Fail-safe:** always load into a *new* set/table and swap atomically (as in the nftables example). The pipeline's circuit breakers already guarantee a published file never collapses unexpectedly, but a failed download on your side should never empty a live blocklist either.
-
----
-
 ## 12. SIEM Analyst Pivot Deep-Link (Exabeam / Sentinel / Splunk)
 
 Configure a custom drill-down / external lookup URL in your SIEM to open any IP or CIDR directly in the live lookup tool:
@@ -262,3 +251,15 @@ Configure a custom drill-down / external lookup URL in your SIEM to open any IP 
 - **Include full 24h Residential Proxies:** `https://error7.github.io/ip-lists/?ip=<IP_OR_CIDR>&res=1#lookup`
 
 Example: `https://error7.github.io/ip-lists/?ip=162.159.192.1#lookup`
+
+---
+
+## 13. Consumption guidance (all platforms)
+
+- **Refresh cadence:** the pipeline rebuilds every **6 hours**. Polling more often wastes bandwidth and can trip GitHub rate limits; polling less often leaves stale threat data. Match your platform's refresh interval to 6h (UniFi/Palo Alto EDL minimums may force 1h — that's fine, the content just won't change between pipeline runs).
+- **Which URL to use:** GitHub Pages URLs (`https://error7.github.io/ip-lists/lists/…`) and raw URLs (`https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/…`) serve identical bytes. Pages is a CDN and is the better default for many firewalls; raw has a 5-minute cache and per-IP rate limits that can bite large fleets.
+- **Caching:** responses carry standard HTTP cache headers — honor them (`If-Modified-Since` / ETag) instead of force-downloading. A `304` between pipeline runs is expected and correct.
+- **Mirroring:** for fleets or change-controlled environments, mirror the files to your own host on the 6h cadence and point devices at the mirror. Verify against `SHA256SUMS.txt` (section 8) before publishing a mirror copy, and consider pinning a commit-SHA URL (see `docs/MANIFEST_SCHEMA.md`) when you need an immutable, reviewable version.
+- **Change notifications:** subscribe to the Atom feed (`https://error7.github.io/ip-lists/lists/feed.xml`) or watch `CHANGELOG.md` to see which lists changed in each refresh and by how many entries, instead of diffing files yourself.
+- **Fail-safe:** always load into a *new* set/table and swap atomically (as in the nftables example). The pipeline's circuit breakers already guarantee a published file never collapses unexpectedly, but a failed download on your side should never empty a live blocklist either.
+

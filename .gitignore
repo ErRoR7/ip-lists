@@ -5,9 +5,16 @@ __pycache__/
 # Secrets — never commit credentials or key material
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 id_*
 credentials*
+*secret*
+!*secret*.example
+token.json
+.netrc
+*.jks
+*.keystore
 *.p12
 *.pfx

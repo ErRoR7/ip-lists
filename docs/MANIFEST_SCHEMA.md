@@ -14,10 +14,10 @@ This document describes schema **v3** (`"schema_version": 3`).
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
 | `schema_version` | int | Manifest schema version (currently `3`). |
-| `updated_utc` | string | When this manifest was generated, `YYYY-MM-DD HH:MM UTC`. The pipeline refreshes every 6h; treat a manifest older than ~7h as stale. |
+| `updated_utc` | string | When the last refresh (promote run) completed, `YYYY-MM-DD HH:MM UTC`. Validation-only runs do not advance it, so it always agrees with `recent_changes[0].run_utc`, the feed, and the changelog. The pipeline refreshes every 6h; treat a manifest older than ~7h as stale. |
 | `lists` | object | Per-list metadata for IPv4 lists, keyed by list name (filename without `.txt`). |
 | `ipv6_lists` | object | Per-list metadata for IPv6 lists, keyed by list name. |
-| `exclusivity` | array | Cross-list mutual-exclusivity audit: `{a, b, overlap_ips, passed}` per protected pair (IPv6 pairs omit nothing; `overlap_ips` is an address count). Every pair is expected to have `overlap_ips: 0` / `passed: true`. |
+| `exclusivity` | array | Cross-list mutual-exclusivity audit: `{a, b, overlap_ips, passed}` per protected pair, for IPv4 and IPv6 pairs alike (`overlap_ips` is a count of individual addresses). Every pair is expected to have `overlap_ips: 0` / `passed: true`. |
 | `allow_block_overlaps` | array | Informational allow-vs-block overlap measurement: `{allow, block, overlapping_entries, overlapping_ips}`. Overlap here is **by design** (a specific block entry carves out of a broad trusted range — see "List Precedence" in `INTEGRATIONS.md`). IPv6 pairs omit `overlapping_ips` because a single broad range makes the raw address count meaningless; `overlapping_entries` is the useful metric. |
 | `scorecard` | object | Reference-IP accuracy scorecard (see below). |
 | `sources` | array | Upstream source health: `{name, url, ok, raw_entries, error, fetched_at, consecutive_failures}` per source. |
@@ -47,7 +47,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `breaker_reason` | string | Present when a breaker tripped: why the new file was rejected. |
 | `delta_entries` | int | Net entry-count change vs the previous run (`entries` now − `entries` before). |
 | `history` | array | Entry counts for up to the last 14 runs, oldest first. |
-| `updated_utc` | string | **When this list's content last changed** — the `updated_utc` of the run in which its `sha256` last differed from the previous manifest. Carried forward unchanged across runs where the content did not change, so it is a true per-list freshness signal (unlike the global `updated_utc`, which advances every run). |
+| `updated_utc` | string | **When this list's content last changed** — the `updated_utc` of the run in which its `sha256` last differed from the previous manifest. Carried forward unchanged across runs where the content did not change, so it is a true per-list freshness signal (unlike the global `updated_utc`, which advances on every refresh). |
 | `added_entries` | int | Entries present after the last refresh that were not in the previous file. |
 | `removed_entries` | int | Entries in the previous file that are gone after the last refresh. `added_entries − removed_entries = delta_entries` for promoted lists; both are `0` when a circuit breaker kept the previous file. |
 | `status` | string | `"ok"` for every produced list. Lists that were expected but not produced appear in top-level `missing_lists` instead. |
@@ -65,7 +65,8 @@ This document describes schema **v3** (`"schema_version": 3`).
 
 ## `recent_changes`
 
-One entry per refresh in which at least one list's content changed:
+One entry per refresh in which at least one list's content changed.
+Example (illustrative — see `lists/manifest.json` for the live data):
 
 ```json
 {
@@ -94,7 +95,8 @@ https://raw.githubusercontent.com/ErRoR7/ip-lists/<FULL_COMMIT_SHA>/lists/ipv6/b
 ```
 
 Find the SHA for a given refresh from the repository's commit history
-(each refresh is one `chore: automated IP list refresh (…)` commit) or from
+(each automated refresh is one `chore: automated IP list refresh (…)` commit;
+occasional manual maintenance commits may also touch `lists/`) or from
 the `run_utc` entries in `recent_changes`. Verify the pinned file against
 the `sha256` recorded in the manifest at that same commit
 (`lists/manifest.json` at the SHA above, or `lists/SHA256SUMS.txt`).

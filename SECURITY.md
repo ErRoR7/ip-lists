@@ -5,15 +5,17 @@
 If you find a security problem in this project — for example a way to poison
 a published list, a bypass of the validator's circuit breakers or
 `never_block` enforcement, or an injection issue in the dashboard — please
-report it privately:
+report it privately if you can, and carefully if you can't:
 
-- **Preferred:** GitHub's private vulnerability reporting — go to the
-  repository's **Security** tab → **Report a vulnerability**.
-- **Alternative:** open a regular issue describing the *class* of problem
-  (without exploit details) and ask for a private channel.
+- If this repository has GitHub's private vulnerability reporting enabled,
+  use the **Security** tab → **Report a vulnerability** — that is the
+  preferred path when it is available.
+- Otherwise — or if you are unsure whether it is enabled — open a regular
+  issue describing only the *class* of problem (without exploit details)
+  and ask for a private channel.
 
 Please do not publish proof-of-concept details in a public issue before a
-fix is available. You can expect an acknowledgement within a few days; this
+fix is available. You can expect an acknowledgment within a few days; this
 is a personal project, so timelines are best-effort.
 
 ## Scope notes
