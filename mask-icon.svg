@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Safari mask icon: single-color globe-ring silhouette (alpha is the mask). -->
+  <g fill="none" stroke="#000" stroke-width="7">
+    <circle cx="50" cy="50" r="42"/>
+    <ellipse cx="50" cy="50" rx="19" ry="42"/>
+    <line x1="8" y1="50" x2="92" y2="50"/>
+  </g>
+</svg>

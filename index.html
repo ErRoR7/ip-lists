@@ -10,15 +10,19 @@
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="manifest" href="site.webmanifest" />
-  <meta name="theme-color" content="#0d1117" />
+  <link rel="mask-icon" href="mask-icon.svg" color="#58a6ff" />
+  <link rel="alternate" type="application/atom+xml" title="ErRoR7/ip-lists — list refreshes" href="./lists/feed.xml" />
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)" />
   <meta property="og:title" content="ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds" />
   <meta property="og:description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="android-chrome-512x512.png" />
+  <meta property="og:url" content="https://error7.github.io/ip-lists/" />
+  <meta property="og:image" content="https://error7.github.io/ip-lists/android-chrome-512x512.png" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds" />
   <meta name="twitter:description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
-  <meta name="twitter:image" content="android-chrome-512x512.png" />
+  <meta name="twitter:image" content="https://error7.github.io/ip-lists/android-chrome-512x512.png" />
   <script>
     // Apply the persisted theme before first paint (avoids a flash of the
     // wrong theme); on a first visit, follow the OS color-scheme preference.
@@ -34,6 +38,7 @@
   </script>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0d1117;
       --surface: #131820;
       --surface-2: #1a212c;
@@ -60,6 +65,7 @@
     }
 
     [data-theme="light"] {
+      color-scheme: light;
       --bg: #f6f8fa;
       --surface: #ffffff;
       --surface-2: #f0f3f6;
@@ -159,7 +165,7 @@
     .delta-flat { color: var(--muted); }
     .click-row { cursor: pointer; transition: background 0.12s ease; }
     .click-row:hover { background: var(--surface-2); }
-    .vpn-row.clickable { cursor: pointer; padding: 3px 6px; border-radius: 5px; margin: 0 -6px 4px; transition: background 0.12s ease; }
+    .vpn-row.clickable { cursor: pointer; padding: 3px 6px; border-radius: 6px; margin: 0 -6px 4px; transition: background 0.12s ease; }
     .vpn-row.clickable:hover { background: var(--surface-2); }
     @media (max-width: 820px) { .cidr-tool-cols { grid-template-columns: 1fr !important; } }
 
@@ -174,9 +180,11 @@
     .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .btn-primary:hover { opacity: 0.9; }
     .btn-xs { padding: 4px 8px; font-size: 11.5px; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
 
     .seg {
-      display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg);
+      display: inline-flex; flex-wrap: wrap; max-width: 100%;
+      border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg);
     }
     .seg button {
       padding: 5px 12px; border: none; border-right: 1px solid var(--border);
@@ -217,6 +225,9 @@
     .panel-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
     .panel-body { padding: 18px; }
     .muted { color: var(--muted); font-size: 12.5px; }
+    .muted-sm { color: var(--muted); font-size: 11.5px; }
+    .muted-xs { color: var(--muted); font-size: 11px; }
+    .subhead { font-size: 12.5px; font-weight: 700; margin: 0; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
     /* Legend */
@@ -242,9 +253,14 @@
       margin-bottom: 16px;
     }
     .bundle-btn {
-      text-align: left; padding: 10px 12px; border-radius: 6px;
+      display: flex; align-items: flex-start; gap: 6px;
+      padding: 10px 12px; border-radius: 6px;
       background: var(--bg); border: 1px solid var(--border); border-left-width: 3px;
-      color: var(--text); cursor: pointer;
+      color: var(--text);
+    }
+    .bundle-main {
+      flex: 1; min-width: 0; text-align: left; padding: 0; margin: 0;
+      background: none; border: none; color: inherit; font: inherit; cursor: pointer;
     }
     .bundle-btn.posture-bad { border-left-color: var(--bad); }
     .bundle-btn.posture-warn { border-left-color: var(--warn); }
@@ -255,7 +271,7 @@
     .bundle-btn.active.posture-warn { border-left-color: var(--warn); }
     .bundle-btn.active.posture-good { border-left-color: var(--good); }
     .b-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
-    .b-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .b-sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
     .check-list {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px;
@@ -300,6 +316,7 @@
       padding: 12px 16px; border-bottom: 1px solid var(--border);
       display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
     }
+    #sources-modal-title { font-size: 15px; font-weight: 700; margin: 0; }
     .modal-body { padding: 14px 16px; overflow-y: auto; }
     .out-sources-box {
       margin-top: 10px; border: 1px solid var(--border); border-radius: 6px;
@@ -372,7 +389,7 @@
     @media (max-width: 540px) { .ext-grid { grid-template-columns: 1fr; } }
     .ext-cell { background: var(--bg); padding: 10px 12px; min-width: 0; }
     .ext-label {
-      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
       color: var(--muted); margin-bottom: 3px;
     }
     .ext-val {
@@ -392,7 +409,7 @@
       display: grid; grid-template-columns: 105px 1fr 88px; align-items: center;
       gap: 10px; margin-bottom: 7px; font-size: 12.5px;
     }
-    .bar-track { height: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+    .bar-track { height: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
     .bar-val { height: 100%; background: var(--good); }
     .bar-val.mid { background: var(--warn); }
 
@@ -408,7 +425,7 @@
     }
 
     /* Accessibility & polish */
-    :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+    :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
     tr.click-row:focus-visible, .t-cell-link:focus-visible,
     .vpn-row:focus-visible, .dc-tier-card:focus-visible { outline-offset: -2px; }
     .notice-banner {
@@ -423,9 +440,25 @@
     }
     @media print {
       .topbar, .btn, #lookup, #builder, footer { display: none !important; }
+      /* Reset the theme variables as well as the body: panels, table
+         headers, and code blocks are painted from the variables, and the
+         dark-theme values are illegible on paper. */
+      :root, [data-theme="dark"], [data-theme="light"] {
+        color-scheme: light;
+        --bg: #ffffff; --surface: #ffffff; --surface-2: #f2f2f2;
+        --border: #bbbbbb; --border-strong: #888888;
+        --text: #000000; --muted: #333333; --link: #0645ad;
+        --code-bg: #f5f5f5;
+        --bad: #b00020; --bad-soft: #fdecea; --bad-border: #b00020;
+        --warn: #7a5c00; --warn-soft: #fdf6e0; --warn-border: #7a5c00;
+        --good: #0b6e0b; --good-soft: #e6f4ea; --good-border: #0b6e0b;
+      }
       body { background: #fff; color: #000; }
       .wrap { max-width: none; padding: 0; }
       .panel, .telemetry { break-inside: avoid; }
+      /* The catalog is far taller than a page; let it flow across pages
+         instead of leaving large blank/clipped regions. */
+      #catalog { break-inside: auto; }
     }
   </style>
 </head>
@@ -433,7 +466,7 @@
   <div class="topbar">
     <div class="topbar-inner">
       <div class="repo-title">
-        <h1><a href="#" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Back to top">ip-lists</a></h1>
+        <h1><a href="#" onclick="window.scrollTo({top:0,behavior:scrollBehavior()});return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Back to top">ip-lists</a></h1>
         <span class="ver" id="hdr-updated">loading…</span>
       </div>
       <div class="top-nav">
@@ -458,8 +491,8 @@
         <div class="t-val" id="kpi-status">—</div>
         <div class="t-sub" id="kpi-feeds">IPv4 &amp; IPv6 feeds</div>
       </div>
-      <div class="t-cell t-cell-link" data-action="jump-scorecard" tabindex="0" role="button" title="Jump to Overblocking &amp; Anchor Scorecard">
-        <div class="t-label">Overblocking FPs ↗</div>
+      <div class="t-cell t-cell-link" data-action="jump-scorecard" tabindex="0" role="button" title="Jump to Overblock &amp; Anchor Scorecard">
+        <div class="t-label">Overblock FPs ↗</div>
         <div class="t-val" id="kpi-fps">—</div>
         <div class="t-sub" id="kpi-anchors">Static reference anchors</div>
       </div>
@@ -483,10 +516,10 @@
           <div class="muted">Check single or bulk IPv4/IPv6 addresses, CIDRs, or domains (auto-resolved via Google DoH) against all active lists.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <div class="seg" id="lookup-mode-tabs">
-            <button class="active" data-mode="single">Single IP / Domain</button>
-            <button data-mode="bulk">Bulk Lookup</button>
-            <button data-mode="cidr">CIDR Tool</button>
+          <div class="seg" id="lookup-mode-tabs" role="group" aria-label="Lookup mode">
+            <button class="active" data-mode="single" aria-pressed="true">Single IP / Domain</button>
+            <button data-mode="bulk" aria-pressed="false">Bulk Lookup</button>
+            <button data-mode="cidr" aria-pressed="false">CIDR Tool</button>
           </div>
         </div>
       </div>
@@ -497,18 +530,18 @@
             <span class="mono" style="font-size:11.5px;">sampling…</span>
           </div>
           <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, or domain (e.g. 1.1.1.1, 185.220.101.0/24, example.com)" autocomplete="off" spellcheck="false" />
+            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, or domain (e.g. 1.1.1.1, 185.220.101.0/24, example.com)" aria-label="IP address, CIDR, or domain to look up" autocomplete="off" spellcheck="false" />
             <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check</button>
             <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" onclick="clearSingleLookup()">Clear</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
               <input type="checkbox" id="lookup-include-res" />
-              Include full 24h Residential Proxies (7.3 MB)
+              Include full 24h Residential Proxies (<span data-res-size>7.3 MB</span>)
             </label>
           </form>
         </div>
 
         <div id="lookup-bulk-wrap" style="display:none;">
-          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;" placeholder="Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated, up to 500 entries)…"></textarea>
+          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;" aria-label="Bulk IP addresses, CIDRs, or domains to look up" placeholder="Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated)…"></textarea>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <button class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All</button>
@@ -516,20 +549,20 @@
               <button class="btn" onclick="document.getElementById('bulk-input').value='';document.getElementById('lookup-results').style.display='none';document.getElementById('lookup-status').style.display='none';">Clear</button>
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
                 <input type="checkbox" id="bulk-include-res" />
-                Include full 24h Residential Proxies (7.3 MB)
+                Include full 24h Residential Proxies (<span data-res-size>7.3 MB</span>)
               </label>
             </div>
-            <div class="muted" style="font-size:11.5px;">Deduplicated automatically · Supports IPv4, IPv6, CIDRs, IP:port &amp; domains (DoH)</div>
+            <div class="muted-sm">Deduplicated automatically · Supports IPv4, IPv6, CIDRs, IP:port &amp; domains (DoH)</div>
           </div>
         </div>
 
         <div id="lookup-cidr-wrap" style="display:none;">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;" class="cidr-tool-cols">
             <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
-              <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">CIDR Calculator &amp; Subnet Splitter</div>
+              <h3 class="subhead" style="margin-bottom:8px;">CIDR Calculator &amp; Subnet Splitter</h3>
               <form onsubmit="event.preventDefault(); runCidrCalc();" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
-                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 192.168.10.0/24 or 2001:db8::/48" value="192.168.10.0/24" />
-                <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" onchange="runCidrCalc()">
+                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 192.168.10.0/24 or 2001:db8::/48" value="192.168.10.0/24" aria-label="CIDR to calculate or split" />
+                <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" aria-label="Subnet split amount" onchange="runCidrCalc()">
                   <option value="0">No split</option>
                   <option value="1">Split +1 bit (2×)</option>
                   <option value="2">Split +2 bits (4×)</option>
@@ -541,11 +574,11 @@
               <div id="cidr-calc-out"></div>
             </div>
             <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
-              <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">Subnet Overlap &amp; Containment Checker</div>
+              <h3 class="subhead" style="margin-bottom:8px;">Subnet Overlap &amp; Containment Checker</h3>
               <form onsubmit="event.preventDefault(); runCidrOverlap();" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 10.0.0.0/22)" value="10.0.0.0/22" />
-                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 10.0.2.0/24)" value="10.0.2.0/24" />
+                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 10.0.0.0/22)" value="10.0.0.0/22" aria-label="First CIDR to compare" />
+                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 10.0.2.0/24)" value="10.0.2.0/24" aria-label="Second CIDR to compare" />
                   <button type="submit" class="btn btn-primary btn-xs">Compare</button>
                 </div>
               </form>
@@ -570,9 +603,9 @@
             <span><i class="dot dot-good"></i> <b>Green = Allow</b> (trusted cloud, CDNs, good bots)</span>
           </div>
         </div>
-        <div class="seg" id="builder-family-tabs">
-          <button class="active" data-family="ipv4">IPv4</button>
-          <button data-family="ipv6">IPv6</button>
+        <div class="seg" id="builder-family-tabs" role="group" aria-label="Address family">
+          <button class="active" data-family="ipv4" aria-pressed="true">IPv4</button>
+          <button data-family="ipv6" aria-pressed="false">IPv6</button>
         </div>
       </div>
 
@@ -610,7 +643,7 @@
 
             <div id="live-url-section" style="display:none;">
               <div class="muted" style="margin-bottom:6px;" id="live-url-desc">Auto-updating HTTPS feed URL (paste directly into UniFi, Palo Alto EDL, OPNsense, FortiGate):</div>
-              <input id="live-url-input" class="url-field" readonly />
+              <input id="live-url-input" class="url-field" readonly aria-label="Auto-updating feed URL for the current selection" />
               <div class="btn-row">
                 <button class="btn btn-primary" onclick="copyText(document.getElementById('live-url-input').value, this)">Copy Pages URL</button>
                 <button class="btn" id="copy-raw-btn">Copy Raw GitHub URL</button>
@@ -623,10 +656,10 @@
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
               <details style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs or CIDRs (optional)</summary>
-                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated)…"></textarea>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated)…"></textarea>
               </details>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
-                <label style="font-size:12px;color:var(--muted);">Export format:</label>
+                <label for="opt-export-format" style="font-size:12px;color:var(--muted);">Export format:</label>
                 <select id="opt-export-format" class="search-box mono" style="flex:1;min-width:160px;font-size:11.5px;padding:4px 8px;" onchange="refreshMergedFormat()">
                   <option value="txt">Plain CIDRs (.txt)</option>
                   <option value="mikrotik">MikroTik RouterOS (.rsc)</option>
@@ -665,15 +698,15 @@
       <div class="panel-head">
         <div>
           <h2>Feed Catalog</h2>
-          <div class="muted">Pure CIDRs, strictly sorted, 0% overlap/bloat. Filter by name, posture, or source.</div>
+          <div class="muted">Pure CIDRs, strictly sorted, no duplicates or collapsible entries within any file. Filter by name, posture, or source.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <button class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
-          <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, tor)…" oninput="renderCatalog()" />
-          <div class="seg" id="catalog-tabs">
-            <button class="active" data-tab="ipv4">IPv4</button>
-            <button data-tab="ipv6">IPv6</button>
-            <button data-tab="siem">SIEM &amp; Checksums</button>
+          <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, tor)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
+          <div class="seg" id="catalog-tabs" role="group" aria-label="Catalog view">
+            <button class="active" data-tab="ipv4" aria-pressed="true">IPv4</button>
+            <button data-tab="ipv6" aria-pressed="false">IPv6</button>
+            <button data-tab="siem" aria-pressed="false">SIEM &amp; Checksums</button>
           </div>
         </div>
       </div>
@@ -697,14 +730,14 @@
             </table>
           </div>
           <div>
-            <div style="font-size:12.5px;font-weight:700;margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</div>
-            <div class="muted" style="font-size:11.5px;margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (Pure VPNs)</div>
+            <h3 class="subhead" style="margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
+            <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (Pure VPNs)</div>
             <div id="vpn-bars"></div>
           </div>
         </div>
         <div id="dc-tier-section" style="margin-top:16px;display:none;">
-          <div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)</div>
-          <div class="muted" style="font-size:11.5px;">Verifies well-known cloud, VPS, and high-risk providers land in their expected tier with 0 cross-tier leaks.</div>
+          <h3 class="subhead" style="margin-bottom:4px;">Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)</h3>
+          <div class="muted-sm">Verifies well-known cloud, VPS, and high-risk providers land in their expected tier with 0 cross-tier leaks.</div>
           <div class="dc-tier-grid" id="dc-tier-grid"></div>
         </div>
         <details id="sources-details" style="margin-top:16px;">
@@ -726,13 +759,14 @@
           <h2>Device &amp; SIEM Setup</h2>
           <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener">docs/INTEGRATIONS.md</a>.</div>
         </div>
-        <div class="seg" id="setup-tabs">
-          <button class="active" data-setup="unifi">UniFi</button>
-          <button data-setup="paloalto">Palo Alto</button>
-          <button data-setup="opnsense">OPNsense</button>
-          <button data-setup="exabeam">Exabeam</button>
-          <button data-setup="sentinel">Sentinel</button>
-          <button data-setup="splunk">Splunk</button>
+        <div class="seg" id="setup-tabs" role="group" aria-label="Setup platform">
+          <button class="active" data-setup="unifi" aria-pressed="true">UniFi</button>
+          <button data-setup="paloalto" aria-pressed="false">Palo Alto</button>
+          <button data-setup="opnsense" aria-pressed="false">OPNsense</button>
+          <button data-setup="fortigate" aria-pressed="false">FortiGate</button>
+          <button data-setup="exabeam" aria-pressed="false">Exabeam</button>
+          <button data-setup="sentinel" aria-pressed="false">Sentinel</button>
+          <button data-setup="splunk" aria-pressed="false">Splunk</button>
         </div>
       </div>
       <div class="panel-body" id="setup-content"></div>
@@ -757,7 +791,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="sources-modal-tag"></span>
-            <h3 id="sources-modal-title" style="font-size:15px;font-weight:700;">Upstream Sources</h3>
+            <h3 id="sources-modal-title">Upstream Sources</h3>
           </div>
           <div id="sources-modal-sub" class="muted" style="font-size:12px;margin-top:3px;"></div>
         </div>
@@ -769,6 +803,10 @@
 
 <script>
 const PAGES_BASE = "https://error7.github.io/ip-lists/lists";
+// JS-driven scrolling honors the same reduced-motion preference the CSS
+// media query applies to transitions and animations.
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
+function scrollBehavior() { return REDUCED_MOTION.matches ? "auto" : "smooth"; }
 const RAW_BASE = "https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists";
 
 // posture: "bad" (Red = Block), "warn" (Amber = Challenge/Tag), "good" (Green = Allow / Do Not Block)
@@ -776,7 +814,7 @@ const META_INFO = {
   // IPv4 Bundles
   block_high_confidence_ipv4:       { label: "High-Confidence Block", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (≤50k EDL)" },
   block_strict_perimeter_ipv4:      { label: "Strict Perimeter",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots" },
-  block_perimeter_plus_vpn_ipv4:    { label: "Perimeter + Pure VPNs", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Commercial VPNs" },
+  block_perimeter_plus_vpn_ipv4:    { label: "Perimeter + Pure VPNs", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Pure VPNs" },
   block_perimeter_plus_scanners_ipv4:{ label: "Perimeter + Scanners", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Shodan/Censys/Mass Scanners" },
   challenge_tag_all_ipv4:           { label: "Challenge / Tag Tier",  posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots" },
   allow_trusted_all_ipv4:           { label: "Trusted Allowlist",     posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 Cloud/CDNs + Good Bots" },
@@ -785,7 +823,7 @@ const META_INFO = {
   dc_tier3_low_reputability:        { label: "Datacenter Tier 3 (High-Risk)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Spamhaus DROP v4 + DShield + ET Block)" },
   tor_exit_nodes_ipv4:              { label: "Tor Exit Nodes",                posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (Tor Project + TorDNSEL + SecOps)" },
   bad_bots_ipv4:                    { label: "Known Bad Bots & Scrapers",     posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (FireHOL, StopForumSpam, CleanTalk, Avastel)" },
-  ultimate_vpn_ipv4:                { label: "Pure VPNs",                     posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (23+ providers + Live APIs; 0 cloud collateral)" },
+  ultimate_vpn_ipv4:                { label: "Pure VPNs",                     posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (23+ providers aggregated + Live APIs; 0 cloud collateral)" },
   dc_tier2_medium_questionable:     { label: "Datacenter Tier 2 (VPS/Host)",  posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (0% overlap with VPN/Good Bots)" },
   internet_scanners_ipv4:           { label: "Internet-Wide Scanners",        posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (Shodan, Censys, Shadowserver, etc.)" },
   icloud_private_relay_ipv4:        { label: "Apple iCloud Private Relay",    posture: "warn", tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple egress CSV)" },
@@ -797,7 +835,7 @@ const META_INFO = {
   // IPv6 Bundles
   block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (IPv6)" },
   block_strict_perimeter_ipv6:      { label: "Strict Perimeter v6",         posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots (IPv6)" },
-  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + Pure VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Commercial VPNs (IPv6)" },
+  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + Pure VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Pure VPNs (IPv6)" },
   block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Scanners (IPv6)" },
   challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
   allow_trusted_all_ipv6:           { label: "Trusted Allowlist v6",          posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 + Good Bots (IPv6)" },
@@ -856,7 +894,7 @@ const LIST_SOURCE_MAP = {
   ],
   malware_threats_ipv4: [
     "abuse.ch_SSLBL", "ET_Compromised", "CINS_Army", "Blocklist.de",
-    "GreenSnow", "BinaryDefense", "IPsum_Level3+", "abuse.ch_Feodo",
+    "GreenSnow", "Binary Defense", "IPsum_Level3+", "abuse.ch_Feodo",
   ],
   bad_bots_ipv4: [
     "FireHOL_webserver", "FireHOL_abusers_1d", "StopForumSpam_7d",
@@ -991,7 +1029,7 @@ function renderSourcesModalTable(sources) {
         const nameCell = href
           ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
           : `<span class="mono">${escHtml(s.name)}</span>`;
-        const noteHtml = s.note ? `<div class="muted" style="font-size:11px;white-space:normal;">${escHtml(s.note)}</div>` : "";
+        const noteHtml = s.note ? `<div class="muted-xs" style="white-space:normal;">${escHtml(s.note)}</div>` : "";
         const targetInfo = META_INFO[s.targetList] || { label: s.targetList, posture: "warn" };
         const statusHtml = s.builtin
           ? `<span class="tag tag-neutral">BUILT-IN</span>`
@@ -1012,21 +1050,21 @@ const LIST_DESCRIPTIONS = {
   // IPv4 Bundles
   block_high_confidence_ipv4: "Drop-in, low-false-positive perimeter blocklist combining High-Risk Datacenter Tier 3 (Spamhaus DROP/DShield/ET), Active Malware/C2, and Tor Exit Nodes. Fits inside Palo Alto 50k EDL and UniFi 100k limits while strictly excluding bogons, core DNS, CDNs, and Good Bots.",
   block_strict_perimeter_ipv4: "High-Confidence Block plus Known Bad Bots & Scrapers (FireHOL, StopForumSpam, CleanTalk, Avastel). Best for public-facing web apps, login portals, and home/office firewalls where automated abuse should be dropped at the edge.",
-  block_perimeter_plus_vpn_ipv4: "Strict Perimeter plus commercial Pure VPN egress IPs (23+ providers & live APIs). Ideal for admin portals, banking/SSO endpoints, or geo-restricted services that should not accept anonymous commercial VPN traffic. Zero cloud/CDN collateral.",
+  block_perimeter_plus_vpn_ipv4: "Strict Perimeter plus Pure VPN egress IPs (23+ providers aggregated & live APIs). Ideal for admin portals, banking/SSO endpoints, or geo-restricted services that should not accept anonymous commercial VPN traffic. Zero cloud/CDN collateral.",
   block_perimeter_plus_scanners_ipv4: "Strict Perimeter plus Internet-Wide Scanners (Shodan, Censys, Shadowserver, BinaryEdge, etc.). Dramatically cuts firewall log noise and port-scan alerts while keeping Tier 1 infrastructure and Good Bots untouched.",
   challenge_tag_all_ipv4: "Unified Amber policy bundle combining Pure VPNs, Tier 2 VPS/Hosting, Internet Scanners, Apple iCloud Private Relay, and AI Crawlers. Designed for WAF step-up challenges (CAPTCHA/JS), rate limiting, or SIEM risk scoring rather than blind blocking.",
   allow_trusted_all_ipv4: "Unified Green allowlist combining Tier 1 Hyperscalers/CDNs (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Core DNS) and verified Good Bots. Use as an allowlist or WAF bypass — never load into a deny rule.",
   // IPv4 Base
-  malware_threats_ipv4: "Actively observed malware C2 servers, botnet controllers, brute-force attackers, and high-confidence threat indicators aggregated from abuse.ch (SSLBL/Feodo), Emerging Threats, CINS Army, Blocklist.de, GreenSnow, BinaryDefense, and IPsum Level 3+.",
+  malware_threats_ipv4: "Actively observed malware C2 servers, botnet controllers, brute-force attackers, and high-confidence threat indicators aggregated from abuse.ch (SSLBL/Feodo), Emerging Threats, CINS Army, Blocklist.de, GreenSnow, Binary Defense, and IPsum Level 3+.",
   dc_tier3_low_reputability: "High-risk / bulletproof hosting and hijacked or non-responsive netblocks sourced from Spamhaus DROP v4, SANS DShield Top 20, and Emerging Threats Firewall Block IPs. Safe to block on sight.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
   bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
-  ultimate_vpn_ipv4: "Commercial VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
+  ultimate_vpn_ipv4: "Pure VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
   ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User), Anthropic (ClaudeBot), Perplexity, and Mistral. Lets you govern, allow, or rate-limit AI scraping independently of search engines.",
-  residential_proxies_top100k_ipv4: "Top 100,000 most recent open HTTP/SOCKS4/SOCKS5 residential proxy IPs, capped to fit UniFi and firewall 100k EDL limits. Because residential IPs rotate frequently, use for short-TTL CAPTCHA/WAF friction rather than permanent blocks.",
+  residential_proxies_top100k_ipv4: "Top ~100k most recent open HTTP/SOCKS4/SOCKS5 residential proxy IPs, capped just under the 100,000-entry limit of UniFi and firewall EDLs. Because residential IPs rotate frequently, use for short-TTL CAPTCHA/WAF friction rather than permanent blocks.",
   residential_proxies_ipv4: "Full 24-hour aggregation of open HTTP/SOCKS4/SOCKS5 residential proxies (>100k entries, refreshed daily at 00:00 UTC). Best for SIEM enrichment, fraud scoring, and WAF friction rather than small-memory firewall tables.",
   dc_tier1_high_credibility: "Official IP ranges of major hyperscalers, CDNs, and core internet infrastructure (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Public DNS). Guaranteed 0% overlap with Tier 2 and Tier 3.",
   good_bots_ipv4: "Officially published crawler and monitoring IP ranges for Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot. Strictly excluded from all blocklists and safe for WAF bypass/allowlisting.",
@@ -1042,7 +1080,7 @@ const LIST_DESCRIPTIONS = {
   malware_threats_ipv6: "Active IPv6 attackers and brute-force sources from Blocklist.de IPv6, cleaned of bogons, CDNs, and Good Bots.",
   dc_tier3_low_reputability_ipv6: "High-risk IPv6 netblocks published in Spamhaus DROP v6. Safe to block on sight.",
   tor_exit_nodes_ipv6: "Active IPv6 Tor exit nodes from SecOps-Institute.",
-  ultimate_vpn_ipv6: "Commercial IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, and AirVPN APIs.",
+  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, and AirVPN APIs.",
   dc_tier2_medium_questionable_ipv6: "IPv6 VPS and unmanaged hosting ranges from X4BNet Datacenter v6, cleaned for 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv6: "Known IPv6 internet-wide scanners from OpenFilters IPv6.",
   icloud_private_relay_ipv6: "Official Apple iCloud Private Relay IPv6 egress ranges from Apple's published CSV.",
@@ -1051,14 +1089,14 @@ const LIST_DESCRIPTIONS = {
 };
 
 function jumpToScorecard() {
-  document.getElementById("scorecard")?.scrollIntoView({ behavior: "smooth" });
+  document.getElementById("scorecard")?.scrollIntoView({ behavior: scrollBehavior() });
 }
 
 function jumpToSources() {
   const det = document.getElementById("sources-details");
   if (det) {
     det.open = true;
-    det.scrollIntoView({ behavior: "smooth", block: "start" });
+    det.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   } else {
     jumpToScorecard();
   }
@@ -1113,11 +1151,21 @@ document.addEventListener("keydown", e => {
 // attributes (HTML-attribute context, escaped with escHtml at render time)
 // instead of being interpolated into inline onclick JS string literals.
 document.addEventListener("click", e => {
-  const el = e.target instanceof Element ? e.target.closest("[data-action]") : null;
+  if (!(e.target instanceof Element)) return;
+  // Copy buttons carry their payload in data-copy for the same reason.
+  const cp = e.target.closest("[data-copy]");
+  if (cp) { copyText(cp.getAttribute("data-copy"), cp); return; }
+  const el = e.target.closest("[data-action]");
   if (!el) return;
+  // A nested interactive element without its own data-action (e.g. the
+  // "Raw" link inside a clickable catalog row) must not also trigger the
+  // row's action.
+  const inner = e.target.closest("a, button, input, select, textarea, label");
+  if (inner && inner !== el && el.contains(inner) && !inner.hasAttribute("data-action")) return;
   if (el.hasAttribute("data-prevent")) e.preventDefault();
   const a = el.getAttribute("data-action");
   if (a === "show-list") showListSources(el.getAttribute("data-key"));
+  else if (a === "select-bundle") selectBundle(el.getAttribute("data-key"));
   else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
   else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"));
@@ -1128,8 +1176,16 @@ document.addEventListener("click", e => {
   else if (a === "jump-sources") jumpToSources();
 });
 
+// Builder checkboxes carry their list key in data-toggle-key; this
+// delegated change listener replaces the old inline onchange JS-string sink.
+document.addEventListener("change", e => {
+  if (!(e.target instanceof Element)) return;
+  const el = e.target.closest("[data-toggle-key]");
+  if (el) toggleKey(el.getAttribute("data-toggle-key"), el.checked);
+});
+
 // Keyboard activation (Enter/Space) for non-native controls with
-// role="button" — mirrors the bundle-button pattern used in the builder.
+// role="button" (telemetry cells, catalog/scorecard rows, provider rows).
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" && e.key !== " ") return;
   if (!(e.target instanceof Element)) return;
@@ -1163,7 +1219,7 @@ function showListSources(listKey) {
       `EDL Cap: <b>${escHtml(meta.edl_cap || "")}</b>`,
       `File: <code>${escHtml(meta.file)}</code>`,
     ].filter(Boolean);
-    explainHtml += `<div class="muted mono" style="font-size:11.5px;margin-top:8px;">${statParts.join(" · ")}</div>`;
+    explainHtml += `<div class="muted-sm mono" style="margin-top:8px;">${statParts.join(" · ")}</div>`;
   }
   if (members && members.length) {
     const memberTags = members.map(mk => {
@@ -1209,32 +1265,35 @@ function showSelectedSourcesModal() {
 const SETUP_SNIPPETS = {
   unifi: `<div class="muted">UniFi gateways support up to <b>100,000 entries</b> per list. Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):</div>
 <pre># Recommended Blocklist (~34k CIDRs):
-https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt
+${PAGES_BASE}/block_high_confidence_ipv4.txt
 
-# Strict Perimeter + Commercial VPNs (~78k CIDRs, fits 100k cap):
-https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt
+# Strict Perimeter + Pure VPNs (~78k CIDRs, fits 100k cap):
+${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt
 
 # IPv6 High-Confidence Block (~1k CIDRs):
-https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt</pre>`,
+${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt</pre>`,
   paloalto: `<div class="muted"><b>Objects → External Dynamic Lists → Add</b> (Type: <code>IP List</code>, Check for Updates: <code>Every 6 Hours</code>):</div>
 <pre># PA-400 / PA-800 / PA-1400 / VM-Series (50k EDL cap):
-https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt
+${PAGES_BASE}/block_high_confidence_ipv4.txt
 
 # PA-3400 / PA-5400 / PA-7500 (150k EDL cap):
-https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt</pre>`,
+${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt</pre>`,
   opnsense: `<div class="muted"><b>Firewall → Aliases → Add</b> (Type: <code>URL Table (IPs)</code>, Refresh: <code>0.25</code> days). Keep IPv4 and IPv6 separate:</div>
-<pre>IPv4: https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt
-IPv6: https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt</pre>`,
+<pre>IPv4: ${PAGES_BASE}/block_strict_perimeter_ipv4.txt
+IPv6: ${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt</pre>`,
+  fortigate: `<div class="muted"><b>Security Fabric → External Connectors → Create New → IP Address</b> (Refresh Rate: <code>360</code> minutes). Use the Threat Feed object as Source/Destination in Firewall Policies (Action: <code>DENY</code>):</div>
+<pre># Recommended Blocklist (~34k CIDRs):
+${PAGES_BASE}/block_high_confidence_ipv4.txt</pre>`,
   exabeam: `<div class="muted"><b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 6h):</div>
 <pre># Context Table CSV (IPv4):
-https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv
+${PAGES_BASE}/siem_enrichment_ipv4.csv
 
 # New-Scale Search / Correlation Rule:
 src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
 | stats count() by src_ip, dst_ip, user</pre>`,
   sentinel: `<div class="muted">Single-table KQL lookup against <code>siem_enrichment_ipv4.csv</code>:</div>
 <pre>let IpIntel = externaldata(cidr:string, category:string, risk:string, recommended_action:string, list_name:string)
-    [@"https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv"]
+    [@"${PAGES_BASE}/siem_enrichment_ipv4.csv"]
     with (format="csv", ignoreFirstRecord=true);
 CommonSecurityLog
 | where TimeGenerated > ago(24h)
@@ -1308,7 +1367,7 @@ function renderKPIs() {
   st.textContent = clean ? "PASS" : "WARN";
   st.style.color = clean ? "var(--good)" : "var(--warn)";
   const missing = MANIFEST.missing_lists || [];
-  document.getElementById("kpi-feeds").textContent = `${v4} IPv4 + ${v6} IPv6 lists${missing.length ? ` · ⚠ ${missing.length} expected feed(s) missing` : ""}`;
+  document.getElementById("kpi-feeds").textContent = `${v4} IPv4 + ${v6} IPv6 lists${missing.length ? ` · ⚠ ${missing.length} expected feed${missing.length === 1 ? "" : "s"} missing` : ""}`;
 
   // Staleness banner: the pipeline refreshes every 6h, so a manifest older
   // than ~7h against the viewer's clock means refreshes are failing.
@@ -1342,15 +1401,15 @@ function renderBuilder() {
   document.getElementById("bundle-grid").innerHTML = bundles.map(b => {
     const m = map[b.key];
     const isMatch = b.members.length === selectedKeys.size && b.members.every(k => selectedKeys.has(k));
-    return `<div role="button" tabindex="0" class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}" onclick="selectBundle('${b.key}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectBundle('${b.key}');}">
-      <div class="b-top">
-        <span>${b.title}</span>
-        <span style="display:inline-flex;align-items:center;gap:6px;">
-          ${m ? `<span class="mono muted" style="font-size:11px;">${m.entries.toLocaleString()}</span>` : ""}
-          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(b.key)}" data-prevent aria-label="About ${escHtml(b.title)} and its upstream sources" title="About ${escHtml(b.title)} &amp; its upstream sources">i</button>
+    return `<div class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}">
+      <button type="button" class="bundle-main" data-action="select-bundle" data-key="${escHtml(b.key)}" aria-pressed="${isMatch}">
+        <span class="b-top">
+          <span>${b.title}</span>
+          ${m ? `<span class="mono muted-xs">${m.entries.toLocaleString()}</span>` : ""}
         </span>
-      </div>
-      <div class="b-sub">${b.desc}</div>
+        <span class="b-sub">${b.desc}</span>
+      </button>
+      <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(b.key)}" data-prevent aria-label="About ${escHtml(b.title)} and its upstream sources" title="About ${escHtml(b.title)} &amp; its upstream sources">i</button>
     </div>`;
   }).join("");
 
@@ -1371,7 +1430,7 @@ function renderBuilder() {
         const checked = selectedKeys.has(k);
         const srcCount = getSourcesForKeys([k]).length;
         return `<label class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
-          <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleKey('${k}', this.checked)" />
+          <input type="checkbox" ${checked ? "checked" : ""} data-toggle-key="${escHtml(k)}" />
           <div class="check-row-main">
             <div class="c-name">${info.label}</div>
             <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
@@ -1807,7 +1866,7 @@ function renderDeltaSparkline(m) {
       const y = h - 2 - ((v - min) / span) * (h - 4);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(" ");
-    svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="vertical-align:middle;margin-left:6px;"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
+    svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Entry-count history sparkline" style="vertical-align:middle;margin-left:6px;"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
   }
   return `<span class="mono ${cls}" title="Change since previous 6h refresh">${label}${svg}</span>`;
 }
@@ -1819,10 +1878,10 @@ function renderCatalog() {
     c.innerHTML = `<table>
       <thead><tr><th>Feed</th><th>Format</th><th>File</th><th>Actions</th></tr></thead>
       <tbody>
-        <tr><td><b>Unified SIEM Enrichment (IPv4)</b></td><td class="mono muted">CSV (cidr,category,risk,action,list)</td><td class="mono">siem_enrichment_ipv4.csv</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/siem_enrichment_ipv4.csv', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv4.csv" target="_blank">Open</a></td></tr>
-        <tr><td><b>Unified SIEM Enrichment (IPv6)</b></td><td class="mono muted">CSV (cidr,category,risk,action,list)</td><td class="mono">siem_enrichment_ipv6.csv</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/siem_enrichment_ipv6.csv', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv6.csv" target="_blank">Open</a></td></tr>
-        <tr><td><b>SHA-256 Checksums</b></td><td class="mono muted">sha256sum</td><td class="mono">SHA256SUMS.txt</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/SHA256SUMS.txt', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/SHA256SUMS.txt" target="_blank">Open</a></td></tr>
-        <tr><td><b>Machine-Readable Manifest</b></td><td class="mono muted">JSON</td><td class="mono">manifest.json</td><td><button class="btn btn-xs" onclick="copyText('${PAGES_BASE}/manifest.json', this)">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/manifest.json" target="_blank">Open</a></td></tr>
+        <tr><td><b>Unified SIEM Enrichment (IPv4)</b></td><td class="mono muted">CSV (cidr,category,risk,recommended_action,list_name)</td><td class="mono">siem_enrichment_ipv4.csv</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/siem_enrichment_ipv4.csv">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv4.csv" target="_blank">Open</a></td></tr>
+        <tr><td><b>Unified SIEM Enrichment (IPv6)</b></td><td class="mono muted">CSV (cidr,category,risk,recommended_action,list_name)</td><td class="mono">siem_enrichment_ipv6.csv</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/siem_enrichment_ipv6.csv">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv6.csv" target="_blank">Open</a></td></tr>
+        <tr><td><b>SHA-256 Checksums</b></td><td class="mono muted">sha256sum</td><td class="mono">SHA256SUMS.txt</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/SHA256SUMS.txt">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/SHA256SUMS.txt" target="_blank">Open</a></td></tr>
+        <tr><td><b>Machine-Readable Manifest</b></td><td class="mono muted">JSON</td><td class="mono">manifest.json</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/manifest.json">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/manifest.json" target="_blank">Open</a></td></tr>
       </tbody></table>`;
     return;
   }
@@ -1839,16 +1898,16 @@ function renderCatalog() {
       const srcCount = getSourcesForKeys([k]).length;
       return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" tabindex="0" role="button" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
-        <td><b>${info.label}</b> <span class="muted" style="font-size:11px;">↗</span><div class="mono muted" style="font-size:11px;">${m.file} · ${srcCount} src</div></td>
+        <td><b>${info.label}</b> <span class="muted-xs">↗</span><div class="mono muted-xs">${m.file} · ${srcCount} src</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${info.action}</td>
-        <td onclick="event.stopPropagation()">
-          <button class="btn btn-xs" onclick="copyText('${url}', this)">Copy URL</button>
-          <a class="btn btn-xs" href="${url}" target="_blank">Raw</a>
+        <td>
+          <button class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button>
+          <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank">Raw</a>
         </td>
       </tr>`;
     }).join("");
@@ -1869,7 +1928,7 @@ function openDetailModal(title, sub, tagHtml, bodyHtml) {
 function lookupFromModal(ip) {
   closeSourcesModal();
   setLookupMode("single", true);
-  document.getElementById("lookup")?.scrollIntoView({ behavior: "smooth" });
+  document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
   quickLookup(ip);
 }
 
@@ -1888,7 +1947,7 @@ function showScorecardDetail(kind) {
       const expected = (a.must_be_in || []).map(k => META_INFO[k]?.label || k).join(", ") || "Must not be blocked";
       const issue = [...(a.missed || []).map(x => `Missed: ${x}`), ...(a.overblocked || []).map(x => `Overblocked: ${x}`)].join("; ");
       return `<tr>
-        <td><b>${escHtml(a.name)}</b><div class="muted" style="font-size:11px;">${escHtml(a.category)}</div></td>
+        <td><b>${escHtml(a.name)}</b><div class="muted-xs">${escHtml(a.category)}</div></td>
         <td class="mono">${escHtml(a.ip)}</td>
         <td class="wrap-cell muted">${escHtml(issue || expected)}</td>
         <td><span class="tag ${a.passed ? "tag-good" : "tag-bad"}">${a.passed ? "PASS" : "FAIL"}</span></td>
@@ -1906,7 +1965,7 @@ function showScorecardDetail(kind) {
       </table>
     </div>`;
     openDetailModal(
-      isOver ? "Overblocking (False Positives) Audit" : "Reference Anchor Recall Audit",
+      isOver ? "Overblock (False Positives) Audit" : "Reference Anchor Recall Audit",
       isOver ? `${sc.overblock_fps}/${sc.overblock_checks} false positives (${sc.overblock_fp_pct}%)` : `${sc.recall_hits}/${sc.recall_checks} recall hits (${sc.recall_pct}%)`,
       `<span class="tag ${(isOver ? sc.overblock_fps === 0 : sc.recall_pct === 100) ? "tag-good" : "tag-bad"}">${(isOver ? sc.overblock_fps === 0 : sc.recall_pct === 100) ? "PASS" : "FAIL"}</span>`,
       body
@@ -1921,7 +1980,7 @@ function showScorecardDetail(kind) {
       const val = isBloat ? (m.bloat || 0) : (m.bogon_overlap || 0);
       const label = META_INFO[m.key]?.label || m.key;
       return `<tr>
-        <td><b>${escHtml(label)}</b> <span class="muted mono" style="font-size:11px;">(${m.fam})</span></td>
+        <td><b>${escHtml(label)}</b> <span class="muted-xs mono">(${m.fam})</span></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td class="mono">${val.toLocaleString()}</td>
         <td><span class="tag ${val === 0 ? "tag-good" : "tag-bad"}">${val === 0 ? "PASS" : "FAIL"}</span></td>
@@ -1950,8 +2009,8 @@ function showScorecardDetail(kind) {
     const ex = MANIFEST.exclusivity || [];
     const exOk = ex.filter(e => e.passed).length;
     const rows = ex.map(e => `<tr>
-      <td><b>${escHtml(META_INFO[e.a]?.label || e.a)}</b><div class="mono muted" style="font-size:11px;">${escHtml(e.a)}</div></td>
-      <td><b>${escHtml(META_INFO[e.b]?.label || e.b)}</b><div class="mono muted" style="font-size:11px;">${escHtml(e.b)}</div></td>
+      <td><b>${escHtml(META_INFO[e.a]?.label || e.a)}</b><div class="mono muted-xs">${escHtml(e.a)}</div></td>
+      <td><b>${escHtml(META_INFO[e.b]?.label || e.b)}</b><div class="mono muted-xs">${escHtml(e.b)}</div></td>
       <td class="mono">${(e.overlap_ips || 0).toLocaleString()}</td>
       <td><span class="tag ${e.passed ? "tag-good" : "tag-bad"}">${e.passed ? "PASS" : "FAIL"}</span></td>
     </tr>`).join("");
@@ -1976,7 +2035,7 @@ function showScorecardDetail(kind) {
     const rows = allEntries.map(m => {
       const isTripped = tripped.some(t => t.includes(m.key));
       return `<tr>
-        <td><b>${escHtml(META_INFO[m.key]?.label || m.key)}</b> <span class="muted mono" style="font-size:11px;">(${m.fam})</span></td>
+        <td><b>${escHtml(META_INFO[m.key]?.label || m.key)}</b> <span class="muted-xs mono">(${m.fam})</span></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
         <td><span class="tag ${isTripped ? "tag-bad" : "tag-good"}">${isTripped ? "TRIPPED" : "OK"}</span></td>
@@ -2084,7 +2143,7 @@ function renderScorecard() {
   const cb = (MANIFEST.circuit_breakers_tripped || []).length;
 
   const checks = [
-    ["overblock", "Overblocking (False Positives)", sc.overblock_fps === 0, `${sc.overblock_fps}/${sc.overblock_checks} (${sc.overblock_fp_pct}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Bots, Bogons`],
+    ["overblock", "Overblock (False Positives)", sc.overblock_fps === 0, `${sc.overblock_fps}/${sc.overblock_checks} (${sc.overblock_fp_pct}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Bots, Bogons`],
     ["recall", "Reference Anchor Recall", sc.recall_pct === 100, `${sc.recall_hits}/${sc.recall_checks} (${sc.recall_pct}%) — Cloud, Bots, Scanners`],
     ["bloat", "CIDR Consolidation (0% Bloat)", bloat === 0, `${bloat} collapsible/duplicate entries across ${all.length} lists`],
     ["bogons", "Zero-Bogon Hygiene", bogons === 0, `${bogons} RFC1918 / CGNAT / ULA / Link-Local / Reserved leaks`],
@@ -2093,7 +2152,7 @@ function renderScorecard() {
   ];
   document.getElementById("scorecard-tbody").innerHTML = checks.map(([kind, name, ok, desc]) =>
     `<tr class="click-row" data-action="scorecard-detail" data-kind="${kind}" tabindex="0" role="button" title="Click to inspect tested IPs &amp; full details">
-      <td><b>${name}</b> <span class="muted" style="font-size:11px;">↗</span></td>
+      <td><b>${name}</b> <span class="muted-xs">↗</span></td>
       <td><span class="tag ${ok ? "tag-good" : "tag-bad"}">${ok ? "PASS" : "FAIL"}</span></td>
       <td class="wrap-cell muted">${desc}</td>
     </tr>`
@@ -2252,7 +2311,7 @@ function fmtRangeDetail([s, e, cidr], isV6) {
   const startStr = isV6 ? fmtIPv6(s) : fmtIPv4(s);
   const endStr = isV6 ? fmtIPv6(e) : fmtIPv4(e);
   if (s === e) {
-    return `<div><b>${cidr}</b></div><div class="muted" style="font-size:11px;">Single host (1 IP)</div>`;
+    return `<div><b>${cidr}</b></div><div class="muted-xs">Single host (1 IP)</div>`;
   }
   const count = e - s + 1n;
   let sizeStr;
@@ -2262,7 +2321,7 @@ function fmtRangeDetail([s, e, cidr], isV6) {
     const slash64s = count >> 64n;
     sizeStr = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${count.toLocaleString()} IPs`;
   }
-  return `<div><b>${cidr}</b></div><div class="muted" style="font-size:11px;">${startStr} – ${endStr} (${sizeStr})</div>`;
+  return `<div><b>${cidr}</b></div><div class="muted-xs">${startStr} – ${endStr} (${sizeStr})</div>`;
 }
 
 async function getIndexedList(file, isV6) {
@@ -2397,7 +2456,7 @@ async function runDomainLookup(domain) {
         <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(domain)}</span>
         <span class="muted" style="margin-left:8px;">resolved to <b>${allIps.length}</b> IP${allIps.length === 1 ? "" : "s"} (${ipv4.length} A, ${ipv6.length} AAAA)</span>
       </div>
-      <button class="btn btn-xs" onclick="copyText('${escJs(deepLink)}', this)">Copy Link</button>
+      <button class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button>
     </div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
@@ -2446,7 +2505,7 @@ async function runIpLookup() {
         <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
         <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
       </div>
-      <button class="btn btn-xs" onclick="copyText('${escJs(link)}', this)">Copy Link</button>
+      <button class="btn btn-xs" data-copy="${escHtml(link)}">Copy Link</button>
     </div>${renderDeepLinkTip(link)}`;
     return;
   }
@@ -2477,7 +2536,9 @@ async function runIpLookup() {
     const order = { bad: 0, warn: 1, good: 2 };
     matches.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
 
-    statusEl.textContent = `Checked ${keys.length} ${fam.toUpperCase()} lists in ${ms} ms${(!parsed.isV6 && !includeFullRes) ? " (excluding full 7.3 MB residential list)" : ""}.`;
+    const resMeta = (MANIFEST.lists || {}).residential_proxies_ipv4;
+    const resNote = (!parsed.isV6 && !includeFullRes && resMeta) ? ` (excluding full ${fmtSize(resMeta.size_bytes)} residential list)` : "";
+    statusEl.textContent = `Checked ${keys.length} ${fam.toUpperCase()} lists in ${ms} ms${resNote}.`;
     resEl.style.display = "block";
     const baseIp = parsed.isV6 ? fmtIPv6(parsed.start) : fmtIPv4(parsed.start);
     const extShell = renderExternalContextShell(baseIp, parsed.isCidr);
@@ -2492,7 +2553,7 @@ async function runIpLookup() {
           <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
           <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" onclick="copyText('${escJs(deepLink)}', this)">Copy Link</button></div>
+        <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button></div>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     } else {
       const topPosture = matches[0].info.posture;
@@ -2504,10 +2565,10 @@ async function runIpLookup() {
       const v = verdictMap[topPosture] || verdictMap.warn;
       const rows = matches.map(m => {
         const shown = m.hits.slice(0, 4).map(h => fmtRangeDetail(h, parsed.isV6)).join('<div style="margin-top:4px;"></div>');
-        const more = m.hits.length >= 5 ? '<div class="muted" style="font-size:11px;margin-top:3px;">+ additional overlapping CIDRs</div>' : "";
+        const more = m.hits.length >= 5 ? '<div class="muted-xs" style="margin-top:3px;">+ additional overlapping CIDRs</div>' : "";
         return `<tr>
           <td>${postureTag(m.key)}</td>
-          <td><b>${m.info.label}</b><div class="mono muted" style="font-size:11px;">${m.file}</div></td>
+          <td><b>${m.info.label}</b><div class="mono muted-xs">${m.file}</div></td>
           <td class="mono">${shown}${more}</td>
           <td class="wrap-cell muted">${m.info.action}</td>
         </tr>`;
@@ -2519,7 +2580,7 @@ async function runIpLookup() {
           <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
           <span class="muted" style="margin-left:8px;">matched <b>${matches.length}</b> ${fam.toUpperCase()} list${matches.length === 1 ? "" : "s"}</span>
         </div>
-        <button class="btn btn-xs" onclick="copyText('${escJs(deepLink)}', this)">Copy Link</button>
+        <button class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button>
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
@@ -2544,22 +2605,6 @@ function escHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[ch]));
-}
-
-// Escape a value for interpolation into a single-quoted JS string literal
-// inside an inline handler. Prefer data-* attributes + delegation (see the
-// data-action handler); this exists for the remaining copy-link sinks whose
-// values are URLs built by syncDeepLink().
-function escJs(s) {
-  return String(s ?? "")
-    .replace(/\\/g, "\\\\")
-    .replace(/'/g, "\\'")
-    .replace(/"/g, '\\"')
-    .replace(/\r/g, "\\r")
-    .replace(/\n/g, "\\n")
-    .replace(/</g, "\\x3C")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
 }
 
 // Only https: URLs may become hrefs; anything else renders as plain text.
@@ -2640,7 +2685,7 @@ function renderExternalContextShell(ipStr, isCidr) {
   return `<div class="ext-card" id="ext-context-card">
     <div class="ext-head">
       <div><b>External IP Context</b>${note}</div>
-      <div class="muted" style="font-size:11px;">RIPEstat · ipwho.is · Google DoH · RDAP</div>
+      <div class="muted-xs">RIPEstat · ipwho.is · Google DoH · RDAP</div>
     </div>
     <div class="ext-grid" id="ext-context-body">
       <div class="ext-cell"><div class="ext-label">ASN &amp; BGP Prefix</div><div class="ext-val muted">Loading…</div></div>
@@ -2796,13 +2841,23 @@ let LAST_BULK_ROWS = [];
 let BULK_FILTER = "all";
 let BULK_ENRICHED = false;
 const BULK_ENRICH_CAP = 100;
+const BULK_LOOKUP_CAP = 500;
 let LAST_RANDOM_IPS = [];
+
+// Segmented controls signal selection via .active; mirror it into
+// aria-pressed so assistive tech can perceive the selected state.
+function syncSegPressed(scope) {
+  document.querySelectorAll(scope + " button").forEach(b => {
+    b.setAttribute("aria-pressed", b.classList.contains("active") ? "true" : "false");
+  });
+}
 
 function setLookupMode(mode, keepResults = false) {
   EXT_LOOKUP_SEQ++;
   document.querySelectorAll("#lookup-mode-tabs button").forEach(b => {
     b.classList.toggle("active", b.dataset.mode === mode);
   });
+  syncSegPressed("#lookup-mode-tabs");
   document.getElementById("lookup-single-wrap").style.display = mode === "single" ? "block" : "none";
   document.getElementById("lookup-bulk-wrap").style.display = mode === "bulk" ? "block" : "none";
   document.getElementById("lookup-cidr-wrap").style.display = mode === "cidr" ? "block" : "none";
@@ -2844,9 +2899,9 @@ async function runBulkLookup() {
     resEl.style.display = "none";
     return;
   }
-  if (tokens.length > 500) {
+  if (tokens.length > BULK_LOOKUP_CAP) {
     statusEl.style.display = "block";
-    statusEl.textContent = `Too many entries (${tokens.length}). Please limit bulk lookups to 500 entries per batch.`;
+    statusEl.textContent = `Too many entries (${tokens.length}). Please limit bulk lookups to ${BULK_LOOKUP_CAP} entries per batch.`;
     resEl.style.display = "none";
     return;
   }
@@ -3036,12 +3091,12 @@ function renderBulkResults() {
   const tbody = filtered.map(r => {
     const listNames = r.matches.slice(0, 4).map(h => escHtml(h.info.label)).join(", ") + (r.matches.length > 4 ? ` (+${r.matches.length - 4})` : "");
     const cidrs = r.cidrs.slice(0, 2).map(escHtml).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
-    const domSub = r.viaDomain ? `<div class="muted" style="font-size:11px;">via ${escHtml(r.viaDomain)}</div>` : "";
+    const domSub = r.viaDomain ? `<div class="muted-xs">via ${escHtml(r.viaDomain)}</div>` : "";
     const actionBtn = r.verdict !== "invalid"
       ? `<button class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(r.query)}">Details</button>`
       : "";
     const extCells = BULK_ENRICHED
-      ? `<td class="mono muted">${r.ext ? `<b>${escHtml(r.ext.asn)}</b><div style="font-size:11px;">${escHtml(r.ext.org)}</div>` : "—"}</td>
+      ? `<td class="mono muted">${r.ext ? `<b>${escHtml(r.ext.asn)}</b><div class="muted-xs">${escHtml(r.ext.org)}</div>` : "—"}</td>
          <td class="muted">${r.ext ? escHtml(r.ext.country) : "—"}</td>`
       : "";
     return `<tr>
@@ -3162,11 +3217,11 @@ function runCidrCalc() {
       subs.push(`${p.isV6 ? fmtIPv6(s) : fmtIPv4(s)}/${newPl}`);
     }
     splitHtml = `<div style="margin-top:8px;">
-      <div class="muted" style="font-size:11.5px;margin-bottom:4px;">Split into ${count} × <code>/${newPl}</code> subnets:</div>
+      <div class="muted-sm" style="margin-bottom:4px;">Split into ${count} × <code>/${newPl}</code> subnets:</div>
       <div class="src-chip-list" style="margin-top:0;">${subs.map(s => `<span class="src-chip">${escHtml(s)}</span>`).join("")}</div>
     </div>`;
   } else if (splitBits > 0) {
-    splitHtml = `<div class="muted" style="font-size:11.5px;margin-top:6px;">Cannot split /${pl} by +${splitBits} bits (exceeds /${bits}).</div>`;
+    splitHtml = `<div class="muted-sm" style="margin-top:6px;">Cannot split /${pl} by +${splitBits} bits (exceeds /${bits}).</div>`;
   }
 
   out.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
@@ -3224,6 +3279,7 @@ document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#builder-family-tabs button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
+    syncSegPressed("#builder-family-tabs");
     builderFamily = btn.dataset.family;
     selectedKeys = new Set(PRESET_BUNDLES[builderFamily][0].members);
     renderBuilder();
@@ -3233,6 +3289,7 @@ document.querySelectorAll("#catalog-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
+    syncSegPressed("#catalog-tabs");
     catalogTab = btn.dataset.tab;
     renderCatalog();
   });
@@ -3241,6 +3298,7 @@ document.querySelectorAll("#setup-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#setup-tabs button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
+    syncSegPressed("#setup-tabs");
     renderSetup(btn.dataset.setup);
   });
 });
@@ -3311,6 +3369,10 @@ function initDashboard() {
     })
     .then(data => {
       MANIFEST = data;
+      const bulkInput = document.getElementById("bulk-input");
+      if (bulkInput) bulkInput.placeholder = `Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated, up to ${BULK_LOOKUP_CAP} entries)…`;
+      const resMeta = (data.lists || {}).residential_proxies_ipv4;
+      if (resMeta) document.querySelectorAll("[data-res-size]").forEach(el => { el.textContent = fmtSize(resMeta.size_bytes); });
       renderKPIs();
       renderBuilder();
       renderCatalog();
@@ -3325,7 +3387,7 @@ function initDashboard() {
         if (params.get("res") === "1" || params.get("res") === "true") {
           document.getElementById("lookup-include-res").checked = true;
         }
-        document.getElementById("lookup").scrollIntoView({ behavior: "smooth" });
+        document.getElementById("lookup").scrollIntoView({ behavior: scrollBehavior() });
         runIpLookup();
       } else {
         prefillVisitorIp();
