@@ -329,13 +329,9 @@
           <h2>IP Address Lookup</h2>
           <div class="muted">Check any IPv4 or IPv6 address against all active lists and bundles (exact binary-search CIDR match in your browser).</div>
         </div>
-        <div class="muted" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <div id="lookup-examples" class="muted" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
           <span>Examples:</span>
-          <button class="btn btn-xs mono" onclick="quickLookup('1.1.1.1')">1.1.1.1</button>
-          <button class="btn btn-xs mono" onclick="quickLookup('66.249.66.1')">66.249.66.1</button>
-          <button class="btn btn-xs mono" onclick="quickLookup('162.159.192.1')">162.159.192.1</button>
-          <button class="btn btn-xs mono" onclick="quickLookup('162.142.125.1')">162.142.125.1</button>
-          <button class="btn btn-xs mono" onclick="quickLookup('2606:4700:d0::1')">2606:4700:d0::1</button>
+          <span class="mono" style="font-size:11.5px;">sampling…</span>
         </div>
       </div>
       <div class="panel-body">
@@ -1321,6 +1317,59 @@ document.querySelectorAll("#setup-tabs button").forEach(btn => {
 
 renderSetup("unifi");
 
+function pickRandomIpFromRanges(ranges, isV6) {
+  if (!ranges || !ranges.length) return null;
+  const [s, e] = ranges[Math.floor(Math.random() * ranges.length)];
+  const span = e - s + 1n;
+  // Pick a random offset inside the CIDR (capped to safe random range for huge IPv6 subnets)
+  const maxOff = span > 65536n ? 65536n : span;
+  const off = BigInt(Math.floor(Math.random() * Number(maxOff)));
+  const ipVal = s + off;
+  return isV6 ? fmtIPv6(ipVal) : fmtIPv4(ipVal);
+}
+
+async function loadRandomExamples() {
+  const el = document.getElementById("lookup-examples");
+  const specs = [
+    { file: "tor_exit_nodes_ipv4.txt", isV6: false, dot: "dot-bad", title: "Random Tor Exit (IPv4)", fallback: "185.220.101.1" },
+    { file: "dc_tier3_low_reputability.txt", isV6: false, dot: "dot-bad", title: "Random Tier 3 High-Risk", fallback: "124.20.0.1" },
+    { file: "ai_bots_ipv4.txt", isV6: false, dot: "dot-warn", title: "Random AI Crawler", fallback: "20.171.206.1" },
+    { file: "good_bots_ipv4.txt", isV6: false, dot: "dot-good", title: "Random Good Bot", fallback: "66.249.66.1" },
+    { file: "ipv6/tor_exit_nodes_ipv6.txt", isV6: true, dot: "dot-bad", title: "Random Tor Exit (IPv6)", fallback: "2606:4700:d0::1" },
+  ];
+
+  const picked = await Promise.all(specs.map(async sp => {
+    try {
+      const ranges = await getIndexedList(sp.file, sp.isV6);
+      const ip = pickRandomIpFromRanges(ranges, sp.isV6);
+      return { ip: ip || sp.fallback, dot: sp.dot, title: sp.title };
+    } catch (_) {
+      return { ip: sp.fallback, dot: sp.dot, title: sp.title };
+    }
+  }));
+
+  el.innerHTML = `<span>Try random:</span>` + picked.map(p =>
+    `<button class="btn btn-xs mono" title="${p.title}" onclick="quickLookup('${p.ip}')"><i class="dot ${p.dot}"></i>${p.ip}</button>`
+  ).join("");
+}
+
+async function prefillVisitorIp() {
+  const input = document.getElementById("lookup-input");
+  if (!input || input.value.trim()) return;
+  for (const url of ["https://api64.ipify.org?format=json", "https://api.ipify.org?format=json"]) {
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (data && data.ip && !input.value.trim()) {
+        input.value = data.ip;
+        input.placeholder = `Your IP (${data.ip}) or any IPv4 / IPv6 / CIDR`;
+        return;
+      }
+    } catch (_) {}
+  }
+}
+
 fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
   .then(r => r.json())
   .then(data => {
@@ -1329,8 +1378,9 @@ fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
     renderBuilder();
     renderCatalog();
     renderScorecard();
+    loadRandomExamples();
 
-    // Auto-run IP lookup when opened via ?ip=... deep-link (e.g. from SIEM pivot)
+    // Auto-run IP lookup when opened via ?ip=... deep-link; otherwise prefill visitor's own IP
     const params = new URLSearchParams(window.location.search);
     const qIp = params.get("ip");
     if (qIp) {
@@ -1340,6 +1390,8 @@ fetch(`./lists/manifest.json?t=${Date.now()}`, { cache: "no-store" })
       }
       document.getElementById("lookup").scrollIntoView({ behavior: "smooth" });
       runIpLookup();
+    } else {
+      prefillVisitorIp();
     }
   })
   .catch(err => {
