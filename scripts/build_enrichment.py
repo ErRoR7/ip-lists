@@ -255,7 +255,8 @@ def main() -> None:
                 raw_bytes = _write(f)
         if args.sidecar_gz_out:
             with gzip.open(args.sidecar_gz_out, "wt", encoding="utf-8", newline="") as f:
-                raw_bytes = raw_bytes or _write(f)
+                written = _write(f)
+                raw_bytes = raw_bytes or written
             gz_bytes = os.path.getsize(args.sidecar_gz_out)
         sidecar_stats = {"rows": len(rows), "raw_bytes": raw_bytes, "gz_bytes": gz_bytes}
         print(
