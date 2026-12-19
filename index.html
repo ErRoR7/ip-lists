@@ -764,6 +764,9 @@
               <div id="cidr-ov-out"></div>
             </div>
           </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+            <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
+          </div>
         </div>
 
         <div id="lookup-diff-wrap" style="display:none;">
@@ -797,6 +800,7 @@
                 <button type="button" class="btn btn-primary" id="diff-run-btn" onclick="runDiffTool()">Compare</button>
                 <button type="button" class="btn" onclick="loadDiffSample()">Load Sample</button>
                 <button type="button" class="btn" onclick="clearDiffTool()">Clear</button>
+                <button type="button" class="btn btn-xs" id="diff-copy-link-btn" data-action="copy-diff-link" title="Copy shareable link to this list comparison">Copy Link</button>
               </div>
             </div>
           </div>
@@ -941,6 +945,7 @@
           <div class="muted">Pure CIDRs, strictly sorted, no duplicates or collapsible entries within any file. Filter by name, posture, or source.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn btn-xs" id="btn-copy-catalog-link" type="button" data-action="copy-catalog-link" title="Copy shareable link to the current catalog tab, filter, search, and sort">Copy Link</button>
           <button class="btn btn-xs" id="btn-enrich-search" type="button" onclick="openEnrichSearchModal()" title="Search which lists contain an ASN, org, country, or VPN provider">Search ASNs / Countries</button>
           <button class="btn btn-xs" id="btn-export-catalog-csv" type="button" onclick="exportCatalogReport('csv')" title="Export current filtered Feed Catalog table as CSV">Export CSV</button>
           <button class="btn btn-xs" id="btn-export-catalog-json" type="button" onclick="exportCatalogReport('json')" title="Export current filtered Feed Catalog metadata as JSON">Export JSON</button>
@@ -1024,7 +1029,7 @@
       <div class="panel-head">
         <div>
           <h2>Device &amp; SIEM Setup</h2>
-          <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md</a>.</div>
+          <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md</a> · <button type="button" class="btn btn-xs" id="btn-copy-setup-link" data-action="copy-setup-link" title="Copy shareable link to this platform setup snippet">Copy Link</button></div>
         </div>
         <div class="seg" id="setup-tabs" role="group" aria-label="Setup platform">
           <button class="active" data-setup="unifi" aria-pressed="true">UniFi</button>
@@ -1066,14 +1071,17 @@
   <div class="modal-backdrop" id="sources-modal" onclick="if(event.target===this) closeSourcesModal()">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sources-modal-title" tabindex="-1">
       <div class="modal-head">
-        <div>
+        <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="sources-modal-tag"></span>
             <h3 id="sources-modal-title">Upstream Sources</h3>
           </div>
           <div id="sources-modal-sub" class="muted" style="font-size:12px;margin-top:3px;"></div>
         </div>
-        <button class="btn btn-xs" aria-label="Close dialog" onclick="closeSourcesModal()">Close ✕</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button type="button" class="btn btn-xs" id="sources-modal-share" style="display:none;" aria-label="Copy shareable link to this dialog" data-action="copy-modal-link">Copy Link</button>
+          <button type="button" class="btn btn-xs" aria-label="Close dialog" onclick="closeSourcesModal()">Close ✕</button>
+        </div>
       </div>
       <div class="modal-body" id="sources-modal-body"></div>
     </div>
@@ -1396,7 +1404,173 @@ const LIST_DESCRIPTIONS = {
   good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
 };
 
+const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "modal"];
+const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "missing", "overlaps", "overrides", "dead_probes"]);
+const VALID_CATALOG_TABS = new Set(["ipv4", "ipv6", "siem", "changes"]);
+const VALID_CATALOG_FILTERS = new Set(["all", "bad", "warn", "good", "changed", "edl50k", "edl100k"]);
+const VALID_DIFF_TABS = new Set(["overlap", "onlyA", "onlyB"]);
+let MODAL_DEEP_LINK = null;
+let IS_HYDRATING_LINK = false;
+let CATALOG_LINK_TIMER = null;
+let ENRICH_LINK_TIMER = null;
+
+function replaceUrlState(mutator) {
+  try {
+    const url = new URL(window.location.href);
+    mutator(url);
+    history.replaceState(null, "", url.toString());
+    return url.toString();
+  } catch (_) {
+    return window.location.href;
+  }
+}
+
+function getModalShareUrl() {
+  try {
+    const url = new URL(window.location.href);
+    if (MODAL_DEEP_LINK && MODAL_DEEP_LINK.preserveSearch) {
+      for (const k of MODAL_LINK_KEYS) url.searchParams.delete(k);
+    } else {
+      url.search = "";
+      url.hash = "";
+    }
+    const params = MODAL_DEEP_LINK?.params || {};
+    for (const [k, v] of Object.entries(params)) {
+      if (v === null || v === undefined || (v === "" && k !== "enrich")) continue;
+      url.searchParams.set(k, String(v));
+    }
+    if (MODAL_DEEP_LINK?.hash) url.hash = MODAL_DEEP_LINK.hash;
+    return url.toString();
+  } catch (_) {
+    return window.location.href;
+  }
+}
+
+function setModalDeepLink(params, opts = {}) {
+  MODAL_DEEP_LINK = params ? { params: { ...params }, hash: opts.hash || "", preserveSearch: Boolean(opts.preserveSearch) } : null;
+  const shareBtn = document.getElementById("sources-modal-share");
+  if (shareBtn) shareBtn.style.display = MODAL_DEEP_LINK ? "inline-flex" : "none";
+  if (IS_HYDRATING_LINK || !MODAL_DEEP_LINK) return;
+  replaceUrlState(url => {
+    for (const k of MODAL_LINK_KEYS) url.searchParams.delete(k);
+    for (const [k, v] of Object.entries(MODAL_DEEP_LINK.params)) {
+      if (v === null || v === undefined || (v === "" && k !== "enrich")) continue;
+      url.searchParams.set(k, String(v));
+    }
+    if (opts.hash) url.hash = opts.hash;
+  });
+}
+
+function clearModalDeepLink() {
+  MODAL_DEEP_LINK = null;
+  const shareBtn = document.getElementById("sources-modal-share");
+  if (shareBtn) shareBtn.style.display = "none";
+  replaceUrlState(url => {
+    for (const k of MODAL_LINK_KEYS) url.searchParams.delete(k);
+  });
+}
+
+function copyModalShareLink(btn) {
+  if (!MODAL_DEEP_LINK) return;
+  const full = getModalShareUrl();
+  replaceUrlState(url => {
+    for (const k of MODAL_LINK_KEYS) url.searchParams.delete(k);
+    for (const [k, v] of Object.entries(MODAL_DEEP_LINK.params)) {
+      if (v === null || v === undefined || (v === "" && k !== "enrich")) continue;
+      url.searchParams.set(k, String(v));
+    }
+    if (MODAL_DEEP_LINK.hash) url.hash = MODAL_DEEP_LINK.hash;
+  });
+  copyText(full, btn);
+}
+
+function buildCatalogShareUrl() {
+  const url = new URL(window.location.href);
+  url.search = "";
+  if (catalogTab && catalogTab !== "ipv4") url.searchParams.set("tab", catalogTab);
+  if (catalogFilter && catalogFilter !== "all" && (catalogTab === "ipv4" || catalogTab === "ipv6")) {
+    url.searchParams.set("filter", catalogFilter);
+  }
+  const q = (document.getElementById("catalog-search")?.value || "").trim();
+  if (q) url.searchParams.set("q", q.slice(0, 120));
+  if ((catalogTab === "ipv4" || catalogTab === "ipv6") && (CATALOG_SORT.col !== "posture" || CATALOG_SORT.dir !== "asc")) {
+    url.searchParams.set("sort", CATALOG_SORT.col);
+    url.searchParams.set("dir", CATALOG_SORT.dir);
+  }
+  url.hash = "catalog";
+  return url.toString();
+}
+
+function syncCatalogDeepLink() {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
+  const full = buildCatalogShareUrl();
+  try { history.replaceState(null, "", full); } catch (_) {}
+}
+
+function buildSetupShareUrl(key = activeSetupTab) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  if (key) url.searchParams.set("setup", key);
+  url.hash = "integrations";
+  return url.toString();
+}
+
+function syncSetupDeepLink(key = activeSetupTab) {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
+  const full = buildSetupShareUrl(key);
+  try { history.replaceState(null, "", full); } catch (_) {}
+}
+
+function buildCidrShareUrl() {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("mode", "cidr");
+  const p = (document.getElementById("cidr-calc-input")?.value || "").trim();
+  const split = document.getElementById("cidr-split-select")?.value || "0";
+  const a = (document.getElementById("cidr-ov-a")?.value || "").trim();
+  const b = (document.getElementById("cidr-ov-b")?.value || "").trim();
+  if (p) url.searchParams.set("cidr_p", p.slice(0, 64));
+  if (split && split !== "0") url.searchParams.set("cidr_split", split);
+  if (a) url.searchParams.set("cidr_a", a.slice(0, 64));
+  if (b) url.searchParams.set("cidr_b", b.slice(0, 64));
+  url.hash = "lookup";
+  return url.toString();
+}
+
+function syncCidrDeepLink() {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
+  const full = buildCidrShareUrl();
+  try { history.replaceState(null, "", full); } catch (_) {}
+}
+
+function buildDiffShareUrl() {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("mode", "diff");
+  const a = document.getElementById("diff-preset-a")?.value || "";
+  const b = document.getElementById("diff-select-b")?.value || "";
+  const sha = document.getElementById("diff-commit-select")?.value || "";
+  if (a) url.searchParams.set("diff_a", a);
+  if (b) url.searchParams.set("diff_b", b);
+  if (sha && /^[0-9a-f]{40}$/i.test(sha)) url.searchParams.set("diff_sha", sha);
+  if (DIFF_ACTIVE_TAB && VALID_DIFF_TABS.has(DIFF_ACTIVE_TAB)) url.searchParams.set("diff_tab", DIFF_ACTIVE_TAB);
+  url.hash = "lookup";
+  return url.toString();
+}
+
+function syncDiffDeepLink() {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
+  const full = buildDiffShareUrl();
+  try { history.replaceState(null, "", full); } catch (_) {}
+}
+
+function setSectionHash(hash) {
+  if (IS_HYDRATING_LINK) return;
+  replaceUrlState(url => { url.hash = hash; });
+}
+
 function jumpToScorecard() {
+  setSectionHash("scorecard");
   document.getElementById("scorecard")?.scrollIntoView({ behavior: scrollBehavior() });
 }
 
@@ -1404,6 +1578,7 @@ function jumpToSources() {
   const det = document.getElementById("sources-details");
   if (det) {
     det.open = true;
+    setSectionHash("sources");
     det.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   } else {
     jumpToScorecard();
@@ -1428,6 +1603,8 @@ function hideModal() {
   document.body.style.overflow = "";
   MODAL_CIDR_STATE = null;
   clearTimeout(MODAL_CIDR_TIMER);
+  clearTimeout(ENRICH_LINK_TIMER);
+  clearModalDeepLink();
   if (lastModalInvoker && document.contains(lastModalInvoker) && typeof lastModalInvoker.focus === "function") {
     lastModalInvoker.focus({ preventScroll: true });
   }
@@ -1435,6 +1612,7 @@ function hideModal() {
 }
 
 function openSourcesModal(title, sub, tagHtml, sources, explainHtml = "") {
+  setModalDeepLink(null);
   document.getElementById("sources-modal-title").textContent = title;
   document.getElementById("sources-modal-sub").textContent = sub;
   document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
@@ -1463,13 +1641,15 @@ function showShortcutsModal() {
     `<span class="tag tag-neutral">HOTKEYS</span>`,
     `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>`
   );
+  setModalDeepLink({ modal: "shortcuts" });
 }
 
 function jumpToCatalogTab(tab) {
-  catalogTab = tab;
-  document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  catalogTab = VALID_CATALOG_TABS.has(tab) ? tab : "ipv4";
+  document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === catalogTab));
   syncSegPressed("#catalog-tabs");
   renderCatalog();
+  syncCatalogDeepLink();
   document.getElementById("catalog")?.scrollIntoView({ behavior: scrollBehavior() });
 }
 
@@ -1596,6 +1776,11 @@ document.addEventListener("click", e => {
   else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
   else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
   else if (a === "profile-delete") deleteSavedProfile(Number(el.getAttribute("data-idx")));
+  else if (a === "copy-modal-link") copyModalShareLink(el);
+  else if (a === "copy-catalog-link") { const u = buildCatalogShareUrl(); try { history.replaceState(null, "", u); } catch (_) {} copyText(u, el); }
+  else if (a === "copy-setup-link") { const u = buildSetupShareUrl(); try { history.replaceState(null, "", u); } catch (_) {} copyText(u, el); }
+  else if (a === "copy-cidr-link") { const u = buildCidrShareUrl(); try { history.replaceState(null, "", u); } catch (_) {} copyText(u, el); }
+  else if (a === "copy-diff-link") { const u = buildDiffShareUrl(); try { history.replaceState(null, "", u); } catch (_) {} copyText(u, el); }
 });
 
 // Builder checkboxes carry their list key in data-toggle-key; this
@@ -1636,9 +1821,18 @@ function switchModalListTab(tab) {
   cidrPane.style.display = isCidrs ? "block" : "none";
   if (srcBtn) { srcBtn.classList.toggle("active", !isCidrs); srcBtn.setAttribute("aria-pressed", String(!isCidrs)); }
   if (cidrBtn) { cidrBtn.classList.toggle("active", isCidrs); cidrBtn.setAttribute("aria-pressed", String(isCidrs)); }
+  if (MODAL_DEEP_LINK?.params?.list) {
+    const nextParams = { list: MODAL_DEEP_LINK.params.list };
+    if (isCidrs) {
+      nextParams.mtab = "cidrs";
+      const curQ = (document.getElementById("modal-cidr-search")?.value || "").trim();
+      if (curQ) nextParams.mq = curQ.slice(0, 120);
+    }
+    setModalDeepLink(nextParams);
+  }
 }
 
-async function openModalCidrBrowser(listKey) {
+async function openModalCidrBrowser(listKey, initialQuery = "") {
   switchModalListTab("cidrs");
   const pane = document.getElementById("modal-tab-cidrs");
   if (!pane) return;
@@ -1649,7 +1843,12 @@ async function openModalCidrBrowser(listKey) {
   }
   const isV6 = Boolean((MANIFEST?.ipv6_lists || {})[listKey]);
   if (MODAL_CIDR_STATE && MODAL_CIDR_STATE.key === listKey && MODAL_CIDR_STATE.ranges) {
-    document.getElementById("modal-cidr-search")?.focus();
+    const inp = document.getElementById("modal-cidr-search");
+    if (initialQuery && inp) {
+      inp.value = initialQuery;
+      filterModalCidrs(initialQuery);
+    }
+    inp?.focus();
     return;
   }
   MODAL_CIDR_STATE = { key: listKey, isV6, ranges: null, filtered: [], page: 0, pageSize: 200 };
@@ -1666,7 +1865,13 @@ async function openModalCidrBrowser(listKey) {
     </div>
     <div id="modal-cidr-table-wrap"></div>
     <div id="modal-cidr-pager" class="modal-cidr-pager"></div>`;
-    renderModalCidrPage();
+    if (initialQuery) {
+      const inp = document.getElementById("modal-cidr-search");
+      if (inp) inp.value = initialQuery;
+      filterModalCidrs(initialQuery);
+    } else {
+      renderModalCidrPage();
+    }
   } catch (err) {
     if (!MODAL_CIDR_STATE || MODAL_CIDR_STATE.key !== listKey) return;
     pane.innerHTML = `<div class="muted" style="color:var(--bad);">Failed to load ${escHtml(meta.file)}: ${escHtml(err.message)}</div>`;
@@ -1703,6 +1908,11 @@ function filterModalCidrs(rawQuery) {
   }
   MODAL_CIDR_STATE.page = 0;
   renderModalCidrPage();
+  if (MODAL_DEEP_LINK?.params?.list) {
+    const nextParams = { list: MODAL_DEEP_LINK.params.list, mtab: "cidrs" };
+    if (q) nextParams.mq = q.slice(0, 120);
+    setModalDeepLink(nextParams);
+  }
 }
 
 function stepModalCidrPage(delta) {
@@ -1989,6 +2199,7 @@ function showListSources(listKey) {
   } else {
     openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
   }
+  setModalDeepLink({ list: listKey });
 }
 
 function showSelectedSourcesModal() {
@@ -2015,6 +2226,15 @@ function showSelectedSourcesModal() {
     sources,
     explainHtml
   );
+  const cfgUrl = new URL(buildBuilderShareUrl().url);
+  if (!IS_HYDRATING_LINK) {
+    replaceUrlState(url => {
+      url.search = cfgUrl.search;
+      url.searchParams.set("modal", "sources");
+      url.hash = "builder";
+    });
+  }
+  setModalDeepLink({ modal: "sources" }, { preserveSearch: true, hash: "builder" });
 }
 
 function fmtApproxCount(listKey, fallback) {
@@ -3643,6 +3863,7 @@ function sortCatalogTable(colKey) {
     CATALOG_SORT = { col: colKey, dir: col.first };
   }
   renderCatalog();
+  syncCatalogDeepLink();
 }
 
 function renderCatalog() {
@@ -3828,6 +4049,7 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
 }
 
 function openDetailModal(title, sub, tagHtml, bodyHtml) {
+  setModalDeepLink(null);
   document.getElementById("sources-modal-title").textContent = title;
   document.getElementById("sources-modal-sub").textContent = sub;
   document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
@@ -4048,6 +4270,7 @@ async function showHistoryModal(listKey) {
     postureTag(listKey),
     body
   );
+  setModalDeepLink({ history: listKey });
 
   // Wire synchronized hover + keyboard focus indicator across charts and table rows.
   let activeIdx = runs.length - 1;
@@ -4183,22 +4406,34 @@ function renderEnrichSearchResults(query) {
   </div>`;
 }
 
-function openEnrichSearchModal() {
+function openEnrichSearchModal(initialQuery = "") {
   const body = `<div class="modal-explain">Search across every IPv4 &amp; IPv6 list's top-10 enrichment tables (DB-IP Lite ASNs, registered countries, and VPN provider provenance).</div>
     <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
       <input type="text" id="enrich-search-input" class="search-box mono" style="flex:1;min-width:220px;" placeholder="e.g. AS9009, M247, DE, Mullvad, Hetzner…" aria-label="Search ASNs, orgs, countries, or VPN providers across all lists" />
     </div>
     <div id="enrich-search-out"></div>`;
   openDetailModal("Cross-List Enrichment Search", "Matches ASNs, orgs, registered countries, and VPN providers", `<span class="tag tag-neutral">SEARCH</span>`, body);
+  const startQ = String(initialQuery || "").trim().slice(0, 120);
+  setModalDeepLink({ enrich: startQ });
   const inp = document.getElementById("enrich-search-input");
   if (inp) {
-    inp.addEventListener("input", () => renderEnrichSearchResults(inp.value));
-    renderEnrichSearchResults("");
+    inp.value = startQ;
+    inp.addEventListener("input", () => {
+      renderEnrichSearchResults(inp.value);
+      clearTimeout(ENRICH_LINK_TIMER);
+      ENRICH_LINK_TIMER = setTimeout(() => {
+        if (MODAL_DEEP_LINK && "enrich" in (MODAL_DEEP_LINK.params || {})) {
+          setModalDeepLink({ enrich: inp.value.trim().slice(0, 120) });
+        }
+      }, 250);
+    });
+    renderEnrichSearchResults(startQ);
     setTimeout(() => inp.focus(), 20);
   }
 }
 
 function showScorecardDetail(kind) {
+  if (!VALID_SCORECARD_KINDS.has(kind)) return;
   const sc = MANIFEST.scorecard || {};
   const anchors = sc.anchors || [];
   const allEntries = [
@@ -4441,6 +4676,9 @@ function showScorecardDetail(kind) {
       body
     );
   }
+  if (document.getElementById("sources-modal")?.classList.contains("open")) {
+    setModalDeepLink({ scorecard: kind });
+  }
 }
 
 function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
@@ -4482,6 +4720,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
     isDead ? `<span class="tag tag-warn">DEAD PROBE</span>` : `<span class="tag ${pct >= 80 ? "tag-good" : "tag-warn"}">${pct}% RECALL</span>`,
     body
   );
+  setModalDeepLink(listName && listName !== "ultimate_vpn_ipv4" ? { vpn: prov, vlist: listName } : { vpn: prov });
 }
 
 function showDcTierModal(tierKey, focusProvider = "") {
@@ -4580,6 +4819,7 @@ function showDcTierModal(tierKey, focusProvider = "") {
     postureTag(tierKey),
     body
   );
+  setModalDeepLink(focusProvider ? { dc: tierKey, provider: focusProvider } : { dc: tierKey });
 }
 
 function renderVpnProbeRows(provsMap, listName) {
@@ -5902,8 +6142,36 @@ function setLookupMode(mode, keepResults = false) {
   if (mode === "cidr") {
     runCidrCalc();
     runCidrOverlap();
+    syncCidrDeepLink();
   } else if (mode === "diff") {
     populateDiffSelectors();
+    syncDiffDeepLink();
+  } else if (mode === "bulk" && !IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
+    replaceUrlState(url => {
+      url.searchParams.delete("ip");
+      url.searchParams.delete("cidr_p");
+      url.searchParams.delete("cidr_split");
+      url.searchParams.delete("cidr_a");
+      url.searchParams.delete("cidr_b");
+      url.searchParams.delete("diff_a");
+      url.searchParams.delete("diff_b");
+      url.searchParams.delete("diff_sha");
+      url.searchParams.delete("diff_tab");
+      if (!url.searchParams.get("ips")) url.searchParams.set("mode", "bulk");
+      url.hash = "lookup";
+    });
+  } else if (mode === "single" && !IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
+    replaceUrlState(url => {
+      url.searchParams.delete("mode");
+      url.searchParams.delete("cidr_p");
+      url.searchParams.delete("cidr_split");
+      url.searchParams.delete("cidr_a");
+      url.searchParams.delete("cidr_b");
+      url.searchParams.delete("diff_a");
+      url.searchParams.delete("diff_b");
+      url.searchParams.delete("diff_sha");
+      url.searchParams.delete("diff_tab");
+    });
   }
 }
 
@@ -6297,6 +6565,7 @@ function runCidrCalc() {
     <table><tbody>${rowsHtml}</tbody></table>
   </div>${splitHtml}
   <div style="margin-top:8px;"><button class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(netStr)}/${pl}">Check ${escHtml(netStr)}/${pl} against Lists ↗</button></div>`;
+  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
 }
 
 function runCidrOverlap() {
@@ -6323,6 +6592,7 @@ function runCidrOverlap() {
       <span class="tag tag-good">DISJOINT (NO OVERLAP)</span>
       <div class="muted" style="margin-top:5px;"><code class="mono">${escHtml(a.query)}</code> and <code class="mono">${escHtml(b.query)}</code> share <b>0</b> IP addresses.</div>
     </div>`;
+    if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
     return;
   }
 
@@ -6338,6 +6608,7 @@ function runCidrOverlap() {
     <span class="tag tag-warn">${relation}</span>
     <div style="margin-top:6px;">Overlap range: <code class="mono">${escHtml(fmt(ovStart))} – ${escHtml(fmt(ovEnd))}</code> (<b>${sizeStr}</b>)</div>
   </div>`;
+  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
 }
 
 document.getElementById("lookup-input")?.addEventListener("input", () => {
@@ -6493,8 +6764,9 @@ function downloadDiffBucket(tab) {
 }
 
 function switchDiffResultTab(tab) {
-  DIFF_ACTIVE_TAB = tab;
+  DIFF_ACTIVE_TAB = VALID_DIFF_TABS.has(tab) ? tab : "overlap";
   renderDiffOutput();
+  syncDiffDeepLink();
 }
 
 function renderDiffOutput() {
@@ -6651,8 +6923,12 @@ async function runDiffTool() {
       onlyBIps: sumIntervalIps(onlyBIntervals),
       invalidTokens,
     };
-    DIFF_ACTIVE_TAB = LAST_DIFF_DATA.overlap.length ? "overlap" : "onlyA";
+    DIFF_ACTIVE_TAB = (window.__INIT_DIFF_TAB && VALID_DIFF_TABS.has(window.__INIT_DIFF_TAB))
+      ? window.__INIT_DIFF_TAB
+      : (LAST_DIFF_DATA.overlap.length ? "overlap" : "onlyA");
+    window.__INIT_DIFF_TAB = null;
     renderDiffOutput();
+    syncDiffDeepLink();
   } catch (err) {
     out.innerHTML = `<div class="muted" style="color:var(--bad);">Diff error: ${escHtml(err.message)}</div>`;
   } finally {
@@ -6675,6 +6951,14 @@ document.getElementById("diff-preset-a")?.addEventListener("change", e => {
       if (matchOpt) selB.value = matchOpt.value;
     }
   }
+  syncDiffDeepLink();
+});
+document.getElementById("diff-select-b")?.addEventListener("change", () => syncDiffDeepLink());
+document.getElementById("diff-commit-select")?.addEventListener("change", () => syncDiffDeepLink());
+
+document.getElementById("catalog-search")?.addEventListener("input", () => {
+  clearTimeout(CATALOG_LINK_TIMER);
+  CATALOG_LINK_TIMER = setTimeout(() => syncCatalogDeepLink(), 250);
 });
 
 document.querySelectorAll("#catalog-filter-pills button").forEach(btn => {
@@ -6686,6 +6970,7 @@ document.querySelectorAll("#catalog-filter-pills button").forEach(btn => {
       b.setAttribute("aria-pressed", String(active));
     });
     renderCatalog();
+    syncCatalogDeepLink();
   });
 });
 
@@ -6696,6 +6981,7 @@ document.querySelectorAll("#catalog-tabs button").forEach(btn => {
     syncSegPressed("#catalog-tabs");
     catalogTab = btn.dataset.tab;
     renderCatalog();
+    syncCatalogDeepLink();
   });
 });
 document.querySelectorAll("#setup-tabs button").forEach(btn => {
@@ -6704,6 +6990,7 @@ document.querySelectorAll("#setup-tabs button").forEach(btn => {
     btn.classList.add("active");
     syncSegPressed("#setup-tabs");
     renderSetup(btn.dataset.setup);
+    syncSetupDeepLink(btn.dataset.setup);
   });
 });
 
@@ -6792,48 +7079,7 @@ function initDashboard() {
       renderSetup(activeSetupTab);
       loadRandomExamples();
 
-      // Hydrate deep links (?ip=, ?ips=, ?lists=, ?tab=changes); otherwise prefill visitor's own IP
-      const params = new URLSearchParams(window.location.search);
-      const qIp = params.get("ip");
-      const qIps = params.get("ips");
-      const qIpsToks = qIps ? qIps.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean) : [];
-      const qLists = params.get("lists");
-      const qTab = params.get("tab");
-      if (qIp) {
-        visitorPrefillCancelled = true;
-        document.getElementById("lookup-input").value = qIp;
-        if (params.get("res") === "1" || params.get("res") === "true") {
-          document.getElementById("lookup-include-res").checked = true;
-        }
-        document.getElementById("lookup").scrollIntoView({ behavior: scrollBehavior() });
-        runIpLookup();
-      } else if (qIpsToks.length > 0) {
-        visitorPrefillCancelled = true;
-        setLookupMode("bulk");
-        document.getElementById("bulk-input").value = qIpsToks.join("\n");
-        if (params.get("res") === "1" || params.get("res") === "true") {
-          document.getElementById("bulk-include-res").checked = true;
-        }
-        document.getElementById("lookup").scrollIntoView({ behavior: scrollBehavior() });
-        runBulkLookup();
-      } else if (qLists) {
-        const applied = applyBuilderConfig({
-          family: params.get("family") === "ipv6" ? "ipv6" : "ipv4",
-          lists: qLists.split(",").map(s => s.trim()).filter(Boolean),
-          fmt: params.get("fmt") || "txt",
-          bare: params.get("bare") === "1" || params.get("bare") === "true",
-          excl: (params.get("excl") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n"),
-        });
-        if (applied) {
-          document.getElementById("builder")?.scrollIntoView({ behavior: scrollBehavior() });
-        }
-        prefillVisitorIp();
-      } else if (qTab === "changes") {
-        jumpToRecentChanges();
-        prefillVisitorIp();
-      } else {
-        prefillVisitorIp();
-      }
+      hydrateDeepLinks();
     })
     .catch(err => {
       document.getElementById("hdr-updated").textContent = "failed to load manifest.json";
@@ -6843,6 +7089,256 @@ function initDashboard() {
       }
       console.error(err);
     });
+}
+
+function hydrateSectionHash(hash) {
+  const h = String(hash || "").replace(/^#/, "").toLowerCase();
+  if (h === "sources") {
+    const det = document.getElementById("sources-details");
+    if (det) {
+      det.open = true;
+      det.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+      return true;
+    }
+  }
+  if (h === "setup") {
+    document.getElementById("integrations")?.scrollIntoView({ behavior: scrollBehavior() });
+    return true;
+  }
+  if (["lookup", "builder", "catalog", "scorecard", "integrations"].includes(h)) {
+    document.getElementById(h)?.scrollIntoView({ behavior: scrollBehavior() });
+    return true;
+  }
+  return false;
+}
+
+function hydrateDeepLinks() {
+  const params = new URLSearchParams(window.location.search);
+  const hash = window.location.hash || "";
+  const qIp = params.get("ip");
+  const qIps = params.get("ips");
+  const qIpsToks = qIps ? qIps.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean) : [];
+  const qMode = (params.get("mode") || "").toLowerCase();
+  const qLists = params.get("lists");
+  const qBuilderFam = params.get("builder");
+  const qTab = (params.get("tab") || "").toLowerCase();
+  const qFilter = (params.get("filter") || "").toLowerCase();
+  const qSearch = params.get("q");
+  const qSort = params.get("sort");
+  const qDir = (params.get("dir") || "").toLowerCase();
+  const qSetup = (params.get("setup") || "").toLowerCase();
+
+  // Modal overlays (hydrated on top of underlying page state).
+  const mList = params.get("list");
+  const mTab = (params.get("mtab") || "").toLowerCase();
+  const mQuery = params.get("mq") || "";
+  const mHistory = params.get("history");
+  const mScorecard = (params.get("scorecard") || "").toLowerCase();
+  const mVpn = params.get("vpn");
+  const mVlist = params.get("vlist") || "ultimate_vpn_ipv4";
+  const mDc = params.get("dc");
+  const mProvider = params.get("provider") || "";
+  const hasEnrich = params.has("enrich");
+  const mEnrich = params.get("enrich") || "";
+  const mModal = (params.get("modal") || "").toLowerCase();
+
+  let scrolled = false;
+  let cancelPrefill = false;
+
+  IS_HYDRATING_LINK = true;
+  try {
+    // 1. Lookup / Bulk / CIDR / Diff
+    if (qIp) {
+      cancelPrefill = true;
+      visitorPrefillCancelled = true;
+      document.getElementById("lookup-input").value = qIp;
+      if (params.get("res") === "1" || params.get("res") === "true") {
+        document.getElementById("lookup-include-res").checked = true;
+      }
+      document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+      scrolled = true;
+      runIpLookup();
+    } else if (qIpsToks.length > 0) {
+      cancelPrefill = true;
+      visitorPrefillCancelled = true;
+      setLookupMode("bulk");
+      document.getElementById("bulk-input").value = qIpsToks.join("\n");
+      if (params.get("res") === "1" || params.get("res") === "true") {
+        document.getElementById("bulk-include-res").checked = true;
+      }
+      document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+      scrolled = true;
+      runBulkLookup();
+    } else if (qMode === "bulk") {
+      setLookupMode("bulk");
+      document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+      scrolled = true;
+    } else if (qMode === "cidr") {
+      const cp = params.get("cidr_p");
+      const csplit = params.get("cidr_split");
+      const ca = params.get("cidr_a");
+      const cb = params.get("cidr_b");
+      if (cp) document.getElementById("cidr-calc-input").value = cp.slice(0, 64);
+      if (csplit && ["0", "1", "2", "3", "4"].includes(csplit)) {
+        document.getElementById("cidr-split-select").value = csplit;
+      }
+      if (ca) document.getElementById("cidr-ov-a").value = ca.slice(0, 64);
+      if (cb) document.getElementById("cidr-ov-b").value = cb.slice(0, 64);
+      setLookupMode("cidr");
+      document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+      scrolled = true;
+    } else if (qMode === "diff") {
+      const da = params.get("diff_a") || "";
+      const db = params.get("diff_b") || "";
+      const dsha = params.get("diff_sha") || "";
+      const dtabRaw = (params.get("diff_tab") || "").toLowerCase();
+      const dtab = { overlap: "overlap", onlya: "onlyA", onlyb: "onlyB" }[dtabRaw] || "";
+      setLookupMode("diff");
+      populateDiffSelectors();
+      const selA = document.getElementById("diff-preset-a");
+      const selB = document.getElementById("diff-select-b");
+      const ta = document.getElementById("diff-input-a");
+      const selSha = document.getElementById("diff-commit-select");
+      let readyToRun = false;
+      if (da && selA && [...selA.options].some(o => o.value === da)) {
+        selA.value = da;
+        if (ta) { ta.disabled = true; ta.style.opacity = "0.55"; }
+        readyToRun = true;
+      }
+      if (db && selB && [...selB.options].some(o => o.value === db)) {
+        selB.value = db;
+      } else {
+        readyToRun = false;
+      }
+      if (dsha && /^[0-9a-f]{40}$/i.test(dsha) && selSha) {
+        if (![...selSha.options].some(o => o.value === dsha)) {
+          const opt = document.createElement("option");
+          opt.value = dsha;
+          opt.textContent = `${dsha.slice(0, 7)} · pinned snapshot`;
+          selSha.appendChild(opt);
+        }
+        selSha.value = dsha;
+        selSha.style.display = "inline-block";
+      }
+      if (dtab && VALID_DIFF_TABS.has(dtab)) {
+        window.__INIT_DIFF_TAB = dtab;
+      }
+      document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+      scrolled = true;
+      if (readyToRun) runDiffTool();
+    }
+
+    // 2. Custom List Builder
+    if (qLists) {
+      const applied = applyBuilderConfig({
+        family: params.get("family") === "ipv6" ? "ipv6" : "ipv4",
+        lists: qLists.split(",").map(s => s.trim()).filter(Boolean),
+        fmt: params.get("fmt") || "txt",
+        bare: params.get("bare") === "1" || params.get("bare") === "true",
+        excl: (params.get("excl") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n"),
+      });
+      if (applied && !scrolled) {
+        document.getElementById("builder")?.scrollIntoView({ behavior: scrollBehavior() });
+        scrolled = true;
+      }
+    } else if (qBuilderFam === "ipv6") {
+      builderFamily = "ipv6";
+      selectedKeys = new Set(PRESET_BUNDLES.ipv6[0].members);
+      document.querySelectorAll("#builder-family-tabs button").forEach(b => b.classList.toggle("active", b.dataset.family === "ipv6"));
+      syncSegPressed("#builder-family-tabs");
+      renderBuilder();
+      if (!scrolled) {
+        document.getElementById("builder")?.scrollIntoView({ behavior: scrollBehavior() });
+        scrolled = true;
+      }
+    }
+
+    // 3. Feed Catalog tab / filter / search / sort
+    if ((qTab && VALID_CATALOG_TABS.has(qTab)) || (qFilter && VALID_CATALOG_FILTERS.has(qFilter)) || qSearch || (qSort && CATALOG_SORT_COLS.some(c => c.key === qSort))) {
+      if (qTab && VALID_CATALOG_TABS.has(qTab)) {
+        catalogTab = qTab;
+        document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === catalogTab));
+        syncSegPressed("#catalog-tabs");
+      }
+      if (qFilter && VALID_CATALOG_FILTERS.has(qFilter)) {
+        catalogFilter = qFilter;
+        document.querySelectorAll("#catalog-filter-pills button").forEach(b => {
+          const active = b.dataset.filter === catalogFilter;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+      }
+      if (qSearch !== null) {
+        const box = document.getElementById("catalog-search");
+        if (box) box.value = qSearch.slice(0, 120);
+      }
+      if (qSort && CATALOG_SORT_COLS.some(c => c.key === qSort)) {
+        const colDef = CATALOG_SORT_COLS.find(c => c.key === qSort);
+        CATALOG_SORT = { col: qSort, dir: (qDir === "asc" || qDir === "desc") ? qDir : colDef.first };
+      }
+      renderCatalog();
+      if (!scrolled) {
+        document.getElementById("catalog")?.scrollIntoView({ behavior: scrollBehavior() });
+        scrolled = true;
+      }
+    }
+
+    // 4. Device & SIEM Setup tab
+    if (qSetup) {
+      const setupBtn = [...document.querySelectorAll("#setup-tabs button")].find(b => b.dataset.setup === qSetup);
+      if (setupBtn) {
+        document.querySelectorAll("#setup-tabs button").forEach(b => b.classList.remove("active"));
+        setupBtn.classList.add("active");
+        syncSegPressed("#setup-tabs");
+        renderSetup(qSetup);
+        if (!scrolled) {
+          document.getElementById("integrations")?.scrollIntoView({ behavior: scrollBehavior() });
+          scrolled = true;
+        }
+      }
+    }
+
+    // 5. Section hash anchor fallback (#sources, #scorecard, etc.)
+    if (!scrolled && hash) {
+      hydrateSectionHash(hash);
+    }
+
+    // 6. Modal deep links (opened on top of hydrated page)
+    const hasMetaKey = k => Boolean((MANIFEST?.lists || {})[k] || (MANIFEST?.ipv6_lists || {})[k]);
+    if (mList && (hasMetaKey(mList) || META_INFO[mList])) {
+      showListSources(mList);
+      if (mTab === "cidrs" && hasMetaKey(mList)) {
+        openModalCidrBrowser(mList, mQuery);
+      }
+    } else if (mHistory && hasMetaKey(mHistory)) {
+      showHistoryModal(mHistory);
+    } else if (mScorecard && VALID_SCORECARD_KINDS.has(mScorecard)) {
+      showScorecardDetail(mScorecard);
+    } else if (mVpn) {
+      const validList = (mVlist === "ultimate_vpn_ipv4" || mVlist === "ultimate_vpn_ipv6") ? mVlist : "ultimate_vpn_ipv4";
+      showVpnProviderModal(mVpn, validList);
+    } else if (mDc) {
+      showDcTierModal(mDc, mProvider);
+    } else if (hasEnrich) {
+      openEnrichSearchModal(mEnrich);
+    } else if (mModal === "shortcuts") {
+      showShortcutsModal();
+    } else if (mModal === "sources" && qLists && selectedKeys.size > 0) {
+      showSelectedSourcesModal();
+    }
+  } finally {
+    IS_HYDRATING_LINK = false;
+  }
+
+  if (!cancelPrefill) {
+    prefillVisitorIp();
+  }
+}
+
+if (typeof window.addEventListener === "function") {
+  window.addEventListener("hashchange", () => {
+    hydrateSectionHash(window.location.hash);
+  });
 }
 let DIFF_COMMITS_CACHE = null;
 async function loadDiffCommitHistory() {
