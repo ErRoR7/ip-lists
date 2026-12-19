@@ -420,6 +420,29 @@
         "vpn28.prd.amsterdam.ovpn.com",
         "vpn57.prd.gothenburg.ovpn.com"
       ]
+    },
+    "ultimate_vpn_ipv6": {
+      "Mullvad": [
+        "ca-yyc-wg-201.relays.mullvad.net",
+        "de-ber-wg-001.relays.mullvad.net",
+        "jp-osa-wg-101.relays.mullvad.net",
+        "nl-ams-wg-004.relays.mullvad.net",
+        "se-got-wg-001.relays.mullvad.net"
+      ],
+      "ProtonVPN": [
+        "node-ca-18.protonvpn.net",
+        "node-uk-10.protonvpn.net",
+        "node-jp-14.protonvpn.net",
+        "node-se-05.protonvpn.net",
+        "node-ch-10.protonvpn.net"
+      ],
+      "Hide.me": [
+        "us-v6.hideservers.net",
+        "uk-v6.hideservers.net",
+        "de-v6.hideservers.net",
+        "nl-v6.hideservers.net",
+        "jp-v6.hideservers.net"
+      ]
     }
   },
   "datacenter_tier_checks": {

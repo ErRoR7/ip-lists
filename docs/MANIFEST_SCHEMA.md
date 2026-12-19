@@ -25,6 +25,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `circuit_breakers_tripped` | array | Lists rejected by validation in the last run (previous known-good file kept). Empty on a healthy run. |
 | `recent_changes` | array | Run-to-run change log, newest first, capped at 40 runs (see below). Drives `lists/feed.xml` and `CHANGELOG.md`. |
 | `missing_lists` | array | Expected lists the pipeline did **not** produce: `{name, family, reason}`. Non-empty means a wired feed is silently empty upstream (e.g. `ai_bots_ipv6`, whose upstreams publish IPv4-only ranges) or a build step failed. |
+| `overrides` | object | Read-only snapshot of active manual override entries from `config/never_block.txt` and `config/force_block.txt`: `{never_block: [...], force_block: [...]}`. |
 
 ## Per-list metadata (`lists.<name>` / `ipv6_lists.<name>`)
 
@@ -60,7 +61,8 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `recall_checks` / `recall_hits` / `recall_pct` | Expected-positive placements (known bad/scanner/cloud IPs must be in specific lists). |
 | `overblock_checks` / `overblock_fps` / `overblock_fp_pct` | False-positive checks: trusted IPs must **not** appear in block lists. `overblock_fps` is expected to be `0`. |
 | `anchors` | Per-anchor detail: `{name, ip, category, must_be_in, checked_not_in, passed, missed, overblocked}`. |
-| `live_dns_probes` | Per-provider live DNS recall probes for `ultimate_vpn_ipv4` (populated on scheduled runs). |
+| `live_dns_probes` | Per-provider live DNS recall probes for `ultimate_vpn_ipv4` (A records) and `ultimate_vpn_ipv6` (AAAA records), populated on scheduled/live-probe runs. |
+| `dead_probes` | Array of `{list, provider, hosts}` for any live DNS probe provider whose hostnames all failed to resolve (`resolved === 0`). Empty when all probe providers resolve. |
 | `datacenter_tiers` | Per-tier IPv4 provider placement accuracy spot-checks. `dc_tier3_low_reputability` additionally includes `upstream_feeds` (Spamhaus DROP, SANS DShield Top 20, and ET Firewall Block coverage) and `bleed_audit` (zero-overlap checks vs Tier 1, Tier 2, Good Bots, bogons, `never_block.txt`, and protected Tier 1/2 anchors). |
 | `datacenter_tiers_v6` | Per-tier IPv6 provider placement accuracy spot-checks (`dc_tier1_high_credibility_ipv6`, `dc_tier2_medium_questionable_ipv6`, `dc_tier3_low_reputability_ipv6`). |
 

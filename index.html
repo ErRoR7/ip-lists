@@ -503,6 +503,34 @@
       display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
       justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted);
     }
+    .filter-pills {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--bg);
+    }
+    .filter-pill {
+      appearance: none; border: 1px solid var(--border-strong); background: var(--surface);
+      color: var(--muted); border-radius: 999px; padding: 3px 10px;
+      font-size: 11.5px; font-weight: 600; cursor: pointer; font-family: inherit;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .filter-pill:hover { color: var(--text); border-color: var(--link); }
+    .filter-pill.active {
+      background: var(--link); color: #ffffff; border-color: var(--link);
+    }
+    .diff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .diff-kpis {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;
+    }
+    .diff-kpi {
+      border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; background: var(--bg);
+    }
+    .diff-kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .diff-kpi .val { font-size: 16px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .diff-kpi .sub { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 1px; }
+    @media (max-width: 780px) {
+      .diff-cols { grid-template-columns: 1fr; }
+      .diff-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -592,14 +620,15 @@
     <section class="panel" id="lookup">
       <div class="panel-head">
         <div>
-          <h2>IP, Domain &amp; CIDR Lookup</h2>
-          <div class="muted">Check single or bulk IPv4/IPv6 addresses, CIDRs, or domains (auto-resolved via Google DoH) against all active lists.</div>
+          <h2>IP, Domain, ASN &amp; CIDR Lookup</h2>
+          <div class="muted">Check single or bulk IPv4/IPv6 addresses, CIDRs, ASNs (<code>AS13335</code> via RIPEstat), domains (Google DoH), or diff two lists.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
           <div class="seg" id="lookup-mode-tabs" role="group" aria-label="Lookup mode">
             <button class="active" data-mode="single" aria-pressed="true">Single IP / Domain</button>
             <button data-mode="bulk" aria-pressed="false">Bulk Lookup</button>
             <button data-mode="cidr" aria-pressed="false">CIDR Tool</button>
+            <button data-mode="diff" aria-pressed="false">Diff Tool</button>
           </div>
         </div>
       </div>
@@ -610,7 +639,7 @@
             <span class="mono" style="font-size:11.5px;">sampling…</span>
           </div>
           <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:min(260px,100%);padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, or domain (e.g. 1.1.1.1, 185.220.101.0/24, example.com)" aria-label="IP address, CIDR, or domain to look up" autocomplete="off" spellcheck="false" />
+            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:min(260px,100%);padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, domain, or ASN (e.g. 1.1.1.1, example.com, AS13335)" aria-label="IP address, CIDR, domain, or ASN to look up" autocomplete="off" spellcheck="false" />
             <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check</button>
             <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" onclick="clearSingleLookup()">Clear</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
@@ -665,6 +694,36 @@
               <div id="cidr-ov-out"></div>
             </div>
           </div>
+        </div>
+
+        <div id="lookup-diff-wrap" style="display:none;">
+          <div class="diff-cols">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                <label for="diff-input-a" style="font-size:12px;font-weight:600;">Set A — Your Allowlist / Firewall List (or pick a published list)</label>
+                <select id="diff-preset-a" class="search-box mono" style="font-size:11.5px;max-width:220px;" aria-label="Load published list into Set A">
+                  <option value="">Paste custom CIDRs / IPs…</option>
+                </select>
+              </div>
+              <textarea id="diff-input-a" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:0;" aria-label="Set A IP addresses or CIDRs" placeholder="Paste IPv4 or IPv6 addresses / CIDRs (one per line, # comments allowed)…"></textarea>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                <label for="diff-select-b" style="font-size:12px;font-weight:600;">Set B — Compare Against Published List</label>
+                <span class="muted-xs" id="diff-b-hint">Auto-fetched &amp; cached in browser</span>
+              </div>
+              <select id="diff-select-b" class="search-box mono" style="width:100%;margin-bottom:8px;" aria-label="Published list to compare against"></select>
+              <div class="muted-sm" style="line-height:1.45;margin-bottom:10px;">
+                Computes exact collapsed BigInt interval intersections and symmetric differences: <b>Overlap (A ∩ B)</b>, <b>Only in A (A \ B)</b>, and <b>Only in B (B \ A)</b>.
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <button type="button" class="btn btn-primary" id="diff-run-btn" onclick="runDiffTool()">Compare</button>
+                <button type="button" class="btn" onclick="loadDiffSample()">Load Sample</button>
+                <button type="button" class="btn" onclick="clearDiffTool()">Clear</button>
+              </div>
+            </div>
+          </div>
+          <div id="diff-out" style="margin-top:12px;"></div>
         </div>
 
         <div id="lookup-status" class="muted mono" style="margin-top:10px;display:none;" aria-live="polite"></div>
@@ -727,8 +786,10 @@
               <div class="btn-row">
                 <button class="btn btn-primary" onclick="copyText(document.getElementById('live-url-input').value, this)">Copy Pages URL</button>
                 <button class="btn" id="copy-raw-btn">Copy Raw GitHub URL</button>
+                <button class="btn" id="copy-pinned-sha-btn" type="button" title="Fetch latest main commit SHA from GitHub and copy immutable pinned raw URL">Copy Pinned SHA URL</button>
                 <a class="btn" id="open-raw-link" target="_blank" rel="noopener noreferrer">Open ↗</a>
               </div>
+              <div id="live-url-pin-status" class="muted-xs mono" style="margin-top:6px;display:none;"></div>
               <div class="divider"></div>
             </div>
 
@@ -803,6 +864,8 @@
           <div class="muted">Pure CIDRs, strictly sorted, no duplicates or collapsible entries within any file. Filter by name, posture, or source.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn btn-xs" id="btn-export-catalog-csv" type="button" onclick="exportCatalogReport('csv')" title="Export current filtered Feed Catalog table as CSV">Export CSV</button>
+          <button class="btn btn-xs" id="btn-export-catalog-json" type="button" onclick="exportCatalogReport('json')" title="Export current filtered Feed Catalog metadata as JSON">Export JSON</button>
           <button class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
           <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, mullvad)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
           <div class="seg" id="catalog-tabs" role="group" aria-label="Catalog view">
@@ -813,6 +876,16 @@
           </div>
         </div>
       </div>
+      <div class="filter-pills" id="catalog-filter-pills" role="group" aria-label="Catalog quick filters">
+        <span class="muted-xs" style="margin-right:2px;">Filter:</span>
+        <button type="button" class="filter-pill active" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-pill" data-filter="bad" aria-pressed="false">Block</button>
+        <button type="button" class="filter-pill" data-filter="warn" aria-pressed="false">Challenge</button>
+        <button type="button" class="filter-pill" data-filter="good" aria-pressed="false">Allow</button>
+        <button type="button" class="filter-pill" data-filter="changed" aria-pressed="false">Changed last run</button>
+        <button type="button" class="filter-pill" data-filter="edl50k" aria-pressed="false">Fits ≤50k</button>
+        <button type="button" class="filter-pill" data-filter="edl100k" aria-pressed="false">Fits ≤100k</button>
+      </div>
       <div class="table-wrap" id="catalog-container"></div>
     </section>
 
@@ -822,6 +895,10 @@
         <div>
           <h2>Automated Accuracy &amp; Safety Scorecard</h2>
           <div class="muted">Executed on every CI build against <code>config/reference_ips.json</code> before lists are promoted.</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <button class="btn btn-xs" id="btn-export-scorecard-csv" type="button" onclick="exportScorecardReport('csv')" title="Export scorecard checks and probes as CSV">Export CSV</button>
+          <button class="btn btn-xs" id="btn-export-scorecard-json" type="button" onclick="exportScorecardReport('json')" title="Export full scorecard, exclusivity, and source health JSON">Export JSON</button>
         </div>
       </div>
       <div class="panel-body">
@@ -836,6 +913,11 @@
             <h3 class="subhead" style="margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
             <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)</div>
             <div id="vpn-bars"></div>
+            <div id="vpn-v6-wrap" style="display:none;margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
+              <h3 class="subhead" style="margin-bottom:3px;" id="vpn-v6-title">Live IPv6 VPN Spot-Check</h3>
+              <div class="muted-sm" style="margin-bottom:8px;">AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code></div>
+              <div id="vpn-v6-bars"></div>
+            </div>
           </div>
         </div>
         <div id="dc-tier-section" style="margin-top:16px;display:none;">
@@ -871,9 +953,14 @@
           <button data-setup="paloalto" aria-pressed="false">Palo Alto</button>
           <button data-setup="opnsense" aria-pressed="false">OPNsense</button>
           <button data-setup="fortigate" aria-pressed="false">FortiGate</button>
+          <button data-setup="cloudflare" aria-pressed="false">Cloudflare</button>
+          <button data-setup="mikrotik" aria-pressed="false">MikroTik</button>
+          <button data-setup="pfsense" aria-pressed="false">pfSense</button>
           <button data-setup="exabeam" aria-pressed="false">Exabeam</button>
           <button data-setup="sentinel" aria-pressed="false">Sentinel</button>
           <button data-setup="splunk" aria-pressed="false">Splunk</button>
+          <button data-setup="elastic" aria-pressed="false">Elastic</button>
+          <button data-setup="crowdstrike" aria-pressed="false">CrowdStrike</button>
         </div>
       </div>
       <div class="panel-body" id="setup-content"></div>
@@ -1267,10 +1354,11 @@ function closeSourcesModal() {
 
 function showShortcutsModal() {
   const rows = [
-    ["/", "Focus IP / Domain Lookup input (switches to Single if on CIDR Tool)"],
-    ["1", "Switch Lookup panel to Single IP / Domain mode"],
+    ["/", "Focus IP / Domain / ASN Lookup input (switches to Single if on CIDR/Diff Tool)"],
+    ["1", "Switch Lookup panel to Single IP / Domain / ASN mode"],
     ["2", "Switch Lookup panel to Bulk Lookup mode"],
     ["3", "Switch Lookup panel to CIDR Tool mode"],
+    ["4", "Switch Lookup panel to Diff Tool mode"],
     ["Ctrl / ⌘ + Enter", "Run Bulk Lookup (while focused in the Bulk textarea)"],
     ["?", "Open this Keyboard Shortcuts dialog"],
     ["Esc", "Close active modal dialog"],
@@ -1330,6 +1418,11 @@ document.addEventListener("keydown", e => {
     setLookupMode("cidr");
     document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
     document.getElementById("cidr-calc-input")?.focus();
+  } else if (e.key === "4") {
+    e.preventDefault();
+    setLookupMode("diff");
+    document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+    document.getElementById("diff-input-a")?.focus();
   } else if (e.key === "?") {
     e.preventDefault();
     showShortcutsModal();
@@ -1383,7 +1476,7 @@ document.addEventListener("click", e => {
   else if (a === "select-bundle") selectBundle(el.getAttribute("data-key"));
   else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
-  else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"));
+  else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"), el.getAttribute("data-list") || "ultimate_vpn_ipv4");
   else if (a === "dc-tier") showDcTierModal(el.getAttribute("data-tier"), el.getAttribute("data-provider") || "");
   else if (a === "scorecard-detail") showScorecardDetail(el.getAttribute("data-kind"));
   else if (a === "inspect-bulk") inspectFromBulk(el.getAttribute("data-query"));
@@ -1394,6 +1487,7 @@ document.addEventListener("click", e => {
   else if (a === "modal-browse-cidrs") openModalCidrBrowser(el.getAttribute("data-key"));
   else if (a === "modal-cidr-prev") stepModalCidrPage(-1);
   else if (a === "modal-cidr-next") stepModalCidrPage(1);
+  else if (a === "copy-pinned-sha") pinAndCopyCommitShaUrl(el.getAttribute("data-file"), el, document.getElementById("modal-pin-status"));
   else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
   else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
   else if (a === "profile-delete") deleteSavedProfile(Number(el.getAttribute("data-idx")));
@@ -1596,9 +1690,11 @@ function showListSources(listKey) {
     explainHtml += `<div class="btn-row" style="margin-top:10px;">
       <button type="button" class="btn btn-xs btn-primary" data-copy="${escHtml(pagesUrl)}">Copy Pages URL</button>
       <button type="button" class="btn btn-xs" data-copy="${escHtml(rawUrl)}">Copy Raw URL</button>
+      <button type="button" class="btn btn-xs" data-action="copy-pinned-sha" data-file="${escHtml(meta.file)}" title="Resolve latest main commit SHA from GitHub and copy immutable raw URL">Copy Pinned SHA URL</button>
       <a class="btn btn-xs" href="${escHtml(safeUrl(pagesUrl) || "#")}" target="_blank" rel="noopener noreferrer">Open Raw ↗</a>
       ${shaBtn}
-    </div>`;
+    </div>
+    <div id="modal-pin-status" class="muted-xs mono" style="margin-top:5px;display:none;"></div>`;
   }
   if (members && members.length) {
     const memberTags = members.map(mk => {
@@ -1696,6 +1792,36 @@ IPv6 (${strictV6}): ${PAGES_BASE}/ipv6/block_strict_perimeter_ipv6.txt`,
       code: `# Recommended Blocklist (${hcV4}):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt`,
     },
+    cloudflare: {
+      intro: `Use the <b>List Builder</b> above and pick <b>Cloudflare WAF (expression)</b> to export ready-to-paste rule expressions, or sync CIDR blocks into a <b>Custom IP List</b> via the Cloudflare API (refresh every 6h):`,
+      code: `# Fetch High-Confidence IPv4 (${hcV4}) and format for Cloudflare Custom Lists API:
+curl -fsSL ${PAGES_BASE}/block_high_confidence_ipv4.txt \\
+  | jq -R -s 'split("\\n") | map(select(length > 0) | {ip: .})' > cf_block_v4.json
+
+# WAF Custom Rule expression example (challenge VPNs/Tier 2, block High-Confidence):
+(ip.src in $ip_lists_block_v4)
+# For Managed Challenge tier:
+(ip.src in $ip_lists_challenge_v4)`,
+    },
+    mikrotik: {
+      intro: `Fetch the published feed directly on RouterOS or use the <b>List Builder</b> export format <b>MikroTik RouterOS (.rsc)</b> to import <code>address-list</code> rules:`,
+      code: `# RouterOS v7 fetch + import (or schedule every 6h via /system scheduler):
+/tool fetch url="${PAGES_BASE}/block_high_confidence_ipv4.txt" dst-path=ip_lists_hc.txt mode=https
+
+# Drop traffic from imported address-list:
+/ip firewall raw add chain=prerouting src-address-list=ip_lists_v4 action=drop comment="ErRoR7/ip-lists"
+/ipv6 firewall raw add chain=prerouting src-address-list=ip_lists_v6 action=drop comment="ErRoR7/ip-lists v6"`,
+    },
+    pfsense: {
+      intro: `Install <b>pfBlockerNG</b> or configure <b>Firewall → Aliases → URLs</b> (Type: <code>URL Table (IPs)</code>, Update Frequency: <code>1</code> day or cron every 6h):`,
+      code: `# pfBlockerNG → IPv4 → Add (Format: Auto, State: Deny Both):
+${PAGES_BASE}/block_high_confidence_ipv4.txt
+
+# Separate IPv6 feed (${hcV6}):
+${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt
+
+# Or export native pfSense <alias> XML directly from the List Builder above.`,
+    },
     exabeam: {
       intro: `<b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 6h):`,
       code: `# Context Table CSV (IPv4):
@@ -1722,6 +1848,26 @@ CommonSecurityLog
 | where isnotnull(category)
 | stats count by src_ip, category, risk, recommended_action`,
     },
+    elastic: {
+      intro: `Ingest <code>siem_enrichment_ipv4.csv</code> as an Elastic <b>Enrich Policy</b> (match type: <code>ip_range</code>) or Logstash CIDR translate filter:`,
+      code: `# File / HTTP ingest source (refresh every 6h):
+${PAGES_BASE}/siem_enrichment_ipv4.csv
+
+# ES|QL / KQL filter after enrichment:
+source.ip : * AND ip_intel.risk : ("critical" or "high")
+| STATS hits = COUNT(*) BY source.ip, ip_intel.category, ip_intel.recommended_action`,
+    },
+    crowdstrike: {
+      intro: `Load the CSV into <b>Falcon LogScale (Humio)</b> as a lookup file (CIDR match) or upload indicators via Falcon IOC API:`,
+      code: `# Falcon LogScale lookup file (refresh every 6h):
+${PAGES_BASE}/siem_enrichment_ipv4.csv
+
+# LogScale query using cidr() matching:
+#event_simpleName=NetworkConnectIP4
+| match(file="siem_enrichment_ipv4.csv", field=RemoteAddressIP4, column=cidr, mode=cidr, include=[category, risk, recommended_action, list_name])
+| risk = "critical" OR risk = "high"
+| groupBy([RemoteAddressIP4, category, risk, recommended_action])`,
+    },
   };
   const s = snippets[key];
   if (!s) return "";
@@ -1735,10 +1881,71 @@ CommonSecurityLog
 let MANIFEST = null;
 let builderFamily = "ipv4";
 let catalogTab = "ipv4";
+let catalogFilter = "all";
 let activeSetupTab = "unifi";
 let selectedKeys = new Set(["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4"]);
 let lastMergedText = "";
 let lastMergedFilename = "custom_merged_ipv4.txt";
+let LATEST_COMMIT_SHA = null;
+let LATEST_COMMIT_SHA_PROMISE = null;
+
+async function fetchLatestCommitSha() {
+  if (LATEST_COMMIT_SHA) return LATEST_COMMIT_SHA;
+  if (LATEST_COMMIT_SHA_PROMISE) return LATEST_COMMIT_SHA_PROMISE;
+  LATEST_COMMIT_SHA_PROMISE = (async () => {
+    try {
+      const resp = await fetch("https://api.github.com/repos/ErRoR7/ip-lists/commits/main", {
+        headers: { "Accept": "application/vnd.github+json" },
+        cache: "no-store",
+      });
+      if (!resp.ok) {
+        if (resp.status === 403 || resp.status === 429) {
+          throw new Error("GitHub API rate limit reached (HTTP " + resp.status + "). Retry later or grab SHA from repo history.");
+        }
+        throw new Error("GitHub API returned HTTP " + resp.status);
+      }
+      const data = await resp.json();
+      const sha = String(data?.sha || "").trim();
+      if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error("Unexpected commit SHA format");
+      LATEST_COMMIT_SHA = sha;
+      return sha;
+    } finally {
+      LATEST_COMMIT_SHA_PROMISE = null;
+    }
+  })();
+  return LATEST_COMMIT_SHA_PROMISE;
+}
+
+async function pinAndCopyCommitShaUrl(relFile, btn, statusEl) {
+  if (!relFile) return;
+  const orig = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Resolving SHA…"; }
+  if (statusEl) { statusEl.style.display = "block"; statusEl.style.color = "var(--muted)"; statusEl.textContent = "Fetching latest commit SHA for main…"; }
+  try {
+    const sha = await fetchLatestCommitSha();
+    const pinnedUrl = `https://raw.githubusercontent.com/ErRoR7/ip-lists/${sha}/lists/${relFile}`;
+    await copyText(pinnedUrl, btn);
+    if (statusEl) {
+      statusEl.style.color = "var(--good)";
+      statusEl.textContent = `Pinned to ${sha.slice(0, 10)}: ${pinnedUrl}`;
+    }
+  } catch (err) {
+    if (btn) btn.textContent = "SHA Lookup Failed";
+    if (statusEl) {
+      statusEl.style.color = "var(--bad)";
+      statusEl.textContent = `Could not resolve commit SHA: ${err.message}`;
+    }
+    setTimeout(() => { if (btn) btn.textContent = orig; }, 2200);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function csvCell(v) {
+  let s = String(v ?? "");
+  if (/^[\s]*[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
 
 function syncThemeButton() {
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
@@ -2026,6 +2233,12 @@ function updateOutputPanel() {
     document.getElementById("live-url-input").value = pagesUrl;
     document.getElementById("open-raw-link").href = safeUrl(pagesUrl) || "#";
     document.getElementById("copy-raw-btn").onclick = function () { copyText(rawUrl, this); };
+    const pinBtn = document.getElementById("copy-pinned-sha-btn");
+    const pinStatus = document.getElementById("live-url-pin-status");
+    if (pinStatus) { pinStatus.style.display = "none"; pinStatus.textContent = ""; }
+    if (pinBtn) {
+      pinBtn.onclick = function () { pinAndCopyCommitShaUrl(match.meta.file, this, pinStatus); };
+    }
     liveSec.style.display = "block";
   } else {
     badge.className = "tag tag-neutral";
@@ -2898,10 +3111,180 @@ function renderDeltaSparkline(m) {
   return `<span class="mono ${cls}" title="${escHtml(tipParts.join(" · "))}">${label}${svg}</span>`;
 }
 
+function matchesCatalogFilter(k, m, filter) {
+  if (!filter || filter === "all") return true;
+  const info = META_INFO[k] || {};
+  if (filter === "bad" || filter === "warn" || filter === "good") return info.posture === filter;
+  if (filter === "changed") return (Number(m.added_entries) || 0) > 0 || (Number(m.removed_entries) || 0) > 0 || (Number(m.delta_entries) || 0) !== 0;
+  if (filter === "edl50k") return (Number(m.entries) || 0) <= 50000;
+  if (filter === "edl100k") return (Number(m.entries) || 0) <= 100000;
+  return true;
+}
+
+function getFilteredCatalogEntries(tabOverride = null) {
+  const tab = tabOverride || (catalogTab === "ipv6" ? "ipv6" : "ipv4");
+  const rawQ = (document.getElementById("catalog-search")?.value || "").trim();
+  const q = rawQ.toLowerCase();
+  const map = getFamilyMap(tab);
+  const order = { bad: 0, warn: 1, good: 2 };
+  return Object.entries(map)
+    .sort((a, b) => {
+      const pa = order[META_INFO[a[0]]?.posture] ?? 1;
+      const pb = order[META_INFO[b[0]]?.posture] ?? 1;
+      if (pa !== pb) return pa - pb;
+      const ka = META_INFO[a[0]]?.kind === "bundle" ? 0 : 1;
+      const kb = META_INFO[b[0]]?.kind === "bundle" ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      return (META_INFO[a[0]]?.label || a[0]).localeCompare(META_INFO[b[0]]?.label || b[0]);
+    })
+    .filter(([k, m]) => {
+      if (!matchesCatalogFilter(k, m, catalogFilter)) return false;
+      if (!q) return true;
+      const info = META_INFO[k] || {};
+      const desc = LIST_DESCRIPTIONS[k] || "";
+      const srcNames = getSourcesForKeys([k]).map(s => s.name).join(" ");
+      const hay = `${k} ${m.file || ""} ${info.label || ""} ${info.tag || ""} ${info.action || ""} ${desc} ${srcNames}`.toLowerCase();
+      return hay.includes(q);
+    });
+}
+
+function exportCatalogReport(fmt) {
+  if (!MANIFEST) return;
+  const tab = catalogTab === "ipv6" ? "ipv6" : "ipv4";
+  const entries = getFilteredCatalogEntries(tab);
+  const ts = (MANIFEST.updated_utc || new Date().toISOString()).replace(/[^0-9a-zA-Z]+/g, "-").replace(/^-|-$/g, "");
+  if (fmt === "json") {
+    const payload = {
+      generated_at: new Date().toISOString(),
+      manifest_updated_utc: MANIFEST.updated_utc || "",
+      family: tab,
+      filter: catalogFilter,
+      search: (document.getElementById("catalog-search")?.value || "").trim(),
+      count: entries.length,
+      lists: entries.map(([key, m]) => ({
+        key,
+        label: META_INFO[key]?.label || key,
+        posture: META_INFO[key]?.posture || "",
+        tag: META_INFO[key]?.tag || "",
+        action: META_INFO[key]?.action || "",
+        url: `${PAGES_BASE}/${m.file}`,
+        ...m,
+      })),
+    };
+    downloadBlob([JSON.stringify(payload, null, 2)], `ip-lists_catalog_${tab}_${ts}.json`, "application/json;charset=utf-8");
+    return;
+  }
+  const hdr = "key,label,posture,family,file,entries,added_entries,removed_entries,delta_entries,unique_ipv4,broadest_cidr,size_bytes,edl_cap,updated_utc,sha256,url";
+  const lines = [hdr];
+  for (const [k, m] of entries) {
+    const info = META_INFO[k] || {};
+    lines.push([
+      csvCell(k),
+      csvCell(info.label || k),
+      csvCell(info.tag || info.posture || ""),
+      csvCell(tab),
+      csvCell(m.file || ""),
+      m.entries ?? 0,
+      m.added_entries ?? 0,
+      m.removed_entries ?? 0,
+      m.delta_entries ?? 0,
+      typeof m.unique_ipv4 === "number" ? m.unique_ipv4 : "",
+      csvCell(m.broadest_cidr || ""),
+      m.size_bytes ?? 0,
+      csvCell(m.edl_cap || ""),
+      csvCell(m.updated_utc || ""),
+      csvCell(m.sha256 || ""),
+      csvCell(`${PAGES_BASE}/${m.file}`),
+    ].join(","));
+  }
+  downloadBlob([lines.join("\n") + "\n"], `ip-lists_catalog_${tab}_${ts}.csv`, "text/csv;charset=utf-8");
+}
+
+function exportScorecardReport(fmt) {
+  if (!MANIFEST) return;
+  const sc = MANIFEST.scorecard || {};
+  const ts = (MANIFEST.updated_utc || new Date().toISOString()).replace(/[^0-9a-zA-Z]+/g, "-").replace(/^-|-$/g, "");
+  if (fmt === "json") {
+    const payload = {
+      generated_at: new Date().toISOString(),
+      manifest_updated_utc: MANIFEST.updated_utc || "",
+      scorecard: sc,
+      exclusivity: MANIFEST.exclusivity || [],
+      allow_block_overlaps: MANIFEST.allow_block_overlaps || [],
+      circuit_breakers_tripped: MANIFEST.circuit_breakers_tripped || [],
+      missing_lists: MANIFEST.missing_lists || [],
+      overrides: MANIFEST.overrides || {},
+      sources: MANIFEST.sources || [],
+    };
+    downloadBlob([JSON.stringify(payload, null, 2)], `ip-lists_scorecard_${ts}.json`, "application/json;charset=utf-8");
+    return;
+  }
+  const lines = ["section,name,target_or_ip,passed,metric,detail"];
+  for (const a of (sc.anchors || [])) {
+    lines.push([
+      csvCell("anchor"),
+      csvCell(a.name),
+      csvCell(a.ip),
+      csvCell(a.passed ? "PASS" : "FAIL"),
+      csvCell(a.category || ""),
+      csvCell(`missed=${(a.missed || []).join(";")};overblocked=${(a.overblocked || []).join(";")}`),
+    ].join(","));
+  }
+  for (const [listName, provs] of Object.entries(sc.live_dns_probes || {})) {
+    for (const [prov, st] of Object.entries(provs || {})) {
+      lines.push([
+        csvCell(`vpn_probe_${listName}`),
+        csvCell(prov),
+        csvCell(listName),
+        csvCell((st.resolved || 0) === 0 ? "DEAD" : ((st.recall_pct ?? 0) >= 80 ? "PASS" : "WARN")),
+        csvCell(`${st.hits ?? 0}/${st.resolved ?? 0} (${st.recall_pct ?? 0}%)`),
+        csvCell((st.probes || []).map(p => `${p.host}:${(p.ips || []).map(x => `${x.ip}=${x.hit ? "IN" : "MISS"}`).join("|")}`).join("; ")),
+      ].join(","));
+    }
+  }
+  for (const group of [sc.datacenter_tiers || {}, sc.datacenter_tiers_v6 || {}]) {
+    for (const [tierKey, data] of Object.entries(group)) {
+      for (const p of (data.providers || [])) {
+        lines.push([
+          csvCell("dc_tier"),
+          csvCell(p.provider),
+          csvCell(p.ip),
+          csvCell(p.passed ? "PASS" : "FAIL"),
+          csvCell(tierKey),
+          csvCell(`in_expected=${p.in_expected};leaked_into=${(p.leaked_into || []).join(";")}`),
+        ].join(","));
+      }
+    }
+  }
+  for (const dp of (sc.dead_probes || [])) {
+    lines.push([
+      csvCell("dead_probe"),
+      csvCell(dp.provider),
+      csvCell(dp.list),
+      csvCell("DEAD"),
+      csvCell("0 resolved"),
+      csvCell((dp.hosts || []).join(";")),
+    ].join(","));
+  }
+  for (const s of (MANIFEST.sources || [])) {
+    lines.push([
+      csvCell("source"),
+      csvCell(s.name),
+      csvCell(s.url || ""),
+      csvCell(s.ok ? "OK" : "FAIL"),
+      csvCell(String(s.raw_entries ?? 0)),
+      csvCell(s.error || ""),
+    ].join(","));
+  }
+  downloadBlob([lines.join("\n") + "\n"], `ip-lists_scorecard_${ts}.csv`, "text/csv;charset=utf-8");
+}
+
 function renderCatalog() {
   const rawQ = (document.getElementById("catalog-search").value || "").trim();
   const q = rawQ.toLowerCase();
   const c = document.getElementById("catalog-container");
+  const pillsBar = document.getElementById("catalog-filter-pills");
+  if (pillsBar) pillsBar.style.display = (catalogTab === "ipv4" || catalogTab === "ipv6") ? "flex" : "none";
   if (catalogTab === "siem") {
     const siemItems = [
       { feed: "Unified SIEM Enrichment (IPv4)", format: "CSV (cidr,category,risk,recommended_action,list_name)", file: "siem_enrichment_ipv4.csv" },
@@ -2999,27 +3382,8 @@ function renderCatalog() {
     return;
   }
 
-  const map = getFamilyMap(catalogTab);
   const isV4 = catalogTab === "ipv4";
-  const order = { bad: 0, warn: 1, good: 2 };
-  const rows = Object.entries(map)
-    .sort((a, b) => {
-      const pa = order[META_INFO[a[0]]?.posture] ?? 1;
-      const pb = order[META_INFO[b[0]]?.posture] ?? 1;
-      if (pa !== pb) return pa - pb;
-      const ka = META_INFO[a[0]]?.kind === "bundle" ? 0 : 1;
-      const kb = META_INFO[b[0]]?.kind === "bundle" ? 0 : 1;
-      if (ka !== kb) return ka - kb;
-      return (META_INFO[a[0]]?.label || a[0]).localeCompare(META_INFO[b[0]]?.label || b[0]);
-    })
-    .filter(([k, m]) => {
-      if (!q) return true;
-      const info = META_INFO[k] || {};
-      const desc = LIST_DESCRIPTIONS[k] || "";
-      const srcNames = getSourcesForKeys([k]).map(s => s.name).join(" ");
-      const hay = `${k} ${m.file || ""} ${info.label || ""} ${info.tag || ""} ${info.action || ""} ${desc} ${srcNames}`.toLowerCase();
-      return hay.includes(q);
-    })
+  const rows = getFilteredCatalogEntries(catalogTab)
     .map(([k, m]) => {
       const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
@@ -3255,20 +3619,82 @@ function showScorecardDetail(kind) {
       `<span class="tag tag-neutral">INFO</span>`,
       body
     );
+    return;
+  }
+
+  if (kind === "overrides") {
+    const ov = MANIFEST.overrides || { never_block: [], force_block: [] };
+    const nb = Array.isArray(ov.never_block) ? ov.never_block : [];
+    const fb = Array.isArray(ov.force_block) ? ov.force_block : [];
+    const renderOvTable = (entries, emptyMsg) => {
+      if (!entries.length) return `<div class="muted-sm" style="padding:10px 12px;">${escHtml(emptyMsg)}</div>`;
+      const rows = entries.map(e => {
+        const checkIp = e.split("/")[0];
+        return `<tr>
+          <td class="mono"><b>${escHtml(e)}</b></td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn btn-xs" data-copy="${escHtml(e)}">Copy</button>
+            <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(checkIp)}">Check IP</button>
+          </td>
+        </tr>`;
+      }).join("");
+      return `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:240px;overflow-y:auto;">
+        <table><thead><tr><th>IP / CIDR</th><th style="text-align:right;">Actions</th></tr></thead><tbody>${rows}</tbody></table>
+      </div>`;
+    };
+    const body = `<div class="modal-explain">Read-only snapshot of repository override files applied during every build. <code>never_block.txt</code> entries are strictly subtracted from every blocklist; <code>force_block.txt</code> entries are injected into malware and high-confidence blocklists (still respecting bogons and <code>never_block.txt</code>).</div>
+    <div class="group-label" style="margin-bottom:6px;">config/never_block.txt (${nb.length} active)</div>
+    ${renderOvTable(nb, "No manual never-block entries configured.")}
+    <div class="group-label" style="margin-top:14px;margin-bottom:6px;">config/force_block.txt (${fb.length} active)</div>
+    ${renderOvTable(fb, "No manual force-block entries configured.")}`;
+    openDetailModal(
+      "Manual Override Rules",
+      `${nb.length} never-block · ${fb.length} force-block entries`,
+      `<span class="tag tag-neutral">INFO</span>`,
+      body
+    );
+    return;
+  }
+
+  if (kind === "dead_probes") {
+    const dead = Array.isArray(sc.dead_probes) ? sc.dead_probes : [];
+    const rows = dead.map(dp => `<tr>
+      <td><b>${escHtml(dp.provider)}</b></td>
+      <td class="mono">${escHtml(dp.list)}</td>
+      <td class="mono muted wrap-cell">${escHtml((dp.hosts || []).join(", "))}</td>
+      <td><span class="tag tag-warn">0 RESOLVED</span></td>
+    </tr>`).join("");
+    const body = `<div class="modal-explain">One or more live VPN DNS probe providers returned <b>0 resolved IP addresses</b> during the last live-probe run. This usually means the vendor rotated or retired probe hostnames in <code>config/reference_ips.json</code>.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Provider</th><th>List</th><th>Configured Hostnames</th><th>Status</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4" class="muted" style="text-align:center;">All probe providers resolved cleanly.</td></tr>`}</tbody>
+      </table>
+    </div>`;
+    openDetailModal(
+      "Dead VPN DNS Probes",
+      `${dead.length} provider${dead.length === 1 ? "" : "s"} resolved 0 endpoints`,
+      `<span class="tag tag-warn">${dead.length} DEAD</span>`,
+      body
+    );
   }
 }
 
-function showVpnProviderModal(prov) {
-  const vpns = (MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
+function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
+  const vpns = (MANIFEST.scorecard?.live_dns_probes || {})[listName] || {};
   const st = vpns[prov];
   if (!st) return;
+  const isV6 = listName.includes("ipv6");
+  const recLabel = isV6 ? "AAAA" : "A";
+  const fileLabel = isV6 ? `ipv6/${listName}.txt` : `${listName}.txt`;
   const pct = st.recall_pct ?? 0;
-  let body = `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames and checking whether the returned IPv4 addresses are covered by <code>ultimate_vpn_ipv4.txt</code> (VPNs).</div>`;
+  const isDead = (st.resolved || 0) === 0;
+  let body = `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames (<code>${recLabel}</code> records) and checking whether the returned ${isV6 ? "IPv6" : "IPv4"} addresses are covered by <code>${escHtml(fileLabel)}</code>.</div>`;
 
   if (Array.isArray(st.probes) && st.probes.length > 0) {
     const rows = st.probes.flatMap(pr => {
       if (!pr.ips || !pr.ips.length) {
-        return [`<tr><td class="mono">${escHtml(pr.host)}</td><td class="muted">No A record</td><td><span class="tag tag-neutral">UNRESOLVED</span></td><td>—</td></tr>`];
+        return [`<tr><td class="mono">${escHtml(pr.host)}</td><td class="muted">No ${recLabel} record</td><td><span class="tag tag-neutral">UNRESOLVED</span></td><td>—</td></tr>`];
       }
       return pr.ips.map(x => `<tr>
         <td class="mono">${escHtml(pr.host)}</td>
@@ -3279,7 +3705,7 @@ function showVpnProviderModal(prov) {
     }).join("");
     body += `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
-        <thead><tr><th>Probed Gateway Hostname</th><th>Resolved IP</th><th>ultimate_vpn_ipv4</th><th>Lookup</th></tr></thead>
+        <thead><tr><th>Probed Gateway Hostname</th><th>Resolved IP</th><th>${escHtml(listName)}</th><th>Lookup</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>`;
@@ -3288,9 +3714,9 @@ function showVpnProviderModal(prov) {
   }
 
   openDetailModal(
-    `${prov} — Live VPN Spot-Check`,
-    `${st.hits}/${st.resolved} resolved endpoints matched (${pct}%) against ultimate_vpn_ipv4.txt`,
-    `<span class="tag ${pct >= 80 ? "tag-good" : "tag-warn"}">${pct}% RECALL</span>`,
+    `${prov} — Live ${isV6 ? "IPv6 " : ""}VPN Spot-Check`,
+    isDead ? `0 endpoints resolved against ${fileLabel} (stale probe hostnames)` : `${st.hits}/${st.resolved} resolved endpoints matched (${pct}%) against ${fileLabel}`,
+    isDead ? `<span class="tag tag-warn">DEAD PROBE</span>` : `<span class="tag ${pct >= 80 ? "tag-good" : "tag-warn"}">${pct}% RECALL</span>`,
     body
   );
 }
@@ -3393,6 +3819,21 @@ function showDcTierModal(tierKey, focusProvider = "") {
   );
 }
 
+function renderVpnProbeRows(provsMap, listName) {
+  return Object.entries(provsMap).map(([prov, st]) => {
+    const isDead = (st.resolved || 0) === 0;
+    const pct = st.recall_pct ?? 0;
+    const rightHtml = isDead
+      ? `<span class="tag tag-warn" style="justify-self:end;">DEAD (0/0)</span>`
+      : `<span class="mono muted" style="text-align:right">${st.hits}/${st.resolved} (${pct}%)</span>`;
+    return `<div class="vpn-row clickable" data-action="vpn-provider" data-list="${escHtml(listName)}" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="Click to view probed hostnames &amp; resolved IPs for ${escHtml(prov)}">
+      <span>${escHtml(prov)}</span>
+      <div class="bar-track"><div class="bar-val ${isDead || pct < 80 ? "mid" : ""}" style="width:${isDead ? 0 : pct}%"></div></div>
+      ${rightHtml}
+    </div>`;
+  }).join("");
+}
+
 function renderScorecard() {
   const sc = MANIFEST.scorecard || {};
   const all = [...Object.values(MANIFEST.lists || {}), ...Object.values(MANIFEST.ipv6_lists || {})];
@@ -3403,6 +3844,8 @@ function renderScorecard() {
   const cb = (MANIFEST.circuit_breakers_tripped || []).length;
   const missing = MANIFEST.missing_lists || [];
   const overlaps = MANIFEST.allow_block_overlaps || [];
+  const deadProbes = Array.isArray(sc.dead_probes) ? sc.dead_probes : [];
+  const ov = MANIFEST.overrides || null;
 
   const checks = [
     ["overblock", "Overblock (False Positives)", (sc.overblock_fps ?? 0) === 0 ? "PASS" : "FAIL", (sc.overblock_fps ?? 0) === 0 ? "tag-good" : "tag-bad", `${sc.overblock_fps ?? 0}/${sc.overblock_checks ?? 0} (${sc.overblock_fp_pct ?? 0}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Bots, Bogons`],
@@ -3412,6 +3855,14 @@ function renderScorecard() {
     ["exclusivity", "Cross-List Mutual Exclusivity", exOk === ex.length ? "PASS" : "FAIL", exOk === ex.length ? "tag-good" : "tag-bad", `${exOk}/${ex.length} protected IPv4 & IPv6 pairs have 0 overlapping IPs`],
     ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0 ? "PASS" : "FAIL", cb === 0 ? "tag-good" : "tag-bad", `${cb} tripped (0 unsafe overwrites promoted)`],
   ];
+  if (deadProbes.length > 0) {
+    checks.push(["dead_probes", "Dead VPN Probes", `${deadProbes.length} WARN`, "tag-warn", `${deadProbes.map(d => d.provider).join(", ")} resolved 0 IPs — click for stale hostnames`]);
+  }
+  if (ov) {
+    const nbCount = (ov.never_block || []).length;
+    const fbCount = (ov.force_block || []).length;
+    checks.push(["overrides", "Manual Overrides", "INFO", "tag-neutral", `${nbCount} never_block · ${fbCount} force_block entries — click to view`]);
+  }
   if (missing.length > 0) {
     checks.push(["missing", "Expected Feed Coverage", `${missing.length} OMITTED`, "tag-warn", `${missing.map(m => m.name).join(", ")} — click to see upstream explanation`]);
   }
@@ -3429,14 +3880,20 @@ function renderScorecard() {
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
   const vpnCount = Object.keys(vpns).length;
   document.getElementById("vpn-spot-title").textContent = `Live VPN Endpoint Spot-Check (${vpnCount} Providers)`;
-  document.getElementById("vpn-bars").innerHTML = Object.entries(vpns).map(([prov, st]) => {
-    const pct = st.recall_pct ?? 0;
-    return `<div class="vpn-row clickable" data-action="vpn-provider" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="Click to view probed hostnames &amp; resolved IPs for ${escHtml(prov)}">
-      <span>${escHtml(prov)}</span>
-      <div class="bar-track"><div class="bar-val ${pct < 80 ? "mid" : ""}" style="width:${pct}%"></div></div>
-      <span class="mono muted" style="text-align:right">${st.hits}/${st.resolved} (${pct}%)</span>
-    </div>`;
-  }).join("");
+  document.getElementById("vpn-bars").innerHTML = renderVpnProbeRows(vpns, "ultimate_vpn_ipv4");
+
+  const vpnsV6 = (sc.live_dns_probes || {}).ultimate_vpn_ipv6 || {};
+  const vpnV6Count = Object.keys(vpnsV6).length;
+  const vpnV6Wrap = document.getElementById("vpn-v6-wrap");
+  if (vpnV6Wrap) {
+    if (vpnV6Count > 0) {
+      vpnV6Wrap.style.display = "block";
+      document.getElementById("vpn-v6-title").textContent = `Live IPv6 VPN Spot-Check (${vpnV6Count} Providers)`;
+      document.getElementById("vpn-v6-bars").innerHTML = renderVpnProbeRows(vpnsV6, "ultimate_vpn_ipv6");
+    } else {
+      vpnV6Wrap.style.display = "none";
+    }
+  }
 
   // Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)
   const dcTiers = sc.datacenter_tiers || {};
@@ -3865,12 +4322,200 @@ async function runDomainLookup(domain) {
   }
 }
 
+let LAST_ASN_ROWS = [];
+let LAST_ASN_LABEL = "";
+
+function parseAsnQuery(raw) {
+  const s = String(raw || "").trim();
+  const m = s.match(/^AS(\d{1,10})$/i);
+  if (!m) return null;
+  const num = Number(m[1]);
+  if (!Number.isFinite(num) || num <= 0 || num > 4294967294) return null;
+  return `AS${num}`;
+}
+
+function exportAsnCsv() {
+  if (!LAST_ASN_ROWS.length) return;
+  const lines = ["asn,prefix,family,verdict,matched_count,lists"];
+  for (const r of LAST_ASN_ROWS) {
+    lines.push([
+      csvCell(LAST_ASN_LABEL),
+      csvCell(r.prefix),
+      csvCell(r.isV6 ? "IPv6" : "IPv4"),
+      csvCell(r.verdict),
+      r.matches.length,
+      csvCell(r.matches.map(m => m.key).join(";")),
+    ].join(","));
+  }
+  downloadBlob([lines.join("\n") + "\n"], `ip-lists_${LAST_ASN_LABEL.toLowerCase()}_prefixes.csv`, "text/csv;charset=utf-8");
+}
+
+async function runAsnLookup(asn) {
+  const statusEl = document.getElementById("lookup-status");
+  const resEl = document.getElementById("lookup-results");
+  const btn = document.getElementById("lookup-btn");
+  const includeFullRes = document.getElementById("lookup-include-res").checked;
+  const deepLink = syncDeepLink(asn, includeFullRes);
+
+  const mySeq = ++LOOKUP_SEQ;
+  EXT_LOOKUP_SEQ++;
+  btn.disabled = true;
+  statusEl.style.display = "block";
+  resEl.style.display = "none";
+  statusEl.textContent = `Fetching announced prefixes and holder info for ${asn} from RIPEstat…`;
+  const t0 = performance.now();
+
+  try {
+    const [prefRes, ovRes] = await Promise.all([
+      fetchJsonTimeout(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=${encodeURIComponent(asn)}`, 10000),
+      fetchJsonTimeout(`https://stat.ripe.net/data/as-overview/data.json?resource=${encodeURIComponent(asn)}`, 8000).catch(() => null),
+    ]);
+    if (mySeq !== LOOKUP_SEQ) return;
+
+    const holder = String(ovRes?.data?.holder || "").trim();
+    const rawPrefixes = Array.isArray(prefRes?.data?.prefixes) ? prefRes.data.prefixes : [];
+    const uniquePrefixes = [...new Set(rawPrefixes.map(p => String(p?.prefix || "").trim()).filter(Boolean))];
+    if (!uniquePrefixes.length) {
+      statusEl.textContent = `RIPEstat returned 0 announced prefixes for ${asn}.`;
+      resEl.style.display = "block";
+      resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);">
+        <span class="tag tag-neutral">NO PREFIXES</span>
+        <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(asn)}</span>
+        ${holder ? `<span class="muted" style="margin-left:6px;">${escHtml(holder)}</span>` : ""}
+        <div class="muted-sm" style="margin-top:4px;">No currently announced IPv4/IPv6 prefixes found in RIPEstat routing data.</div>
+      </div>${renderDeepLinkTip(deepLink)}`;
+      return;
+    }
+
+    const v4List = [];
+    const v6List = [];
+    for (const p of uniquePrefixes) {
+      const parsed = validateAndParseQuery(p);
+      if (!parsed) continue;
+      if (parsed.isV6) v6List.push(parsed);
+      else v4List.push(parsed);
+    }
+
+    const CAP = 500;
+    const toCheckV4 = v4List.slice(0, CAP);
+    const remCap = Math.max(0, CAP - toCheckV4.length);
+    const toCheckV6 = v6List.slice(0, remCap);
+    const truncated = (v4List.length + v6List.length) > CAP;
+
+    const v4Map = getFamilyMap("ipv4");
+    const v6Map = getFamilyMap("ipv6");
+    const v4Keys = toCheckV4.length ? Object.keys(v4Map).filter(k => includeFullRes || k !== "residential_proxies_ipv4") : [];
+    const v6Keys = toCheckV6.length ? Object.keys(v6Map) : [];
+
+    statusEl.textContent = `Checking ${toCheckV4.length + toCheckV6.length} of ${v4List.length + v6List.length} announced prefixes for ${asn} against ${v4Keys.length + v6Keys.length} lists…`;
+
+    const v4Ranges = {};
+    const v6Ranges = {};
+    await Promise.all([
+      ...v4Keys.map(async k => { v4Ranges[k] = await getIndexedList(v4Map[k].file, false); }),
+      ...v6Keys.map(async k => { v6Ranges[k] = await getIndexedList(v6Map[k].file, true); }),
+    ]);
+    if (mySeq !== LOOKUP_SEQ) return;
+
+    const order = { bad: 0, warn: 1, good: 2 };
+    const rows = [];
+    let cntBad = 0, cntWarn = 0, cntGood = 0, cntClean = 0;
+
+    const checkBatch = (batch, keys, rangeMap) => {
+      for (const item of batch) {
+        const matches = [];
+        for (const k of keys) {
+          const hits = findOverlappingRanges(rangeMap[k], item.start, item.end, 1);
+          if (hits.length > 0) {
+            matches.push({ key: k, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST" } });
+          }
+        }
+        matches.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
+        let verdict = "CLEAN", vCls = "tag-good";
+        if (matches.length) {
+          const top = matches[0].info.posture;
+          if (top === "bad") { verdict = "BLOCK"; vCls = "tag-bad"; cntBad++; }
+          else if (top === "warn") { verdict = "CHALLENGE"; vCls = "tag-warn"; cntWarn++; }
+          else { verdict = "ALLOW"; vCls = "tag-good"; cntGood++; }
+        } else {
+          cntClean++;
+        }
+        rows.push({ prefix: item.query, isV6: item.isV6, matches, verdict, vCls });
+      }
+    };
+    checkBatch(toCheckV4, v4Keys, v4Ranges);
+    checkBatch(toCheckV6, v6Keys, v6Ranges);
+    rows.sort((a, b) => {
+      const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3 };
+      return (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9) || a.prefix.localeCompare(b.prefix);
+    });
+
+    LAST_ASN_ROWS = rows;
+    LAST_ASN_LABEL = asn;
+    const ms = Math.round(performance.now() - t0);
+    statusEl.textContent = `Checked ${rows.length} announced prefixes for ${asn} in ${ms} ms${truncated ? ` (capped at ${CAP}; ${v4List.length + v6List.length} total)` : ""}.`;
+    resEl.style.display = "block";
+
+    const tableRows = rows.map(r => {
+      const listTags = r.matches.length
+        ? r.matches.slice(0, 6).map(m => `<button type="button" class="tag tag-${m.info.posture}" style="cursor:pointer;margin-right:4px;margin-top:2px;" data-action="show-list" data-key="${escHtml(m.key)}">${escHtml(m.info.label)}</button>`).join("")
+          + (r.matches.length > 6 ? `<span class="muted-xs">+${r.matches.length - 6} more</span>` : "")
+        : `<span class="muted">No list hits</span>`;
+      return `<tr>
+        <td class="mono"><b>${escHtml(r.prefix)}</b></td>
+        <td class="mono muted">${r.isV6 ? "IPv6" : "IPv4"}</td>
+        <td><span class="tag ${r.vCls}">${escHtml(r.verdict)}</span></td>
+        <td class="wrap-cell">${listTags}</td>
+        <td><button type="button" class="btn btn-xs" data-action="quick-lookup" data-ip="${escHtml(r.prefix)}">Check</button></td>
+      </tr>`;
+    }).join("");
+
+    resEl.innerHTML = `<div style="border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--bg);">
+      <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span class="tag tag-neutral">ASN</span>
+          <span class="mono" style="margin-left:8px;font-weight:700;font-size:14px;">${escHtml(asn)}</span>
+          ${holder ? `<span style="margin-left:8px;font-weight:600;">${escHtml(holder)}</span>` : ""}
+          <div class="muted-xs mono" style="margin-top:4px;">${v4List.length} IPv4 · ${v6List.length} IPv6 announced prefixes (RIPEstat)${truncated ? ` · showing first ${CAP}` : ""}</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <button type="button" class="btn btn-xs" onclick="exportAsnCsv()">Export CSV</button>
+          <button type="button" class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button>
+        </div>
+      </div>
+      <div style="padding:8px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
+        <span class="tag tag-bad">BLOCK: ${cntBad}</span>
+        <span class="tag tag-warn">CHALLENGE: ${cntWarn}</span>
+        <span class="tag tag-good">ALLOW: ${cntGood}</span>
+        <span class="tag tag-neutral">CLEAN: ${cntClean}</span>
+      </div>
+      <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
+        <table>
+          <thead><tr><th>Prefix</th><th>Family</th><th>Verdict</th><th>Matched Lists</th><th>Inspect</th></tr></thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      </div>
+    </div>${renderDeepLinkTip(deepLink)}`;
+  } catch (err) {
+    if (mySeq !== LOOKUP_SEQ) return;
+    statusEl.textContent = `ASN lookup error (${asn}): ${err.message}. RIPEstat may be blocked by a browser extension or rate-limited.`;
+  } finally {
+    if (mySeq === LOOKUP_SEQ) btn.disabled = false;
+  }
+}
+
 async function runIpLookup() {
   if (!MANIFEST) return;
   const raw = document.getElementById("lookup-input").value;
   const statusEl = document.getElementById("lookup-status");
   const resEl = document.getElementById("lookup-results");
   const btn = document.getElementById("lookup-btn");
+
+  const asn = parseAsnQuery(raw);
+  if (asn) {
+    await runAsnLookup(asn);
+    return;
+  }
 
   const parsed = validateAndParseQuery(raw);
   if (!parsed) {
@@ -3883,7 +4528,7 @@ async function runIpLookup() {
     EXT_LOOKUP_SEQ++;
     btn.disabled = false;
     statusEl.style.display = "block";
-    statusEl.textContent = "Invalid IP, CIDR, or domain. Enter an IPv4/IPv6 address, CIDR (e.g. 185.220.101.0/24), or hostname (e.g. example.com).";
+    statusEl.textContent = "Invalid IP, CIDR, domain, or ASN. Enter an IPv4/IPv6 address, CIDR (e.g. 185.220.101.0/24), domain (e.g. example.com), or ASN (e.g. AS13335).";
     resEl.style.display = "none";
     return;
   }
@@ -4406,6 +5051,8 @@ function setLookupMode(mode, keepResults = false) {
   document.getElementById("lookup-single-wrap").style.display = mode === "single" ? "block" : "none";
   document.getElementById("lookup-bulk-wrap").style.display = mode === "bulk" ? "block" : "none";
   document.getElementById("lookup-cidr-wrap").style.display = mode === "cidr" ? "block" : "none";
+  const diffWrap = document.getElementById("lookup-diff-wrap");
+  if (diffWrap) diffWrap.style.display = mode === "diff" ? "block" : "none";
   if (!keepResults) {
     document.getElementById("lookup-results").style.display = "none";
     document.getElementById("lookup-status").style.display = "none";
@@ -4413,6 +5060,8 @@ function setLookupMode(mode, keepResults = false) {
   if (mode === "cidr") {
     runCidrCalc();
     runCidrOverlap();
+  } else if (mode === "diff") {
+    populateDiffSelectors();
   }
 }
 
@@ -4874,6 +5523,311 @@ document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
     renderBuilder();
   });
 });
+// --- Bulk Allowlist / Firewall Diff Tool ---
+let LAST_DIFF_DATA = null;
+let DIFF_ACTIVE_TAB = "overlap";
+
+function collapseBigIntIntervals(raw) {
+  if (!raw.length) return [];
+  const sorted = raw.slice().sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
+  const out = [[sorted[0][0], sorted[0][1]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const [s, e] = sorted[i];
+    const last = out[out.length - 1];
+    if (s <= last[1] + 1n) {
+      if (e > last[1]) last[1] = e;
+    } else {
+      out.push([s, e]);
+    }
+  }
+  return out;
+}
+
+function intersectBigIntIntervals(a, b) {
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    const s = a[i][0] > b[j][0] ? a[i][0] : b[j][0];
+    const e = a[i][1] < b[j][1] ? a[i][1] : b[j][1];
+    if (s <= e) out.push([s, e]);
+    if (a[i][1] < b[j][1]) i++;
+    else j++;
+  }
+  return out;
+}
+
+function intervalsToCidrs(intervals, isV6) {
+  const out = [];
+  for (const [s, e] of intervals) {
+    const parts = summarizeRange(s, e, isV6, false);
+    for (const c of parts) out.push(c);
+  }
+  return out;
+}
+
+function sumIntervalIps(intervals) {
+  let total = 0n;
+  for (const [s, e] of intervals) total += (e - s + 1n);
+  return total;
+}
+
+function populateDiffSelectors() {
+  if (!MANIFEST) return;
+  const selA = document.getElementById("diff-preset-a");
+  const selB = document.getElementById("diff-select-b");
+  if (!selA || !selB) return;
+  if (selB.options.length > 0) return;
+
+  const mkOptions = () => {
+    const v4Opts = Object.keys(MANIFEST.lists || {}).sort().map(k => ({
+      val: `ipv4:${k}`,
+      label: `[IPv4] ${META_INFO[k]?.label || k} (${(MANIFEST.lists[k].entries || 0).toLocaleString()})`,
+    }));
+    const v6Opts = Object.keys(MANIFEST.ipv6_lists || {}).sort().map(k => ({
+      val: `ipv6:${k}`,
+      label: `[IPv6] ${META_INFO[k]?.label || k} (${(MANIFEST.ipv6_lists[k].entries || 0).toLocaleString()})`,
+    }));
+    return [...v4Opts, ...v6Opts];
+  };
+  const opts = mkOptions();
+  for (const o of opts) {
+    const oa = document.createElement("option");
+    oa.value = o.val; oa.textContent = o.label;
+    selA.appendChild(oa);
+    const ob = document.createElement("option");
+    ob.value = o.val; ob.textContent = o.label;
+    selB.appendChild(ob);
+  }
+  if (MANIFEST.lists?.block_high_confidence_ipv4) {
+    selB.value = "ipv4:block_high_confidence_ipv4";
+  }
+}
+
+function loadDiffSample() {
+  populateDiffSelectors();
+  const ta = document.getElementById("diff-input-a");
+  const selA = document.getElementById("diff-preset-a");
+  const selB = document.getElementById("diff-select-b");
+  if (selA) selA.value = "";
+  if (ta) {
+    ta.value = [
+      "# Sample office / allowlist / watchlist entries",
+      "1.1.1.1",
+      "8.8.8.0/24",
+      "104.16.132.229",
+      "140.82.121.4",
+      "185.220.101.0/24",
+    ].join("\n");
+  }
+  if (selB && MANIFEST?.lists?.allow_trusted_all_ipv4) {
+    selB.value = "ipv4:allow_trusted_all_ipv4";
+  }
+}
+
+function clearDiffTool() {
+  const ta = document.getElementById("diff-input-a");
+  const selA = document.getElementById("diff-preset-a");
+  const out = document.getElementById("diff-out");
+  if (ta) ta.value = "";
+  if (selA) selA.value = "";
+  if (out) out.innerHTML = "";
+  LAST_DIFF_DATA = null;
+}
+
+function getDiffBucketCidrs(tab) {
+  if (!LAST_DIFF_DATA) return [];
+  return LAST_DIFF_DATA[tab] || [];
+}
+
+function copyDiffBucket(tab, btn) {
+  const cidrs = getDiffBucketCidrs(tab);
+  copyText(cidrs.join("\n"), btn);
+}
+
+function downloadDiffBucket(tab) {
+  const cidrs = getDiffBucketCidrs(tab);
+  if (!LAST_DIFF_DATA) return;
+  downloadBlob([cidrs.join("\n") + (cidrs.length ? "\n" : "")], `ip-lists_diff_${tab}_${LAST_DIFF_DATA.isV6 ? "ipv6" : "ipv4"}.txt`, "text/plain;charset=utf-8");
+}
+
+function switchDiffResultTab(tab) {
+  DIFF_ACTIVE_TAB = tab;
+  renderDiffOutput();
+}
+
+function renderDiffOutput() {
+  const out = document.getElementById("diff-out");
+  if (!out || !LAST_DIFF_DATA) return;
+  const d = LAST_DIFF_DATA;
+  const fmtCnt = (nBig) => d.isV6 ? (nBig > 999999999999n ? "large v6" : nBig.toString()) : nBig.toLocaleString();
+  const active = getDiffBucketCidrs(DIFF_ACTIVE_TAB);
+  const SHOW_CAP = 500;
+  const slice = active.slice(0, SHOW_CAP);
+  const truncNote = active.length > SHOW_CAP
+    ? `<div class="muted-xs" style="padding:6px 10px;border-top:1px solid var(--border);background:var(--bg);">Showing first ${SHOW_CAP.toLocaleString()} of <b>${active.length.toLocaleString()}</b> CIDRs — use <b>Copy</b> or <b>Download .txt</b> for the complete set.</div>`
+    : "";
+  const listHtml = slice.length
+    ? `<pre style="margin:0;border:none;border-radius:0;max-height:280px;overflow-y:auto;">${escHtml(slice.join("\n"))}</pre>${truncNote}`
+    : `<div class="muted-sm" style="padding:14px;text-align:center;">0 CIDRs in this bucket.</div>`;
+  const badNote = d.invalidTokens.length
+    ? `<div class="muted-xs" style="margin-bottom:8px;color:var(--warn);">Ignored ${d.invalidTokens.length} invalid token(s): ${escHtml(d.invalidTokens.slice(0, 8).join(", "))}${d.invalidTokens.length > 8 ? "…" : ""}</div>`
+    : "";
+  out.innerHTML = `${badNote}
+    <div class="diff-kpis">
+      <div class="diff-kpi">
+        <div class="lbl">Set A (${escHtml(d.labelA)})</div>
+        <div class="val">${d.aCidrsCount.toLocaleString()}</div>
+        <div class="sub">${fmtCnt(d.aIps)} ${d.isV6 ? "addrs" : "IPs"}</div>
+      </div>
+      <div class="diff-kpi">
+        <div class="lbl">Overlap (A ∩ B)</div>
+        <div class="val" style="color:var(--warn);">${d.overlap.length.toLocaleString()}</div>
+        <div class="sub">${fmtCnt(d.overlapIps)} ${d.isV6 ? "addrs" : "IPs"}</div>
+      </div>
+      <div class="diff-kpi">
+        <div class="lbl">Only in A (A \ B)</div>
+        <div class="val" style="color:var(--good);">${d.onlyA.length.toLocaleString()}</div>
+        <div class="sub">${fmtCnt(d.onlyAIps)} ${d.isV6 ? "addrs" : "IPs"}</div>
+      </div>
+      <div class="diff-kpi">
+        <div class="lbl">Only in B (B \ A)</div>
+        <div class="val" style="color:var(--link);">${d.onlyB.length.toLocaleString()}</div>
+        <div class="sub">${fmtCnt(d.onlyBIps)} ${d.isV6 ? "addrs" : "IPs"}</div>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--surface);">
+      <div style="padding:8px 10px;border-bottom:1px solid var(--border);background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="seg" role="group" aria-label="Diff result bucket">
+          <button type="button" class="${DIFF_ACTIVE_TAB === "overlap" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "overlap"}" onclick="switchDiffResultTab('overlap')">Overlap (${d.overlap.length.toLocaleString()})</button>
+          <button type="button" class="${DIFF_ACTIVE_TAB === "onlyA" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "onlyA"}" onclick="switchDiffResultTab('onlyA')">Only in A (${d.onlyA.length.toLocaleString()})</button>
+          <button type="button" class="${DIFF_ACTIVE_TAB === "onlyB" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "onlyB"}" onclick="switchDiffResultTab('onlyB')">Only in B (${d.onlyB.length.toLocaleString()})</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-xs" onclick="copyDiffBucket('${DIFF_ACTIVE_TAB}', this)">Copy CIDRs</button>
+          <button type="button" class="btn btn-xs" onclick="downloadDiffBucket('${DIFF_ACTIVE_TAB}')">Download .txt</button>
+        </div>
+      </div>
+      ${listHtml}
+    </div>`;
+}
+
+async function runDiffTool() {
+  if (!MANIFEST) return;
+  populateDiffSelectors();
+  const selAVal = document.getElementById("diff-preset-a")?.value || "";
+  const selBVal = document.getElementById("diff-select-b")?.value || "";
+  const rawA = document.getElementById("diff-input-a")?.value || "";
+  const out = document.getElementById("diff-out");
+  const btn = document.getElementById("diff-run-btn");
+  if (!out || !selBVal) return;
+
+  const [famB, keyB] = selBVal.split(":");
+  const isV6 = famB === "ipv6";
+  const metaB = getFamilyMap(famB)[keyB];
+  if (!metaB) { out.innerHTML = `<div class="muted" style="color:var(--bad);">Select a valid Set B published list.</div>`; return; }
+
+  btn.disabled = true;
+  out.innerHTML = `<div class="muted mono">Computing exact interval diff…</div>`;
+  try {
+    let intervalsA = [];
+    let labelA = "Custom Paste";
+    const invalidTokens = [];
+
+    if (selAVal) {
+      const [famA, keyA] = selAVal.split(":");
+      if (famA !== famB) {
+        throw new Error(`Family mismatch: Set A is ${famA.toUpperCase()} but Set B is ${famB.toUpperCase()}. Pick matching address families.`);
+      }
+      const metaA = getFamilyMap(famA)[keyA];
+      if (!metaA) throw new Error("Invalid Set A list selection.");
+      const loadedA = await getIndexedList(metaA.file, isV6);
+      intervalsA = collapseBigIntIntervals(loadedA.map(r => [r[0], r[1]]));
+      labelA = META_INFO[keyA]?.label || keyA;
+    } else {
+      const tokens = [];
+      for (const line of rawA.split(/\r?\n/)) {
+        const s = line.replace(/#.*$/, "").trim();
+        if (!s) continue;
+        for (const tok of s.split(/[\s,;]+/)) {
+          const t = tok.trim();
+          if (t) tokens.push(t);
+        }
+      }
+      if (!tokens.length) throw new Error("Paste at least one IP/CIDR into Set A, or choose a published list from the Set A dropdown.");
+      const rawPairs = [];
+      for (const tok of tokens) {
+        const p = validateAndParseQuery(tok);
+        if (!p || p.isV6 !== isV6) {
+          invalidTokens.push(tok);
+          continue;
+        }
+        rawPairs.push([p.start, p.end]);
+      }
+      if (!rawPairs.length) {
+        throw new Error(`No valid ${famB.toUpperCase()} entries found in Set A (make sure Set A and Set B use the same IP family).`);
+      }
+      intervalsA = collapseBigIntIntervals(rawPairs);
+    }
+
+    const loadedB = await getIndexedList(metaB.file, isV6);
+    const intervalsB = collapseBigIntIntervals(loadedB.map(r => [r[0], r[1]]));
+
+    const ovIntervals = intersectBigIntIntervals(intervalsA, intervalsB);
+    const onlyAIntervals = subtractIntervalsBigInt(intervalsA, intervalsB);
+    const onlyBIntervals = subtractIntervalsBigInt(intervalsB, intervalsA);
+
+    LAST_DIFF_DATA = {
+      isV6,
+      labelA,
+      labelB: META_INFO[keyB]?.label || keyB,
+      aCidrsCount: intervalsToCidrs(intervalsA, isV6).length,
+      aIps: sumIntervalIps(intervalsA),
+      overlap: intervalsToCidrs(ovIntervals, isV6),
+      overlapIps: sumIntervalIps(ovIntervals),
+      onlyA: intervalsToCidrs(onlyAIntervals, isV6),
+      onlyAIps: sumIntervalIps(onlyAIntervals),
+      onlyB: intervalsToCidrs(onlyBIntervals, isV6),
+      onlyBIps: sumIntervalIps(onlyBIntervals),
+      invalidTokens,
+    };
+    DIFF_ACTIVE_TAB = LAST_DIFF_DATA.overlap.length ? "overlap" : "onlyA";
+    renderDiffOutput();
+  } catch (err) {
+    out.innerHTML = `<div class="muted" style="color:var(--bad);">Diff error: ${escHtml(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("diff-preset-a")?.addEventListener("change", e => {
+  const ta = document.getElementById("diff-input-a");
+  const val = e.target.value;
+  if (ta) {
+    ta.disabled = Boolean(val);
+    ta.style.opacity = val ? "0.55" : "1";
+  }
+  if (val) {
+    const famA = val.split(":")[0];
+    const selB = document.getElementById("diff-select-b");
+    if (selB && selB.value && !selB.value.startsWith(famA + ":")) {
+      const matchOpt = [...selB.options].find(o => o.value.startsWith(famA + ":"));
+      if (matchOpt) selB.value = matchOpt.value;
+    }
+  }
+});
+
+document.querySelectorAll("#catalog-filter-pills button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    catalogFilter = btn.dataset.filter || "all";
+    document.querySelectorAll("#catalog-filter-pills button").forEach(b => {
+      const active = b === btn;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    renderCatalog();
+  });
+});
+
 document.querySelectorAll("#catalog-tabs button").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.remove("active"));

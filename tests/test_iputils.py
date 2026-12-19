@@ -446,5 +446,66 @@ class TestDatacenterTierScorecardV6(unittest.TestCase):
         self.assertEqual(t6["dc_tier3_low_reputability_ipv6"]["passed"], 1)
 
 
+class TestOverridesAndLiveProbes(unittest.TestCase):
+    def test_load_override_summary_reads_active_entries(self) -> None:
+        from validate_and_score import load_override_summary
+
+        ov = load_override_summary()
+        self.assertIn("never_block", ov)
+        self.assertIn("force_block", ov)
+        self.assertIn("1.1.1.1/32", ov["never_block"])
+        self.assertIn("2606:4700:4700::1111/128", ov["never_block"])
+        self.assertTrue(all(not e.startswith("#") and e == e.strip() for e in ov["never_block"]))
+        self.assertIsInstance(ov["force_block"], list)
+
+    def test_dead_probes_and_ipv6_live_dns_probes(self) -> None:
+        import json
+        import socket
+        import tempfile
+        from unittest import mock
+        from validate_and_score import run_scorecard
+
+        fake_ref = {
+            "static_anchors": [],
+            "static_anchors_v6": [],
+            "live_dns_probes": {
+                "ultimate_vpn_ipv4": {
+                    "DeadVpn": ["dead.example.invalid"],
+                },
+                "ultimate_vpn_ipv6": {
+                    "GoodV6Vpn": ["ok-v6.example.test"],
+                    "DeadV6Vpn": ["dead-v6.example.invalid"],
+                },
+            },
+        }
+
+        def fake_getaddrinfo(host, port, af=0):
+            if host == "ok-v6.example.test" and af == socket.AF_INET6:
+                return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2a03:1b20:b:f011::a01f", 0, 0, 0))]
+            raise socket.gaierror("NXDOMAIN")
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            json.dump(fake_ref, tf)
+            tmp_ref = tf.name
+        try:
+            loaded_v4 = {"ultimate_vpn_ipv4": [ipaddress.IPv4Network("198.51.100.0/24")]}
+            loaded_v6 = {"ultimate_vpn_ipv6": [ipaddress.IPv6Network("2a03:1b20:b:f011::/64")]}
+            with mock.patch("validate_and_score.config_path", return_value=tmp_ref), \
+                 mock.patch("validate_and_score.socket.getaddrinfo", side_effect=fake_getaddrinfo):
+                sc = run_scorecard(loaded_v4, loaded_v6, live_probes=True)
+        finally:
+            os.unlink(tmp_ref)
+
+        self.assertEqual(sc["live_dns_probes"]["ultimate_vpn_ipv6"]["GoodV6Vpn"]["hits"], 1)
+        self.assertEqual(sc["live_dns_probes"]["ultimate_vpn_ipv6"]["GoodV6Vpn"]["resolved"], 1)
+        self.assertEqual(sc["live_dns_probes"]["ultimate_vpn_ipv6"]["GoodV6Vpn"]["recall_pct"], 100.0)
+        self.assertIsNone(sc["live_dns_probes"]["ultimate_vpn_ipv4"]["DeadVpn"]["recall_pct"])
+        dead_pairs = {(d["list"], d["provider"]) for d in sc["dead_probes"]}
+        self.assertEqual(
+            dead_pairs,
+            {("ultimate_vpn_ipv4", "DeadVpn"), ("ultimate_vpn_ipv6", "DeadV6Vpn")},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

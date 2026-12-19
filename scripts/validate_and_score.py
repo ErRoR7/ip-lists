@@ -729,16 +729,22 @@ def run_scorecard(
             )
 
     live_results: dict[str, dict] = {}
+    dead_probes: list[dict] = []
     if live_probes:
         for list_name, providers in ref.get("live_dns_probes", {}).items():
-            if list_name not in indices:
+            if list_name in indices:
+                idx = indices[list_name]
+                af = socket.AF_INET
+            elif list_name in indices_v6:
+                idx = indices_v6[list_name]
+                af = socket.AF_INET6
+            else:
                 continue
-            idx = indices[list_name]
             prov_scores = {}
 
-            def resolve_host(h: str) -> tuple[str, list[str]]:
+            def resolve_host(h: str, _af: int = af) -> tuple[str, list[str]]:
                 try:
-                    ips = sorted({info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)})
+                    ips = sorted({info[4][0] for info in socket.getaddrinfo(h, None, _af)})
                     return h, ips
                 except Exception:
                     return h, []
@@ -762,6 +768,8 @@ def run_scorecard(
                     "recall_pct": round(hits / len(resolved) * 100, 1) if resolved else None,
                     "probes": host_details,
                 }
+                if len(resolved) == 0:
+                    dead_probes.append({"list": list_name, "provider": prov, "hosts": list(hosts)})
             live_results[list_name] = prov_scores
 
     def _score_dc_tiers(
@@ -835,6 +843,7 @@ def run_scorecard(
         "overblock_fp_pct": round(fp_hits / fp_checks * 100, 2) if fp_checks else 0.0,
         "anchors": anchor_results,
         "live_dns_probes": live_results,
+        "dead_probes": dead_probes,
         "datacenter_tiers": dc_tier_results,
         "datacenter_tiers_v6": dc_tier_results_v6,
     }
@@ -1028,6 +1037,22 @@ def write_sha256sums(target_dir: str) -> None:
             f.write(f"{digest}  {rel}\n")
 
 
+def load_override_summary() -> dict[str, list[str]]:
+    """Read-only snapshot of active manual override entries from config/."""
+    summary: dict[str, list[str]] = {}
+    for key, filename in (("never_block", "never_block.txt"), ("force_block", "force_block.txt")):
+        path = config_path(filename)
+        entries: list[str] = []
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if s and not s.startswith("#"):
+                        entries.append(s)
+        summary[key] = entries
+    return summary
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate IPv4/IPv6 lists, enforce circuit breakers, and run scorecard.")
     parser.add_argument("--staging", default="", help="Staging directory of newly built lists")
@@ -1218,6 +1243,10 @@ def main() -> None:
     for a in scorecard["anchors"]:
         if not a["passed"]:
             print(f"  [MISS/FP] {a['name']} ({a['ip']}): missed={a['missed']} overblocked={a['overblocked']}", file=sys.stderr)
+    if scorecard.get("dead_probes"):
+        print(f"  [WARN] Dead VPN probes ({len(scorecard['dead_probes'])}):", file=sys.stderr)
+        for dp in scorecard["dead_probes"]:
+            print(f"    - {dp['list']} / {dp['provider']}: 0 resolved ({', '.join(dp['hosts'])})", file=sys.stderr)
 
     manifest_path = os.path.join(args.target, "manifest.json")
     sources, persistent_failures = load_source_reports(args.report_dir, manifest_path)
@@ -1235,6 +1264,9 @@ def main() -> None:
         prev_probes = prev_manifest.get("scorecard", {}).get("live_dns_probes")
         if prev_probes:
             scorecard["live_dns_probes"] = prev_probes
+        prev_dead = prev_manifest.get("scorecard", {}).get("dead_probes")
+        if prev_dead is not None:
+            scorecard["dead_probes"] = prev_dead
 
     if "dc_tier3_low_reputability" in scorecard.get("datacenter_tiers", {}):
         ref_path = config_path("reference_ips.json")
@@ -1409,6 +1441,7 @@ def main() -> None:
         "circuit_breakers_tripped": breakers_tripped,
         "recent_changes": recent_changes,
         "missing_lists": missing_lists,
+        "overrides": load_override_summary(),
     }
 
     os.makedirs(args.target, exist_ok=True)
