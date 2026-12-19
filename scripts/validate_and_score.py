@@ -1138,6 +1138,17 @@ def main() -> None:
             if os.path.exists(siem_src):
                 shutil.copy2(siem_src, os.path.join(args.target, csv_name))
 
+    # Promote VPN provider provenance artifacts (written by the VPN
+    # builders into <staging>/provenance/; consumed by build_enrichment.py
+    # and published for consumers under lists/provenance/).
+    if args.promote and args.staging:
+        prov_src_dir = os.path.join(args.staging, "provenance")
+        if os.path.isdir(prov_src_dir):
+            prov_dest_dir = os.path.join(args.target, "provenance")
+            os.makedirs(prov_dest_dir, exist_ok=True)
+            for prov_file in sorted(glob.glob(os.path.join(prov_src_dir, "*.json"))):
+                shutil.copy2(prov_file, os.path.join(prov_dest_dir, os.path.basename(prov_file)))
+
     # IPv6 Validation & Promotion
     manifest_v6: dict[str, dict] = {}
     loaded_v6: dict[str, list[ipaddress.IPv6Network]] = {}
@@ -1288,6 +1299,22 @@ def main() -> None:
             f"({ba['protected_checked'] - ba['protected_leaked']}/{ba['protected_checked']} protected anchors clean)"
         )
 
+    # Enrichment aggregates (build_enrichment.py -> <report-dir>/enrichment.json).
+    # Attached to a list only when the report's sha256 matches the list's
+    # final file hash (so a circuit-breaker run that kept the previous file
+    # never gets the rejected build's aggregates); otherwise the previous
+    # manifest's enrichment is carried forward — the same pattern as
+    # live_dns_probes above. Purely additive metadata.
+    enrichment_report: dict = {}
+    if args.report_dir:
+        enr_path = os.path.join(args.report_dir, "enrichment.json")
+        if os.path.exists(enr_path):
+            try:
+                with open(enr_path, encoding="utf-8") as f:
+                    enrichment_report = json.load(f)
+            except Exception as e:
+                print(f"[WARN] Could not read {enr_path}: {e}", file=sys.stderr)
+
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     prev_global_utc = prev_manifest.get("updated_utc")
 
@@ -1318,6 +1345,17 @@ def main() -> None:
             # not from the previous manifest's entry count — keeps that
             # invariant true even when the two disagree.
             meta["delta_entries"] = meta["added_entries"] - meta["removed_entries"]
+            # Enrichment (see above): fresh aggregates only on a hash match
+            # with the enrichment report; else carry the previous ones.
+            rep_entry = enrichment_report.get(section_key, {}).get(name, {})
+            if (
+                rep_entry
+                and rep_entry.get("sha256") == meta.get("sha256")
+                and rep_entry.get("enrichment")
+            ):
+                meta["enrichment"] = rep_entry["enrichment"]
+            elif prev_meta.get("enrichment"):
+                meta["enrichment"] = prev_meta["enrichment"]
 
     # Run-to-run change log (promote runs only): which lists' content changed
     # in this refresh. Drives lists/feed.xml and CHANGELOG.md. Only a true
@@ -1441,6 +1479,8 @@ def main() -> None:
         "circuit_breakers_tripped": breakers_tripped,
         "recent_changes": recent_changes,
         "missing_lists": missing_lists,
+        "enrichment_dataset": enrichment_report.get("dataset")
+        or prev_manifest.get("enrichment_dataset"),
         "overrides": load_override_summary(),
     }
 
@@ -1448,6 +1488,16 @@ def main() -> None:
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
     print(f"\nWrote {manifest_path}")
+    enriched_count = sum(
+        1
+        for section in (manifest_lists, manifest_v6)
+        for m in section.values()
+        if m.get("enrichment")
+    )
+    print(
+        f"Enrichment: {enriched_count} lists carry ASN/org/country aggregates "
+        f"({'fresh report' if enrichment_report else 'carried forward / none'})"
+    )
 
     # Change-notification artifacts, regenerated from recent_changes on every
     # run so they stay consistent with the manifest: the Atom feed lives next
@@ -1463,6 +1513,7 @@ def main() -> None:
             f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
             f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
             f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
+            f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")
 
     if args.strict_ci:
         if breakers_tripped or scorecard["overblock_fps"] > 0:

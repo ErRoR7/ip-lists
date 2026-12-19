@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""
+scripts/build_enrichment.py
+Bulk ASN / org / registered-country enrichment for the published lists,
+using the DB-IP Lite range tables (see scripts/lib/dbip.py).
+
+Two outputs:
+  1. <report-dir>/enrichment.json — per-list aggregates (top ASNs, top
+     registered countries, ASN match rate, and — for the ultimate VPN
+     lists — top providers from the builders' provenance artifacts) keyed
+     by the SHA-256 of the list file they were computed from.
+     validate_and_score.py attaches them to lists/manifest.json only when
+     the hash still matches the promoted file, and otherwise carries the
+     previous manifest's enrichment forward. Enrichment is purely
+     additive metadata: it never changes a list file.
+  2. Optionally, the full union sidecar CSV (--sidecar-out / --sidecar-gz):
+     one row per unique CIDR across all lists with its ASN, org,
+     registered country, list memberships, and VPN provider attribution.
+     Published weekly as a GitHub Release asset by
+     .github/workflows/release-enrichment.yml (too large for git).
+
+Failure policy: any failure (dataset unavailable, checksum mismatch, …)
+exits non-zero with a loud [ENRICH] error. run_all.py invokes this step
+with allow_fail=True, so the list pipeline proceeds without enrichment
+and the validator keeps the previous manifest's aggregates — lists are
+never blocked by enrichment, but the failure is never silent either.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import glob
+import gzip
+import ipaddress
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib.dbip import DbipTables, RangeTable, aggregate_networks, ensure_dataset
+from lib.iputils import repo_root, sha256_file
+
+TOP_N = 10
+
+
+def _load_list(path: str, version: int) -> list:
+    nets = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            try:
+                nets.append(ipaddress.ip_network(s, strict=False))
+            except ValueError:
+                pass
+    return nets
+
+
+def _load_provenance(lists_dir: str, target_dir: str, fname: str) -> dict[str, list]:
+    """Provider -> collapsed CIDR strings, from the freshest provenance
+    artifact: the current build's staging copy first, then the promoted
+    copy in the target lists dir (fallback when the VPN builder failed
+    and staging was only seeded with .txt files)."""
+    for base in (lists_dir, target_dir):
+        if not base:
+            continue
+        path = os.path.join(base, "provenance", fname)
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                return {k: list(v) for k, v in data.get("providers", {}).items()}
+            except Exception as e:
+                print(f"[ENRICH] [WARN] Could not read provenance {path}: {e}", file=sys.stderr)
+    return {}
+
+
+def _provider_aggregates(providers: dict[str, list], version: int) -> list[dict]:
+    out = []
+    for name, cidrs in providers.items():
+        nets = []
+        for c in cidrs:
+            try:
+                nets.append(ipaddress.ip_network(c, strict=False))
+            except ValueError:
+                pass
+        if nets:
+            out.append(
+                {
+                    "provider": name,
+                    "entries": len(nets),
+                    "addresses": sum(n.num_addresses for n in nets),
+                }
+            )
+    out.sort(key=lambda r: (-r["entries"], -r["addresses"], r["provider"]))
+    return out[:TOP_N]
+
+
+def _provider_lookup_tables(providers: dict[str, list]) -> dict[str, RangeTable]:
+    tables: dict[str, RangeTable] = {}
+    for name, cidrs in providers.items():
+        starts, ends = [], []
+        for c in cidrs:
+            try:
+                n = ipaddress.ip_network(c, strict=False)
+            except ValueError:
+                continue
+            starts.append(int(n.network_address))
+            ends.append(int(n.broadcast_address))
+        if starts:
+            tables[name] = RangeTable(starts, ends, [name] * len(starts))
+    return tables
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build ASN/org/country enrichment aggregates + optional sidecar.")
+    parser.add_argument("--lists-dir", required=True, help="Directory of list .txt files (with ipv6/ subdir)")
+    parser.add_argument("--report-dir", default="", help="Write enrichment.json here for validate_and_score.py")
+    parser.add_argument("--target-dir", default="", help="Promoted lists dir (provenance fallback)")
+    parser.add_argument(
+        "--dataset-dir",
+        default=os.path.join(repo_root(), ".dbip-cache"),
+        help="DB-IP Lite dataset cache directory",
+    )
+    parser.add_argument("--offline", action="store_true", help="Never download the dataset (use cache only)")
+    parser.add_argument("--sidecar-out", default="", help="Also write the union sidecar CSV to this path")
+    parser.add_argument("--sidecar-gz-out", default="", help="Also write the gzipped union sidecar to this path")
+    args = parser.parse_args()
+
+    t0 = time.perf_counter()
+    try:
+        dataset = ensure_dataset(args.dataset_dir, offline=args.offline)
+        tables = DbipTables(args.dataset_dir)
+    except Exception as e:
+        print(f"[ENRICH] [ERROR] Dataset unavailable — enrichment skipped: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    # ---- Load lists -------------------------------------------------------
+    list_files: list[tuple[str, str, int]] = []  # (name, path, version)
+    for p in sorted(glob.glob(os.path.join(args.lists_dir, "*.txt"))):
+        if os.path.basename(p) != "SHA256SUMS.txt":
+            list_files.append((os.path.basename(p)[: -len(".txt")], p, 4))
+    for p in sorted(glob.glob(os.path.join(args.lists_dir, "ipv6", "*.txt"))):
+        list_files.append((os.path.basename(p)[: -len(".txt")], p, 6))
+    if not list_files:
+        print(f"[ENRICH] [ERROR] No list files found under {args.lists_dir}", file=sys.stderr)
+        sys.exit(1)
+
+    per_list: dict[str, tuple[list, int]] = {}
+    union: dict[int, dict[tuple[int, int], object]] = {4: {}, 6: {}}
+    membership: dict[tuple[int, int, int], set[str]] = {}
+    for name, path, version in list_files:
+        nets = _load_list(path, version)
+        per_list[name] = (nets, version)
+        for n in nets:
+            key = (int(n.network_address), n.prefixlen)
+            union[version][key] = n
+            membership.setdefault((version, key[0], key[1]), set()).add(name)
+
+    # ---- Join the deduplicated union once ---------------------------------
+    joined: dict[tuple[int, int, int], tuple[int | None, str, str | None]] = {}
+    matched = {4: 0, 6: 0}
+    for version in (4, 6):
+        for (net_int, plen), net in union[version].items():
+            hit = tables.lookup_asn(version, net_int)
+            asn, org = (hit[0], hit[1]) if hit else (None, "")
+            if asn is not None:
+                matched[version] += 1
+            cc = tables.lookup_country(version, net_int)
+            joined[(version, net_int, plen)] = (asn, org, cc)
+    t_join = time.perf_counter()
+    unique_total = len(union[4]) + len(union[6])
+    print(
+        f"[ENRICH] Joined {unique_total:,} unique CIDRs in {t_join - t0:.1f}s "
+        f"(ASN match: v4 {matched[4]:,}/{len(union[4]):,}, v6 {matched[6]:,}/{len(union[6]):,})"
+    )
+
+    # ---- Per-list aggregates ----------------------------------------------
+    provenance = {
+        "ultimate_vpn_ipv4": _load_provenance(
+            args.lists_dir, args.target_dir, "ultimate_vpn_ipv4_providers.json"
+        ),
+        "ultimate_vpn_ipv6": _load_provenance(
+            args.lists_dir, args.target_dir, "ultimate_vpn_ipv6_providers.json"
+        ),
+    }
+    report: dict = {"dataset": dataset, "lists": {}, "ipv6_lists": {}}
+    for name, path, version in list_files:
+        nets, _ = per_list[name]
+        agg = aggregate_networks(nets, version, tables, top_n=TOP_N)
+        if name in provenance and provenance[name]:
+            agg["top_providers"] = _provider_aggregates(provenance[name], version)
+        section = "ipv6_lists" if version == 6 else "lists"
+        report[section][name] = {"sha256": sha256_file(path), "enrichment": agg}
+
+    # ---- Optional union sidecar --------------------------------------------
+    sidecar_stats = None
+    if args.sidecar_out or args.sidecar_gz_out:
+        prov_tables = {
+            "ultimate_vpn_ipv4": _provider_lookup_tables(provenance["ultimate_vpn_ipv4"]),
+            "ultimate_vpn_ipv6": _provider_lookup_tables(provenance["ultimate_vpn_ipv6"]),
+        }
+        rows: list[tuple] = []
+        for version in (4, 6):
+            for (net_int, plen), net in union[version].items():
+                asn, org, cc = joined[(version, net_int, plen)]
+                names = membership[(version, net_int, plen)]
+                providers: set[str] = set()
+                for list_name, ptables in prov_tables.items():
+                    if list_name in names:
+                        for pname, tbl in ptables.items():
+                            if tbl.lookup(net_int) is not None:
+                                providers.add(pname)
+                rows.append(
+                    (
+                        version,
+                        net_int,
+                        plen,
+                        str(net),
+                        asn if asn is not None else "",
+                        org,
+                        cc or "",
+                        ",".join(sorted(names)),
+                        ";".join(sorted(providers)),
+                    )
+                )
+        rows.sort(key=lambda r: (r[0], r[1], r[2]))
+
+        class _CountingWriter:
+            """Counts uncompressed bytes while passing writes through."""
+
+            def __init__(self, fh):
+                self.fh = fh
+                self.n = 0
+
+            def write(self, s):
+                self.n += len(s.encode("utf-8"))
+                return self.fh.write(s)
+
+        def _write(fh) -> int:
+            counter = _CountingWriter(fh)
+            w = csv.writer(counter, lineterminator="\n")
+            w.writerow(["cidr", "family", "asn", "org", "country", "lists", "vpn_provider"])
+            for version, _ni, _pl, cidr, asn, org, cc, names, provs in rows:
+                w.writerow([cidr, f"ipv{version}", asn, org, cc, names, provs])
+            return counter.n
+
+        raw_bytes = 0
+        gz_bytes = 0
+        if args.sidecar_out:
+            with open(args.sidecar_out, "w", encoding="utf-8", newline="") as f:
+                raw_bytes = _write(f)
+        if args.sidecar_gz_out:
+            with gzip.open(args.sidecar_gz_out, "wt", encoding="utf-8", newline="") as f:
+                raw_bytes = raw_bytes or _write(f)
+            gz_bytes = os.path.getsize(args.sidecar_gz_out)
+        sidecar_stats = {"rows": len(rows), "raw_bytes": raw_bytes, "gz_bytes": gz_bytes}
+        print(
+            f"[ENRICH] Sidecar: {len(rows):,} rows, {raw_bytes:,} bytes raw, {gz_bytes:,} bytes gz"
+        )
+        report["sidecar"] = sidecar_stats
+
+    if args.report_dir:
+        os.makedirs(args.report_dir, exist_ok=True)
+        out_path = os.path.join(args.report_dir, "enrichment.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=2)
+        print(f"[ENRICH] Wrote {out_path} ({len(report['lists']) + len(report['ipv6_lists'])} lists)")
+
+    print(f"[ENRICH] Done in {time.perf_counter() - t0:.1f}s (dataset vintage: {dataset['vintage']})")
+
+
+if __name__ == "__main__":
+    main()

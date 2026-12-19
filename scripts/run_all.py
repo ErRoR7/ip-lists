@@ -61,6 +61,18 @@ def main() -> None:
                 for fname in os.listdir(v6_target):
                     if fname.endswith(".txt"):
                         shutil.copy2(os.path.join(v6_target, fname), os.path.join(staging, "ipv6", fname))
+            # Seed the previous run's VPN provider provenance as a fallback:
+            # if this run's VPN build fails, enrichment can still attribute
+            # providers from the last promoted provenance artifacts.
+            prov_target = os.path.join(args.target, "provenance")
+            if os.path.isdir(prov_target):
+                os.makedirs(os.path.join(staging, "provenance"), exist_ok=True)
+                for fname in os.listdir(prov_target):
+                    if fname.endswith(".json"):
+                        shutil.copy2(
+                            os.path.join(prov_target, fname),
+                            os.path.join(staging, "provenance", fname),
+                        )
 
         # 1. Datacenter Tiers (Tier 1, 2, 3)
         run_step(
@@ -111,7 +123,7 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 7. Residential Proxies (optional skip on non-daily runs to limit git history bloat)
+        # 7b. Residential Proxies (optional skip on non-daily runs to limit git history bloat)
         if not args.skip_residential:
             run_step(
                 "Build Residential Proxy lists (Full + Top 100k EDL)",
@@ -121,7 +133,27 @@ def main() -> None:
         else:
             print("\n>>> Skipping residential proxy rebuild (--skip-residential); reusing existing lists.")
 
-        # 8. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
+        # 8. ASN / org / registered-country enrichment aggregates (DB-IP
+        # Lite). Fail-open by design: a dataset or checksum failure must
+        # never block the list pipeline — validate_and_score.py then
+        # carries the previous manifest's enrichment forward. The failure
+        # is still loud in this step's output and in the run log.
+        run_step(
+            "Build enrichment aggregates (DB-IP Lite)",
+            [
+                py,
+                os.path.join(scripts_dir, "build_enrichment.py"),
+                "--lists-dir",
+                staging,
+                "--report-dir",
+                reports,
+                "--target-dir",
+                args.target,
+            ],
+            allow_fail=True,
+        )
+
+        # 9. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
         val_cmd = [
             py,
             os.path.join(scripts_dir, "validate_and_score.py"),
@@ -139,7 +171,7 @@ def main() -> None:
             val_cmd.append("--no-delta")
         run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
 
-        # 9. Dynamically update README.md
+        # 10. Dynamically update README.md
         run_step(
             "Update README.md from manifest.json",
             [py, os.path.join(scripts_dir, "update_readme.py"), "--manifest", os.path.join(args.target, "manifest.json")],
