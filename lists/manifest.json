@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-19 12:59 UTC",
+  "updated_utc": "2026-12-19 13:40 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -172,12 +172,12 @@
         3903,
         3903,
         3903,
+        3904,
+        3904,
+        3904,
+        3904,
+        3904,
         3903,
-        3904,
-        3904,
-        3904,
-        3904,
-        3904,
         3903,
         3903,
         3903,
@@ -352,11 +352,11 @@
     },
     "bad_bots_ipv4": {
       "file": "bad_bots_ipv4.txt",
-      "entries": 19920,
-      "unique_ipv4": 178195,
+      "entries": 19918,
+      "unique_ipv4": 178193,
       "pct_ipv4": 0.0041,
-      "size_bytes": 344366,
-      "sha256": "0cb917bcaa889059ec333d9c464c74596d06e949e444cef32e29b095fcbbf6a5",
+      "size_bytes": 344332,
+      "sha256": "5528b8adefedf22caf46491cd861bb931c2ce07b573642000b2f6a397cf27b13",
       "broadest_cidr": "/19",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -370,7 +370,6 @@
         19787,
         19787,
         19787,
-        19787,
         19774,
         19774,
         19774,
@@ -379,13 +378,14 @@
         19784,
         19785,
         19781,
-        19920
+        19920,
+        19918
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 1334,
-      "removed_entries": 1195,
-      "delta_entries": 139,
+      "added_entries": 0,
+      "removed_entries": 2,
+      "delta_entries": -2,
       "enrichment": {
         "top_asns": [
           {
@@ -475,7 +475,7 @@
             "entries": 4941,
             "addresses": 61044,
             "addresses_share": 0.3426,
-            "entries_share": 0.248
+            "entries_share": 0.2481
           },
           {
             "country": "IN",
@@ -538,7 +538,7 @@
             "entries": 489,
             "addresses": 6363,
             "addresses_share": 0.0357,
-            "entries_share": 0.0245
+            "entries_share": 0.0246
           }
         ],
         "matched_pct": 98.52,
@@ -550,11 +550,11 @@
     },
     "block_high_confidence_ipv4": {
       "file": "block_high_confidence_ipv4.txt",
-      "entries": 34184,
-      "unique_ipv4": 10986943,
+      "entries": 34321,
+      "unique_ipv4": 10987065,
       "pct_ipv4": 0.2558,
-      "size_bytes": 587264,
-      "sha256": "618d8dc5766a0b7c5314223b4827cd53048f3396d6db419ceec84d245646a72b",
+      "size_bytes": 589659,
+      "sha256": "2b464462be97920f90a6091b22f95fd92ee605820444d7445e9ad0a5dd59b6e0",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -568,7 +568,6 @@
         34020,
         34020,
         34020,
-        34020,
         33640,
         33689,
         33686,
@@ -577,92 +576,93 @@
         33218,
         33414,
         33827,
-        34184
+        34184,
+        34321
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 929,
-      "removed_entries": 572,
-      "delta_entries": 357,
+      "added_entries": 603,
+      "removed_entries": 466,
+      "delta_entries": 137,
       "enrichment": {
         "top_asns": [
           {
             "asn": 14061,
             "org": "DigitalOcean, LLC",
-            "entries": 3260,
-            "addresses": 3265,
+            "entries": 3253,
+            "addresses": 3258,
             "addresses_share": 0.0003,
-            "entries_share": 0.0954
+            "entries_share": 0.0948
           },
           {
             "asn": 396982,
             "org": "Google LLC",
-            "entries": 1911,
-            "addresses": 3824,
+            "entries": 1909,
+            "addresses": 3821,
             "addresses_share": 0.0003,
-            "entries_share": 0.0559
+            "entries_share": 0.0556
           },
           {
             "asn": 45102,
             "org": "Alibaba (US) Technology Co., Ltd.",
-            "entries": 1512,
-            "addresses": 1523,
+            "entries": 1476,
+            "addresses": 1486,
             "addresses_share": 0.0001,
-            "entries_share": 0.0442
+            "entries_share": 0.043
           },
           {
             "asn": 4134,
             "org": "Chinanet",
-            "entries": 1212,
-            "addresses": 4571,
+            "entries": 1251,
+            "addresses": 4619,
             "addresses_share": 0.0004,
-            "entries_share": 0.0355
+            "entries_share": 0.0364
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 1138,
-            "addresses": 1165,
+            "entries": 1136,
+            "addresses": 1162,
             "addresses_share": 0.0001,
-            "entries_share": 0.0333
+            "entries_share": 0.0331
           },
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 1072,
-            "addresses": 2183,
+            "entries": 1066,
+            "addresses": 2175,
             "addresses_share": 0.0002,
-            "entries_share": 0.0314
+            "entries_share": 0.0311
           },
           {
             "asn": 4837,
             "org": "CHINA UNICOM China169 Backbone",
-            "entries": 819,
-            "addresses": 873,
+            "entries": 848,
+            "addresses": 905,
             "addresses_share": 0.0001,
-            "entries_share": 0.024
-          },
-          {
-            "asn": 135377,
-            "org": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
-            "entries": 709,
-            "addresses": 8910,
-            "addresses_share": 0.0008,
-            "entries_share": 0.0207
+            "entries_share": 0.0247
           },
           {
             "asn": 4766,
             "org": "Korea Telecom",
-            "entries": 701,
-            "addresses": 969,
+            "entries": 740,
+            "addresses": 1008,
             "addresses_share": 0.0001,
-            "entries_share": 0.0205
+            "entries_share": 0.0216
+          },
+          {
+            "asn": 135377,
+            "org": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+            "entries": 719,
+            "addresses": 8920,
+            "addresses_share": 0.0008,
+            "entries_share": 0.0209
           },
           {
             "asn": 22773,
             "org": "Cox Communications Inc.",
-            "entries": 620,
-            "addresses": 683,
+            "entries": 621,
+            "addresses": 685,
             "addresses_share": 0.0001,
             "entries_share": 0.0181
           }
@@ -670,89 +670,89 @@
         "top_countries": [
           {
             "country": "US",
-            "entries": 9633,
-            "addresses": 3244585,
+            "entries": 9601,
+            "addresses": 3244538,
             "addresses_share": 0.2953,
-            "entries_share": 0.2818
+            "entries_share": 0.2797
           },
           {
             "country": "CN",
-            "entries": 3957,
-            "addresses": 2054307,
+            "entries": 4047,
+            "addresses": 2054409,
             "addresses_share": 0.187,
-            "entries_share": 0.1158
+            "entries_share": 0.1179
           },
           {
             "country": "GB",
-            "entries": 1932,
-            "addresses": 634375,
+            "entries": 1928,
+            "addresses": 634370,
             "addresses_share": 0.0577,
-            "entries_share": 0.0565
+            "entries_share": 0.0562
           },
           {
             "country": "IN",
-            "entries": 1642,
-            "addresses": 80999,
+            "entries": 1645,
+            "addresses": 81002,
             "addresses_share": 0.0074,
-            "entries_share": 0.048
+            "entries_share": 0.0479
           },
           {
             "country": "DE",
             "entries": 1446,
-            "addresses": 293139,
+            "addresses": 293132,
             "addresses_share": 0.0267,
-            "entries_share": 0.0423
-          },
-          {
-            "country": "SG",
-            "entries": 987,
-            "addresses": 42852,
-            "addresses_share": 0.0039,
-            "entries_share": 0.0289
+            "entries_share": 0.0421
           },
           {
             "country": "KR",
-            "entries": 972,
-            "addresses": 155346,
+            "entries": 1055,
+            "addresses": 155429,
             "addresses_share": 0.0141,
+            "entries_share": 0.0307
+          },
+          {
+            "country": "SG",
+            "entries": 976,
+            "addresses": 42841,
+            "addresses_share": 0.0039,
             "entries_share": 0.0284
           },
           {
             "country": "BR",
-            "entries": 943,
-            "addresses": 10934,
+            "entries": 938,
+            "addresses": 10929,
             "addresses_share": 0.001,
-            "entries_share": 0.0276
+            "entries_share": 0.0273
           },
           {
             "country": "NL",
-            "entries": 872,
+            "entries": 870,
             "addresses": 132819,
             "addresses_share": 0.0121,
-            "entries_share": 0.0255
+            "entries_share": 0.0253
           },
           {
             "country": "HK",
             "entries": 718,
-            "addresses": 139971,
+            "addresses": 139969,
             "addresses_share": 0.0127,
-            "entries_share": 0.021
+            "entries_share": 0.0209
           }
         ],
-        "matched_pct": 97.56,
+        "matched_pct": 97.55,
         "coverage": {
-          "top_asns_addresses": 0.0025,
+          "top_asns_addresses": 0.0026,
           "top_countries_addresses": 0.6179
         }
       }
     },
     "block_perimeter_plus_scanners_ipv4": {
       "file": "block_perimeter_plus_scanners_ipv4.txt",
-      "entries": 69552,
-      "unique_ipv4": 11224056,
+      "entries": 69739,
+      "unique_ipv4": 11224250,
       "pct_ipv4": 0.2613,
-      "size_bytes": 1195113,
-      "sha256": "e63c9bc87bc61e1175a1c0af7d71078a3e8ab65693adcc2ccaf83b18f6d14a65",
+      "size_bytes": 1198364,
+      "sha256": "a93a3c04534d3a91a0863cefadfdf7111b45c00d7c94d1cbdbb70d6352a3220e",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -766,7 +766,6 @@
         69633,
         69633,
         69633,
-        69633,
         68878,
         68926,
         68923,
@@ -775,92 +774,93 @@
         68374,
         68631,
         69046,
-        69552
+        69552,
+        69739
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 2111,
-      "removed_entries": 1605,
-      "delta_entries": 506,
+      "added_entries": 486,
+      "removed_entries": 299,
+      "delta_entries": 187,
       "enrichment": {
         "top_asns": [
           {
             "asn": 8075,
             "org": "Microsoft Corporation",
-            "entries": 7492,
-            "addresses": 8733,
+            "entries": 7491,
+            "addresses": 8732,
             "addresses_share": 0.0008,
-            "entries_share": 0.1077
+            "entries_share": 0.1074
           },
           {
             "asn": 14061,
             "org": "DigitalOcean, LLC",
-            "entries": 7083,
-            "addresses": 7112,
+            "entries": 7084,
+            "addresses": 7113,
             "addresses_share": 0.0006,
-            "entries_share": 0.1018
+            "entries_share": 0.1016
           },
           {
             "asn": 45102,
             "org": "Alibaba (US) Technology Co., Ltd.",
-            "entries": 3817,
-            "addresses": 3897,
+            "entries": 3821,
+            "addresses": 3901,
             "addresses_share": 0.0003,
-            "entries_share": 0.0549
+            "entries_share": 0.0548
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 2722,
-            "addresses": 3021,
+            "entries": 2721,
+            "addresses": 3020,
             "addresses_share": 0.0003,
-            "entries_share": 0.0391
+            "entries_share": 0.039
           },
           {
             "asn": 396982,
             "org": "Google LLC",
-            "entries": 1516,
-            "addresses": 5645,
+            "entries": 1514,
+            "addresses": 5643,
             "addresses_share": 0.0005,
-            "entries_share": 0.0218
+            "entries_share": 0.0217
           },
           {
             "asn": 4134,
             "org": "Chinanet",
-            "entries": 1320,
-            "addresses": 4679,
+            "entries": 1359,
+            "addresses": 4727,
             "addresses_share": 0.0004,
-            "entries_share": 0.019
+            "entries_share": 0.0195
           },
           {
             "asn": 135377,
             "org": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
-            "entries": 1063,
-            "addresses": 9268,
+            "entries": 1073,
+            "addresses": 9278,
             "addresses_share": 0.0008,
-            "entries_share": 0.0153
-          },
-          {
-            "asn": 16509,
-            "org": "Amazon.com, Inc.",
-            "entries": 943,
-            "addresses": 6199,
-            "addresses_share": 0.0006,
-            "entries_share": 0.0136
+            "entries_share": 0.0154
           },
           {
             "asn": 4837,
             "org": "CHINA UNICOM China169 Backbone",
-            "entries": 926,
-            "addresses": 982,
+            "entries": 955,
+            "addresses": 1014,
             "addresses_share": 0.0001,
-            "entries_share": 0.0133
+            "entries_share": 0.0137
+          },
+          {
+            "asn": 16509,
+            "org": "Amazon.com, Inc.",
+            "entries": 942,
+            "addresses": 6198,
+            "addresses_share": 0.0006,
+            "entries_share": 0.0135
           },
           {
             "asn": 212238,
             "org": "Datacamp Limited",
             "entries": 792,
-            "addresses": 39926,
+            "addresses": 39925,
             "addresses_share": 0.0036,
             "entries_share": 0.0114
           }
@@ -868,43 +868,43 @@
         "top_countries": [
           {
             "country": "US",
-            "entries": 27032,
-            "addresses": 3343364,
+            "entries": 27017,
+            "addresses": 3343350,
             "addresses_share": 0.2979,
-            "entries_share": 0.3887
+            "entries_share": 0.3874
           },
           {
             "country": "CN",
-            "entries": 4605,
-            "addresses": 2056549,
+            "entries": 4695,
+            "addresses": 2056651,
             "addresses_share": 0.1832,
-            "entries_share": 0.0662
+            "entries_share": 0.0673
           },
           {
             "country": "IN",
-            "entries": 3124,
-            "addresses": 83507,
+            "entries": 3127,
+            "addresses": 83510,
             "addresses_share": 0.0074,
-            "entries_share": 0.0449
+            "entries_share": 0.0448
           },
           {
             "country": "DE",
-            "entries": 3122,
-            "addresses": 305381,
+            "entries": 3125,
+            "addresses": 305384,
             "addresses_share": 0.0272,
-            "entries_share": 0.0449
+            "entries_share": 0.0448
           },
           {
             "country": "SG",
-            "entries": 1992,
-            "addresses": 55088,
+            "entries": 1995,
+            "addresses": 55091,
             "addresses_share": 0.0049,
             "entries_share": 0.0286
           },
           {
             "country": "RU",
-            "entries": 1786,
-            "addresses": 88039,
+            "entries": 1792,
+            "addresses": 88045,
             "addresses_share": 0.0078,
             "entries_share": 0.0257
           },
@@ -917,22 +917,22 @@
           },
           {
             "country": "NL",
-            "entries": 1614,
-            "addresses": 140704,
+            "entries": 1612,
+            "addresses": 140702,
             "addresses_share": 0.0125,
-            "entries_share": 0.0232
+            "entries_share": 0.0231
           },
           {
             "country": "KR",
-            "entries": 1507,
-            "addresses": 161755,
+            "entries": 1590,
+            "addresses": 161838,
             "addresses_share": 0.0144,
-            "entries_share": 0.0217
+            "entries_share": 0.0228
           },
           {
             "country": "VN",
-            "entries": 1440,
-            "addresses": 94106,
+            "entries": 1441,
+            "addresses": 94107,
             "addresses_share": 0.0084,
             "entries_share": 0.0207
           }
@@ -946,11 +946,11 @@
     },
     "block_perimeter_plus_vpn_ipv4": {
       "file": "block_perimeter_plus_vpn_ipv4.txt",
-      "entries": 78241,
-      "unique_ipv4": 14342926,
-      "pct_ipv4": 0.3339,
-      "size_bytes": 1340371,
-      "sha256": "749cb5f7b28b25c178d0d155c4a950c8558dbc094b7207e2e9f78162c0a46f73",
+      "entries": 78460,
+      "unique_ipv4": 14343133,
+      "pct_ipv4": 0.334,
+      "size_bytes": 1344170,
+      "sha256": "27b20e7c55596be40b0c19faef35c2c203295ca1abeac09e20e98e1deb398bf7",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -960,7 +960,6 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
-        77712,
         77712,
         77712,
         77712,
@@ -973,30 +972,31 @@
         77138,
         77366,
         77783,
-        78241
+        78241,
+        78460
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 2293,
-      "removed_entries": 1835,
-      "delta_entries": 458,
+      "added_entries": 859,
+      "removed_entries": 640,
+      "delta_entries": 219,
       "enrichment": {
         "top_asns": [
           {
             "asn": 14061,
             "org": "DigitalOcean, LLC",
-            "entries": 3649,
-            "addresses": 3655,
+            "entries": 3642,
+            "addresses": 3648,
             "addresses_share": 0.0003,
-            "entries_share": 0.0466
+            "entries_share": 0.0464
           },
           {
             "asn": 137409,
             "org": "GSL Networks Pty LTD",
-            "entries": 2880,
-            "addresses": 16831,
+            "entries": 2879,
+            "addresses": 16829,
             "addresses_share": 0.0012,
-            "entries_share": 0.0368
+            "entries_share": 0.0367
           },
           {
             "asn": 212238,
@@ -1004,15 +1004,15 @@
             "entries": 2857,
             "addresses": 1128718,
             "addresses_share": 0.0787,
-            "entries_share": 0.0365
+            "entries_share": 0.0364
           },
           {
             "asn": 9009,
             "org": "M247 Europe SRL",
             "entries": 2326,
             "addresses": 1469445,
-            "addresses_share": 0.1025,
-            "entries_share": 0.0297
+            "addresses_share": 0.1024,
+            "entries_share": 0.0296
           },
           {
             "asn": 13335,
@@ -1020,122 +1020,122 @@
             "entries": 2157,
             "addresses": 20337,
             "addresses_share": 0.0014,
-            "entries_share": 0.0276
+            "entries_share": 0.0275
           },
           {
             "asn": 396982,
             "org": "Google LLC",
-            "entries": 1960,
-            "addresses": 3882,
+            "entries": 1958,
+            "addresses": 3879,
             "addresses_share": 0.0003,
-            "entries_share": 0.0251
+            "entries_share": 0.025
           },
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 1764,
-            "addresses": 2943,
+            "entries": 1763,
+            "addresses": 2940,
             "addresses_share": 0.0002,
             "entries_share": 0.0225
           },
           {
-            "asn": 45102,
-            "org": "Alibaba (US) Technology Co., Ltd.",
-            "entries": 1665,
-            "addresses": 1693,
-            "addresses_share": 0.0001,
-            "entries_share": 0.0213
-          },
-          {
             "asn": 62240,
             "org": "Clouvider Limited",
-            "entries": 1642,
-            "addresses": 27019,
+            "entries": 1632,
+            "addresses": 27014,
             "addresses_share": 0.0019,
-            "entries_share": 0.021
+            "entries_share": 0.0208
+          },
+          {
+            "asn": 45102,
+            "org": "Alibaba (US) Technology Co., Ltd.",
+            "entries": 1629,
+            "addresses": 1656,
+            "addresses_share": 0.0001,
+            "entries_share": 0.0208
           },
           {
             "asn": 4134,
             "org": "Chinanet",
-            "entries": 1315,
-            "addresses": 4674,
+            "entries": 1354,
+            "addresses": 4722,
             "addresses_share": 0.0003,
-            "entries_share": 0.0168
+            "entries_share": 0.0173
           }
         ],
         "top_countries": [
           {
             "country": "US",
-            "entries": 22182,
-            "addresses": 4163401,
+            "entries": 22147,
+            "addresses": 4163357,
             "addresses_share": 0.2903,
-            "entries_share": 0.2835
+            "entries_share": 0.2823
           },
           {
             "country": "CN",
-            "entries": 4409,
-            "addresses": 2065445,
+            "entries": 4499,
+            "addresses": 2065547,
             "addresses_share": 0.144,
-            "entries_share": 0.0564
+            "entries_share": 0.0573
           },
           {
             "country": "GB",
-            "entries": 4260,
-            "addresses": 885474,
+            "entries": 4267,
+            "addresses": 885481,
             "addresses_share": 0.0617,
             "entries_share": 0.0544
           },
           {
             "country": "IN",
-            "entries": 3267,
-            "addresses": 92455,
+            "entries": 3270,
+            "addresses": 92458,
             "addresses_share": 0.0064,
-            "entries_share": 0.0418
+            "entries_share": 0.0417
           },
           {
             "country": "DE",
             "entries": 3174,
-            "addresses": 669874,
+            "addresses": 669867,
             "addresses_share": 0.0467,
-            "entries_share": 0.0406
+            "entries_share": 0.0405
           },
           {
             "country": "NL",
-            "entries": 2739,
-            "addresses": 238178,
+            "entries": 2743,
+            "addresses": 238183,
             "addresses_share": 0.0166,
             "entries_share": 0.035
           },
           {
             "country": "CA",
-            "entries": 2077,
-            "addresses": 411546,
+            "entries": 2080,
+            "addresses": 411549,
             "addresses_share": 0.0287,
             "entries_share": 0.0265
           },
           {
-            "country": "SG",
-            "entries": 1847,
-            "addresses": 118286,
-            "addresses_share": 0.0082,
+            "country": "RU",
+            "entries": 1848,
+            "addresses": 105138,
+            "addresses_share": 0.0073,
             "entries_share": 0.0236
           },
           {
-            "country": "RU",
-            "entries": 1842,
-            "addresses": 105132,
-            "addresses_share": 0.0073,
-            "entries_share": 0.0235
+            "country": "SG",
+            "entries": 1839,
+            "addresses": 118277,
+            "addresses_share": 0.0082,
+            "entries_share": 0.0234
           },
           {
             "country": "KR",
-            "entries": 1736,
-            "addresses": 165834,
+            "entries": 1821,
+            "addresses": 165918,
             "addresses_share": 0.0116,
-            "entries_share": 0.0222
+            "entries_share": 0.0232
           }
         ],
-        "matched_pct": 97.6,
+        "matched_pct": 97.61,
         "coverage": {
           "top_asns_addresses": 0.1868,
           "top_countries_addresses": 0.6216
@@ -1144,11 +1144,11 @@
     },
     "block_strict_perimeter_ipv4": {
       "file": "block_strict_perimeter_ipv4.txt",
-      "entries": 53279,
-      "unique_ipv4": 11164264,
+      "entries": 53415,
+      "unique_ipv4": 11164384,
       "pct_ipv4": 0.2599,
-      "size_bytes": 917315,
-      "sha256": "4a12f066ed64a2ba93fff1165217e6a4659f207f1ead9b9e66afab9356cbf51c",
+      "size_bytes": 919693,
+      "sha256": "3c06ebd4e033aa8a4abfbdbd80e033bf5bf3aba27bf499f3f816a63253c39035",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -1162,7 +1162,6 @@
         52995,
         52995,
         52995,
-        52995,
         52613,
         52662,
         52659,
@@ -1171,166 +1170,167 @@
         52191,
         52388,
         52801,
-        53279
+        53279,
+        53415
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 2204,
-      "removed_entries": 1726,
-      "delta_entries": 478,
+      "added_entries": 601,
+      "removed_entries": 465,
+      "delta_entries": 136,
       "enrichment": {
         "top_asns": [
           {
             "asn": 14061,
             "org": "DigitalOcean, LLC",
-            "entries": 3346,
-            "addresses": 3351,
+            "entries": 3339,
+            "addresses": 3344,
             "addresses_share": 0.0003,
-            "entries_share": 0.0628
+            "entries_share": 0.0625
           },
           {
             "asn": 396982,
             "org": "Google LLC",
-            "entries": 1959,
-            "addresses": 3880,
+            "entries": 1957,
+            "addresses": 3877,
             "addresses_share": 0.0003,
-            "entries_share": 0.0368
+            "entries_share": 0.0366
           },
           {
             "asn": 45102,
             "org": "Alibaba (US) Technology Co., Ltd.",
-            "entries": 1665,
-            "addresses": 1693,
-            "addresses_share": 0.0002,
-            "entries_share": 0.0313
+            "entries": 1629,
+            "addresses": 1656,
+            "addresses_share": 0.0001,
+            "entries_share": 0.0305
           },
           {
             "asn": 4134,
             "org": "Chinanet",
-            "entries": 1314,
-            "addresses": 4673,
+            "entries": 1353,
+            "addresses": 4721,
             "addresses_share": 0.0004,
-            "entries_share": 0.0247
+            "entries_share": 0.0253
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 1162,
-            "addresses": 1189,
+            "entries": 1160,
+            "addresses": 1186,
             "addresses_share": 0.0001,
-            "entries_share": 0.0218
+            "entries_share": 0.0217
           },
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 1127,
-            "addresses": 2238,
+            "entries": 1121,
+            "addresses": 2230,
             "addresses_share": 0.0002,
-            "entries_share": 0.0212
+            "entries_share": 0.021
           },
           {
             "asn": 4837,
             "org": "CHINA UNICOM China169 Backbone",
-            "entries": 909,
-            "addresses": 963,
+            "entries": 938,
+            "addresses": 995,
             "addresses_share": 0.0001,
-            "entries_share": 0.0171
+            "entries_share": 0.0176
           },
           {
             "asn": 212238,
             "org": "Datacamp Limited",
-            "entries": 824,
-            "addresses": 39788,
+            "entries": 825,
+            "addresses": 39787,
             "addresses_share": 0.0036,
-            "entries_share": 0.0155
+            "entries_share": 0.0154
           },
           {
             "asn": 4766,
             "org": "Korea Telecom",
-            "entries": 751,
-            "addresses": 1019,
+            "entries": 790,
+            "addresses": 1058,
             "addresses_share": 0.0001,
-            "entries_share": 0.0141
+            "entries_share": 0.0148
           },
           {
             "asn": 135377,
             "org": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
-            "entries": 710,
-            "addresses": 8911,
+            "entries": 720,
+            "addresses": 8921,
             "addresses_share": 0.0008,
-            "entries_share": 0.0133
+            "entries_share": 0.0135
           }
         ],
         "top_countries": [
           {
             "country": "US",
-            "entries": 14369,
-            "addresses": 3305393,
+            "entries": 14337,
+            "addresses": 3305346,
             "addresses_share": 0.2961,
-            "entries_share": 0.2697
+            "entries_share": 0.2684
           },
           {
             "country": "CN",
-            "entries": 4361,
-            "addresses": 2054968,
+            "entries": 4451,
+            "addresses": 2055070,
             "addresses_share": 0.1841,
-            "entries_share": 0.0819
+            "entries_share": 0.0833
           },
           {
             "country": "IN",
-            "entries": 3043,
-            "addresses": 83170,
+            "entries": 3046,
+            "addresses": 83173,
             "addresses_share": 0.0074,
-            "entries_share": 0.0571
+            "entries_share": 0.057
           },
           {
             "country": "GB",
-            "entries": 2523,
-            "addresses": 657220,
+            "entries": 2519,
+            "addresses": 657215,
             "addresses_share": 0.0589,
-            "entries_share": 0.0474
+            "entries_share": 0.0472
           },
           {
             "country": "DE",
             "entries": 2239,
-            "addresses": 301384,
+            "addresses": 301377,
             "addresses_share": 0.027,
-            "entries_share": 0.042
+            "entries_share": 0.0419
           },
           {
             "country": "RU",
-            "entries": 1730,
-            "addresses": 87980,
+            "entries": 1736,
+            "addresses": 87986,
             "addresses_share": 0.0079,
             "entries_share": 0.0325
           },
           {
+            "country": "KR",
+            "entries": 1544,
+            "addresses": 161792,
+            "addresses_share": 0.0145,
+            "entries_share": 0.0289
+          },
+          {
             "country": "NL",
-            "entries": 1528,
+            "entries": 1526,
             "addresses": 135780,
             "addresses_share": 0.0122,
-            "entries_share": 0.0287
+            "entries_share": 0.0286
           },
           {
             "country": "SG",
-            "entries": 1514,
-            "addresses": 53893,
+            "entries": 1503,
+            "addresses": 53882,
             "addresses_share": 0.0048,
-            "entries_share": 0.0284
-          },
-          {
-            "country": "KR",
-            "entries": 1461,
-            "addresses": 161709,
-            "addresses_share": 0.0145,
-            "entries_share": 0.0274
+            "entries_share": 0.0281
           },
           {
             "country": "VN",
-            "entries": 1426,
-            "addresses": 94091,
+            "entries": 1427,
+            "addresses": 94092,
             "addresses_share": 0.0084,
-            "entries_share": 0.0268
+            "entries_share": 0.0267
           }
         ],
         "matched_pct": 97.9,
@@ -1342,11 +1342,11 @@
     },
     "challenge_tag_all_ipv4": {
       "file": "challenge_tag_all_ipv4.txt",
-      "entries": 66303,
-      "unique_ipv4": 185422566,
+      "entries": 66325,
+      "unique_ipv4": 185422589,
       "pct_ipv4": 4.3172,
-      "size_bytes": 1067567,
-      "sha256": "75c01fef115be23830672bef256ced7508bac4f07e7226283f2fb0c1cbcdfffd",
+      "size_bytes": 1067937,
+      "sha256": "09530322a5d082ec0346a655f9086135eb1f069f99ca5261ee8816f241d0b13c",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -1360,7 +1360,6 @@
         66291,
         66291,
         66291,
-        66291,
         66300,
         66303,
         66308,
@@ -1369,13 +1368,14 @@
         66302,
         66300,
         66305,
-        66303
+        66303,
+        66325
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 32,
-      "removed_entries": 34,
-      "delta_entries": -2,
+      "added_entries": 40,
+      "removed_entries": 18,
+      "delta_entries": 22,
       "enrichment": {
         "top_asns": [
           {
@@ -1384,7 +1384,7 @@
             "entries": 9294,
             "addresses": 12039224,
             "addresses_share": 0.0649,
-            "entries_share": 0.1402
+            "entries_share": 0.1401
           },
           {
             "asn": 16509,
@@ -1400,7 +1400,7 @@
             "entries": 2238,
             "addresses": 1089002,
             "addresses_share": 0.0059,
-            "entries_share": 0.0338
+            "entries_share": 0.0337
           },
           {
             "asn": 9009,
@@ -1432,7 +1432,7 @@
             "entries": 965,
             "addresses": 59354,
             "addresses_share": 0.0003,
-            "entries_share": 0.0146
+            "entries_share": 0.0145
           },
           {
             "asn": 14618,
@@ -1465,33 +1465,33 @@
             "entries": 28098,
             "addresses": 97831098,
             "addresses_share": 0.5276,
-            "entries_share": 0.4238
+            "entries_share": 0.4236
           },
           {
             "country": "DE",
-            "entries": 4043,
-            "addresses": 11121632,
+            "entries": 4046,
+            "addresses": 11121635,
             "addresses_share": 0.06,
             "entries_share": 0.061
           },
           {
             "country": "NL",
-            "entries": 3509,
-            "addresses": 4173567,
+            "entries": 3510,
+            "addresses": 4173568,
             "addresses_share": 0.0225,
             "entries_share": 0.0529
           },
           {
             "country": "GB",
-            "entries": 3186,
-            "addresses": 12437618,
+            "entries": 3190,
+            "addresses": 12437622,
             "addresses_share": 0.0671,
             "entries_share": 0.0481
           },
           {
             "country": "CA",
-            "entries": 1804,
-            "addresses": 2747631,
+            "entries": 1805,
+            "addresses": 2747632,
             "addresses_share": 0.0148,
             "entries_share": 0.0272
           },
@@ -1504,8 +1504,8 @@
           },
           {
             "country": "FR",
-            "entries": 1321,
-            "addresses": 3811744,
+            "entries": 1322,
+            "addresses": 3811745,
             "addresses_share": 0.0206,
             "entries_share": 0.0199
           },
@@ -1514,19 +1514,19 @@
             "entries": 1164,
             "addresses": 1372852,
             "addresses_share": 0.0074,
-            "entries_share": 0.0176
+            "entries_share": 0.0175
           },
           {
             "country": "SG",
-            "entries": 1145,
-            "addresses": 3182779,
+            "entries": 1146,
+            "addresses": 3182780,
             "addresses_share": 0.0172,
             "entries_share": 0.0173
           },
           {
             "country": "JP",
-            "entries": 1128,
-            "addresses": 4528862,
+            "entries": 1130,
+            "addresses": 4528864,
             "addresses_share": 0.0244,
             "entries_share": 0.017
           }
@@ -1558,12 +1558,12 @@
         3743,
         3743,
         3743,
+        3744,
+        3744,
+        3744,
+        3744,
+        3744,
         3743,
-        3744,
-        3744,
-        3744,
-        3744,
-        3744,
         3743,
         3743,
         3743,
@@ -1738,11 +1738,11 @@
     },
     "dc_tier2_medium_questionable": {
       "file": "dc_tier2_medium_questionable.txt",
-      "entries": 90468,
-      "unique_ipv4": 182087219,
+      "entries": 90939,
+      "unique_ipv4": 182087160,
       "pct_ipv4": 4.2395,
-      "size_bytes": 1492702,
-      "sha256": "574337b1ebd8ac65a13a8c93089e9a32bce0626cf5afa8d78484ebc41bcfda80",
+      "size_bytes": 1500663,
+      "sha256": "54fe25a52bf0991842322be26dda16e42048a2c5e143ed2ee6b30cda3609d147",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -1756,7 +1756,6 @@
         89833,
         89833,
         89833,
-        89833,
         89823,
         90362,
         90460,
@@ -1765,22 +1764,23 @@
         90438,
         90440,
         90465,
-        90468
+        90468,
+        90939
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 750,
-      "removed_entries": 747,
-      "delta_entries": 3,
+      "added_entries": 1133,
+      "removed_entries": 662,
+      "delta_entries": 471,
       "enrichment": {
         "top_asns": [
           {
             "asn": 137409,
             "org": "GSL Networks Pty LTD",
-            "entries": 7811,
-            "addresses": 138336,
+            "entries": 7817,
+            "addresses": 138338,
             "addresses_share": 0.0008,
-            "entries_share": 0.0863
+            "entries_share": 0.086
           },
           {
             "asn": 16509,
@@ -1788,15 +1788,15 @@
             "entries": 4737,
             "addresses": 68069804,
             "addresses_share": 0.3738,
-            "entries_share": 0.0524
+            "entries_share": 0.0521
           },
           {
             "asn": 62240,
             "org": "Clouvider Limited",
-            "entries": 3749,
-            "addresses": 296345,
+            "entries": 3713,
+            "addresses": 295326,
             "addresses_share": 0.0016,
-            "entries_share": 0.0414
+            "entries_share": 0.0408
           },
           {
             "asn": 14061,
@@ -1804,7 +1804,7 @@
             "entries": 3509,
             "addresses": 3168682,
             "addresses_share": 0.0174,
-            "entries_share": 0.0388
+            "entries_share": 0.0386
           },
           {
             "asn": 20473,
@@ -1812,15 +1812,15 @@
             "entries": 3378,
             "addresses": 1526238,
             "addresses_share": 0.0084,
-            "entries_share": 0.0373
+            "entries_share": 0.0371
           },
           {
             "asn": 60068,
             "org": "Datacamp Limited",
-            "entries": 2942,
-            "addresses": 130973,
+            "entries": 3091,
+            "addresses": 130954,
             "addresses_share": 0.0007,
-            "entries_share": 0.0325
+            "entries_share": 0.034
           },
           {
             "asn": 62651,
@@ -1828,15 +1828,15 @@
             "entries": 2867,
             "addresses": 24445,
             "addresses_share": 0.0001,
-            "entries_share": 0.0317
+            "entries_share": 0.0315
           },
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 1841,
-            "addresses": 116031,
+            "entries": 1871,
+            "addresses": 115514,
             "addresses_share": 0.0006,
-            "entries_share": 0.0203
+            "entries_share": 0.0206
           },
           {
             "asn": 16276,
@@ -1844,12 +1844,12 @@
             "entries": 1817,
             "addresses": 4362246,
             "addresses_share": 0.024,
-            "entries_share": 0.0201
+            "entries_share": 0.02
           },
           {
             "asn": 206092,
             "org": "F.N.S. HOLDINGS LIMITED",
-            "entries": 1662,
+            "entries": 1671,
             "addresses": 58049,
             "addresses_share": 0.0003,
             "entries_share": 0.0184
@@ -1858,76 +1858,76 @@
         "top_countries": [
           {
             "country": "US",
-            "entries": 31867,
-            "addresses": 96358493,
+            "entries": 31898,
+            "addresses": 96359008,
             "addresses_share": 0.5292,
-            "entries_share": 0.3522
+            "entries_share": 0.3508
           },
           {
             "country": "GB",
-            "entries": 7124,
-            "addresses": 12267329,
+            "entries": 7147,
+            "addresses": 12268345,
             "addresses_share": 0.0674,
-            "entries_share": 0.0787
+            "entries_share": 0.0786
           },
           {
             "country": "NL",
-            "entries": 5818,
-            "addresses": 3947653,
-            "addresses_share": 0.0217,
-            "entries_share": 0.0643
+            "entries": 5859,
+            "addresses": 3939457,
+            "addresses_share": 0.0216,
+            "entries_share": 0.0644
           },
           {
             "country": "DE",
-            "entries": 4411,
-            "addresses": 11031806,
-            "addresses_share": 0.0606,
-            "entries_share": 0.0488
+            "entries": 4400,
+            "addresses": 11022593,
+            "addresses_share": 0.0605,
+            "entries_share": 0.0484
           },
           {
             "country": "AU",
-            "entries": 3108,
-            "addresses": 1011563,
+            "entries": 3137,
+            "addresses": 1012068,
             "addresses_share": 0.0056,
-            "entries_share": 0.0344
+            "entries_share": 0.0345
           },
           {
             "country": "CA",
-            "entries": 2748,
-            "addresses": 2509497,
+            "entries": 2765,
+            "addresses": 2508214,
             "addresses_share": 0.0138,
             "entries_share": 0.0304
           },
           {
             "country": "FR",
-            "entries": 2402,
-            "addresses": 3888617,
+            "entries": 2420,
+            "addresses": 3896549,
             "addresses_share": 0.0214,
             "entries_share": 0.0266
           },
           {
             "country": "JP",
-            "entries": 2013,
+            "entries": 2030,
             "addresses": 4514824,
             "addresses_share": 0.0248,
             "entries_share": 0.0223
           },
           {
             "country": "SG",
-            "entries": 1863,
-            "addresses": 3217084,
+            "entries": 1878,
+            "addresses": 3225277,
             "addresses_share": 0.0177,
-            "entries_share": 0.0206
+            "entries_share": 0.0207
           },
           {
             "country": "PL",
-            "entries": 1435,
-            "addresses": 1547336,
+            "entries": 1458,
+            "addresses": 1547333,
             "addresses_share": 0.0085,
-            "entries_share": 0.0159
+            "entries_share": 0.016
           }
         ],
-        "matched_pct": 99.34,
+        "matched_pct": 99.35,
         "coverage": {
           "top_asns_addresses": 0.4278,
           "top_countries_addresses": 0.7705
@@ -1954,7 +1954,6 @@
         1648,
         1648,
         1648,
-        1648,
         1651,
         1651,
         1651,
@@ -1962,6 +1961,7 @@
         1651,
         1651,
         1651,
+        1649,
         1649,
         1649
       ],
@@ -2680,11 +2680,11 @@
     },
     "malware_threats_ipv4": {
       "file": "malware_threats_ipv4.txt",
-      "entries": 33270,
-      "unique_ipv4": 47428,
+      "entries": 33410,
+      "unique_ipv4": 47553,
       "pct_ipv4": 0.0011,
-      "size_bytes": 573957,
-      "sha256": "2ea572e7cfcd064a2cdb4da6d5c57e2159d0e9f58061cf1a9b86ae4334800a8d",
+      "size_bytes": 576400,
+      "sha256": "38f2cd8fe971b5dcd3a64d50417da9bf39041ff34607ee89b58b4db34565c25f",
       "broadest_cidr": "/21",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -2698,7 +2698,6 @@
         33373,
         33373,
         33373,
-        33373,
         32893,
         32943,
         32939,
@@ -2707,92 +2706,93 @@
         32333,
         32532,
         32904,
-        33270
+        33270,
+        33410
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 942,
-      "removed_entries": 576,
-      "delta_entries": 366,
+      "added_entries": 607,
+      "removed_entries": 467,
+      "delta_entries": 140,
       "enrichment": {
         "top_asns": [
           {
             "asn": 14061,
             "org": "DigitalOcean, LLC",
-            "entries": 3257,
-            "addresses": 3262,
-            "addresses_share": 0.0688,
-            "entries_share": 0.0979
+            "entries": 3250,
+            "addresses": 3255,
+            "addresses_share": 0.0684,
+            "entries_share": 0.0973
           },
           {
             "asn": 396982,
             "org": "Google LLC",
-            "entries": 2047,
-            "addresses": 3599,
-            "addresses_share": 0.0759,
-            "entries_share": 0.0615
+            "entries": 2045,
+            "addresses": 3596,
+            "addresses_share": 0.0756,
+            "entries_share": 0.0612
           },
           {
             "asn": 45102,
             "org": "Alibaba (US) Technology Co., Ltd.",
-            "entries": 1512,
-            "addresses": 1523,
-            "addresses_share": 0.0321,
-            "entries_share": 0.0454
+            "entries": 1476,
+            "addresses": 1486,
+            "addresses_share": 0.0312,
+            "entries_share": 0.0442
           },
           {
             "asn": 4134,
             "org": "Chinanet",
-            "entries": 1205,
-            "addresses": 1243,
-            "addresses_share": 0.0262,
-            "entries_share": 0.0362
+            "entries": 1244,
+            "addresses": 1291,
+            "addresses_share": 0.0271,
+            "entries_share": 0.0372
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 1125,
-            "addresses": 1152,
-            "addresses_share": 0.0243,
-            "entries_share": 0.0338
+            "entries": 1123,
+            "addresses": 1149,
+            "addresses_share": 0.0242,
+            "entries_share": 0.0336
           },
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 1096,
-            "addresses": 2177,
-            "addresses_share": 0.0459,
-            "entries_share": 0.0329
+            "entries": 1090,
+            "addresses": 2169,
+            "addresses_share": 0.0456,
+            "entries_share": 0.0326
           },
           {
             "asn": 4837,
             "org": "CHINA UNICOM China169 Backbone",
-            "entries": 819,
-            "addresses": 873,
-            "addresses_share": 0.0184,
-            "entries_share": 0.0246
+            "entries": 848,
+            "addresses": 905,
+            "addresses_share": 0.019,
+            "entries_share": 0.0254
           },
           {
             "asn": 135377,
             "org": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
-            "entries": 739,
-            "addresses": 749,
-            "addresses_share": 0.0158,
-            "entries_share": 0.0222
+            "entries": 749,
+            "addresses": 759,
+            "addresses_share": 0.016,
+            "entries_share": 0.0224
           },
           {
             "asn": 4766,
             "org": "Korea Telecom",
-            "entries": 700,
-            "addresses": 713,
-            "addresses_share": 0.015,
-            "entries_share": 0.021
+            "entries": 739,
+            "addresses": 752,
+            "addresses_share": 0.0158,
+            "entries_share": 0.0221
           },
           {
             "asn": 22773,
             "org": "Cox Communications Inc.",
-            "entries": 620,
-            "addresses": 683,
+            "entries": 621,
+            "addresses": 685,
             "addresses_share": 0.0144,
             "entries_share": 0.0186
           }
@@ -2800,79 +2800,79 @@
         "top_countries": [
           {
             "country": "US",
-            "entries": 9299,
-            "addresses": 16549,
-            "addresses_share": 0.3489,
-            "entries_share": 0.2795
+            "entries": 9266,
+            "addresses": 16501,
+            "addresses_share": 0.347,
+            "entries_share": 0.2773
           },
           {
             "country": "CN",
-            "entries": 3873,
-            "addresses": 4003,
-            "addresses_share": 0.0844,
-            "entries_share": 0.1164
+            "entries": 3963,
+            "addresses": 4105,
+            "addresses_share": 0.0863,
+            "entries_share": 0.1186
           },
           {
             "country": "GB",
-            "entries": 1868,
-            "addresses": 3088,
-            "addresses_share": 0.0651,
-            "entries_share": 0.0561
+            "entries": 1865,
+            "addresses": 3084,
+            "addresses_share": 0.0649,
+            "entries_share": 0.0558
           },
           {
             "country": "IN",
-            "entries": 1615,
-            "addresses": 1639,
-            "addresses_share": 0.0346,
-            "entries_share": 0.0485
+            "entries": 1618,
+            "addresses": 1642,
+            "addresses_share": 0.0345,
+            "entries_share": 0.0484
           },
           {
             "country": "DE",
             "entries": 1464,
-            "addresses": 2085,
-            "addresses_share": 0.044,
-            "entries_share": 0.044
-          },
-          {
-            "country": "NL",
-            "entries": 1028,
-            "addresses": 1302,
-            "addresses_share": 0.0275,
-            "entries_share": 0.0309
-          },
-          {
-            "country": "SG",
-            "entries": 971,
-            "addresses": 1116,
-            "addresses_share": 0.0235,
-            "entries_share": 0.0292
+            "addresses": 2078,
+            "addresses_share": 0.0437,
+            "entries_share": 0.0438
           },
           {
             "country": "KR",
-            "entries": 961,
-            "addresses": 978,
-            "addresses_share": 0.0206,
-            "entries_share": 0.0289
+            "entries": 1044,
+            "addresses": 1061,
+            "addresses_share": 0.0223,
+            "entries_share": 0.0312
+          },
+          {
+            "country": "NL",
+            "entries": 1027,
+            "addresses": 1303,
+            "addresses_share": 0.0274,
+            "entries_share": 0.0307
+          },
+          {
+            "country": "SG",
+            "entries": 960,
+            "addresses": 1105,
+            "addresses_share": 0.0232,
+            "entries_share": 0.0287
           },
           {
             "country": "BR",
-            "entries": 938,
-            "addresses": 953,
-            "addresses_share": 0.0201,
-            "entries_share": 0.0282
+            "entries": 933,
+            "addresses": 948,
+            "addresses_share": 0.0199,
+            "entries_share": 0.0279
           },
           {
             "country": "BE",
-            "entries": 702,
-            "addresses": 712,
-            "addresses_share": 0.015,
-            "entries_share": 0.0211
+            "entries": 700,
+            "addresses": 710,
+            "addresses_share": 0.0149,
+            "entries_share": 0.021
           }
         ],
-        "matched_pct": 99.65,
+        "matched_pct": 99.64,
         "coverage": {
-          "top_asns_addresses": 0.3368,
-          "top_countries_addresses": 0.6837
+          "top_asns_addresses": 0.3375,
+          "top_countries_addresses": 0.6842
         }
       }
     },
@@ -2896,13 +2896,13 @@
         445570,
         445570,
         445570,
-        445570,
         445948,
         445948,
         445948,
         445948,
         445948,
         445948,
+        446549,
         446549,
         446549,
         446549
@@ -3094,13 +3094,13 @@
         99999,
         99999,
         99999,
-        99999,
         99997,
         99997,
         99997,
         99997,
         99997,
         99997,
+        99996,
         99996,
         99996,
         99996
@@ -3292,22 +3292,22 @@
         780,
         780,
         780,
+        779,
+        779,
+        781,
+        781,
+        781,
+        781,
+        781,
+        781,
         780,
-        779,
-        779,
-        781,
-        781,
-        781,
-        781,
-        781,
-        781,
         780
       ],
       "updated_utc": "2026-12-19 12:59 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 1,
-      "delta_entries": -1,
+      "removed_entries": 0,
+      "delta_entries": 0,
       "enrichment": {
         "top_asns": [
           {
@@ -3472,11 +3472,11 @@
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
-      "entries": 27506,
-      "unique_ipv4": 3275737,
+      "entries": 27586,
+      "unique_ipv4": 3275819,
       "pct_ipv4": 0.0763,
-      "size_bytes": 466540,
-      "sha256": "c72ff09dc5525d08bd1a492d8fa049a1a6479060a2fe4bc19af538191087d315",
+      "size_bytes": 467901,
+      "sha256": "4f5a28c01fb3e8696f2310e9c5d102348994e4266856c92367d6c7c89cff825c",
       "broadest_cidr": "/18",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -3490,7 +3490,6 @@
         27385,
         27385,
         27385,
-        27385,
         27380,
         27456,
         27518,
@@ -3499,13 +3498,14 @@
         27497,
         27509,
         27516,
-        27506
+        27506,
+        27586
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 243,
-      "removed_entries": 253,
-      "delta_entries": -10,
+      "added_entries": 287,
+      "removed_entries": 207,
+      "delta_entries": 80,
       "enrichment": {
         "top_asns": [
           {
@@ -3514,15 +3514,15 @@
             "entries": 2882,
             "addresses": 1118462,
             "addresses_share": 0.3414,
-            "entries_share": 0.1048
+            "entries_share": 0.1045
           },
           {
             "asn": 137409,
             "org": "GSL Networks Pty LTD",
-            "entries": 2502,
-            "addresses": 2753,
+            "entries": 2501,
+            "addresses": 2751,
             "addresses_share": 0.0008,
-            "entries_share": 0.091
+            "entries_share": 0.0907
           },
           {
             "asn": 9009,
@@ -3530,7 +3530,7 @@
             "entries": 2496,
             "addresses": 1470204,
             "addresses_share": 0.4488,
-            "entries_share": 0.0907
+            "entries_share": 0.0905
           },
           {
             "asn": 13335,
@@ -3538,15 +3538,23 @@
             "entries": 1970,
             "addresses": 19853,
             "addresses_share": 0.0061,
-            "entries_share": 0.0716
+            "entries_share": 0.0714
           },
           {
             "asn": 62240,
             "org": "Clouvider Limited",
-            "entries": 1558,
-            "addresses": 26150,
+            "entries": 1549,
+            "addresses": 26145,
             "addresses_share": 0.008,
-            "entries_share": 0.0566
+            "entries_share": 0.0562
+          },
+          {
+            "asn": 60068,
+            "org": "Datacamp Limited",
+            "entries": 1075,
+            "addresses": 1654,
+            "addresses_share": 0.0005,
+            "entries_share": 0.039
           },
           {
             "asn": 147049,
@@ -3554,15 +3562,7 @@
             "entries": 1074,
             "addresses": 1087,
             "addresses_share": 0.0003,
-            "entries_share": 0.039
-          },
-          {
-            "asn": 60068,
-            "org": "Datacamp Limited",
-            "entries": 1055,
-            "addresses": 1635,
-            "addresses_share": 0.0005,
-            "entries_share": 0.0384
+            "entries_share": 0.0389
           },
           {
             "asn": 36183,
@@ -3570,7 +3570,7 @@
             "entries": 965,
             "addresses": 59354,
             "addresses_share": 0.0181,
-            "entries_share": 0.0351
+            "entries_share": 0.035
           },
           {
             "asn": 62651,
@@ -3578,7 +3578,7 @@
             "entries": 899,
             "addresses": 899,
             "addresses_share": 0.0003,
-            "entries_share": 0.0327
+            "entries_share": 0.0326
           },
           {
             "asn": 141039,
@@ -3592,76 +3592,76 @@
         "top_countries": [
           {
             "country": "US",
-            "entries": 8682,
-            "addresses": 897704,
+            "entries": 8675,
+            "addresses": 897701,
             "addresses_share": 0.274,
-            "entries_share": 0.3156
+            "entries_share": 0.3145
           },
           {
             "country": "GB",
-            "entries": 1904,
-            "addresses": 239634,
+            "entries": 1916,
+            "addresses": 239646,
             "addresses_share": 0.0732,
-            "entries_share": 0.0692
+            "entries_share": 0.0695
           },
           {
             "country": "NL",
-            "entries": 1378,
-            "addresses": 106393,
+            "entries": 1384,
+            "addresses": 106398,
             "addresses_share": 0.0325,
-            "entries_share": 0.0501
+            "entries_share": 0.0502
           },
           {
             "country": "CA",
-            "entries": 1322,
-            "addresses": 126190,
+            "entries": 1326,
+            "addresses": 126194,
             "addresses_share": 0.0385,
             "entries_share": 0.0481
           },
           {
             "country": "DE",
-            "entries": 1216,
+            "entries": 1217,
             "addresses": 380923,
             "addresses_share": 0.1163,
-            "entries_share": 0.0442
+            "entries_share": 0.0441
           },
           {
             "country": "AU",
-            "entries": 1016,
-            "addresses": 40790,
+            "entries": 1023,
+            "addresses": 40797,
             "addresses_share": 0.0125,
-            "entries_share": 0.0369
+            "entries_share": 0.0371
           },
           {
             "country": "JP",
-            "entries": 706,
-            "addresses": 96380,
+            "entries": 708,
+            "addresses": 96382,
             "addresses_share": 0.0294,
             "entries_share": 0.0257
           },
           {
             "country": "FR",
-            "entries": 652,
-            "addresses": 149241,
+            "entries": 658,
+            "addresses": 149246,
             "addresses_share": 0.0456,
-            "entries_share": 0.0237
+            "entries_share": 0.0239
           },
           {
             "country": "PL",
-            "entries": 455,
-            "addresses": 96278,
+            "entries": 458,
+            "addresses": 96281,
             "addresses_share": 0.0294,
-            "entries_share": 0.0165
+            "entries_share": 0.0166
           },
           {
             "country": "ES",
-            "entries": 417,
-            "addresses": 92548,
+            "entries": 422,
+            "addresses": 92553,
             "addresses_share": 0.0283,
-            "entries_share": 0.0152
+            "entries_share": 0.0153
           }
         ],
-        "matched_pct": 97.24,
+        "matched_pct": 97.26,
         "coverage": {
           "top_asns_addresses": 0.8246,
           "top_countries_addresses": 0.6796,
@@ -3673,42 +3673,42 @@
             "entries": 6843,
             "addresses": 7031,
             "addresses_share": 0.0021,
-            "entries_share": 0.2488
+            "entries_share": 0.2481
           },
           {
             "provider": "Private Internet Access",
-            "entries": 4108,
-            "addresses": 4509,
+            "entries": 4090,
+            "addresses": 4491,
             "addresses_share": 0.0014,
-            "entries_share": 0.1493
+            "entries_share": 0.1483
           },
           {
             "provider": "IPVanish",
             "entries": 2099,
             "addresses": 2099,
             "addresses_share": 0.0006,
-            "entries_share": 0.0763
+            "entries_share": 0.0761
           },
           {
             "provider": "CyberGhost",
             "entries": 1485,
             "addresses": 2294,
             "addresses_share": 0.0007,
-            "entries_share": 0.054
+            "entries_share": 0.0538
           },
           {
             "provider": "Proton VPN",
             "entries": 1031,
             "addresses": 1167,
             "addresses_share": 0.0004,
-            "entries_share": 0.0375
+            "entries_share": 0.0374
           },
           {
             "provider": "Surfshark",
-            "entries": 874,
-            "addresses": 874,
+            "entries": 851,
+            "addresses": 851,
             "addresses_share": 0.0003,
-            "entries_share": 0.0318
+            "entries_share": 0.0308
           },
           {
             "provider": "Windscribe",
@@ -3722,21 +3722,21 @@
             "entries": 693,
             "addresses": 1004,
             "addresses_share": 0.0003,
-            "entries_share": 0.0252
+            "entries_share": 0.0251
           },
           {
             "provider": "HideMyAss",
             "entries": 687,
             "addresses": 688,
             "addresses_share": 0.0002,
-            "entries_share": 0.025
+            "entries_share": 0.0249
           },
           {
             "provider": "Mullvad",
             "entries": 558,
             "addresses": 576,
             "addresses_share": 0.0002,
-            "entries_share": 0.0203
+            "entries_share": 0.0202
           }
         ]
       }
@@ -3759,13 +3759,13 @@
         3958,
         3958,
         3958,
-        3958,
         3959,
         3959,
         3959,
         4295,
         4295,
         3959,
+        4295,
         4295,
         4295,
         4295,
@@ -3940,9 +3940,9 @@
     },
     "bad_bots_ipv6": {
       "file": "ipv6/bad_bots_ipv6.txt",
-      "entries": 1255,
-      "size_bytes": 31624,
-      "sha256": "22b647a7279fed6f44086e8e5e1c39f8957e632e23b4a7e07f3c62a351cd16ba",
+      "entries": 1259,
+      "size_bytes": 31727,
+      "sha256": "f131a926ecce457ea2150d3764fc75dd98e4c26e52056276814c15cdc61cb6f9",
       "broadest_cidr": "/128",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -3960,70 +3960,71 @@
         1148,
         1151,
         1244,
-        1255
+        1255,
+        1259
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 11,
+      "added_entries": 4,
       "removed_entries": 0,
-      "delta_entries": 11,
+      "delta_entries": 4,
       "enrichment": {
         "top_asns": [
           {
             "asn": 24560,
             "org": "Bharti Airtel Limited",
-            "entries": 176,
-            "addresses": 176,
-            "addresses_share": 0.1402,
-            "entries_share": 0.1402
+            "entries": 177,
+            "addresses": 177,
+            "addresses_share": 0.1406,
+            "entries_share": 0.1406
           },
           {
             "asn": 13335,
             "org": "Cloudflare, Inc.",
-            "entries": 148,
-            "addresses": 148,
-            "addresses_share": 0.1179,
-            "entries_share": 0.1179
+            "entries": 150,
+            "addresses": 150,
+            "addresses_share": 0.1191,
+            "entries_share": 0.1191
           },
           {
             "asn": 35048,
             "org": "Biterika Group LLC",
             "entries": 145,
             "addresses": 145,
-            "addresses_share": 0.1155,
-            "entries_share": 0.1155
+            "addresses_share": 0.1152,
+            "entries_share": 0.1152
           },
           {
             "asn": 55836,
             "org": "Reliance Jio Infocomm Limited",
-            "entries": 75,
-            "addresses": 75,
-            "addresses_share": 0.0598,
-            "entries_share": 0.0598
+            "entries": 76,
+            "addresses": 76,
+            "addresses_share": 0.0604,
+            "entries_share": 0.0604
           },
           {
             "asn": 18403,
             "org": "FPT Telecom Company",
             "entries": 52,
             "addresses": 52,
-            "addresses_share": 0.0414,
-            "entries_share": 0.0414
+            "addresses_share": 0.0413,
+            "entries_share": 0.0413
           },
           {
             "asn": 7552,
             "org": "Viettel Group",
             "entries": 51,
             "addresses": 51,
-            "addresses_share": 0.0406,
-            "entries_share": 0.0406
+            "addresses_share": 0.0405,
+            "entries_share": 0.0405
           },
           {
             "asn": 45609,
             "org": "Bharti Airtel Limited",
             "entries": 27,
             "addresses": 27,
-            "addresses_share": 0.0215,
-            "entries_share": 0.0215
+            "addresses_share": 0.0214,
+            "entries_share": 0.0214
           },
           {
             "asn": 45899,
@@ -4053,45 +4054,45 @@
         "top_countries": [
           {
             "country": "IN",
-            "entries": 379,
-            "addresses": 379,
-            "addresses_share": 0.302,
-            "entries_share": 0.302
+            "entries": 381,
+            "addresses": 381,
+            "addresses_share": 0.3026,
+            "entries_share": 0.3026
           },
           {
             "country": "US",
-            "entries": 172,
-            "addresses": 172,
-            "addresses_share": 0.1371,
-            "entries_share": 0.1371
+            "entries": 173,
+            "addresses": 173,
+            "addresses_share": 0.1374,
+            "entries_share": 0.1374
           },
           {
             "country": "VN",
             "entries": 158,
             "addresses": 158,
-            "addresses_share": 0.1259,
-            "entries_share": 0.1259
+            "addresses_share": 0.1255,
+            "entries_share": 0.1255
           },
           {
             "country": "RU",
             "entries": 148,
             "addresses": 148,
-            "addresses_share": 0.1179,
-            "entries_share": 0.1179
+            "addresses_share": 0.1176,
+            "entries_share": 0.1176
           },
           {
             "country": "PK",
             "entries": 58,
             "addresses": 58,
-            "addresses_share": 0.0462,
-            "entries_share": 0.0462
+            "addresses_share": 0.0461,
+            "entries_share": 0.0461
           },
           {
             "country": "DE",
             "entries": 38,
             "addresses": 38,
-            "addresses_share": 0.0303,
-            "entries_share": 0.0303
+            "addresses_share": 0.0302,
+            "entries_share": 0.0302
           },
           {
             "country": "NL",
@@ -4122,18 +4123,18 @@
             "entries_share": 0.0151
           }
         ],
-        "matched_pct": 94.74,
+        "matched_pct": 94.76,
         "coverage": {
-          "top_asns_addresses": 0.5888,
-          "top_countries_addresses": 0.8303
+          "top_asns_addresses": 0.5902,
+          "top_countries_addresses": 0.83
         }
       }
     },
     "block_high_confidence_ipv6": {
       "file": "ipv6/block_high_confidence_ipv6.txt",
-      "entries": 1025,
-      "size_bytes": 31357,
-      "sha256": "e0feafc0b513b4a0ece96920fd90cf70012a6397d85c1e06cdc902c844c4a110",
+      "entries": 1019,
+      "size_bytes": 31136,
+      "sha256": "1cf1418153025908a120210107148646797ee71eb49f11b10f5cdc5789df1e00",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -4142,7 +4143,6 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
-        996,
         996,
         996,
         996,
@@ -4155,13 +4155,14 @@
         1025,
         1025,
         1025,
-        1025
+        1025,
+        1019
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 12,
-      "removed_entries": 12,
-      "delta_entries": 0,
+      "added_entries": 3,
+      "removed_entries": 9,
+      "delta_entries": -6,
       "enrichment": {
         "top_asns": [
           {
@@ -4170,23 +4171,15 @@
             "entries": 57,
             "addresses": 57,
             "addresses_share": 0.0,
-            "entries_share": 0.0556
+            "entries_share": 0.0559
           },
           {
             "asn": 55836,
             "org": "Reliance Jio Infocomm Limited",
-            "entries": 43,
-            "addresses": 43,
+            "entries": 41,
+            "addresses": 41,
             "addresses_share": 0.0,
-            "entries_share": 0.042
-          },
-          {
-            "asn": 25369,
-            "org": "Hydra Communications Ltd",
-            "entries": 38,
-            "addresses": 38,
-            "addresses_share": 0.0,
-            "entries_share": 0.0371
+            "entries_share": 0.0402
           },
           {
             "asn": 60729,
@@ -4194,23 +4187,31 @@
             "entries": 37,
             "addresses": 135,
             "addresses_share": 0.0,
-            "entries_share": 0.0361
+            "entries_share": 0.0363
+          },
+          {
+            "asn": 25369,
+            "org": "Hydra Communications Ltd",
+            "entries": 37,
+            "addresses": 37,
+            "addresses_share": 0.0,
+            "entries_share": 0.0363
           },
           {
             "asn": 24560,
             "org": "Bharti Airtel Limited",
-            "entries": 31,
-            "addresses": 31,
+            "entries": 33,
+            "addresses": 33,
             "addresses_share": 0.0,
-            "entries_share": 0.0302
+            "entries_share": 0.0324
           },
           {
             "asn": 13335,
             "org": "Cloudflare, Inc.",
-            "entries": 30,
-            "addresses": 30,
+            "entries": 29,
+            "addresses": 29,
             "addresses_share": 0.0,
-            "entries_share": 0.0293
+            "entries_share": 0.0285
           },
           {
             "asn": 401401,
@@ -4218,15 +4219,15 @@
             "entries": 26,
             "addresses": 118,
             "addresses_share": 0.0,
-            "entries_share": 0.0254
+            "entries_share": 0.0255
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 25,
-            "addresses": 25,
+            "entries": 23,
+            "addresses": 23,
             "addresses_share": 0.0,
-            "entries_share": 0.0244
+            "entries_share": 0.0226
           },
           {
             "asn": 197540,
@@ -4234,7 +4235,7 @@
             "entries": 22,
             "addresses": 22,
             "addresses_share": 0.0,
-            "entries_share": 0.0215
+            "entries_share": 0.0216
           },
           {
             "asn": 62744,
@@ -4242,82 +4243,82 @@
             "entries": 21,
             "addresses": 100,
             "addresses_share": 0.0,
-            "entries_share": 0.0205
+            "entries_share": 0.0206
           }
         ],
         "top_countries": [
           {
             "country": "US",
-            "entries": 247,
-            "addresses": 243256426645396838646852616753,
+            "entries": 248,
+            "addresses": 243256426645396838646852616754,
             "addresses_share": 0.0167,
-            "entries_share": 0.241
+            "entries_share": 0.2434
           },
           {
             "country": "DE",
             "entries": 138,
             "addresses": 2139162805736776344284036071634,
             "addresses_share": 0.1472,
-            "entries_share": 0.1346
+            "entries_share": 0.1354
           },
           {
             "country": "IN",
-            "entries": 113,
-            "addresses": 113,
+            "entries": 111,
+            "addresses": 111,
             "addresses_share": 0.0,
-            "entries_share": 0.1102
+            "entries_share": 0.1089
           },
           {
             "country": "NL",
             "entries": 85,
             "addresses": 1036181200324075197303235805260,
             "addresses_share": 0.0713,
-            "entries_share": 0.0829
+            "entries_share": 0.0834
           },
           {
             "country": "GB",
-            "entries": 38,
-            "addresses": 2540277139129992616676497031196,
+            "entries": 37,
+            "addresses": 2540277139129992616676497031195,
             "addresses_share": 0.1748,
-            "entries_share": 0.0371
+            "entries_share": 0.0363
           },
           {
             "country": "ID",
-            "entries": 32,
-            "addresses": 32,
+            "entries": 31,
+            "addresses": 31,
             "addresses_share": 0.0,
-            "entries_share": 0.0312
+            "entries_share": 0.0304
           },
           {
             "country": "SE",
             "entries": 25,
             "addresses": 30,
             "addresses_share": 0.0,
-            "entries_share": 0.0244
+            "entries_share": 0.0245
           },
           {
             "country": "FR",
             "entries": 24,
             "addresses": 4952969082961135728771203094,
             "addresses_share": 0.0003,
-            "entries_share": 0.0234
+            "entries_share": 0.0236
           },
           {
             "country": "CA",
             "entries": 20,
             "addresses": 20,
             "addresses_share": 0.0,
-            "entries_share": 0.0195
+            "entries_share": 0.0196
           },
           {
             "country": "PH",
-            "entries": 20,
-            "addresses": 20,
+            "entries": 19,
+            "addresses": 19,
             "addresses_share": 0.0,
-            "entries_share": 0.0195
+            "entries_share": 0.0186
           }
         ],
-        "matched_pct": 87.61,
+        "matched_pct": 87.54,
         "coverage": {
           "top_asns_addresses": 0.0,
           "top_countries_addresses": 0.4104
@@ -4326,9 +4327,9 @@
     },
     "block_perimeter_plus_scanners_ipv6": {
       "file": "ipv6/block_perimeter_plus_scanners_ipv6.txt",
-      "entries": 6379,
-      "size_bytes": 208628,
-      "sha256": "18b785aee1ce6db1207d79b2efb0268072e1f6683dcefab79d5c435490c9282d",
+      "entries": 6374,
+      "size_bytes": 208434,
+      "sha256": "316ecbb9ecf8d63dc5de8704e9791a147c336ac6730c5fc79795bc5e8e1d7a55",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -4337,7 +4338,6 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
-        6350,
         6350,
         6350,
         6350,
@@ -4350,13 +4350,14 @@
         6369,
         6369,
         6378,
-        6379
+        6379,
+        6374
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 12,
-      "removed_entries": 11,
-      "delta_entries": 1,
+      "added_entries": 3,
+      "removed_entries": 8,
+      "delta_entries": -5,
       "enrichment": {
         "top_asns": [
           {
@@ -4365,15 +4366,15 @@
             "entries": 2994,
             "addresses": 2994,
             "addresses_share": 0.0,
-            "entries_share": 0.4694
+            "entries_share": 0.4697
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 1188,
-            "addresses": 1188,
+            "entries": 1186,
+            "addresses": 1186,
             "addresses_share": 0.0,
-            "entries_share": 0.1862
+            "entries_share": 0.1861
           },
           {
             "asn": 16509,
@@ -4402,10 +4403,10 @@
           {
             "asn": 55836,
             "org": "Reliance Jio Infocomm Limited",
-            "entries": 43,
-            "addresses": 43,
+            "entries": 41,
+            "addresses": 41,
             "addresses_share": 0.0,
-            "entries_share": 0.0067
+            "entries_share": 0.0064
           },
           {
             "asn": 31898,
@@ -4443,17 +4444,17 @@
         "top_countries": [
           {
             "country": "US",
-            "entries": 3877,
-            "addresses": 243298758307484163620739223632,
+            "entries": 3878,
+            "addresses": 243298758307484163620739223633,
             "addresses_share": 0.0151,
-            "entries_share": 0.6078
+            "entries_share": 0.6084
           },
           {
             "country": "GB",
             "entries": 553,
             "addresses": 3174102443984920544368203399708,
             "addresses_share": 0.197,
-            "entries_share": 0.0867
+            "entries_share": 0.0868
           },
           {
             "country": "CA",
@@ -4467,21 +4468,21 @@
             "entries": 256,
             "addresses": 2456076669460466536230741344584,
             "addresses_share": 0.1524,
-            "entries_share": 0.0401
+            "entries_share": 0.0402
           },
           {
             "country": "IN",
-            "entries": 147,
-            "addresses": 4722366482869645213842,
+            "entries": 145,
+            "addresses": 4722366482869645213840,
             "addresses_share": 0.0,
-            "entries_share": 0.023
+            "entries_share": 0.0227
           },
           {
             "country": "AU",
             "entries": 140,
             "addresses": 237684492265159495650277064840,
             "addresses_share": 0.0147,
-            "entries_share": 0.0219
+            "entries_share": 0.022
           },
           {
             "country": "NL",
@@ -4498,18 +4499,18 @@
             "entries_share": 0.0122
           },
           {
-            "country": "BR",
-            "entries": 48,
-            "addresses": 4722366482869645213743,
-            "addresses_share": 0.0,
-            "entries_share": 0.0075
-          },
-          {
             "country": "SE",
             "entries": 48,
             "addresses": 53,
             "addresses_share": 0.0,
             "entries_share": 0.0075
+          },
+          {
+            "country": "BR",
+            "entries": 46,
+            "addresses": 4722366482869645213741,
+            "addresses_share": 0.0,
+            "entries_share": 0.0072
           }
         ],
         "matched_pct": 92.08,
@@ -4521,9 +4522,9 @@
     },
     "block_perimeter_plus_vpn_ipv6": {
       "file": "ipv6/block_perimeter_plus_vpn_ipv6.txt",
-      "entries": 3188,
-      "size_bytes": 92606,
-      "sha256": "eb1153b1fb59d7cdb9e07a6ab98638a1b2ffb2ad9a0978b5eaf63f8bd6cd8148",
+      "entries": 3229,
+      "size_bytes": 93703,
+      "sha256": "07f70f486a5ccefec17eb4f2e55b3332b22a33a6c19b10c3d8d939abed1e7000",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -4532,7 +4533,6 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
-        2805,
         2805,
         2805,
         2805,
@@ -4545,30 +4545,31 @@
         2839,
         2839,
         2840,
-        3188
+        3188,
+        3229
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 360,
-      "removed_entries": 12,
-      "delta_entries": 348,
+      "added_entries": 122,
+      "removed_entries": 81,
+      "delta_entries": 41,
       "enrichment": {
         "top_asns": [
+          {
+            "asn": 60068,
+            "org": "Datacamp Limited",
+            "entries": 306,
+            "addresses": 306,
+            "addresses_share": 0.0,
+            "entries_share": 0.0948
+          },
           {
             "asn": 49453,
             "org": "Global Layer B.V.",
             "entries": 288,
             "addresses": 288,
             "addresses_share": 0.0,
-            "entries_share": 0.0903
-          },
-          {
-            "asn": 60068,
-            "org": "Datacamp Limited",
-            "entries": 287,
-            "addresses": 287,
-            "addresses_share": 0.0,
-            "entries_share": 0.09
+            "entries_share": 0.0892
           },
           {
             "asn": 11878,
@@ -4576,7 +4577,7 @@
             "entries": 252,
             "addresses": 252,
             "addresses_share": 0.0,
-            "entries_share": 0.079
+            "entries_share": 0.078
           },
           {
             "asn": 9009,
@@ -4584,7 +4585,7 @@
             "entries": 175,
             "addresses": 2773846443182817431746429059072,
             "addresses_share": 0.0341,
-            "entries_share": 0.0549
+            "entries_share": 0.0542
           },
           {
             "asn": 212238,
@@ -4592,7 +4593,7 @@
             "entries": 134,
             "addresses": 17972512622262359230577811390464,
             "addresses_share": 0.2208,
-            "entries_share": 0.042
+            "entries_share": 0.0415
           },
           {
             "asn": 39351,
@@ -4600,7 +4601,7 @@
             "entries": 66,
             "addresses": 66,
             "addresses_share": 0.0,
-            "entries_share": 0.0207
+            "entries_share": 0.0204
           },
           {
             "asn": 62744,
@@ -4608,7 +4609,7 @@
             "entries": 65,
             "addresses": 144,
             "addresses_share": 0.0,
-            "entries_share": 0.0204
+            "entries_share": 0.0201
           },
           {
             "asn": 36352,
@@ -4616,7 +4617,7 @@
             "entries": 57,
             "addresses": 57,
             "addresses_share": 0.0,
-            "entries_share": 0.0179
+            "entries_share": 0.0177
           },
           {
             "asn": 49981,
@@ -4624,101 +4625,101 @@
             "entries": 51,
             "addresses": 51,
             "addresses_share": 0.0,
-            "entries_share": 0.016
+            "entries_share": 0.0158
           },
           {
-            "asn": 55836,
-            "org": "Reliance Jio Infocomm Limited",
-            "entries": 43,
-            "addresses": 43,
+            "asn": 21859,
+            "org": "Zenlayer Inc",
+            "entries": 41,
+            "addresses": 41,
             "addresses_share": 0.0,
-            "entries_share": 0.0135
+            "entries_share": 0.0127
           }
         ],
         "top_countries": [
           {
             "country": "US",
-            "entries": 1049,
-            "addresses": 51291520081752556730099251020649,
+            "entries": 1058,
+            "addresses": 51291520081752556730099251020658,
             "addresses_share": 0.63,
-            "entries_share": 0.329
+            "entries_share": 0.3277
           },
           {
             "country": "NL",
-            "entries": 530,
-            "addresses": 1836652088968788071268134945270,
+            "entries": 531,
+            "addresses": 1836652088968788071268134945271,
             "addresses_share": 0.0226,
-            "entries_share": 0.1662
+            "entries_share": 0.1644
           },
           {
             "country": "CA",
-            "entries": 192,
-            "addresses": 81097161831388554297639698610,
+            "entries": 194,
+            "addresses": 81097161831388554297639698612,
             "addresses_share": 0.001,
-            "entries_share": 0.0602
+            "entries_share": 0.0601
           },
           {
             "country": "DE",
-            "entries": 187,
-            "addresses": 3567861667950788185918397218982,
+            "entries": 188,
+            "addresses": 3567861667950788185918397218983,
             "addresses_share": 0.0438,
-            "entries_share": 0.0587
+            "entries_share": 0.0582
           },
           {
             "country": "IN",
-            "entries": 124,
-            "addresses": 26596368031521841843535991,
+            "entries": 122,
+            "addresses": 26596368031521841843535989,
             "addresses_share": 0.0,
-            "entries_share": 0.0389
+            "entries_share": 0.0378
           },
           {
             "country": "GB",
-            "entries": 89,
-            "addresses": 5556779172825858416369949737006,
+            "entries": 92,
+            "addresses": 5556779172825858416369949737009,
             "addresses_share": 0.0683,
-            "entries_share": 0.0279
+            "entries_share": 0.0285
           },
           {
             "country": "SE",
             "entries": 87,
             "addresses": 871521876915103859820730515545,
             "addresses_share": 0.0107,
-            "entries_share": 0.0273
+            "entries_share": 0.0269
           },
           {
             "country": "FR",
             "entries": 54,
             "addresses": 322613944222359941562090127397,
             "addresses_share": 0.004,
-            "entries_share": 0.0169
+            "entries_share": 0.0167
           },
           {
             "country": "CH",
-            "entries": 39,
-            "addresses": 634213365302210996713432285217,
+            "entries": 41,
+            "addresses": 634213365302210996713432285219,
             "addresses_share": 0.0078,
-            "entries_share": 0.0122
+            "entries_share": 0.0127
           },
           {
-            "country": "ID",
+            "country": "AU",
             "entries": 39,
-            "addresses": 14507109835375550096474147,
-            "addresses_share": 0.0,
-            "entries_share": 0.0122
+            "addresses": 237995181478433972478531338274,
+            "addresses_share": 0.0029,
+            "entries_share": 0.0121
           }
         ],
-        "matched_pct": 78.73,
+        "matched_pct": 78.85,
         "coverage": {
           "top_asns_addresses": 0.2548,
-          "top_countries_addresses": 0.7881
+          "top_countries_addresses": 0.7911
         }
       }
     },
     "block_strict_perimeter_ipv6": {
       "file": "ipv6/block_strict_perimeter_ipv6.txt",
-      "entries": 2274,
-      "size_bytes": 62853,
-      "sha256": "4595d2d193ddeb0eef88a7c78800e28cadc36c5bc1b676d4da9fd1428e045e39",
+      "entries": 2272,
+      "size_bytes": 62735,
+      "sha256": "e3c48c5c7b46b6bda0495fe91c996ce9c817cd5e8e10876c738a6936ab81bfde",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -4736,30 +4737,31 @@
         2167,
         2170,
         2263,
-        2274
+        2274,
+        2272
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 23,
-      "removed_entries": 12,
-      "delta_entries": 11,
+      "added_entries": 7,
+      "removed_entries": 9,
+      "delta_entries": -2,
       "enrichment": {
         "top_asns": [
           {
             "asn": 24560,
             "org": "Bharti Airtel Limited",
-            "entries": 207,
-            "addresses": 207,
+            "entries": 210,
+            "addresses": 210,
             "addresses_share": 0.0,
-            "entries_share": 0.091
+            "entries_share": 0.0924
           },
           {
             "asn": 13335,
             "org": "Cloudflare, Inc.",
-            "entries": 178,
-            "addresses": 178,
+            "entries": 179,
+            "addresses": 179,
             "addresses_share": 0.0,
-            "entries_share": 0.0783
+            "entries_share": 0.0788
           },
           {
             "asn": 35048,
@@ -4772,10 +4774,10 @@
           {
             "asn": 55836,
             "org": "Reliance Jio Infocomm Limited",
-            "entries": 118,
-            "addresses": 118,
+            "entries": 117,
+            "addresses": 117,
             "addresses_share": 0.0,
-            "entries_share": 0.0519
+            "entries_share": 0.0515
           },
           {
             "asn": 36352,
@@ -4812,10 +4814,10 @@
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 38,
-            "addresses": 38,
+            "entries": 37,
+            "addresses": 37,
             "addresses_share": 0.0,
-            "entries_share": 0.0167
+            "entries_share": 0.0163
           },
           {
             "asn": 45609,
@@ -4832,28 +4834,28 @@
             "entries": 492,
             "addresses": 492,
             "addresses_share": 0.0,
-            "entries_share": 0.2164
+            "entries_share": 0.2165
           },
           {
             "country": "US",
-            "entries": 419,
-            "addresses": 243256426645396838646852616925,
+            "entries": 421,
+            "addresses": 243256426645396838646852616927,
             "addresses_share": 0.0167,
-            "entries_share": 0.1843
+            "entries_share": 0.1853
           },
           {
             "country": "DE",
             "entries": 174,
             "addresses": 2139162805736776344284036071671,
             "addresses_share": 0.1472,
-            "entries_share": 0.0765
+            "entries_share": 0.0766
           },
           {
             "country": "VN",
             "entries": 159,
             "addresses": 1208925819614629174706334,
             "addresses_share": 0.0,
-            "entries_share": 0.0699
+            "entries_share": 0.07
           },
           {
             "country": "RU",
@@ -4867,7 +4869,7 @@
             "entries": 109,
             "addresses": 1036181200324075197303235805284,
             "addresses_share": 0.0713,
-            "entries_share": 0.0479
+            "entries_share": 0.048
           },
           {
             "country": "PK",
@@ -4878,10 +4880,10 @@
           },
           {
             "country": "GB",
-            "entries": 61,
-            "addresses": 2540277139129992616676497031219,
+            "entries": 60,
+            "addresses": 2540277139129992616676497031218,
             "addresses_share": 0.1748,
-            "entries_share": 0.0268
+            "entries_share": 0.0264
           },
           {
             "country": "FR",
@@ -4892,10 +4894,10 @@
           },
           {
             "country": "ID",
-            "entries": 43,
-            "addresses": 43,
+            "entries": 42,
+            "addresses": 42,
             "addresses_share": 0.0,
-            "entries_share": 0.0189
+            "entries_share": 0.0185
           }
         ],
         "matched_pct": 91.51,
@@ -4909,7 +4911,7 @@
       "file": "ipv6/challenge_tag_all_ipv6.txt",
       "entries": 23916,
       "size_bytes": 507160,
-      "sha256": "a28abad0dc2b3b580249094f1a935b559d473f6791e4d5ac81bf3a561b850d88",
+      "sha256": "cfaa43f638ee0831d8b8e97cd4bb48dc90e3d9855f5a12fc9a0abf8eaffc6e63",
       "broadest_cidr": "/24",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -4921,7 +4923,6 @@
         23999,
         23999,
         23999,
-        23999,
         24188,
         24188,
         24188,
@@ -4931,13 +4932,14 @@
         23907,
         23907,
         23907,
+        23916,
         23916
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 9,
-      "removed_entries": 0,
-      "delta_entries": 9,
+      "added_entries": 4,
+      "removed_entries": 4,
+      "delta_entries": 0,
       "enrichment": {
         "top_asns": [
           {
@@ -5116,13 +5118,13 @@
         3880,
         3880,
         3880,
-        3880,
         3881,
         3881,
         3881,
         4217,
         4217,
         3881,
+        4217,
         4217,
         4217,
         4217,
@@ -5297,9 +5299,9 @@
     },
     "dc_tier2_medium_questionable_ipv6": {
       "file": "ipv6/dc_tier2_medium_questionable_ipv6.txt",
-      "entries": 104214,
-      "size_bytes": 2973350,
-      "sha256": "e6f5c635cd9b76cc3c5022977cbfee2ba832942638f798cd173cfa68555e2238",
+      "entries": 106454,
+      "size_bytes": 3041428,
+      "sha256": "d90ffe845c9c56fe20505353df23719d87cc7790134ded113cabea0529980243",
       "broadest_cidr": "/24",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -5314,29 +5316,29 @@
         148023,
         148023,
         148023,
-        148023,
         79955,
         79955,
         148023,
         79955,
         79955,
         79954,
-        104214
+        104214,
+        106454
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 24384,
-      "removed_entries": 124,
-      "delta_entries": 24260,
+      "added_entries": 5770,
+      "removed_entries": 3530,
+      "delta_entries": 2240,
       "enrichment": {
         "top_asns": [
           {
             "asn": 60068,
             "org": "Datacamp Limited",
-            "entries": 20739,
-            "addresses": 23525696449700683739782184674,
+            "entries": 21652,
+            "addresses": 23525696449700683739782184655,
             "addresses_share": 0.0,
-            "entries_share": 0.199
+            "entries_share": 0.2034
           },
           {
             "asn": 49453,
@@ -5344,7 +5346,7 @@
             "entries": 17910,
             "addresses": 37476700408053504415891168,
             "addresses_share": 0.0,
-            "entries_share": 0.1719
+            "entries_share": 0.1682
           },
           {
             "asn": 11878,
@@ -5352,7 +5354,7 @@
             "entries": 16344,
             "addresses": 89135309606006223680261062404,
             "addresses_share": 0.0002,
-            "entries_share": 0.1568
+            "entries_share": 0.1535
           },
           {
             "asn": 16509,
@@ -5360,7 +5362,7 @@
             "entries": 8499,
             "addresses": 76091405157521936237336312414195,
             "addresses_share": 0.146,
-            "entries_share": 0.0816
+            "entries_share": 0.0798
           },
           {
             "asn": 8075,
@@ -5368,7 +5370,7 @@
             "entries": 3413,
             "addresses": 11017213975781533265872472244256,
             "addresses_share": 0.0211,
-            "entries_share": 0.0327
+            "entries_share": 0.0321
           },
           {
             "asn": 49981,
@@ -5376,15 +5378,15 @@
             "entries": 3332,
             "addresses": 2140091260766240379490210414541,
             "addresses_share": 0.0041,
-            "entries_share": 0.032
+            "entries_share": 0.0313
           },
           {
             "asn": 21859,
             "org": "Zenlayer Inc",
-            "entries": 2105,
-            "addresses": 6558726011790086544703856050147,
+            "entries": 2678,
+            "addresses": 6558726011790086544703856050135,
             "addresses_share": 0.0126,
-            "entries_share": 0.0202
+            "entries_share": 0.0252
           },
           {
             "asn": 39351,
@@ -5392,15 +5394,15 @@
             "entries": 1938,
             "addresses": 79249923179017400918688661438,
             "addresses_share": 0.0002,
-            "entries_share": 0.0186
+            "entries_share": 0.0182
           },
           {
             "asn": 24940,
             "org": "Hetzner Online GmbH",
-            "entries": 1859,
-            "addresses": 1426069448556350023179375214568,
+            "entries": 1911,
+            "addresses": 1426069448556350023179375214567,
             "addresses_share": 0.0027,
-            "entries_share": 0.0178
+            "entries_share": 0.018
           },
           {
             "asn": 51430,
@@ -5408,82 +5410,82 @@
             "entries": 1694,
             "addresses": 238001226107532045624404869097,
             "addresses_share": 0.0005,
-            "entries_share": 0.0163
+            "entries_share": 0.0159
           }
         ],
         "top_countries": [
           {
             "country": "US",
-            "entries": 37613,
-            "addresses": 176229137343694578411458762112746,
+            "entries": 38001,
+            "addresses": 176228827858684757066390037331682,
             "addresses_share": 0.3382,
-            "entries_share": 0.3609
+            "entries_share": 0.357
           },
           {
             "country": "NL",
-            "entries": 25961,
-            "addresses": 65134520867014921744791797497454,
+            "entries": 26010,
+            "addresses": 65134520867014921744791797497453,
             "addresses_share": 0.125,
-            "entries_share": 0.2491
+            "entries_share": 0.2443
           },
           {
             "country": "CA",
-            "entries": 10514,
-            "addresses": 5653441813373556802101669003106,
+            "entries": 10601,
+            "addresses": 5653441813373556802101669003104,
             "addresses_share": 0.0108,
-            "entries_share": 0.1009
+            "entries_share": 0.0996
           },
           {
             "country": "DE",
-            "entries": 3016,
-            "addresses": 55246362467513712063693570703401,
+            "entries": 3069,
+            "addresses": 55246981569759616274181086249000,
             "addresses_share": 0.106,
-            "entries_share": 0.0289
+            "entries_share": 0.0288
           },
           {
             "country": "SE",
             "entries": 2440,
             "addresses": 10113152861411182861926338133965,
             "addresses_share": 0.0194,
-            "entries_share": 0.0234
+            "entries_share": 0.0229
           },
           {
             "country": "AU",
-            "entries": 2223,
-            "addresses": 2966516592110039640258069397476,
+            "entries": 2366,
+            "addresses": 2966516592110039640258069397473,
             "addresses_share": 0.0057,
-            "entries_share": 0.0213
+            "entries_share": 0.0222
           },
           {
             "country": "IE",
-            "entries": 2101,
+            "entries": 2099,
             "addresses": 9837306579942863310134605512702,
             "addresses_share": 0.0189,
-            "entries_share": 0.0202
+            "entries_share": 0.0197
+          },
+          {
+            "country": "CH",
+            "entries": 1915,
+            "addresses": 5073904279557740061920229064677,
+            "addresses_share": 0.0097,
+            "entries_share": 0.018
           },
           {
             "country": "JP",
             "entries": 1869,
             "addresses": 5208632677422071923312355704811,
             "addresses_share": 0.01,
-            "entries_share": 0.0179
-          },
-          {
-            "country": "CH",
-            "entries": 1816,
-            "addresses": 5073904279557740061920229064679,
-            "addresses_share": 0.0097,
-            "entries_share": 0.0174
+            "entries_share": 0.0176
           },
           {
             "country": "GB",
-            "entries": 1221,
-            "addresses": 36174369385525620645873282187251,
+            "entries": 1411,
+            "addresses": 36174059900515799300804557406191,
             "addresses_share": 0.0694,
-            "entries_share": 0.0117
+            "entries_share": 0.0133
           }
         ],
-        "matched_pct": 90.02,
+        "matched_pct": 90.0,
         "coverage": {
           "top_asns_addresses": 0.1874,
           "top_countries_addresses": 0.7132
@@ -6210,9 +6212,9 @@
     },
     "malware_threats_ipv6": {
       "file": "ipv6/malware_threats_ipv6.txt",
-      "entries": 396,
-      "size_bytes": 14796,
-      "sha256": "3e358c456438d4adef1bfee661c50aa5e66060a1df499ddde3d45328abf5cf7b",
+      "entries": 390,
+      "size_bytes": 14575,
+      "sha256": "055df3563bf9221e103532386b40bceff9149bbd8a9ef26f783253fa7779a88b",
       "broadest_cidr": "/128",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -6221,7 +6223,6 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
-        365,
         365,
         365,
         365,
@@ -6234,172 +6235,173 @@
         393,
         393,
         396,
-        396
+        396,
+        390
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 12,
-      "removed_entries": 12,
-      "delta_entries": 0,
+      "added_entries": 3,
+      "removed_entries": 9,
+      "delta_entries": -6,
       "enrichment": {
         "top_asns": [
           {
             "asn": 55836,
             "org": "Reliance Jio Infocomm Limited",
-            "entries": 43,
-            "addresses": 43,
-            "addresses_share": 0.1086,
-            "entries_share": 0.1086
+            "entries": 41,
+            "addresses": 41,
+            "addresses_share": 0.1051,
+            "entries_share": 0.1051
           },
           {
             "asn": 25369,
             "org": "Hydra Communications Ltd",
-            "entries": 38,
-            "addresses": 38,
-            "addresses_share": 0.096,
-            "entries_share": 0.096
+            "entries": 37,
+            "addresses": 37,
+            "addresses_share": 0.0949,
+            "entries_share": 0.0949
           },
           {
             "asn": 24560,
             "org": "Bharti Airtel Limited",
-            "entries": 31,
-            "addresses": 31,
-            "addresses_share": 0.0783,
-            "entries_share": 0.0783
+            "entries": 33,
+            "addresses": 33,
+            "addresses_share": 0.0846,
+            "entries_share": 0.0846
           },
           {
             "asn": 13335,
             "org": "Cloudflare, Inc.",
-            "entries": 30,
-            "addresses": 30,
-            "addresses_share": 0.0758,
-            "entries_share": 0.0758
+            "entries": 29,
+            "addresses": 29,
+            "addresses_share": 0.0744,
+            "entries_share": 0.0744
           },
           {
             "asn": 14593,
             "org": "Space Exploration Technologies Corporation",
             "entries": 18,
             "addresses": 18,
-            "addresses_share": 0.0455,
-            "entries_share": 0.0455
+            "addresses_share": 0.0462,
+            "entries_share": 0.0462
           },
           {
             "asn": 14061,
             "org": "DigitalOcean, LLC",
             "entries": 14,
             "addresses": 14,
-            "addresses_share": 0.0354,
-            "entries_share": 0.0354
+            "addresses_share": 0.0359,
+            "entries_share": 0.0359
           },
           {
             "asn": 63949,
             "org": "Akamai Technologies, Inc.",
-            "entries": 14,
-            "addresses": 14,
-            "addresses_share": 0.0354,
-            "entries_share": 0.0354
-          },
-          {
-            "asn": 7713,
-            "org": "Telekomunikasi Indonesia (PT)",
-            "entries": 11,
-            "addresses": 11,
-            "addresses_share": 0.0278,
-            "entries_share": 0.0278
+            "entries": 12,
+            "addresses": 12,
+            "addresses_share": 0.0308,
+            "entries_share": 0.0308
           },
           {
             "asn": 63859,
             "org": "PT. Eka Mas Republik",
             "entries": 11,
             "addresses": 11,
-            "addresses_share": 0.0278,
-            "entries_share": 0.0278
+            "addresses_share": 0.0282,
+            "entries_share": 0.0282
           },
           {
             "asn": 3320,
             "org": "Deutsche Telekom AG",
             "entries": 10,
             "addresses": 10,
-            "addresses_share": 0.0253,
-            "entries_share": 0.0253
+            "addresses_share": 0.0256,
+            "entries_share": 0.0256
+          },
+          {
+            "asn": 7713,
+            "org": "Telekomunikasi Indonesia (PT)",
+            "entries": 10,
+            "addresses": 10,
+            "addresses_share": 0.0256,
+            "entries_share": 0.0256
           }
         ],
         "top_countries": [
           {
             "country": "IN",
-            "entries": 113,
-            "addresses": 113,
-            "addresses_share": 0.2854,
-            "entries_share": 0.2854
+            "entries": 111,
+            "addresses": 111,
+            "addresses_share": 0.2846,
+            "entries_share": 0.2846
           },
           {
             "country": "US",
-            "entries": 46,
-            "addresses": 46,
-            "addresses_share": 0.1162,
-            "entries_share": 0.1162
-          },
-          {
-            "country": "ID",
-            "entries": 32,
-            "addresses": 32,
-            "addresses_share": 0.0808,
-            "entries_share": 0.0808
+            "entries": 47,
+            "addresses": 47,
+            "addresses_share": 0.1205,
+            "entries_share": 0.1205
           },
           {
             "country": "DE",
             "entries": 31,
             "addresses": 31,
-            "addresses_share": 0.0783,
-            "entries_share": 0.0783
+            "addresses_share": 0.0795,
+            "entries_share": 0.0795
+          },
+          {
+            "country": "ID",
+            "entries": 31,
+            "addresses": 31,
+            "addresses_share": 0.0795,
+            "entries_share": 0.0795
           },
           {
             "country": "NL",
             "entries": 25,
             "addresses": 25,
-            "addresses_share": 0.0631,
-            "entries_share": 0.0631
+            "addresses_share": 0.0641,
+            "entries_share": 0.0641
           },
           {
             "country": "PH",
-            "entries": 20,
-            "addresses": 20,
-            "addresses_share": 0.0505,
-            "entries_share": 0.0505
+            "entries": 19,
+            "addresses": 19,
+            "addresses_share": 0.0487,
+            "entries_share": 0.0487
           },
           {
             "country": "GB",
-            "entries": 18,
-            "addresses": 18,
-            "addresses_share": 0.0455,
-            "entries_share": 0.0455
+            "entries": 17,
+            "addresses": 17,
+            "addresses_share": 0.0436,
+            "entries_share": 0.0436
           },
           {
             "country": "RS",
             "entries": 16,
             "addresses": 16,
-            "addresses_share": 0.0404,
-            "entries_share": 0.0404
+            "addresses_share": 0.041,
+            "entries_share": 0.041
           },
           {
             "country": "BR",
-            "entries": 13,
-            "addresses": 13,
-            "addresses_share": 0.0328,
-            "entries_share": 0.0328
+            "entries": 11,
+            "addresses": 11,
+            "addresses_share": 0.0282,
+            "entries_share": 0.0282
           },
           {
             "country": "FR",
             "entries": 10,
             "addresses": 10,
-            "addresses_share": 0.0253,
-            "entries_share": 0.0253
+            "addresses_share": 0.0256,
+            "entries_share": 0.0256
           }
         ],
-        "matched_pct": 94.19,
+        "matched_pct": 94.1,
         "coverage": {
-          "top_asns_addresses": 0.5556,
-          "top_countries_addresses": 0.8182
+          "top_asns_addresses": 0.5513,
+          "top_countries_addresses": 0.8154
         }
       }
     },
@@ -6419,7 +6421,6 @@
         551,
         551,
         551,
-        551,
         552,
         551,
         551,
@@ -6428,6 +6429,7 @@
         553,
         552,
         552,
+        549,
         549,
         549
       ],
@@ -6600,9 +6602,9 @@
     },
     "ultimate_vpn_ipv6": {
       "file": "ipv6/ultimate_vpn_ipv6.txt",
-      "entries": 3015,
-      "size_bytes": 81609,
-      "sha256": "d3369442bb45a679dc3d5792ab854cc93dc8a57ff225460c068fc167916094b8",
+      "entries": 3062,
+      "size_bytes": 82927,
+      "sha256": "e9152b5550ac1e944d2846957f79a6e0ad500be82252de4e4a881a204d13ee87",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -6622,15 +6624,15 @@
         2744,
         2744,
         2744,
-        2744,
         2667,
-        3015
+        3015,
+        3062
       ],
-      "updated_utc": "2026-12-19 12:59 UTC",
+      "updated_utc": "2026-12-19 13:40 UTC",
       "status": "ok",
-      "added_entries": 348,
-      "removed_entries": 0,
-      "delta_entries": 348,
+      "added_entries": 119,
+      "removed_entries": 72,
+      "delta_entries": 47,
       "enrichment": {
         "top_asns": [
           {
@@ -6639,7 +6641,7 @@
             "entries": 492,
             "addresses": 2773846443182817431746429059068,
             "addresses_share": 0.0413,
-            "entries_share": 0.1632
+            "entries_share": 0.1607
           },
           {
             "asn": 60729,
@@ -6647,7 +6649,15 @@
             "entries": 363,
             "addresses": 315529638919418214598311801,
             "addresses_share": 0.0,
-            "entries_share": 0.1204
+            "entries_share": 0.1185
+          },
+          {
+            "asn": 60068,
+            "org": "Datacamp Limited",
+            "entries": 305,
+            "addresses": 305,
+            "addresses_share": 0.0,
+            "entries_share": 0.0996
           },
           {
             "asn": 49453,
@@ -6655,15 +6665,7 @@
             "entries": 288,
             "addresses": 288,
             "addresses_share": 0.0,
-            "entries_share": 0.0955
-          },
-          {
-            "asn": 60068,
-            "org": "Datacamp Limited",
-            "entries": 286,
-            "addresses": 286,
-            "addresses_share": 0.0,
-            "entries_share": 0.0949
+            "entries_share": 0.0941
           },
           {
             "asn": 11878,
@@ -6671,7 +6673,7 @@
             "entries": 252,
             "addresses": 252,
             "addresses_share": 0.0,
-            "entries_share": 0.0836
+            "entries_share": 0.0823
           },
           {
             "asn": 212238,
@@ -6679,7 +6681,7 @@
             "entries": 135,
             "addresses": 18130968947290887905764899291136,
             "addresses_share": 0.2698,
-            "entries_share": 0.0448
+            "entries_share": 0.0441
           },
           {
             "asn": 401401,
@@ -6687,7 +6689,7 @@
             "entries": 106,
             "addresses": 1208925819614629174706058,
             "addresses_share": 0.0,
-            "entries_share": 0.0352
+            "entries_share": 0.0346
           },
           {
             "asn": 39351,
@@ -6695,7 +6697,7 @@
             "entries": 66,
             "addresses": 66,
             "addresses_share": 0.0,
-            "entries_share": 0.0219
+            "entries_share": 0.0216
           },
           {
             "asn": 49981,
@@ -6703,7 +6705,7 @@
             "entries": 51,
             "addresses": 51,
             "addresses_share": 0.0,
-            "entries_share": 0.0169
+            "entries_share": 0.0167
           },
           {
             "asn": 62744,
@@ -6711,82 +6713,82 @@
             "entries": 44,
             "addresses": 44,
             "addresses_share": 0.0,
-            "entries_share": 0.0146
+            "entries_share": 0.0144
           }
         ],
         "top_countries": [
           {
             "country": "US",
-            "entries": 1057,
-            "addresses": 51365480954470760128378600161592,
+            "entries": 1065,
+            "addresses": 51365480954470760128378600161600,
             "addresses_share": 0.7644,
-            "entries_share": 0.3506
+            "entries_share": 0.3478
           },
           {
             "country": "NL",
-            "entries": 445,
-            "addresses": 800468470793073644706549727658,
+            "entries": 446,
+            "addresses": 800468470793073644706549727659,
             "addresses_share": 0.0119,
-            "entries_share": 0.1476
+            "entries_share": 0.1457
           },
           {
             "country": "DE",
-            "entries": 405,
-            "addresses": 1428394212907468955082335190996,
+            "entries": 406,
+            "addresses": 1428394212907468955082335190997,
             "addresses_share": 0.0213,
-            "entries_share": 0.1343
+            "entries_share": 0.1326
           },
           {
             "country": "GB",
-            "entries": 212,
-            "addresses": 3016504451547505028951802118162,
+            "entries": 216,
+            "addresses": 3016504451547505028951802118166,
             "addresses_share": 0.0449,
-            "entries_share": 0.0703
+            "entries_share": 0.0705
           },
           {
             "country": "CA",
-            "entries": 172,
-            "addresses": 81097161831388554297639698590,
+            "entries": 174,
+            "addresses": 81097161831388554297639698592,
             "addresses_share": 0.0012,
-            "entries_share": 0.057
+            "entries_share": 0.0568
           },
           {
             "country": "SG",
-            "entries": 96,
-            "addresses": 20131032748222805017207242757,
+            "entries": 97,
+            "addresses": 20131032748222805017207242758,
             "addresses_share": 0.0003,
-            "entries_share": 0.0318
+            "entries_share": 0.0317
           },
           {
             "country": "SE",
             "entries": 62,
             "addresses": 871521876915103859820730515515,
             "addresses_share": 0.013,
-            "entries_share": 0.0206
-          },
-          {
-            "country": "CH",
-            "entries": 31,
-            "addresses": 634213365302210996713432285209,
-            "addresses_share": 0.0094,
-            "entries_share": 0.0103
+            "entries_share": 0.0202
           },
           {
             "country": "AU",
-            "entries": 31,
-            "addresses": 310693935640959697899487261,
+            "entries": 34,
+            "addresses": 310693935640959697899487264,
             "addresses_share": 0.0,
-            "entries_share": 0.0103
+            "entries_share": 0.0111
+          },
+          {
+            "country": "CH",
+            "entries": 33,
+            "addresses": 634213365302210996713432285211,
+            "addresses_share": 0.0094,
+            "entries_share": 0.0108
           },
           {
             "country": "FR",
             "entries": 30,
             "addresses": 317660975139398805833318924303,
             "addresses_share": 0.0047,
-            "entries_share": 0.01
+            "entries_share": 0.0098
           }
         ],
-        "matched_pct": 81.66,
+        "matched_pct": 81.78,
         "coverage": {
           "top_asns_addresses": 0.3111,
           "top_countries_addresses": 0.8711,
@@ -6798,35 +6800,35 @@
             "entries": 996,
             "addresses": 1004,
             "addresses_share": 0.0,
-            "entries_share": 0.3303
+            "entries_share": 0.3253
           },
           {
             "provider": "Mullvad",
             "entries": 566,
             "addresses": 566,
             "addresses_share": 0.0,
-            "entries_share": 0.1877
+            "entries_share": 0.1848
           },
           {
             "provider": "ProtonVPN",
             "entries": 314,
             "addresses": 314,
             "addresses_share": 0.0,
-            "entries_share": 0.1041
+            "entries_share": 0.1025
           },
           {
             "provider": "Hide.me",
-            "entries": 135,
-            "addresses": 135,
+            "entries": 183,
+            "addresses": 183,
             "addresses_share": 0.0,
-            "entries_share": 0.0448
+            "entries_share": 0.0598
           },
           {
             "provider": "Xeovo",
             "entries": 19,
             "addresses": 19,
             "addresses_share": 0.0,
-            "entries_share": 0.0063
+            "entries_share": 0.0062
           },
           {
             "provider": "FrootVPN",
@@ -6940,8 +6942,8 @@
     {
       "a": "residential_proxies_ipv4",
       "b": "ultimate_vpn_ipv4",
-      "overlap_ips": 0,
-      "passed": true
+      "overlap_ips": 1,
+      "passed": false
     },
     {
       "a": "residential_proxies_ipv4",
@@ -7020,26 +7022,26 @@
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_high_confidence_ipv4",
-      "overlapping_entries": 3220,
-      "overlapping_ips": 3688
+      "overlapping_entries": 3217,
+      "overlapping_ips": 3684
     },
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_strict_perimeter_ipv4",
-      "overlapping_entries": 3220,
-      "overlapping_ips": 3688
+      "overlapping_entries": 3217,
+      "overlapping_ips": 3684
     },
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_perimeter_plus_vpn_ipv4",
-      "overlapping_entries": 3220,
-      "overlapping_ips": 3688
+      "overlapping_entries": 3217,
+      "overlapping_ips": 3684
     },
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_perimeter_plus_scanners_ipv4",
-      "overlapping_entries": 11550,
-      "overlapping_ips": 21527
+      "overlapping_entries": 11549,
+      "overlapping_ips": 21526
     },
     {
       "allow": "allow_trusted_all_ipv4",
@@ -7050,8 +7052,8 @@
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "malware_threats_ipv4",
-      "overlapping_entries": 3220,
-      "overlapping_ips": 3688
+      "overlapping_entries": 3217,
+      "overlapping_ips": 3684
     },
     {
       "allow": "allow_trusted_all_ipv4",
@@ -8463,19 +8465,19 @@
           ]
         },
         "Surfshark": {
-          "hits": 7,
+          "hits": 6,
           "resolved": 8,
-          "recall_pct": 87.5,
+          "recall_pct": 75.0,
           "probes": [
             {
               "host": "ca-mon.prod.surfshark.com",
               "ips": [
                 {
-                  "ip": "109.204.65.29",
+                  "ip": "62.93.167.76",
                   "hit": true
                 },
                 {
-                  "ip": "62.93.167.110",
+                  "ip": "62.93.167.78",
                   "hit": true
                 }
               ]
@@ -8484,11 +8486,11 @@
               "host": "de-ber.prod.surfshark.com",
               "ips": [
                 {
-                  "ip": "217.138.216.211",
+                  "ip": "217.138.216.213",
                   "hit": true
                 },
                 {
-                  "ip": "86.38.98.58",
+                  "ip": "217.138.216.67",
                   "hit": true
                 }
               ]
@@ -8515,12 +8517,12 @@
               "host": "se-sto.prod.surfshark.com",
               "ips": [
                 {
-                  "ip": "185.76.9.46",
+                  "ip": "195.181.166.245",
                   "hit": false
                 },
                 {
-                  "ip": "84.17.36.52",
-                  "hit": true
+                  "ip": "195.181.166.247",
+                  "hit": false
                 }
               ]
             }
@@ -8587,19 +8589,15 @@
               "host": "87-1-ca.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "107.182.122.21",
+                  "ip": "107.182.122.57",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.122.3",
+                  "ip": "107.182.122.61",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.122.40",
-                  "hit": true
-                },
-                {
-                  "ip": "107.182.122.65",
+                  "ip": "107.182.122.69",
                   "hit": true
                 },
                 {
@@ -8607,23 +8605,27 @@
                   "hit": true
                 },
                 {
-                  "ip": "147.90.195.10",
+                  "ip": "107.182.122.72",
                   "hit": true
                 },
                 {
-                  "ip": "147.90.195.22",
+                  "ip": "147.90.195.13",
                   "hit": true
                 },
                 {
-                  "ip": "192.142.16.20",
+                  "ip": "147.90.195.6",
                   "hit": true
                 },
                 {
-                  "ip": "192.142.16.24",
+                  "ip": "147.90.195.7",
                   "hit": true
                 },
                 {
-                  "ip": "5.181.233.94",
+                  "ip": "192.142.16.13",
+                  "hit": true
+                },
+                {
+                  "ip": "66.56.82.23",
                   "hit": true
                 }
               ]
@@ -8632,44 +8634,44 @@
               "host": "87-1-de.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "158.173.154.13",
+                  "ip": "158.173.154.101",
                   "hit": true
                 },
                 {
-                  "ip": "173.239.248.10",
+                  "ip": "158.173.154.8",
                   "hit": true
                 },
                 {
-                  "ip": "176.115.236.32",
+                  "ip": "158.173.155.130",
                   "hit": true
                 },
                 {
-                  "ip": "176.115.236.44",
+                  "ip": "158.173.156.172",
                   "hit": true
                 },
                 {
-                  "ip": "176.115.236.86",
+                  "ip": "173.239.248.57",
                   "hit": true
                 },
                 {
-                  "ip": "185.179.67.112",
+                  "ip": "176.115.236.100",
                   "hit": true
                 },
                 {
-                  "ip": "185.179.67.145",
+                  "ip": "176.115.236.214",
                   "hit": true
                 },
                 {
-                  "ip": "185.179.67.186",
+                  "ip": "176.115.236.225",
                   "hit": true
                 },
                 {
-                  "ip": "193.176.86.44",
+                  "ip": "193.176.86.45",
                   "hit": true
                 },
                 {
-                  "ip": "194.36.108.89",
-                  "hit": true
+                  "ip": "83.136.82.84",
+                  "hit": false
                 }
               ]
             },
@@ -8677,43 +8679,43 @@
               "host": "87-1-jp.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "138.199.39.171",
+                  "ip": "138.199.39.164",
                   "hit": true
                 },
                 {
-                  "ip": "138.199.39.178",
+                  "ip": "138.199.39.167",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.206",
+                  "ip": "138.199.39.177",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.207",
+                  "ip": "138.199.39.183",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.217",
+                  "ip": "138.199.39.187",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.218",
+                  "ip": "154.47.20.210",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.221",
+                  "ip": "154.47.20.213",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.223",
+                  "ip": "154.47.20.214",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.225",
+                  "ip": "154.47.20.219",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.231",
+                  "ip": "154.47.20.235",
                   "hit": true
                 }
               ]
@@ -8722,7 +8724,11 @@
               "host": "87-1-nl.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "107.182.118.2",
+                  "ip": "107.182.118.14",
+                  "hit": true
+                },
+                {
+                  "ip": "107.182.118.26",
                   "hit": true
                 },
                 {
@@ -8730,35 +8736,31 @@
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.36",
+                  "ip": "107.182.118.33",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.71",
+                  "ip": "107.182.118.40",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.74",
+                  "ip": "107.182.118.48",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.8",
+                  "ip": "107.182.118.55",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.80",
+                  "ip": "107.182.118.6",
                   "hit": true
                 },
                 {
-                  "ip": "84.17.47.12",
-                  "hit": false
+                  "ip": "107.182.118.78",
+                  "hit": true
                 },
                 {
-                  "ip": "84.17.47.166",
-                  "hit": false
-                },
-                {
-                  "ip": "84.17.47.28",
+                  "ip": "84.17.47.18",
                   "hit": false
                 }
               ]
@@ -8767,43 +8769,43 @@
               "host": "87-1-se.cg-dialup.net",
               "ips": [
                 {
+                  "ip": "188.126.79.10",
+                  "hit": true
+                },
+                {
                   "ip": "188.126.79.20",
                   "hit": true
                 },
                 {
-                  "ip": "188.126.79.21",
+                  "ip": "188.126.79.22",
                   "hit": true
                 },
                 {
-                  "ip": "188.126.79.24",
+                  "ip": "212.112.19.12",
                   "hit": true
                 },
                 {
-                  "ip": "188.126.79.29",
+                  "ip": "46.246.8.154",
                   "hit": true
                 },
                 {
-                  "ip": "188.126.79.6",
+                  "ip": "46.246.8.155",
+                  "hit": false
+                },
+                {
+                  "ip": "46.246.8.158",
                   "hit": true
                 },
                 {
-                  "ip": "188.126.79.7",
+                  "ip": "46.246.8.160",
                   "hit": true
                 },
                 {
-                  "ip": "212.112.19.4",
+                  "ip": "46.246.8.169",
                   "hit": true
                 },
                 {
-                  "ip": "212.112.19.9",
-                  "hit": true
-                },
-                {
-                  "ip": "46.246.8.161",
-                  "hit": true
-                },
-                {
-                  "ip": "46.246.8.170",
+                  "ip": "46.246.8.177",
                   "hit": true
                 }
               ]
@@ -8871,7 +8873,7 @@
               "host": "ca.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "184.75.223.210",
+                  "ip": "104.254.90.202",
                   "hit": true
                 }
               ]
@@ -8889,7 +8891,7 @@
               "host": "jp.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "146.70.76.34",
+                  "ip": "217.138.252.122",
                   "hit": true
                 }
               ]
@@ -8898,7 +8900,7 @@
               "host": "nl.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "213.152.187.234",
+                  "ip": "213.152.161.116",
                   "hit": true
                 }
               ]
@@ -8907,7 +8909,7 @@
               "host": "se.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "79.142.76.243",
+                  "ip": "128.127.105.183",
                   "hit": true
                 }
               ]
@@ -8915,15 +8917,15 @@
           ]
         },
         "PureVPN": {
-          "hits": 5,
+          "hits": 4,
           "resolved": 5,
-          "recall_pct": 100.0,
+          "recall_pct": 80.0,
           "probes": [
             {
               "host": "ca2-auto-udp-obf.ptoserver.com",
               "ips": [
                 {
-                  "ip": "149.34.249.105",
+                  "ip": "95.173.219.105",
                   "hit": true
                 }
               ]
@@ -8932,7 +8934,7 @@
               "host": "de2-obf-udp.ptoserver.com",
               "ips": [
                 {
-                  "ip": "185.232.23.103",
+                  "ip": "185.232.23.102",
                   "hit": true
                 }
               ]
@@ -8950,8 +8952,8 @@
               "host": "nl2-auto-udp-obf.ptoserver.com",
               "ips": [
                 {
-                  "ip": "149.40.59.79",
-                  "hit": true
+                  "ip": "178.239.167.142",
+                  "hit": false
                 }
               ]
             },
@@ -8959,7 +8961,7 @@
               "host": "se2-auto-udp-obf.ptoserver.com",
               "ips": [
                 {
-                  "ip": "169.150.208.46",
+                  "ip": "169.150.208.49",
                   "hit": true
                 }
               ]
@@ -8967,27 +8969,27 @@
           ]
         },
         "PIA": {
-          "hits": 22,
+          "hits": 23,
           "resolved": 23,
-          "recall_pct": 95.7,
+          "recall_pct": 100.0,
           "probes": [
             {
               "host": "us-new-york.pvt.site",
               "ips": [
                 {
-                  "ip": "145.63.172.109",
+                  "ip": "145.63.172.198",
                   "hit": true
                 },
                 {
-                  "ip": "145.63.172.140",
+                  "ip": "145.63.172.30",
                   "hit": true
                 },
                 {
-                  "ip": "145.63.172.33",
+                  "ip": "145.63.172.53",
                   "hit": true
                 },
                 {
-                  "ip": "158.173.185.12",
+                  "ip": "158.173.185.239",
                   "hit": true
                 },
                 {
@@ -9025,15 +9027,7 @@
               "host": "uk-london.pvt.site",
               "ips": [
                 {
-                  "ip": "85.203.34.101",
-                  "hit": true
-                },
-                {
                   "ip": "85.203.34.116",
-                  "hit": false
-                },
-                {
-                  "ip": "85.203.34.172",
                   "hit": true
                 },
                 {
@@ -9041,7 +9035,15 @@
                   "hit": true
                 },
                 {
-                  "ip": "85.203.34.234",
+                  "ip": "85.203.34.246",
+                  "hit": true
+                },
+                {
+                  "ip": "85.203.34.29",
+                  "hit": true
+                },
+                {
+                  "ip": "85.203.34.32",
                   "hit": true
                 }
               ]
@@ -9067,15 +9069,11 @@
               "host": "netherlands.pvt.site",
               "ips": [
                 {
-                  "ip": "136.176.226.60",
-                  "hit": true
-                },
-                {
                   "ip": "149.245.84.129",
                   "hit": true
                 },
                 {
-                  "ip": "149.245.84.48",
+                  "ip": "149.245.84.171",
                   "hit": true
                 },
                 {
@@ -9083,7 +9081,11 @@
                   "hit": true
                 },
                 {
-                  "ip": "149.245.84.53",
+                  "ip": "149.245.85.161",
+                  "hit": true
+                },
+                {
+                  "ip": "149.245.85.215",
                   "hit": true
                 }
               ]
@@ -9099,7 +9101,7 @@
               "host": "us-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "92.119.19.72",
+                  "ip": "92.119.19.79",
                   "hit": false
                 }
               ]
@@ -9108,7 +9110,7 @@
               "host": "uk-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "98.98.199.51",
+                  "ip": "98.98.199.50",
                   "hit": false
                 }
               ]
@@ -9117,8 +9119,8 @@
               "host": "de-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "89.222.123.163",
-                  "hit": true
+                  "ip": "193.118.38.97",
+                  "hit": false
                 }
               ]
             },
@@ -9126,8 +9128,8 @@
               "host": "nl-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "193.118.55.16",
-                  "hit": false
+                  "ip": "193.118.55.21",
+                  "hit": true
                 }
               ]
             },
@@ -9135,7 +9137,7 @@
               "host": "jp-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "156.59.228.48",
+                  "ip": "156.59.229.210",
                   "hit": false
                 }
               ]
@@ -9304,7 +9306,7 @@
               "host": "us.ipv6.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "2607:9000:a000:22:1760:83c5:abf7:3bd0",
+                  "ip": "2607:9000:7000:33:8183:909d:4e8e:939a",
                   "hit": true
                 }
               ]
@@ -9313,7 +9315,7 @@
               "host": "ca.ipv6.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "2606:6080:1002:6:ddb0:6fe6:c526:9e8a",
+                  "ip": "2606:6080:1001:41:6280:2e6c:4d0d:db0b",
                   "hit": true
                 }
               ]
@@ -9331,7 +9333,7 @@
               "host": "nl.ipv6.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "2a00:1678:1337:7a26:23d9:8019:fdf1:dfc8",
+                  "ip": "2a00:1678:2470:24:a413:5ebd:c707:c896",
                   "hit": true
                 }
               ]
@@ -9340,7 +9342,7 @@
               "host": "se.ipv6.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "2a00:7142:26:a3f:45d7:1963:738f:a40",
+                  "ip": "2a00:7142:2c:8b38:81b5:979:9ec9:7eb5",
                   "hit": true
                 }
               ]
@@ -9476,9 +9478,9 @@
           ]
         },
         "Hide.me": {
-          "hits": 0,
+          "hits": 3,
           "resolved": 5,
-          "recall_pct": 0.0,
+          "recall_pct": 60.0,
           "probes": [
             {
               "host": "us-v6.hideservers.net",
@@ -9493,8 +9495,8 @@
               "host": "uk-v6.hideservers.net",
               "ips": [
                 {
-                  "ip": "2a0b:21c0:f002:10a:e6::1",
-                  "hit": false
+                  "ip": "2a0b:21c0:f002:10a:e3::1",
+                  "hit": true
                 }
               ]
             },
@@ -9502,8 +9504,8 @@
               "host": "de-v6.hideservers.net",
               "ips": [
                 {
-                  "ip": "2a02:6ea0:e01:0:76::1",
-                  "hit": false
+                  "ip": "2a0b:21c0:1007:18d:4f7::1",
+                  "hit": true
                 }
               ]
             },
@@ -9511,8 +9513,8 @@
               "host": "nl-v6.hideservers.net",
               "ips": [
                 {
-                  "ip": "2a0b:21c0:a003:949:529::1",
-                  "hit": false
+                  "ip": "2a0b:21c0:a003:949:52e::1",
+                  "hit": true
                 }
               ]
             },
@@ -9520,7 +9522,7 @@
               "host": "jp-v6.hideservers.net",
               "ips": [
                 {
-                  "ip": "2602:ffe4:805:165:437::1",
+                  "ip": "2602:ffe4:805:61:2ba::1",
                   "hit": false
                 }
               ]
@@ -9999,6 +10001,28 @@
             "in_expected": true,
             "leaked_into": []
           }
+        ],
+        "bleed_audit": {
+          "tier1_overlap_ips": 0,
+          "tier2_overlap_ips": 0,
+          "good_bots_overlap_ips": 0,
+          "bogon_overlap_ips": 0,
+          "never_block_overlap_ips": 0,
+          "protected_checked": 17,
+          "protected_leaked": 0,
+          "leaked_providers": [],
+          "passed": true
+        },
+        "upstream_feeds": [
+          {
+            "name": "Spamhaus_DROP_v6",
+            "url": "https://www.spamhaus.org/drop/drop_v6.json",
+            "ok": true,
+            "raw_entries": 91,
+            "eligible_cidrs": 91,
+            "covered_cidrs": 91,
+            "recall_pct": 100.0
+          }
         ]
       }
     }
@@ -10010,7 +10034,7 @@
       "ok": true,
       "raw_entries": 56844,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:31Z",
       "consecutive_failures": 0
     },
     {
@@ -10019,7 +10043,7 @@
       "ok": true,
       "raw_entries": 10895,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:32Z",
       "consecutive_failures": 0
     },
     {
@@ -10028,7 +10052,7 @@
       "ok": true,
       "raw_entries": 132,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:32Z",
       "consecutive_failures": 0
     },
     {
@@ -10037,7 +10061,7 @@
       "ok": true,
       "raw_entries": 1074,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:32Z",
       "consecutive_failures": 0
     },
     {
@@ -10046,7 +10070,7 @@
       "ok": true,
       "raw_entries": 1121,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:32Z",
       "consecutive_failures": 0
     },
     {
@@ -10055,7 +10079,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:32Z",
       "consecutive_failures": 0
     },
     {
@@ -10064,7 +10088,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:25Z",
+      "fetched_at": "2026-12-19T13:37:32Z",
       "consecutive_failures": 0
     },
     {
@@ -10073,7 +10097,7 @@
       "ok": true,
       "raw_entries": 6109,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:26Z",
+      "fetched_at": "2026-12-19T13:37:33Z",
       "consecutive_failures": 0
     },
     {
@@ -10082,7 +10106,7 @@
       "ok": true,
       "raw_entries": 1763,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:27Z",
+      "fetched_at": "2026-12-19T13:37:33Z",
       "consecutive_failures": 0
     },
     {
@@ -10091,7 +10115,7 @@
       "ok": true,
       "raw_entries": 20,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:27Z",
+      "fetched_at": "2026-12-19T13:37:33Z",
       "consecutive_failures": 0
     },
     {
@@ -10100,7 +10124,7 @@
       "ok": true,
       "raw_entries": 1788,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:27Z",
+      "fetched_at": "2026-12-19T13:37:33Z",
       "consecutive_failures": 0
     },
     {
@@ -10109,7 +10133,7 @@
       "ok": true,
       "raw_entries": 46204,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:27Z",
+      "fetched_at": "2026-12-19T13:37:34Z",
       "consecutive_failures": 0
     },
     {
@@ -10118,7 +10142,7 @@
       "ok": true,
       "raw_entries": 7092,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:22Z",
+      "fetched_at": "2026-12-19T13:38:34Z",
       "consecutive_failures": 0
     },
     {
@@ -10127,7 +10151,7 @@
       "ok": true,
       "raw_entries": 16,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:22Z",
+      "fetched_at": "2026-12-19T13:38:34Z",
       "consecutive_failures": 0
     },
     {
@@ -10136,7 +10160,7 @@
       "ok": true,
       "raw_entries": 95,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:22Z",
+      "fetched_at": "2026-12-19T13:38:34Z",
       "consecutive_failures": 0
     },
     {
@@ -10145,7 +10169,7 @@
       "ok": true,
       "raw_entries": 1023,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:24Z",
+      "fetched_at": "2026-12-19T13:38:37Z",
       "consecutive_failures": 0
     },
     {
@@ -10154,7 +10178,7 @@
       "ok": true,
       "raw_entries": 771,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:25Z",
+      "fetched_at": "2026-12-19T13:38:38Z",
       "consecutive_failures": 0
     },
     {
@@ -10163,7 +10187,7 @@
       "ok": true,
       "raw_entries": 7,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:25Z",
+      "fetched_at": "2026-12-19T13:38:38Z",
       "consecutive_failures": 0
     },
     {
@@ -10172,7 +10196,7 @@
       "ok": true,
       "raw_entries": 3,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:25Z",
+      "fetched_at": "2026-12-19T13:38:38Z",
       "consecutive_failures": 0
     },
     {
@@ -10181,7 +10205,7 @@
       "ok": true,
       "raw_entries": 1697,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:26Z",
+      "fetched_at": "2026-12-19T13:38:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10190,7 +10214,7 @@
       "ok": true,
       "raw_entries": 91,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:26Z",
+      "fetched_at": "2026-12-19T13:38:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10199,7 +10223,7 @@
       "ok": true,
       "raw_entries": 147,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:26Z",
+      "fetched_at": "2026-12-19T13:38:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10208,7 +10232,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:26Z",
+      "fetched_at": "2026-12-19T13:38:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10217,7 +10241,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:27Z",
+      "fetched_at": "2026-12-19T13:38:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10226,7 +10250,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:27Z",
+      "fetched_at": "2026-12-19T13:38:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10235,7 +10259,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:27Z",
+      "fetched_at": "2026-12-19T13:38:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10244,7 +10268,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:27Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10253,7 +10277,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:27Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10262,7 +10286,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:27Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10271,7 +10295,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:28Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10280,7 +10304,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:28Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10289,7 +10313,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:28Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10298,7 +10322,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:28Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10307,7 +10331,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:28Z",
+      "fetched_at": "2026-12-19T13:38:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10316,7 +10340,7 @@
       "ok": true,
       "raw_entries": 243365,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:29Z",
+      "fetched_at": "2026-12-19T13:38:43Z",
       "consecutive_failures": 0
     },
     {
@@ -10325,16 +10349,16 @@
       "ok": true,
       "raw_entries": 995,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:31Z",
+      "fetched_at": "2026-12-19T13:38:44Z",
       "consecutive_failures": 0
     },
     {
       "name": "Blocklist.de_v6",
       "url": "https://lists.blocklist.de/lists/all.txt",
       "ok": true,
-      "raw_entries": 396,
+      "raw_entries": 390,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:31Z",
+      "fetched_at": "2026-12-19T13:38:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10343,7 +10367,7 @@
       "ok": true,
       "raw_entries": 752,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:31Z",
+      "fetched_at": "2026-12-19T13:38:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10352,7 +10376,7 @@
       "ok": true,
       "raw_entries": 566,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:32Z",
+      "fetched_at": "2026-12-19T13:38:45Z",
       "consecutive_failures": 0
     },
     {
@@ -10361,7 +10385,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:33Z",
+      "fetched_at": "2026-12-19T13:38:47Z",
       "consecutive_failures": 0
     },
     {
@@ -10370,7 +10394,7 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:34Z",
+      "fetched_at": "2026-12-19T13:38:48Z",
       "consecutive_failures": 0
     },
     {
@@ -10379,16 +10403,16 @@
       "ok": true,
       "raw_entries": 314,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:34Z",
+      "fetched_at": "2026-12-19T13:38:48Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_HideMe_v6",
       "url": "https://api.hide.me/v1/network/free/en",
       "ok": true,
-      "raw_entries": 135,
+      "raw_entries": 183,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:36Z",
+      "fetched_at": "2026-12-19T13:38:52Z",
       "consecutive_failures": 0
     },
     {
@@ -10397,7 +10421,7 @@
       "ok": true,
       "raw_entries": 2,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:37Z",
+      "fetched_at": "2026-12-19T13:38:53Z",
       "consecutive_failures": 0
     },
     {
@@ -10406,7 +10430,7 @@
       "ok": true,
       "raw_entries": 12,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:38Z",
+      "fetched_at": "2026-12-19T13:38:53Z",
       "consecutive_failures": 0
     },
     {
@@ -10415,7 +10439,7 @@
       "ok": true,
       "raw_entries": 19,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:38Z",
+      "fetched_at": "2026-12-19T13:38:54Z",
       "consecutive_failures": 0
     },
     {
@@ -10424,7 +10448,7 @@
       "ok": true,
       "raw_entries": 8554,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:39Z",
+      "fetched_at": "2026-12-19T13:38:54Z",
       "consecutive_failures": 0
     },
     {
@@ -10433,16 +10457,16 @@
       "ok": true,
       "raw_entries": 5449,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:40Z",
+      "fetched_at": "2026-12-19T13:38:56Z",
       "consecutive_failures": 0
     },
     {
       "name": "StopForumSpam_7d_v6",
       "url": "https://www.stopforumspam.com/downloads/listed_ip_7_ipv6.zip",
       "ok": true,
-      "raw_entries": 1259,
+      "raw_entries": 1263,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:41Z",
+      "fetched_at": "2026-12-19T13:38:56Z",
       "consecutive_failures": 0
     },
     {
@@ -10451,7 +10475,7 @@
       "ok": true,
       "raw_entries": 41864,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:01Z",
+      "fetched_at": "2026-12-19T13:38:15Z",
       "consecutive_failures": 0
     },
     {
@@ -10460,7 +10484,7 @@
       "ok": true,
       "raw_entries": 25904,
       "error": "",
-      "fetched_at": "2026-12-19T12:57:02Z",
+      "fetched_at": "2026-12-19T13:38:15Z",
       "consecutive_failures": 0
     },
     {
@@ -10469,7 +10493,7 @@
       "ok": true,
       "raw_entries": 170,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:30Z",
+      "fetched_at": "2026-12-19T13:37:37Z",
       "consecutive_failures": 0
     },
     {
@@ -10478,7 +10502,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:30Z",
+      "fetched_at": "2026-12-19T13:37:38Z",
       "consecutive_failures": 0
     },
     {
@@ -10487,7 +10511,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:31Z",
+      "fetched_at": "2026-12-19T13:37:38Z",
       "consecutive_failures": 0
     },
     {
@@ -10496,7 +10520,7 @@
       "ok": true,
       "raw_entries": 29,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:31Z",
+      "fetched_at": "2026-12-19T13:37:38Z",
       "consecutive_failures": 0
     },
     {
@@ -10505,7 +10529,7 @@
       "ok": true,
       "raw_entries": 24,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:31Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10514,7 +10538,7 @@
       "ok": true,
       "raw_entries": 486,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:31Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10523,7 +10547,7 @@
       "ok": true,
       "raw_entries": 81,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:31Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10532,7 +10556,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10541,7 +10565,7 @@
       "ok": true,
       "raw_entries": 18,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10550,7 +10574,7 @@
       "ok": true,
       "raw_entries": 39,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10559,7 +10583,7 @@
       "ok": true,
       "raw_entries": 363,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10568,7 +10592,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10577,7 +10601,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:39Z",
       "consecutive_failures": 0
     },
     {
@@ -10586,7 +10610,7 @@
       "ok": true,
       "raw_entries": 4,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10595,7 +10619,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10604,7 +10628,7 @@
       "ok": true,
       "raw_entries": 1821,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:32Z",
+      "fetched_at": "2026-12-19T13:37:40Z",
       "consecutive_failures": 0
     },
     {
@@ -10613,25 +10637,25 @@
       "ok": true,
       "raw_entries": 15000,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:33Z",
+      "fetched_at": "2026-12-19T13:37:40Z",
       "consecutive_failures": 0
     },
     {
       "name": "Blocklist.de",
       "url": "https://lists.blocklist.de/lists/all.txt",
       "ok": true,
-      "raw_entries": 25934,
+      "raw_entries": 25696,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:33Z",
+      "fetched_at": "2026-12-19T13:37:41Z",
       "consecutive_failures": 0
     },
     {
       "name": "GreenSnow",
       "url": "https://blocklist.greensnow.co/greensnow.txt",
       "ok": true,
-      "raw_entries": 2510,
+      "raw_entries": 2507,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:34Z",
+      "fetched_at": "2026-12-19T13:37:41Z",
       "consecutive_failures": 0
     },
     {
@@ -10640,7 +10664,7 @@
       "ok": true,
       "raw_entries": 2253,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:34Z",
+      "fetched_at": "2026-12-19T13:37:42Z",
       "consecutive_failures": 0
     },
     {
@@ -10649,7 +10673,7 @@
       "ok": true,
       "raw_entries": 21163,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:34Z",
+      "fetched_at": "2026-12-19T13:37:42Z",
       "consecutive_failures": 0
     },
     {
@@ -10658,7 +10682,7 @@
       "ok": true,
       "raw_entries": 5,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:34Z",
+      "fetched_at": "2026-12-19T13:37:42Z",
       "consecutive_failures": 0
     },
     {
@@ -10667,7 +10691,7 @@
       "ok": true,
       "raw_entries": 975,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:36Z",
+      "fetched_at": "2026-12-19T13:37:43Z",
       "consecutive_failures": 0
     },
     {
@@ -10676,7 +10700,7 @@
       "ok": true,
       "raw_entries": 3452,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:36Z",
+      "fetched_at": "2026-12-19T13:37:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10685,7 +10709,7 @@
       "ok": true,
       "raw_entries": 10858,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:36Z",
+      "fetched_at": "2026-12-19T13:37:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10694,7 +10718,7 @@
       "ok": true,
       "raw_entries": 537,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:36Z",
+      "fetched_at": "2026-12-19T13:37:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10703,7 +10727,7 @@
       "ok": true,
       "raw_entries": 9233,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:36Z",
+      "fetched_at": "2026-12-19T13:37:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10712,7 +10736,7 @@
       "ok": true,
       "raw_entries": 300,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:36Z",
+      "fetched_at": "2026-12-19T13:37:44Z",
       "consecutive_failures": 0
     },
     {
@@ -10721,7 +10745,7 @@
       "ok": true,
       "raw_entries": 1350,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:29Z",
+      "fetched_at": "2026-12-19T13:37:35Z",
       "consecutive_failures": 0
     },
     {
@@ -10730,7 +10754,7 @@
       "ok": true,
       "raw_entries": 1350,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:29Z",
+      "fetched_at": "2026-12-19T13:37:36Z",
       "consecutive_failures": 0
     },
     {
@@ -10739,7 +10763,7 @@
       "ok": true,
       "raw_entries": 1306,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:30Z",
+      "fetched_at": "2026-12-19T13:37:37Z",
       "consecutive_failures": 0
     },
     {
@@ -10748,7 +10772,7 @@
       "ok": true,
       "raw_entries": 11420,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:38Z",
+      "fetched_at": "2026-12-19T13:37:46Z",
       "consecutive_failures": 0
     },
     {
@@ -10757,7 +10781,7 @@
       "ok": true,
       "raw_entries": 15293,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:38Z",
+      "fetched_at": "2026-12-19T13:37:46Z",
       "consecutive_failures": 0
     },
     {
@@ -10766,7 +10790,7 @@
       "ok": true,
       "raw_entries": 22337,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:39Z",
+      "fetched_at": "2026-12-19T13:37:47Z",
       "consecutive_failures": 0
     },
     {
@@ -10775,7 +10799,7 @@
       "ok": true,
       "raw_entries": 6824,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:40Z",
+      "fetched_at": "2026-12-19T13:37:48Z",
       "consecutive_failures": 0
     },
     {
@@ -10784,16 +10808,16 @@
       "ok": true,
       "raw_entries": 576,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:40Z",
+      "fetched_at": "2026-12-19T13:37:49Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_PIA",
       "url": "https://serverlist.piaservers.net/vpninfo/servers/v6",
       "ok": true,
-      "raw_entries": 1579,
+      "raw_entries": 1598,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:41Z",
+      "fetched_at": "2026-12-19T13:37:49Z",
       "consecutive_failures": 0
     },
     {
@@ -10802,7 +10826,7 @@
       "ok": true,
       "raw_entries": 176,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:41Z",
+      "fetched_at": "2026-12-19T13:37:50Z",
       "consecutive_failures": 0
     },
     {
@@ -10811,25 +10835,25 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:41Z",
+      "fetched_at": "2026-12-19T13:37:51Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_Surfshark",
       "url": "https://api.surfshark.com/v4/server/clusters/generic",
       "ok": true,
-      "raw_entries": 284,
+      "raw_entries": 281,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:42Z",
+      "fetched_at": "2026-12-19T13:37:52Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_HideMe",
       "url": "https://api.hide.me/v1/network/free/en",
       "ok": true,
-      "raw_entries": 192,
+      "raw_entries": 177,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:45Z",
+      "fetched_at": "2026-12-19T13:37:55Z",
       "consecutive_failures": 0
     },
     {
@@ -10838,13 +10862,848 @@
       "ok": true,
       "raw_entries": 96,
       "error": "",
-      "fetched_at": "2026-12-19T12:56:46Z",
+      "fetched_at": "2026-12-19T13:37:56Z",
+      "consecutive_failures": 0
+    },
+    {
+      "name": "Live_AzireVPN",
+      "url": "https://api.azirevpn.com/v3/locations",
+      "ok": true,
+      "raw_entries": 63,
+      "error": "",
+      "fetched_at": "2026-12-19T13:37:57Z",
+      "consecutive_failures": 0
+    },
+    {
+      "name": "Live_FrootVPN",
+      "url": "https://frootvpn.com",
+      "ok": true,
+      "raw_entries": 15,
+      "error": "",
+      "fetched_at": "2026-12-19T13:37:57Z",
+      "consecutive_failures": 0
+    },
+    {
+      "name": "Live_Xeovo",
+      "url": "https://xeovo.com",
+      "ok": true,
+      "raw_entries": 21,
+      "error": "",
+      "fetched_at": "2026-12-19T13:37:58Z",
       "consecutive_failures": 0
     }
   ],
   "persistent_source_failures": [],
   "circuit_breakers_tripped": [],
   "recent_changes": [
+    {
+      "run_utc": "2026-12-19 13:40 UTC",
+      "initial_snapshot": false,
+      "changed_lists": [
+        {
+          "name": "bad_bots_ipv4",
+          "family": "ipv4",
+          "entries": 19918,
+          "added_entries": 0,
+          "removed_entries": 2,
+          "removed_sample": [
+            "149.88.72.174/32",
+            "185.177.72.43/32"
+          ]
+        },
+        {
+          "name": "block_high_confidence_ipv4",
+          "family": "ipv4",
+          "entries": 34321,
+          "added_entries": 603,
+          "removed_entries": 466,
+          "added_sample": [
+            "1.221.163.68/32",
+            "1.221.24.237/32",
+            "1.24.16.104/32",
+            "1.24.16.152/32",
+            "1.24.16.17/32",
+            "1.24.16.176/31",
+            "1.24.16.45/32",
+            "1.24.16.8/32",
+            "1.246.36.34/32",
+            "1.255.252.231/32",
+            "1.83.125.103/32",
+            "1.83.125.134/31",
+            "1.83.125.246/32",
+            "1.83.125.253/32",
+            "101.200.209.238/32",
+            "101.87.232.15/32",
+            "102.164.37.32/32",
+            "102.223.234.19/32",
+            "103.113.152.68/31",
+            "103.123.157.25/32",
+            "103.155.85.72/32",
+            "103.170.136.0/32",
+            "103.172.11.151/32",
+            "103.235.106.213/32",
+            "103.237.58.61/32"
+          ],
+          "removed_sample": [
+            "1.24.16.103/32",
+            "1.24.16.176/32",
+            "1.83.125.135/32",
+            "102.129.59.210/32",
+            "102.132.104.203/32",
+            "102.64.37.136/32",
+            "102.64.46.48/32",
+            "103.113.152.69/32",
+            "103.113.229.210/32",
+            "103.122.137.152/32",
+            "103.161.11.11/32",
+            "103.181.26.210/32",
+            "103.207.4.46/32",
+            "103.207.5.196/32",
+            "103.26.111.162/32",
+            "103.4.44.251/32",
+            "103.78.239.199/32",
+            "103.97.177.190/32",
+            "104.248.51.1/32",
+            "105.168.41.23/32",
+            "109.222.156.43/32",
+            "111.113.88.37/32",
+            "111.113.89.5/32",
+            "111.59.16.6/31",
+            "111.90.244.254/32"
+          ]
+        },
+        {
+          "name": "block_perimeter_plus_scanners_ipv4",
+          "family": "ipv4",
+          "entries": 69739,
+          "added_entries": 486,
+          "removed_entries": 299,
+          "added_sample": [
+            "1.221.163.68/32",
+            "1.221.24.237/32",
+            "1.24.16.104/32",
+            "1.24.16.152/32",
+            "1.24.16.17/32",
+            "1.24.16.176/31",
+            "1.24.16.45/32",
+            "1.24.16.8/32",
+            "1.246.36.34/32",
+            "1.255.252.231/32",
+            "1.83.125.103/32",
+            "1.83.125.134/31",
+            "1.83.125.246/32",
+            "1.83.125.253/32",
+            "101.200.209.238/32",
+            "101.87.232.15/32",
+            "102.164.37.32/32",
+            "102.223.234.19/32",
+            "103.113.152.68/31",
+            "103.123.157.25/32",
+            "103.155.85.72/32",
+            "103.170.136.0/32",
+            "103.172.11.151/32",
+            "103.235.106.213/32",
+            "103.237.58.61/32"
+          ],
+          "removed_sample": [
+            "1.24.16.103/32",
+            "1.24.16.176/32",
+            "1.83.125.135/32",
+            "102.129.59.210/32",
+            "102.132.104.203/32",
+            "102.64.37.136/32",
+            "102.64.46.48/32",
+            "103.113.152.69/32",
+            "103.113.229.210/32",
+            "103.122.137.152/32",
+            "103.161.11.11/32",
+            "103.181.26.210/32",
+            "103.207.4.46/32",
+            "103.207.5.196/32",
+            "103.26.111.162/32",
+            "103.4.44.251/32",
+            "103.78.239.199/32",
+            "103.97.177.190/32",
+            "105.168.41.23/32",
+            "109.222.156.43/32",
+            "111.113.88.37/32",
+            "111.113.89.5/32",
+            "111.59.16.6/31",
+            "111.90.244.254/32",
+            "112.196.29.67/32"
+          ]
+        },
+        {
+          "name": "block_perimeter_plus_vpn_ipv4",
+          "family": "ipv4",
+          "entries": 78460,
+          "added_entries": 859,
+          "removed_entries": 640,
+          "added_sample": [
+            "1.221.163.68/32",
+            "1.221.24.237/32",
+            "1.24.16.104/32",
+            "1.24.16.152/32",
+            "1.24.16.17/32",
+            "1.24.16.176/31",
+            "1.24.16.45/32",
+            "1.24.16.8/32",
+            "1.246.36.34/32",
+            "1.255.252.231/32",
+            "1.83.125.103/32",
+            "1.83.125.134/31",
+            "1.83.125.246/32",
+            "1.83.125.253/32",
+            "101.200.209.238/32",
+            "101.87.232.15/32",
+            "102.164.37.32/32",
+            "102.218.204.211/32",
+            "102.223.234.19/32",
+            "103.101.0.196/32",
+            "103.101.3.162/32",
+            "103.113.152.68/31",
+            "103.120.66.67/32",
+            "103.123.157.25/32",
+            "103.155.85.72/32"
+          ],
+          "removed_sample": [
+            "1.24.16.103/32",
+            "1.24.16.176/32",
+            "1.83.125.135/32",
+            "102.129.59.210/32",
+            "102.132.104.203/32",
+            "102.64.37.136/32",
+            "102.64.46.48/32",
+            "103.101.3.5/32",
+            "103.113.152.69/32",
+            "103.113.229.210/32",
+            "103.122.137.152/32",
+            "103.161.11.11/32",
+            "103.181.26.210/32",
+            "103.207.4.46/32",
+            "103.207.5.196/32",
+            "103.214.44.134/32",
+            "103.219.21.227/32",
+            "103.231.89.62/32",
+            "103.26.111.162/32",
+            "103.4.44.251/32",
+            "103.78.239.199/32",
+            "103.93.42.34/32",
+            "103.97.177.190/32",
+            "104.248.51.1/32",
+            "105.168.41.23/32"
+          ]
+        },
+        {
+          "name": "block_strict_perimeter_ipv4",
+          "family": "ipv4",
+          "entries": 53415,
+          "added_entries": 601,
+          "removed_entries": 465,
+          "added_sample": [
+            "1.221.163.68/32",
+            "1.221.24.237/32",
+            "1.24.16.104/32",
+            "1.24.16.152/32",
+            "1.24.16.17/32",
+            "1.24.16.176/31",
+            "1.24.16.45/32",
+            "1.24.16.8/32",
+            "1.246.36.34/32",
+            "1.255.252.231/32",
+            "1.83.125.103/32",
+            "1.83.125.134/31",
+            "1.83.125.246/32",
+            "1.83.125.253/32",
+            "101.200.209.238/32",
+            "101.87.232.15/32",
+            "102.164.37.32/32",
+            "102.223.234.19/32",
+            "103.113.152.68/31",
+            "103.123.157.25/32",
+            "103.155.85.72/32",
+            "103.170.136.0/32",
+            "103.172.11.151/32",
+            "103.235.106.213/32",
+            "103.237.58.61/32"
+          ],
+          "removed_sample": [
+            "1.24.16.103/32",
+            "1.24.16.176/32",
+            "1.83.125.135/32",
+            "102.129.59.210/32",
+            "102.132.104.203/32",
+            "102.64.37.136/32",
+            "102.64.46.48/32",
+            "103.113.152.69/32",
+            "103.113.229.210/32",
+            "103.122.137.152/32",
+            "103.161.11.11/32",
+            "103.181.26.210/32",
+            "103.207.4.46/32",
+            "103.207.5.196/32",
+            "103.26.111.162/32",
+            "103.4.44.251/32",
+            "103.78.239.199/32",
+            "103.97.177.190/32",
+            "104.248.51.1/32",
+            "105.168.41.23/32",
+            "109.222.156.43/32",
+            "111.113.88.37/32",
+            "111.113.89.5/32",
+            "111.59.16.6/31",
+            "111.90.244.254/32"
+          ]
+        },
+        {
+          "name": "challenge_tag_all_ipv4",
+          "family": "ipv4",
+          "entries": 66325,
+          "added_entries": 40,
+          "removed_entries": 18,
+          "added_sample": [
+            "102.218.204.211/32",
+            "103.101.0.196/32",
+            "103.249.212.8/32",
+            "121.127.34.204/32",
+            "176.113.68.6/32",
+            "176.113.69.6/32",
+            "185.148.1.88/32",
+            "185.152.34.83/32",
+            "185.195.71.217/32",
+            "185.233.210.188/31",
+            "185.25.49.103/32",
+            "185.25.49.106/32",
+            "185.41.242.227/32",
+            "192.197.201.114/32",
+            "193.138.7.104/32",
+            "194.114.136.198/32",
+            "196.196.53.4/30",
+            "196.196.53.85/32",
+            "199.79.241.45/32",
+            "199.79.241.77/32",
+            "200.110.149.163/32",
+            "208.68.93.231/32",
+            "212.86.126.245/32",
+            "31.57.218.72/32",
+            "37.46.199.152/32"
+          ],
+          "removed_sample": [
+            "165.140.84.47/32",
+            "185.195.71.214/32",
+            "185.195.71.216/31",
+            "185.233.210.189/32",
+            "185.25.49.102/32",
+            "185.25.49.104/32",
+            "195.80.150.188/32",
+            "196.196.53.5/32",
+            "196.196.53.6/31",
+            "196.196.53.84/31",
+            "199.79.241.3/32",
+            "199.79.241.35/32",
+            "66.235.168.195/32",
+            "66.235.168.215/32",
+            "74.80.180.218/32",
+            "74.80.180.220/32",
+            "74.80.182.84/32",
+            "93.118.41.96/32"
+          ]
+        },
+        {
+          "name": "dc_tier2_medium_questionable",
+          "family": "ipv4",
+          "entries": 90939,
+          "added_entries": 1133,
+          "removed_entries": 662,
+          "added_sample": [
+            "103.101.3.0/29",
+            "103.101.3.163/32",
+            "103.120.66.64/31",
+            "103.120.66.66/32",
+            "103.120.66.68/30",
+            "103.120.66.72/29",
+            "103.120.66.80/28",
+            "103.214.20.184/30",
+            "103.214.20.188/32",
+            "103.214.20.190/31",
+            "103.214.44.128/25",
+            "103.219.21.227/32",
+            "103.231.89.61/32",
+            "103.231.89.62/31",
+            "103.75.11.192/30",
+            "103.75.11.196/31",
+            "103.75.11.199/32",
+            "103.75.11.200/29",
+            "103.93.42.34/32",
+            "109.169.52.131/32",
+            "109.169.52.132/32",
+            "109.169.52.134/31",
+            "109.61.87.0/26",
+            "109.61.87.100/32",
+            "109.61.87.102/31"
+          ],
+          "removed_sample": [
+            "103.101.3.0/30",
+            "103.101.3.162/31",
+            "103.101.3.4/32",
+            "103.101.3.6/31",
+            "103.120.66.64/27",
+            "103.214.20.184/29",
+            "103.214.44.128/30",
+            "103.214.44.132/31",
+            "103.214.44.135/32",
+            "103.214.44.136/29",
+            "103.214.44.144/28",
+            "103.214.44.160/27",
+            "103.214.44.192/26",
+            "103.219.21.226/32",
+            "103.231.89.60/31",
+            "103.231.89.63/32",
+            "103.75.11.192/28",
+            "103.93.42.34/31",
+            "109.169.52.130/32",
+            "109.169.52.132/30",
+            "109.61.87.0/24",
+            "121.127.42.0/24",
+            "121.127.43.213/32",
+            "121.127.43.214/31",
+            "121.127.44.40/32"
+          ]
+        },
+        {
+          "name": "malware_threats_ipv4",
+          "family": "ipv4",
+          "entries": 33410,
+          "added_entries": 607,
+          "removed_entries": 467,
+          "added_sample": [
+            "1.221.163.68/32",
+            "1.221.24.237/32",
+            "1.24.16.104/32",
+            "1.24.16.152/32",
+            "1.24.16.17/32",
+            "1.24.16.176/31",
+            "1.24.16.45/32",
+            "1.24.16.8/32",
+            "1.246.36.34/32",
+            "1.255.252.231/32",
+            "1.83.125.103/32",
+            "1.83.125.134/31",
+            "1.83.125.246/32",
+            "1.83.125.253/32",
+            "101.200.209.238/32",
+            "101.87.232.15/32",
+            "102.164.37.32/32",
+            "102.223.234.19/32",
+            "103.113.152.68/31",
+            "103.123.157.25/32",
+            "103.155.85.72/32",
+            "103.170.136.0/32",
+            "103.172.11.151/32",
+            "103.235.106.213/32",
+            "103.237.58.61/32"
+          ],
+          "removed_sample": [
+            "1.24.16.103/32",
+            "1.24.16.176/32",
+            "1.83.125.135/32",
+            "102.129.59.210/32",
+            "102.132.104.203/32",
+            "102.64.37.136/32",
+            "102.64.46.48/32",
+            "103.113.152.69/32",
+            "103.113.229.210/32",
+            "103.122.137.152/32",
+            "103.161.11.11/32",
+            "103.181.26.210/32",
+            "103.207.4.46/32",
+            "103.207.5.196/32",
+            "103.26.111.162/32",
+            "103.4.44.251/32",
+            "103.78.239.199/32",
+            "103.97.177.190/32",
+            "104.248.51.1/32",
+            "105.168.41.23/32",
+            "109.222.156.43/32",
+            "111.113.88.37/32",
+            "111.113.89.5/32",
+            "111.59.16.6/31",
+            "111.90.244.254/32"
+          ]
+        },
+        {
+          "name": "ultimate_vpn_ipv4",
+          "family": "ipv4",
+          "entries": 27586,
+          "added_entries": 287,
+          "removed_entries": 207,
+          "added_sample": [
+            "102.218.204.211/32",
+            "103.101.0.196/32",
+            "103.101.3.162/32",
+            "103.120.66.67/32",
+            "103.214.20.189/32",
+            "103.219.21.226/32",
+            "103.231.89.60/32",
+            "103.249.212.8/32",
+            "103.75.11.198/32",
+            "103.93.42.35/32",
+            "109.169.52.130/32",
+            "109.169.52.133/32",
+            "109.61.87.101/32",
+            "121.127.34.204/32",
+            "121.127.42.69/32",
+            "124.150.139.83/32",
+            "128.1.208.240/31",
+            "128.1.208.244/32",
+            "129.227.3.139/32",
+            "129.227.3.140/32",
+            "129.227.44.32/32",
+            "136.176.227.209/32",
+            "143.244.57.81/32",
+            "147.90.161.119/32",
+            "147.90.174.108/31"
+          ],
+          "removed_sample": [
+            "103.101.3.5/32",
+            "103.214.44.134/32",
+            "103.219.21.227/32",
+            "103.231.89.62/32",
+            "109.169.52.131/32",
+            "121.127.43.212/32",
+            "121.127.44.41/32",
+            "124.150.139.45/32",
+            "128.1.208.241/32",
+            "128.1.208.242/31",
+            "128.14.216.177/32",
+            "129.227.3.138/32",
+            "129.227.3.140/31",
+            "129.227.44.38/32",
+            "136.144.33.170/32",
+            "136.144.33.22/32",
+            "136.176.227.212/32",
+            "138.199.2.130/32",
+            "143.244.42.96/32",
+            "143.244.60.167/32",
+            "145.79.182.178/32",
+            "147.90.161.135/32",
+            "147.90.174.108/32",
+            "147.90.174.66/32",
+            "147.90.178.91/32"
+          ]
+        },
+        {
+          "name": "bad_bots_ipv6",
+          "family": "ipv6",
+          "entries": 1259,
+          "added_entries": 4,
+          "removed_entries": 0,
+          "added_sample": [
+            "2401:4900:1c52:b379::/128",
+            "2409:40c4:2013:bf06::/128",
+            "2a09:bac1:76a0:650::/128",
+            "2a09:bac5:31cd:38aa::/128"
+          ]
+        },
+        {
+          "name": "block_high_confidence_ipv6",
+          "family": "ipv6",
+          "entries": 1019,
+          "added_entries": 3,
+          "removed_entries": 9,
+          "added_sample": [
+            "2401:4900:1c60:a0bb:7d05:5ca4:3e5e:3752/128",
+            "2401:4900:8fc7:1e0f:3de1:1b02:a583:bcbc/128",
+            "2604:a880:800:14:0:4:da6:6000/128"
+          ],
+          "removed_sample": [
+            "2001:448a:70c0:c62:cf0:5729:163d:f515/128",
+            "2001:fd8:f758:1100:2c18:1d49:f7e9:cb57/128",
+            "2401:4900:8f73:e7b6:1d9f:72fa:103e:d6f9/128",
+            "2405:201:300a:22d1:55c9:1300:dbd0:4da6/128",
+            "2409:40c1:503c:9a34:5d3b:eebd:6548:e20f/128",
+            "2600:3c0d::2000:3cff:fe29:7ab0/128",
+            "2600:3c0d::2000:5ff:fe3e:ea15/128",
+            "2a01:4020:1:1:102::4e5/128",
+            "2a09:bac1:3680:248::2a6:1f/128"
+          ]
+        },
+        {
+          "name": "block_perimeter_plus_scanners_ipv6",
+          "family": "ipv6",
+          "entries": 6374,
+          "added_entries": 3,
+          "removed_entries": 8,
+          "added_sample": [
+            "2401:4900:1c60:a0bb:7d05:5ca4:3e5e:3752/128",
+            "2401:4900:8fc7:1e0f:3de1:1b02:a583:bcbc/128",
+            "2604:a880:800:14:0:4:da6:6000/128"
+          ],
+          "removed_sample": [
+            "2001:448a:70c0:c62:cf0:5729:163d:f515/128",
+            "2001:fd8:f758:1100:2c18:1d49:f7e9:cb57/128",
+            "2401:4900:8f73:e7b6:1d9f:72fa:103e:d6f9/128",
+            "2405:201:300a:22d1:55c9:1300:dbd0:4da6/128",
+            "2409:40c1:503c:9a34:5d3b:eebd:6548:e20f/128",
+            "2600:3c0d::2000:3cff:fe29:7ab0/128",
+            "2600:3c0d::2000:5ff:fe3e:ea15/128",
+            "2a09:bac1:3680:248::2a6:1f/128"
+          ]
+        },
+        {
+          "name": "block_perimeter_plus_vpn_ipv6",
+          "family": "ipv6",
+          "entries": 3229,
+          "added_entries": 122,
+          "removed_entries": 81,
+          "added_sample": [
+            "2001:19c0:1::b0c/128",
+            "2001:19c0:1::b11/128",
+            "2001:1b40:5000:a1:5c::1/128",
+            "2001:bc8:1203:1e8:ce::1/128",
+            "2001:bc8:1203:37d:67f::1/128",
+            "2400:fa80:5:14:10e::1/128",
+            "2401:4900:1c60:a0bb:7d05:5ca4:3e5e:3752/128",
+            "2401:4900:8fc7:1e0f:3de1:1b02:a583:bcbc/128",
+            "2602:ffe4:805:61:2b8::1/128",
+            "2602:ffe4:8:10a1:2b1::1/128",
+            "2602:ffe4:8:10a1:2b5::1/128",
+            "2602:ffe4:c02:100f:62a::1/128",
+            "2602:ffe4:c02:100f:62b::1/128",
+            "2602:ffe4:c02:100f:62d::1/128",
+            "2602:ffe4:c02:100f:631::1/128",
+            "2602:ffe4:c05:40cd:5f9::1/128",
+            "2602:ffe4:c05:40cd:5fc::1/128",
+            "2602:ffe4:c06:4086:5ef::1/128",
+            "2602:ffe4:c06:4086:5f4::1/128",
+            "2602:ffe4:c06:4086:5f5::1/128",
+            "2602:ffe4:c0d:4141:5dd::1/128",
+            "2602:ffe4:c0d:4141:5e0::1/128",
+            "2602:ffe4:c19:ca:601::1/128",
+            "2602:ffe4:c19:ca:605::1/128",
+            "2602:ffe4:c1c:13c:622::1/128"
+          ],
+          "removed_sample": [
+            "2001:19c0:1::6f0b/128",
+            "2001:19c0:1::b0d/128",
+            "2001:1b40:5000:a1:5b::1/128",
+            "2001:448a:70c0:c62:cf0:5729:163d:f515/128",
+            "2001:bc8:1203:37d:67e::1/128",
+            "2001:fd8:f758:1100:2c18:1d49:f7e9:cb57/128",
+            "2401:4900:8f73:e7b6:1d9f:72fa:103e:d6f9/128",
+            "2405:201:300a:22d1:55c9:1300:dbd0:4da6/128",
+            "2409:40c1:503c:9a34:5d3b:eebd:6548:e20f/128",
+            "2600:3c0d::2000:3cff:fe29:7ab0/128",
+            "2600:3c0d::2000:5ff:fe3e:ea15/128",
+            "2602:ffe4:805:165:44a::1/128",
+            "2602:ffe4:8:10a1:2af::1/128",
+            "2602:ffe4:c02:100f:62c::1/128",
+            "2602:ffe4:c05:40cd:5fd::1/128",
+            "2602:ffe4:c0d:4141:5e4::1/128",
+            "2602:ffe4:c19:ca:606::1/128",
+            "2604:980:3002:72:28f::1/128",
+            "2604:980:7003:e6:29c::1/128",
+            "2604:980:8003:cc:280::1/128",
+            "2604:980:8003:cc:284::1/128",
+            "2607:ff68:6:e:53::1/128",
+            "2620:11f:7001:6:219::1/128",
+            "2620:11f:7001:6:21b::1/128",
+            "2a00:1dc0:3464:0:223::1/128"
+          ]
+        },
+        {
+          "name": "block_strict_perimeter_ipv6",
+          "family": "ipv6",
+          "entries": 2272,
+          "added_entries": 7,
+          "removed_entries": 9,
+          "added_sample": [
+            "2401:4900:1c52:b379::/128",
+            "2401:4900:1c60:a0bb:7d05:5ca4:3e5e:3752/128",
+            "2401:4900:8fc7:1e0f:3de1:1b02:a583:bcbc/128",
+            "2409:40c4:2013:bf06::/128",
+            "2604:a880:800:14:0:4:da6:6000/128",
+            "2a09:bac1:76a0:650::/128",
+            "2a09:bac5:31cd:38aa::/128"
+          ],
+          "removed_sample": [
+            "2001:448a:70c0:c62:cf0:5729:163d:f515/128",
+            "2001:fd8:f758:1100:2c18:1d49:f7e9:cb57/128",
+            "2401:4900:8f73:e7b6:1d9f:72fa:103e:d6f9/128",
+            "2405:201:300a:22d1:55c9:1300:dbd0:4da6/128",
+            "2409:40c1:503c:9a34:5d3b:eebd:6548:e20f/128",
+            "2600:3c0d::2000:3cff:fe29:7ab0/128",
+            "2600:3c0d::2000:5ff:fe3e:ea15/128",
+            "2a01:4020:1:1:102::4e5/128",
+            "2a09:bac1:3680:248::2a6:1f/128"
+          ]
+        },
+        {
+          "name": "challenge_tag_all_ipv6",
+          "family": "ipv6",
+          "entries": 23916,
+          "added_entries": 4,
+          "removed_entries": 4,
+          "added_sample": [
+            "2620:11f:7001:6:21a::1/128",
+            "2620:11f:7001:6:21d::1/128",
+            "2a04:2180:1:8:88::1/128",
+            "2a04:2180:1:8:8a::1/128"
+          ],
+          "removed_sample": [
+            "2620:11f:7001:6:219::1/128",
+            "2620:11f:7001:6:21b::1/128",
+            "2a04:2180:1:8:89::1/128",
+            "2a04:2180:1:8:8b::1/128"
+          ]
+        },
+        {
+          "name": "dc_tier2_medium_questionable_ipv6",
+          "family": "ipv6",
+          "entries": 106454,
+          "added_entries": 5770,
+          "removed_entries": 3530,
+          "added_sample": [
+            "2001:19c0:1::4000/114",
+            "2001:19c0:1::b0d/128",
+            "2001:19c0:1::b10/128",
+            "2001:19c0:1::b12/127",
+            "2001:19c0:1::b14/126",
+            "2001:19c0:1::b18/125",
+            "2001:1b40:5000:a1:58::/78",
+            "2001:1b40:5000:a1:5c:0:1000:0/100",
+            "2001:1b40:5000:a1:5c:0:100:0/104",
+            "2001:1b40:5000:a1:5c:0:10:0/108",
+            "2001:1b40:5000:a1:5c:0:1:0/112",
+            "2001:1b40:5000:a1:5c:0:2000:0/99",
+            "2001:1b40:5000:a1:5c:0:200:0/103",
+            "2001:1b40:5000:a1:5c:0:20:0/107",
+            "2001:1b40:5000:a1:5c:0:2:0/111",
+            "2001:1b40:5000:a1:5c:0:4000:0/98",
+            "2001:1b40:5000:a1:5c:0:400:0/102",
+            "2001:1b40:5000:a1:5c:0:40:0/106",
+            "2001:1b40:5000:a1:5c:0:4:0/110",
+            "2001:1b40:5000:a1:5c:0:8000:0/97",
+            "2001:1b40:5000:a1:5c:0:800:0/101",
+            "2001:1b40:5000:a1:5c:0:80:0/105",
+            "2001:1b40:5000:a1:5c:0:8:0/109",
+            "2001:1b40:5000:a1:5c:1000::/84",
+            "2001:1b40:5000:a1:5c:100::/88"
+          ],
+          "removed_sample": [
+            "2001:19c0:1::4000/115",
+            "2001:19c0:1::6000/117",
+            "2001:19c0:1::6800/118",
+            "2001:19c0:1::6c00/119",
+            "2001:19c0:1::6e00/120",
+            "2001:19c0:1::6f00/125",
+            "2001:19c0:1::6f08/127",
+            "2001:19c0:1::6f0a/128",
+            "2001:19c0:1::6f0c/126",
+            "2001:19c0:1::6f10/124",
+            "2001:19c0:1::6f20/123",
+            "2001:19c0:1::6f40/122",
+            "2001:19c0:1::6f80/121",
+            "2001:19c0:1::7000/116",
+            "2001:19c0:1::b0c/128",
+            "2001:19c0:1::b10/124",
+            "2001:1b40:5000:a1:58::/79",
+            "2001:1b40:5000:a1:5a::/80",
+            "2001:1b40:5000:a1:5b:0:1000:0/100",
+            "2001:1b40:5000:a1:5b:0:100:0/104",
+            "2001:1b40:5000:a1:5b:0:10:0/108",
+            "2001:1b40:5000:a1:5b:0:1:0/112",
+            "2001:1b40:5000:a1:5b:0:2000:0/99",
+            "2001:1b40:5000:a1:5b:0:200:0/103",
+            "2001:1b40:5000:a1:5b:0:20:0/107"
+          ]
+        },
+        {
+          "name": "malware_threats_ipv6",
+          "family": "ipv6",
+          "entries": 390,
+          "added_entries": 3,
+          "removed_entries": 9,
+          "added_sample": [
+            "2401:4900:1c60:a0bb:7d05:5ca4:3e5e:3752/128",
+            "2401:4900:8fc7:1e0f:3de1:1b02:a583:bcbc/128",
+            "2604:a880:800:14:0:4:da6:6000/128"
+          ],
+          "removed_sample": [
+            "2001:448a:70c0:c62:cf0:5729:163d:f515/128",
+            "2001:fd8:f758:1100:2c18:1d49:f7e9:cb57/128",
+            "2401:4900:8f73:e7b6:1d9f:72fa:103e:d6f9/128",
+            "2405:201:300a:22d1:55c9:1300:dbd0:4da6/128",
+            "2409:40c1:503c:9a34:5d3b:eebd:6548:e20f/128",
+            "2600:3c0d::2000:3cff:fe29:7ab0/128",
+            "2600:3c0d::2000:5ff:fe3e:ea15/128",
+            "2a01:4020:1:1:102::4e5/128",
+            "2a09:bac1:3680:248::2a6:1f/128"
+          ]
+        },
+        {
+          "name": "ultimate_vpn_ipv6",
+          "family": "ipv6",
+          "entries": 3062,
+          "added_entries": 119,
+          "removed_entries": 72,
+          "added_sample": [
+            "2001:19c0:1::b0c/128",
+            "2001:19c0:1::b11/128",
+            "2001:1b40:5000:a1:5c::1/128",
+            "2001:bc8:1203:1e8:ce::1/128",
+            "2001:bc8:1203:37d:67f::1/128",
+            "2400:fa80:5:14:10e::1/128",
+            "2602:ffe4:805:61:2b8::1/128",
+            "2602:ffe4:8:10a1:2b1::1/128",
+            "2602:ffe4:8:10a1:2b5::1/128",
+            "2602:ffe4:c02:100f:62a::1/128",
+            "2602:ffe4:c02:100f:62b::1/128",
+            "2602:ffe4:c02:100f:62d::1/128",
+            "2602:ffe4:c02:100f:631::1/128",
+            "2602:ffe4:c05:40cd:5f9::1/128",
+            "2602:ffe4:c05:40cd:5fc::1/128",
+            "2602:ffe4:c06:4086:5ef::1/128",
+            "2602:ffe4:c06:4086:5f4::1/128",
+            "2602:ffe4:c06:4086:5f5::1/128",
+            "2602:ffe4:c0d:4141:5dd::1/128",
+            "2602:ffe4:c0d:4141:5e0::1/128",
+            "2602:ffe4:c19:ca:601::1/128",
+            "2602:ffe4:c19:ca:605::1/128",
+            "2602:ffe4:c1c:13c:622::1/128",
+            "2602:ffe4:c1c:13c:626::1/128",
+            "2602:ffe4:c4d:1a8:90::1/128"
+          ],
+          "removed_sample": [
+            "2001:19c0:1::6f0b/128",
+            "2001:19c0:1::b0d/128",
+            "2001:1b40:5000:a1:5b::1/128",
+            "2001:bc8:1203:37d:67e::1/128",
+            "2602:ffe4:805:165:44a::1/128",
+            "2602:ffe4:8:10a1:2af::1/128",
+            "2602:ffe4:c02:100f:62c::1/128",
+            "2602:ffe4:c05:40cd:5fd::1/128",
+            "2602:ffe4:c0d:4141:5e4::1/128",
+            "2602:ffe4:c19:ca:606::1/128",
+            "2604:980:3002:72:28f::1/128",
+            "2604:980:7003:e6:29c::1/128",
+            "2604:980:8003:cc:280::1/128",
+            "2604:980:8003:cc:284::1/128",
+            "2607:ff68:6:e:53::1/128",
+            "2620:11f:7001:6:219::1/128",
+            "2620:11f:7001:6:21b::1/128",
+            "2a00:1dc0:3464:0:223::1/128",
+            "2a00:1dc0:3464:0:229::1/128",
+            "2a00:7147:a9:1:4e::1/128",
+            "2a00:bd80:a902:0:3a3::1/128",
+            "2a00:bd80:a929:0:389::1/128",
+            "2a01:4f8:200:812b:65c::1/128",
+            "2a01:4f8:200:812b:65e::1/128",
+            "2a01:4f9:2a:65e:674::1/128"
+          ]
+        }
+      ]
+    },
     {
       "run_utc": "2026-12-19 12:59 UTC",
       "initial_snapshot": false,
@@ -12170,7 +13029,7 @@
     "source": "DB-IP Lite (free) republished by sapics/ip-location-db",
     "release_tag": "latest",
     "vintage": "2026-12",
-    "downloaded_utc": "2026-12-19 12:57 UTC",
+    "downloaded_utc": "2026-12-19 13:39 UTC",
     "files": {
       "dbip-asn-ipv4.csv": "c8be4082fbffc1ba451305d5d255a6997f2647b46e9d2b8df0bba64b28471caa",
       "dbip-asn-ipv6.csv": "a499e2b9693bf6217894cc1dfa24b8a7dbf1124815e2143c634c5e1985511a4f",

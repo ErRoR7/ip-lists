@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-19T12:59:00Z</updated>
+  <updated>2026-12-19T13:40:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-19 13:40 UTC — 18 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261219T134000Z</id>
+    <updated>2026-12-19T13:40:00Z</updated>
+    <published>2026-12-19T13:40:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 19,918 entries (+0 / -2)</div><div>block_high_confidence_ipv4: 34,321 entries (+603 / -466)</div><div>block_perimeter_plus_scanners_ipv4: 69,739 entries (+486 / -299)</div><div>block_perimeter_plus_vpn_ipv4: 78,460 entries (+859 / -640)</div><div>block_strict_perimeter_ipv4: 53,415 entries (+601 / -465)</div><div>challenge_tag_all_ipv4: 66,325 entries (+40 / -18)</div><div>dc_tier2_medium_questionable: 90,939 entries (+1,133 / -662)</div><div>malware_threats_ipv4: 33,410 entries (+607 / -467)</div><div>ultimate_vpn_ipv4: 27,586 entries (+287 / -207)</div><div>bad_bots_ipv6: 1,259 entries (+4 / -0)</div><div>block_high_confidence_ipv6: 1,019 entries (+3 / -9)</div><div>block_perimeter_plus_scanners_ipv6: 6,374 entries (+3 / -8)</div><div>block_perimeter_plus_vpn_ipv6: 3,229 entries (+122 / -81)</div><div>block_strict_perimeter_ipv6: 2,272 entries (+7 / -9)</div><div>challenge_tag_all_ipv6: 23,916 entries (+4 / -4)</div><div>dc_tier2_medium_questionable_ipv6: 106,454 entries (+5,770 / -3,530)</div><div>malware_threats_ipv6: 390 entries (+3 / -9)</div><div>ultimate_vpn_ipv6: 3,062 entries (+119 / -72)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-19 12:59 UTC — 19 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
