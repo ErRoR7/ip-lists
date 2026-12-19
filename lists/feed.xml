@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-19T11:28:00Z</updated>
+  <updated>2026-12-19T12:59:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-19 12:59 UTC — 19 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261219T125900Z</id>
+    <updated>2026-12-19T12:59:00Z</updated>
+    <published>2026-12-19T12:59:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 19,920 entries (+1,334 / -1,195)</div><div>block_high_confidence_ipv4: 34,184 entries (+929 / -572)</div><div>block_perimeter_plus_scanners_ipv4: 69,552 entries (+2,111 / -1,605)</div><div>block_perimeter_plus_vpn_ipv4: 78,241 entries (+2,293 / -1,835)</div><div>block_strict_perimeter_ipv4: 53,279 entries (+2,204 / -1,726)</div><div>challenge_tag_all_ipv4: 66,303 entries (+32 / -34)</div><div>dc_tier2_medium_questionable: 90,468 entries (+750 / -747)</div><div>malware_threats_ipv4: 33,270 entries (+942 / -576)</div><div>tor_exit_nodes_ipv4: 780 entries (+0 / -1)</div><div>ultimate_vpn_ipv4: 27,506 entries (+243 / -253)</div><div>bad_bots_ipv6: 1,255 entries (+11 / -0)</div><div>block_high_confidence_ipv6: 1,025 entries (+12 / -12)</div><div>block_perimeter_plus_scanners_ipv6: 6,379 entries (+12 / -11)</div><div>block_perimeter_plus_vpn_ipv6: 3,188 entries (+360 / -12)</div><div>block_strict_perimeter_ipv6: 2,274 entries (+23 / -12)</div><div>challenge_tag_all_ipv6: 23,916 entries (+9 / -0)</div><div>dc_tier2_medium_questionable_ipv6: 104,214 entries (+24,384 / -124)</div><div>malware_threats_ipv6: 396 entries (+12 / -12)</div><div>ultimate_vpn_ipv6: 3,015 entries (+348 / -0)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-19 11:28 UTC — 20 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>

@@ -5,6 +5,28 @@ by `scripts/validate_and_score.py` on every refresh from the run-to-run
 entry diffs recorded in `lists/manifest.json` (`recent_changes`).
 Newest first; only the 40 most recent refreshes are kept.
 
+## 2026-12-19 12:59 UTC — 19 lists changed
+
+- `bad_bots_ipv4`: 19,920 entries (+1,334 / -1,195)
+- `block_high_confidence_ipv4`: 34,184 entries (+929 / -572)
+- `block_perimeter_plus_scanners_ipv4`: 69,552 entries (+2,111 / -1,605)
+- `block_perimeter_plus_vpn_ipv4`: 78,241 entries (+2,293 / -1,835)
+- `block_strict_perimeter_ipv4`: 53,279 entries (+2,204 / -1,726)
+- `challenge_tag_all_ipv4`: 66,303 entries (+32 / -34)
+- `dc_tier2_medium_questionable`: 90,468 entries (+750 / -747)
+- `malware_threats_ipv4`: 33,270 entries (+942 / -576)
+- `tor_exit_nodes_ipv4`: 780 entries (+0 / -1)
+- `ultimate_vpn_ipv4`: 27,506 entries (+243 / -253)
+- `bad_bots_ipv6`: 1,255 entries (+11 / -0)
+- `block_high_confidence_ipv6`: 1,025 entries (+12 / -12)
+- `block_perimeter_plus_scanners_ipv6`: 6,379 entries (+12 / -11)
+- `block_perimeter_plus_vpn_ipv6`: 3,188 entries (+360 / -12)
+- `block_strict_perimeter_ipv6`: 2,274 entries (+23 / -12)
+- `challenge_tag_all_ipv6`: 23,916 entries (+9 / -0)
+- `dc_tier2_medium_questionable_ipv6`: 104,214 entries (+24,384 / -124)
+- `malware_threats_ipv6`: 396 entries (+12 / -12)
+- `ultimate_vpn_ipv6`: 3,015 entries (+348 / -0)
+
 ## 2026-12-19 11:28 UTC — 20 lists changed
 
 - `bad_bots_ipv4`: 19,781 entries (+17 / -21)
