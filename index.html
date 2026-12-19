@@ -731,7 +731,7 @@
                 Include full 24h Residential Proxies (<span data-res-size>7.3 MB</span>)
               </label>
             </div>
-            <div class="muted-sm">Deduplicated automatically · Supports IPv4, IPv6, CIDRs, IP:port &amp; domains (DoH)</div>
+            <div class="muted-sm">Auto-refangs, dedupes &amp; consolidates CIDRs · Supports IPv4, IPv6, CIDRs, IP:port, # comments &amp; domains (DoH)</div>
           </div>
         </div>
 
@@ -6187,17 +6187,159 @@ function inspectFromBulk(ip) {
   quickLookup(ip);
 }
 
+const BULK_RAW_TOKEN_CAP = 10000;
+
+function refangToken(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return { value: "", refanged: false };
+
+  // Unwrap surrounding quotes/backticks/angle brackets/commas/semicolons
+  s = s.replace(/^["'`<]+|["'`>,;]+$/g, "");
+  if (s.startsWith("(") && s.endsWith(")")) s = s.slice(1, -1).trim();
+  s = s.replace(/\.+$/, "");
+
+  const beforeRefang = s;
+  // Common SOC defang notations (preserve single [ ] around [IPv6]:port)
+  s = s
+    .replace(/^h[xX]{2}p(s?)(?=(?::|\[:\]|\(:\)|\{:\})\/\/)/i, "http$1")
+    .replace(/^f[xX]p(s?)(?=(?::|\[:\]|\(:\)|\{:\})\/\/)/i, "ftp$1")
+    .replace(/\[dot\]|\(dot\)|\{dot\}|\[\.\]|\(\.\)|\{\.\}|\\\./gi, ".")
+    .replace(/\[::\]|\(::\)|\{::\}/g, "::")
+    .replace(/\[:\]|\(:\)|\{:\}/g, ":")
+    .replace(/\[\/\]|\(\/\)|\{\/\}/g, "/")
+    .replace(/\[@\]|\(@\)|\{@\}/g, "@");
+  const refanged = s !== beforeRefang;
+
+  s = s.replace(/^["'`<]+|["'`>,;]+$/g, "").replace(/\.+$/, "");
+  return { value: s, refanged };
+}
+
+function cleanAndConsolidateBulkInput(rawText) {
+  let commentsStripped = 0;
+  let refangedCount = 0;
+  let dupesRemoved = 0;
+  let rawTokenCount = 0;
+  let overRawCap = false;
+
+  const v4Public = [];
+  const v4Bogon = [];
+  const v6Public = [];
+  const v6Bogon = [];
+  const domains = [];
+  const domainSeen = new Set();
+  const invalid = [];
+  const invalidSeen = new Set();
+  const parsedSeen = new Set();
+
+  for (const line of String(rawText || "").split(/\r?\n/)) {
+    const trimmedLine = line.trim();
+    if (!trimmedLine) continue;
+    if (trimmedLine.startsWith("#") || trimmedLine.startsWith("//")) {
+      commentsStripped++;
+      continue;
+    }
+    const strippedLine = trimmedLine.replace(/\s+#.*$/, "");
+    if (strippedLine !== trimmedLine) commentsStripped++;
+    const parts = strippedLine.split(/[\s,;]+/).filter(Boolean);
+    for (const part of parts) {
+      rawTokenCount++;
+      if (rawTokenCount > BULK_RAW_TOKEN_CAP) {
+        overRawCap = true;
+        break;
+      }
+      const { value, refanged } = refangToken(part);
+      if (!value) continue;
+      if (refanged) refangedCount++;
+
+      const p = validateAndParseQuery(value);
+      if (p) {
+        const key = `${p.isV6 ? "6" : "4"}:${p.start}:${p.end}`;
+        if (parsedSeen.has(key)) {
+          dupesRemoved++;
+          continue;
+        }
+        parsedSeen.add(key);
+        const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
+        const isFullBogon = bogon.length > 0 && bogon[0][0] <= p.start && bogon[0][1] >= p.end;
+        if (p.isV6) (isFullBogon ? v6Bogon : v6Public).push([p.start, p.end]);
+        else (isFullBogon ? v4Bogon : v4Public).push([p.start, p.end]);
+        continue;
+      }
+
+      const dom = extractHostname(value);
+      if (dom) {
+        if (domainSeen.has(dom)) {
+          dupesRemoved++;
+          continue;
+        }
+        domainSeen.add(dom);
+        domains.push(dom);
+        continue;
+      }
+
+      const invKey = value.toLowerCase();
+      if (invalidSeen.has(invKey)) {
+        dupesRemoved++;
+        continue;
+      }
+      invalidSeen.add(invKey);
+      invalid.push(value);
+    }
+    if (overRawCap) break;
+  }
+
+  const collapseBucket = (bucket, isV6) => {
+    if (!bucket.length) return [];
+    const merged = collapseBigIntIntervals(bucket);
+    const out = [];
+    for (const [s, e] of merged) {
+      for (const c of summarizeRange(s, e, isV6, true)) out.push(c);
+    }
+    return out;
+  };
+
+  const preCollapseCount = v4Public.length + v4Bogon.length + v6Public.length + v6Bogon.length;
+  const v4PubCidrs = collapseBucket(v4Public, false);
+  const v4BogCidrs = collapseBucket(v4Bogon, false);
+  const v6PubCidrs = collapseBucket(v6Public, true);
+  const v6BogCidrs = collapseBucket(v6Bogon, true);
+  const postCollapseCount = v4PubCidrs.length + v4BogCidrs.length + v6PubCidrs.length + v6BogCidrs.length;
+  const consolidatedSaved = preCollapseCount - postCollapseCount;
+
+  const cleanedTokens = [...v4PubCidrs, ...v6PubCidrs, ...v4BogCidrs, ...v6BogCidrs, ...domains, ...invalid];
+  const anyChanged = commentsStripped > 0 || refangedCount > 0 || dupesRemoved > 0 || consolidatedSaved !== 0;
+
+  return {
+    cleanedTokens,
+    rawTokenCount,
+    commentsStripped,
+    refangedCount,
+    dupesRemoved,
+    consolidatedSaved,
+    anyChanged,
+    overRawCap,
+  };
+}
+
 async function runBulkLookup() {
   if (!MANIFEST) return;
   const mySeq = ++LOOKUP_SEQ;
   EXT_LOOKUP_SEQ++;
   BULK_ENRICHED = false;
-  const rawText = document.getElementById("bulk-input").value || "";
+  const inputEl = document.getElementById("bulk-input");
+  const rawText = inputEl.value || "";
   const statusEl = document.getElementById("lookup-status");
   const resEl = document.getElementById("lookup-results");
   const btn = document.getElementById("bulk-btn");
 
-  const tokens = [...new Set(rawText.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean))];
+  const cleaned = cleanAndConsolidateBulkInput(rawText);
+  if (cleaned.overRawCap) {
+    statusEl.style.display = "block";
+    statusEl.textContent = `Too many raw tokens (exceeds ${BULK_RAW_TOKEN_CAP.toLocaleString()}). Please split the batch before pasting.`;
+    resEl.style.display = "none";
+    return;
+  }
+  const tokens = cleaned.cleanedTokens;
   if (tokens.length === 0) {
     statusEl.style.display = "block";
     statusEl.textContent = "Paste at least one IPv4/IPv6 address, CIDR, or domain to check.";
@@ -6206,9 +6348,12 @@ async function runBulkLookup() {
   }
   if (tokens.length > BULK_LOOKUP_CAP) {
     statusEl.style.display = "block";
-    statusEl.textContent = `Too many entries (${tokens.length}). Please limit bulk lookups to ${BULK_LOOKUP_CAP} entries per batch.`;
+    statusEl.textContent = `Too many entries (${tokens.length} after cleaning & consolidating). Please limit bulk lookups to ${BULK_LOOKUP_CAP} entries per batch.`;
     resEl.style.display = "none";
     return;
+  }
+  if (cleaned.anyChanged) {
+    inputEl.value = tokens.join("\n");
   }
 
   btn.disabled = true;
@@ -6338,7 +6483,13 @@ async function runBulkLookup() {
     const ms = Math.round(performance.now() - t0);
     const domNote = domainQueue.length ? ` (including ${domainQueue.length} DoH-resolved domain${domainQueue.length === 1 ? "" : "s"})` : "";
     const skipNote = skippedDomains.length ? ` · ${skippedDomains.length} skipped (max ${BULK_DOMAIN_CAP} domains)` : "";
-    statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}${skipNote}.`;
+    const cleanParts = [];
+    if (cleaned.refangedCount) cleanParts.push(`refanged ${cleaned.refangedCount}`);
+    if (cleaned.commentsStripped) cleanParts.push(`stripped ${cleaned.commentsStripped} comment${cleaned.commentsStripped === 1 ? "" : "s"}`);
+    if (cleaned.dupesRemoved) cleanParts.push(`removed ${cleaned.dupesRemoved} dupe${cleaned.dupesRemoved === 1 ? "" : "s"}`);
+    if (cleaned.consolidatedSaved > 0) cleanParts.push(`consolidated ${cleaned.consolidatedSaved} CIDR${cleaned.consolidatedSaved === 1 ? "" : "s"}`);
+    const cleanNote = cleanParts.length ? ` · Auto-cleaned (${cleanParts.join(" · ")})` : "";
+    statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}${skipNote}${cleanNote}.`;
     renderBulkResults();
   } catch (err) {
     if (mySeq !== LOOKUP_SEQ) return;
