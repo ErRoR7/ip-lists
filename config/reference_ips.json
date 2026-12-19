@@ -310,9 +310,9 @@
       ],
       "IPVanish": [
         "nyc-a01.ipvanish.com",
-        "chi-a01.ipvanish.com",
-        "lon-c01.ipvanish.com",
-        "fra-a01.ipvanish.com",
+        "chi-b01.ipvanish.com",
+        "lon-a01.ipvanish.com",
+        "fra-a02.ipvanish.com",
         "ams-a01.ipvanish.com"
       ],
       "Windscribe": [
@@ -393,18 +393,18 @@
         "se2-auto-udp-obf.ptoserver.com"
       ],
       "PIA": [
-        "us-east.privateinternetaccess.com",
-        "us-california.privateinternetaccess.com",
-        "uk-london.privateinternetaccess.com",
-        "de-frankfurt.privateinternetaccess.com",
-        "nl.privateinternetaccess.com"
+        "us-new-york.pvt.site",
+        "us-california.pvt.site",
+        "uk-london.pvt.site",
+        "de-berlin.pvt.site",
+        "netherlands.pvt.site"
       ],
       "Hide.me": [
-        "us-east.hideservers.net",
-        "uk.hideservers.net",
-        "de.hideservers.net",
-        "nl.hideservers.net",
-        "jp.hideservers.net"
+        "us-v4.hideservers.net",
+        "uk-v4.hideservers.net",
+        "de-v4.hideservers.net",
+        "nl-v4.hideservers.net",
+        "jp-v4.hideservers.net"
       ],
       "VyprVPN": [
         "us1.vyprvpn.com",
@@ -413,19 +413,12 @@
         "nl1.vyprvpn.com",
         "jp1.vyprvpn.com"
       ],
-      "PerfectPrivacy": [
-        "newyork.perfect-privacy.com",
-        "london.perfect-privacy.com",
-        "frankfurt.perfect-privacy.com",
-        "amsterdam.perfect-privacy.com",
-        "tokyo.perfect-privacy.com"
-      ],
       "OVPN": [
-        "vpn01.nyc.us.ovpn.com",
-        "vpn01.lon.gb.ovpn.com",
-        "vpn01.fra.de.ovpn.com",
-        "vpn01.ams.nl.ovpn.com",
-        "vpn01.sto.se.ovpn.com"
+        "vpn18.prd.atlanta.ovpn.com",
+        "vpn68.prd.london.ovpn.com",
+        "vpn90.prd.erfurt.ovpn.com",
+        "vpn28.prd.amsterdam.ovpn.com",
+        "vpn57.prd.gothenburg.ovpn.com"
       ]
     }
   },

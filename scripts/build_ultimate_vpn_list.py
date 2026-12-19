@@ -8,7 +8,7 @@ Sources (strictly VPNs):
   1. X4BNet/lists_vpn (output/vpn/ipv4.txt)
   2. az0/vpn_ip (ip.txt)
   3. qdm12/gluetun-servers (all 23 commercial VPN provider JSONs)
-  4. Live provider API scrapes: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark
+  4. Live provider API scrapes: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me
 
 Safety guardrails:
   - Explicit IANA bogon / RFC1918 / CGNAT / multicast / reserved strip.
@@ -295,6 +295,49 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=False, error=str(e)))
         print(f"[WARN] Live_Surfshark failed: {e}", file=sys.stderr)
+
+    # Hide.me (DNS resolution of country & city hostnames from public network API)
+    hm_url = "https://api.hide.me/v1/network/free/en"
+    try:
+        hm_data = json.loads(curl_get(hm_url, timeout=30))
+        hm_hosts: set[str] = set()
+
+        def walk_hm(node: object) -> None:
+            if isinstance(node, dict):
+                h = node.get("hostname")
+                if isinstance(h, str) and h.endswith(".hideservers.net"):
+                    hm_hosts.add(h.strip())
+                for v in node.values():
+                    walk_hm(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk_hm(v)
+
+        walk_hm(hm_data)
+
+        def resolve_hm(h: str) -> list[str]:
+            try:
+                return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)]
+            except Exception:
+                return []
+
+        hm_ips: set[str] = set()
+        with ThreadPoolExecutor(max_workers=24) as ex:
+            for res in ex.map(resolve_hm, sorted(hm_hosts)):
+                hm_ips.update(res)
+        hm_nets = []
+        for ip in sorted(hm_ips):
+            try:
+                hm_nets.append(ipaddress.IPv4Network(f"{ip}/32"))
+            except ValueError:
+                pass
+        if not hm_nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from Hide.me API")
+        live_feeds["Live_HideMe"] = hm_nets
+        statuses.append(SourceStatus(name="Live_HideMe", url=hm_url, ok=True, raw_entries=len(hm_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_HideMe", url=hm_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_HideMe failed: {e}", file=sys.stderr)
 
     # --- Layer 4: Strict Cloud / CDN / DNS / Tor / Good-Bot Guardrails ---
     hard_exclusions, hyperscalers = build_exclusions(list_dir)
