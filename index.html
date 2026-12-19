@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds</title>
-  <meta name="description" content="Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
+  <meta name="description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
@@ -12,8 +14,7 @@
   <link rel="manifest" href="site.webmanifest" />
   <link rel="mask-icon" href="mask-icon.svg" color="#58a6ff" />
   <link rel="alternate" type="application/atom+xml" title="ErRoR7/ip-lists — list refreshes" href="./lists/feed.xml" />
-  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" id="meta-theme-color" content="#0d1117" />
   <meta property="og:title" content="ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds" />
   <meta property="og:description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
   <meta property="og:type" content="website" />
@@ -33,6 +34,8 @@
           t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
         }
         document.documentElement.setAttribute("data-theme", t);
+        var tc = document.getElementById("meta-theme-color");
+        if (tc) tc.setAttribute("content", t === "light" ? "#f6f8fa" : "#0d1117");
       } catch (e) { /* storage unavailable: keep the default dark theme */ }
     })();
   </script>
@@ -133,15 +136,14 @@
 
     /* Telemetry strip */
     .telemetry {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+      gap: 1px; background: var(--border);
+      border: 1px solid var(--border); border-radius: 8px;
       overflow: hidden; margin-bottom: 24px;
     }
     .t-cell {
-      padding: 14px 16px; border-right: 1px solid var(--border);
+      padding: 14px 16px; background: var(--surface); min-width: 0;
     }
-    .t-cell:last-child { border-right: none; }
-    @media (max-width: 800px) { .t-cell { border-right: none; border-bottom: 1px solid var(--border); } .t-cell:last-child { border-bottom: none; } }
     .t-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
     .t-val { font-size: 20px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 3px; }
     .t-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -177,10 +179,12 @@
       cursor: pointer; font-family: var(--sans);
     }
     .btn:hover { border-color: var(--border-strong); text-decoration: none; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
     .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .btn-primary:hover { opacity: 0.9; }
     .btn-xs { padding: 4px 8px; font-size: 11.5px; }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .opt-disabled { opacity: 0.5; cursor: not-allowed; }
 
     .seg {
       display: inline-flex; flex-wrap: wrap; max-width: 100%;
@@ -216,7 +220,7 @@
     .panel {
       border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
       margin-bottom: 24px;
-      scroll-margin-top: 68px;
+      scroll-margin-top: 76px;
     }
     .panel-head {
       padding: 14px 18px; border-bottom: 1px solid var(--border);
@@ -224,6 +228,12 @@
     }
     .panel-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
     .panel-body { padding: 18px; }
+    @media (max-width: 640px) {
+      .topbar-inner { padding: 12px 14px; }
+      .wrap { padding: 16px 12px 48px; }
+      .panel-head { padding: 12px 14px; }
+      .panel-body { padding: 14px; }
+    }
     .muted { color: var(--muted); font-size: 12.5px; }
     .muted-sm { color: var(--muted); font-size: 11.5px; }
     .muted-xs { color: var(--muted); font-size: 11px; }
@@ -240,6 +250,7 @@
     .builder-layout {
       display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 20px; align-items: start;
     }
+    .builder-layout > *, .score-cols > *, .cidr-tool-cols > *, .dc-tier-grid > * { min-width: 0; }
     @media (max-width: 960px) { .builder-layout { grid-template-columns: 1fr; } }
 
     .group-label {
@@ -249,7 +260,7 @@
     .group-label:first-child { margin-top: 0; }
 
     .bundle-list {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px;
       margin-bottom: 16px;
     }
     .bundle-btn {
@@ -274,12 +285,16 @@
     .b-sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
     .check-list {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 6px;
     }
     .check-row {
-      display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px;
+      display: flex; align-items: flex-start; gap: 6px; padding: 8px 10px;
       border: 1px solid var(--border); border-left-width: 3px; border-radius: 6px;
-      background: var(--bg); cursor: pointer; user-select: none;
+      background: var(--bg);
+    }
+    .check-row-label {
+      display: flex; align-items: flex-start; gap: 9px; flex: 1; min-width: 0;
+      cursor: pointer; user-select: none;
     }
     .check-row.posture-bad { border-left-color: var(--bad); }
     .check-row.posture-warn { border-left-color: var(--warn); }
@@ -339,8 +354,9 @@
     /* Sticky output box */
     .output-box {
       border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
-      padding: 16px; position: sticky; top: 68px;
+      padding: 16px; position: sticky; top: 72px;
     }
+    @media (max-width: 960px) { .output-box { position: static; } }
     .output-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .alert-mix {
       padding: 9px 11px; border-radius: 6px; font-size: 12px; margin-bottom: 12px;
@@ -364,7 +380,7 @@
     td.wrap-cell { white-space: normal; min-width: 240px; }
     .search-box {
       padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); font-size: 12.5px; min-width: 200px;
+      background: var(--bg); color: var(--text); font-size: 12.5px; min-width: min(200px, 100%);
     }
 
     /* Scorecard */
@@ -475,13 +491,23 @@
         <a href="#catalog">Feed Catalog</a>
         <a href="#scorecard">Scorecard</a>
         <a href="#integrations">Integrations</a>
-        <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         <button class="btn btn-xs" id="theme-toggle" onclick="toggleTheme()">Light mode</button>
       </div>
     </div>
   </div>
 
   <div class="wrap">
+    <noscript>
+      <div class="notice-banner show">
+        <b>JavaScript is required for interactive lookup and the browser list builder.</b>
+        You can still access all published feeds directly:
+        <a href="./lists/manifest.json">manifest.json</a> ·
+        <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
+        <a href="./lists/feed.xml">Atom feed</a> ·
+        <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub repository</a>.
+      </div>
+    </noscript>
     <div id="stale-banner" class="notice-banner" role="status"></div>
     <div id="fatal-error" class="notice-banner error" role="alert"></div>
     <!-- Telemetry Strip -->
@@ -530,7 +556,7 @@
             <span class="mono" style="font-size:11.5px;">sampling…</span>
           </div>
           <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:260px;padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, or domain (e.g. 1.1.1.1, 185.220.101.0/24, example.com)" aria-label="IP address, CIDR, or domain to look up" autocomplete="off" spellcheck="false" />
+            <input id="lookup-input" class="search-box mono" style="flex:1;min-width:min(260px,100%);padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, or domain (e.g. 1.1.1.1, 185.220.101.0/24, example.com)" aria-label="IP address, CIDR, or domain to look up" autocomplete="off" spellcheck="false" />
             <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check</button>
             <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" onclick="clearSingleLookup()">Clear</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
@@ -546,7 +572,7 @@
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <button class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All</button>
               <button class="btn" onclick="loadBulkSample()">Load Sample Batch</button>
-              <button class="btn" onclick="document.getElementById('bulk-input').value='';document.getElementById('lookup-results').style.display='none';document.getElementById('lookup-status').style.display='none';">Clear</button>
+              <button class="btn" id="bulk-clear-btn" onclick="clearBulkLookup()">Clear</button>
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
                 <input type="checkbox" id="bulk-include-res" />
                 Include full 24h Residential Proxies (<span data-res-size>7.3 MB</span>)
@@ -647,7 +673,7 @@
               <div class="btn-row">
                 <button class="btn btn-primary" onclick="copyText(document.getElementById('live-url-input').value, this)">Copy Pages URL</button>
                 <button class="btn" id="copy-raw-btn">Copy Raw GitHub URL</button>
-                <a class="btn" id="open-raw-link" target="_blank" rel="noopener">Open ↗</a>
+                <a class="btn" id="open-raw-link" target="_blank" rel="noopener noreferrer">Open ↗</a>
               </div>
               <div class="divider"></div>
             </div>
@@ -656,23 +682,23 @@
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
               <details style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs or CIDRs (optional)</summary>
-                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated)…"></textarea>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated, # comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
               </details>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
                 <label for="opt-export-format" style="font-size:12px;color:var(--muted);">Export format:</label>
-                <select id="opt-export-format" class="search-box mono" style="flex:1;min-width:160px;font-size:11.5px;padding:4px 8px;" onchange="refreshMergedFormat()">
+                <select id="opt-export-format" class="search-box mono" style="flex:1;min-width:min(160px,100%);font-size:11.5px;padding:4px 8px;" onchange="refreshMergedFormat()">
                   <option value="txt">Plain CIDRs (.txt)</option>
                   <option value="mikrotik">MikroTik RouterOS (.rsc)</option>
                   <option value="nftables">nftables set (.nft)</option>
                   <option value="ipset">Linux ipset (.ipset)</option>
-                  <option value="nginx">nginx deny (.conf)</option>
+                  <option value="nginx">nginx allow/deny (.conf)</option>
                   <option value="htaccess">Apache .htaccess</option>
                   <option value="cisco">Cisco IOS prefix-list (.txt)</option>
                   <option value="juniper">Juniper JunOS prefix-list (.conf)</option>
                 </select>
               </div>
-              <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
-                <input type="checkbox" id="opt-bare-ip" />
+              <label id="opt-bare-ip-label" style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
+                <input type="checkbox" id="opt-bare-ip" onchange="refreshMergedFormat()" />
                 Strip <code>/32</code> or <code>/128</code> on single host IPs (plain .txt)
               </label>
               <div class="btn-row">
@@ -683,9 +709,9 @@
               <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
               <div class="divider"></div>
               <div class="btn-row">
-                <button class="btn btn-xs" onclick="copyCurlCmd(this, 'unix')">Copy curl (Linux/macOS)</button>
-                <button class="btn btn-xs" onclick="copyCurlCmd(this, 'win')">Copy Windows (PowerShell)</button>
-                <button class="btn btn-xs" onclick="clearSelection()">Clear Selection</button>
+                <button class="btn btn-xs" id="btn-curl-unix" onclick="copyCurlCmd(this, 'unix')">Copy curl (Linux/macOS)</button>
+                <button class="btn btn-xs" id="btn-curl-win" onclick="copyCurlCmd(this, 'win')">Copy Windows (PowerShell)</button>
+                <button class="btn btn-xs" id="btn-clear-sel" onclick="clearSelection()">Clear Selection</button>
               </div>
             </div>
           </div>
@@ -702,7 +728,7 @@
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <button class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
-          <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, tor)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
+          <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, mullvad)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
           <div class="seg" id="catalog-tabs" role="group" aria-label="Catalog view">
             <button class="active" data-tab="ipv4" aria-pressed="true">IPv4</button>
             <button data-tab="ipv6" aria-pressed="false">IPv6</button>
@@ -757,7 +783,7 @@
       <div class="panel-head">
         <div>
           <h2>Device &amp; SIEM Setup</h2>
-          <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener">docs/INTEGRATIONS.md</a>.</div>
+          <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md</a>.</div>
         </div>
         <div class="seg" id="setup-tabs" role="group" aria-label="Setup platform">
           <button class="active" data-setup="unifi" aria-pressed="true">UniFi</button>
@@ -775,8 +801,8 @@
     <footer>
       <div>ErRoR7/ip-lists · Automated every 6 hours via GitHub Actions</div>
       <div>
-        <a href="https://github.com/ErRoR7/ip-lists/blob/main/LICENSE">MIT License</a> ·
-        <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md">Attributions</a> ·
+        <a href="https://github.com/ErRoR7/ip-lists/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a> ·
+        <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">Attributions</a> ·
         <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
         <a href="./lists/manifest.json">manifest.json</a> ·
         <a href="./lists/feed.xml">Atom feed</a>
@@ -795,7 +821,7 @@
           </div>
           <div id="sources-modal-sub" class="muted" style="font-size:12px;margin-top:3px;"></div>
         </div>
-        <button class="btn btn-xs" onclick="closeSourcesModal()">Close ✕</button>
+        <button class="btn btn-xs" aria-label="Close dialog" onclick="closeSourcesModal()">Close ✕</button>
       </div>
       <div class="modal-body" id="sources-modal-body"></div>
     </div>
@@ -876,11 +902,11 @@ const PRESET_BUNDLES = {
 const LIST_SOURCE_MAP = {
   // IPv4 base lists
   dc_tier1_high_credibility: [
-    "AWS_official", "Google_services", "Google_GCP", "Oracle_OCI",
-    "Cloudflare_CDN", "Fastly_CDN", "GitHub_official", "Azure_official",
+    "jhassine_datacenters", "AWS_official", "Google_services", "Google_GCP",
+    "Oracle_OCI", "Cloudflare_CDN", "Fastly_CDN", "GitHub_official",
   ],
   dc_tier2_medium_questionable: [
-    "jhassine_datacenters", "X4BNet_datacenter",
+    "X4BNet_datacenter",
   ],
   dc_tier3_low_reputability: [
     "Spamhaus_DROP_v4", "SANS_DShield_Top20", "ET_Firewall_Block_IPs",
@@ -915,20 +941,10 @@ const LIST_SOURCE_MAP = {
     "Anthropic_ClaudeBot", "PerplexityBot", "Mistral_AI",
   ],
   residential_proxies_ipv4: [
-    "proxifly_http", "proxifly_socks4", "proxifly_socks5",
-    "monosans_http", "monosans_socks4", "monosans_socks5",
-    "thespeedx_http", "thespeedx_socks4", "thespeedx_socks5",
-    "vakhov_http", "vakhov_socks4", "vakhov_socks5",
-    "zloi_http", "zloi_socks4", "zloi_socks5",
-    "openproxylist_http", "openproxylist_socks4", "openproxylist_socks5",
+    "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies",
   ],
   residential_proxies_top100k_ipv4: [
-    "proxifly_http", "proxifly_socks4", "proxifly_socks5",
-    "monosans_http", "monosans_socks4", "monosans_socks5",
-    "thespeedx_http", "thespeedx_socks4", "thespeedx_socks5",
-    "vakhov_http", "vakhov_socks4", "vakhov_socks5",
-    "zloi_http", "zloi_socks4", "zloi_socks5",
-    "openproxylist_http", "openproxylist_socks4", "openproxylist_socks5",
+    "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies",
   ],
   // IPv6 base lists
   dc_tier1_high_credibility_ipv6: [
@@ -953,21 +969,45 @@ const LIST_SOURCE_MAP = {
   ],
 };
 
-// Built-in curated ranges or daily-only feeds not present on every 6h run
+// Built-in curated ranges not emitted as upstream fetch entries
 const BUILTIN_LIST_SOURCES = {
   dc_tier1_high_credibility: [
     { name: "Akamai_Core_Ranges", builtin: true, note: "Curated Akamai core CDN prefixes" },
     { name: "Core_DNS_&_Apple_Core", builtin: true, note: "1.1.1.1, 8.8.8.8, 9.9.9.9, OpenDNS, Apple 17/8" },
   ],
   dc_tier1_high_credibility_ipv6: [
-    { name: "Core_DNS_v6_&_Apple", builtin: true, note: "Cloudflare/Google/Quad9 DNS IPv6" },
+    { name: "Core_DNS_v6_&_Apple", builtin: true, note: "Cloudflare/Google/Quad9/OpenDNS IPv6 & Apple" },
   ],
-  residential_proxies_ipv4: [
-    { name: "Daily_Residential_Proxy_Aggregators", builtin: true, note: "Refreshed daily 00:00 UTC (Proxifly, Monosans, TheSpeedX, Vakhov, Zloi, OpenProxyList — HTTP/SOCKS4/SOCKS5)" },
-  ],
-  residential_proxies_top100k_ipv4: [
-    { name: "Daily_Residential_Proxy_Aggregators", builtin: true, note: "Top 100k slice of daily 00:00 UTC aggregators (Proxifly, Monosans, TheSpeedX, Vakhov, Zloi, OpenProxyList)" },
-  ],
+};
+
+// Fallback metadata for daily-only (--skip-residential) or newly wired sources
+// that may not be present in manifest.sources on every 6h run.
+const FALLBACK_SOURCE_META = {
+  Avastel_1day_proxy_bots: {
+    url: "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-1day.txt",
+    scheduleTag: "DAILY",
+    note: "Refreshed daily 00:00 UTC (1-day live proxy bot IPs)",
+  },
+  Monosans_hourly_proxies: {
+    url: "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies.json",
+    scheduleTag: "DAILY",
+    note: "Refreshed daily 00:00 UTC (verified proxy JSON with ASN)",
+  },
+  IPLocate_30m_proxies: {
+    url: "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt",
+    scheduleTag: "DAILY",
+    note: "Refreshed daily 00:00 UTC (verified anonymizing proxies)",
+  },
+  StopForumSpam_7d_v6: {
+    url: "https://www.stopforumspam.com/downloads/listed_ip_7_ipv6.zip",
+    scheduleTag: "SCHEDULED",
+    note: "StopForumSpam 7-day listed IPv6 archive (live health populates on next scheduled refresh)",
+  },
+  Mistral_AI_v6: {
+    url: "https://mistral.ai/mistralai-user-ips.json",
+    scheduleTag: "SCHEDULED",
+    note: "Checked on scheduled IPv6 refresh",
+  },
 };
 
 // Build reverse index: sourceName -> [listKey, ...]
@@ -1006,6 +1046,9 @@ function getSourcesForKeys(listKeys) {
       if (live) {
         seen.add(sn);
         out.push({ ...live, targetList: k });
+      } else if (FALLBACK_SOURCE_META[sn]) {
+        seen.add(sn);
+        out.push({ name: sn, ...FALLBACK_SOURCE_META[sn], scheduled: true, ok: true, targetList: k });
       }
     }
     for (const b of (BUILTIN_LIST_SOURCES[k] || [])) {
@@ -1030,13 +1073,16 @@ function renderSourcesModalTable(sources) {
           ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
           : `<span class="mono">${escHtml(s.name)}</span>`;
         const noteHtml = s.note ? `<div class="muted-xs" style="white-space:normal;">${escHtml(s.note)}</div>` : "";
+        const errHtml = !s.ok && s.error ? `<div class="muted-xs" style="white-space:normal;color:var(--warn);">${escHtml(s.error)}</div>` : "";
         const targetInfo = META_INFO[s.targetList] || { label: s.targetList, posture: "warn" };
         const statusHtml = s.builtin
           ? `<span class="tag tag-neutral">BUILT-IN</span>`
-          : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
-        const rawHtml = s.builtin ? "curated" : (s.raw_entries || 0).toLocaleString();
+          : s.scheduled
+            ? `<span class="tag tag-neutral">${escHtml(s.scheduleTag || "SCHEDULED")}</span>`
+            : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
+        const rawHtml = s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString();
         return `<tr>
-          <td>${nameCell}${noteHtml}</td>
+          <td>${nameCell}${noteHtml}${errHtml}</td>
           <td><span class="tag tag-${targetInfo.posture}">${escHtml(targetInfo.label)}</span></td>
           <td>${statusHtml}</td>
           <td class="mono">${rawHtml}</td>
@@ -1064,8 +1110,8 @@ const LIST_DESCRIPTIONS = {
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
   ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User), Anthropic (ClaudeBot), Perplexity, and Mistral. Lets you govern, allow, or rate-limit AI scraping independently of search engines.",
-  residential_proxies_top100k_ipv4: "Top ~100k most recent open HTTP/SOCKS4/SOCKS5 residential proxy IPs, capped just under the 100,000-entry limit of UniFi and firewall EDLs. Because residential IPs rotate frequently, use for short-TTL CAPTCHA/WAF friction rather than permanent blocks.",
-  residential_proxies_ipv4: "Full 24-hour aggregation of open HTTP/SOCKS4/SOCKS5 residential proxies (>100k entries, refreshed daily at 00:00 UTC). Best for SIEM enrichment, fraud scoring, and WAF friction rather than small-memory firewall tables.",
+  residential_proxies_top100k_ipv4: "EDL-safe (≤100,000 entries) subset of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies), prioritizing live-verified endpoints first with all datacenter, VPN, Tor, bot, and bogon ranges stripped.",
+  residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies; refreshed daily at 00:00 UTC) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
   dc_tier1_high_credibility: "Official IP ranges of major hyperscalers, CDNs, and core internet infrastructure (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Public DNS). Guaranteed 0% overlap with Tier 2 and Tier 3.",
   good_bots_ipv4: "Officially published crawler and monitoring IP ranges for Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot. Strictly excluded from all blocklists and safe for WAF bypass/allowlisting.",
   // IPv6 Bundles & Base
@@ -1105,14 +1151,18 @@ function jumpToSources() {
 let lastModalInvoker = null;
 function showModal() {
   const m = document.getElementById("sources-modal");
-  lastModalInvoker = document.activeElement;
+  if (!m.classList.contains("open")) {
+    lastModalInvoker = document.activeElement;
+  }
   m.classList.add("open");
+  document.body.style.overflow = "hidden";
   const card = m.querySelector(".modal-card");
   if (card) card.focus({ preventScroll: true });
 }
 function hideModal() {
   document.getElementById("sources-modal").classList.remove("open");
-  if (lastModalInvoker && typeof lastModalInvoker.focus === "function") {
+  document.body.style.overflow = "";
+  if (lastModalInvoker && document.contains(lastModalInvoker) && typeof lastModalInvoker.focus === "function") {
     lastModalInvoker.focus({ preventScroll: true });
   }
   lastModalInvoker = null;
@@ -1134,17 +1184,26 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeSourcesModal();
 });
 
-// Basic focus trap: keep Tab cycling inside the open modal dialog.
+// Focus trap: keep Tab cycling cleanly inside the open modal dialog.
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
   const m = document.getElementById("sources-modal");
   if (!m || !m.classList.contains("open")) return;
+  const card = m.querySelector(".modal-card");
   const focusables = m.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
   if (!focusables.length) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  const active = document.activeElement;
+  if (e.shiftKey) {
+    if (active === first || active === card || !m.contains(active)) {
+      e.preventDefault();
+      last.focus();
+    }
+  } else if (active === last || !m.contains(active)) {
+    e.preventDefault();
+    first.focus();
+  }
 });
 
 // Delegated activation for data-action controls. Values travel in data-*
@@ -1162,9 +1221,13 @@ document.addEventListener("click", e => {
   // row's action.
   const inner = e.target.closest("a, button, input, select, textarea, label");
   if (inner && inner !== el && el.contains(inner) && !inner.hasAttribute("data-action")) return;
+  // Don't hijack drag-selection of text inside clickable table rows or cards.
+  if (el.tagName === "TR" && (window.getSelection()?.toString() || "").trim().length > 0) return;
   if (el.hasAttribute("data-prevent")) e.preventDefault();
+  if (el.hasAttribute("data-stop")) e.stopPropagation();
   const a = el.getAttribute("data-action");
   if (a === "show-list") showListSources(el.getAttribute("data-key"));
+  else if (a === "show-selected-sources") showSelectedSourcesModal();
   else if (a === "select-bundle") selectBundle(el.getAttribute("data-key"));
   else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
@@ -1207,6 +1270,8 @@ function showListSources(listKey) {
   let explainHtml = `<div class="modal-explain">
     <div>${escHtml(desc)}</div>`;
   if (meta) {
+    const pagesUrl = `${PAGES_BASE}/${meta.file}`;
+    const rawUrl = `${RAW_BASE}/${meta.file}`;
     const statParts = [
       `<b>${meta.entries.toLocaleString()}</b> CIDRs`,
       `6h Δ ${renderDeltaSparkline(meta)}`,
@@ -1220,6 +1285,15 @@ function showListSources(listKey) {
       `File: <code>${escHtml(meta.file)}</code>`,
     ].filter(Boolean);
     explainHtml += `<div class="muted-sm mono" style="margin-top:8px;">${statParts.join(" · ")}</div>`;
+    const shaBtn = meta.sha256
+      ? `<button type="button" class="btn btn-xs mono" data-copy="${escHtml(meta.sha256)}" title="${escHtml(meta.sha256)}">Copy SHA-256 (${escHtml(meta.sha256.slice(0, 12))}…)</button>`
+      : "";
+    explainHtml += `<div class="btn-row" style="margin-top:10px;">
+      <button type="button" class="btn btn-xs btn-primary" data-copy="${escHtml(pagesUrl)}">Copy Pages URL</button>
+      <button type="button" class="btn btn-xs" data-copy="${escHtml(rawUrl)}">Copy Raw URL</button>
+      <a class="btn btn-xs" href="${escHtml(safeUrl(pagesUrl) || "#")}" target="_blank" rel="noopener noreferrer">Open Raw ↗</a>
+      ${shaBtn}
+    </div>`;
   }
   if (members && members.length) {
     const memberTags = members.map(mk => {
@@ -1231,7 +1305,7 @@ function showListSources(listKey) {
   explainHtml += `</div>`;
 
   const sub = members
-    ? `Auto-updating bundle · ${members.length} member lists · ${sources.length} upstream sources`
+    ? `Auto-updating bundle · ${members.length} member lists · ${sources.length} upstream source${sources.length === 1 ? "" : "s"}`
     : `${info.action || listKey} · ${sources.length} upstream source${sources.length === 1 ? "" : "s"}`;
   openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
 }
@@ -1262,60 +1336,97 @@ function showSelectedSourcesModal() {
   );
 }
 
-const SETUP_SNIPPETS = {
-  unifi: `<div class="muted">UniFi gateways support up to <b>100,000 entries</b> per list. Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):</div>
-<pre># Recommended Blocklist (~34k CIDRs):
+function fmtApproxCount(listKey, fallback) {
+  const m = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
+  return m && typeof m.entries === "number" ? `${m.entries.toLocaleString()} CIDRs` : fallback;
+}
+
+function getSetupSnippet(key) {
+  const hcV4 = fmtApproxCount("block_high_confidence_ipv4", "~34k CIDRs");
+  const strictV4 = fmtApproxCount("block_strict_perimeter_ipv4", "~53k CIDRs");
+  const vpnV4 = fmtApproxCount("block_perimeter_plus_vpn_ipv4", "~78k CIDRs");
+  const hcV6 = fmtApproxCount("block_high_confidence_ipv6", "~1k CIDRs");
+  const strictV6 = fmtApproxCount("block_strict_perimeter_ipv6", "~2.3k CIDRs");
+  const snippets = {
+    unifi: {
+      intro: `UniFi gateways support up to <b>100,000 entries</b> per list. Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):`,
+      code: `# Recommended Blocklist (${hcV4}):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt
 
-# Strict Perimeter + Pure VPNs (~78k CIDRs, fits 100k cap):
+# Strict Perimeter + Pure VPNs (${vpnV4}, fits 100k cap):
 ${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt
 
-# IPv6 High-Confidence Block (~1k CIDRs):
-${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt</pre>`,
-  paloalto: `<div class="muted"><b>Objects → External Dynamic Lists → Add</b> (Type: <code>IP List</code>, Check for Updates: <code>Every 6 Hours</code>):</div>
-<pre># PA-400 / PA-800 / PA-1400 / VM-Series (50k EDL cap):
+# IPv6 High-Confidence Block (${hcV6}):
+${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt`,
+    },
+    paloalto: {
+      intro: `<b>Objects → External Dynamic Lists → Add</b> (Type: <code>IP List</code>, Check for Updates: <code>Every 6 Hours</code>):`,
+      code: `# PA-400 / PA-800 / PA-1400 / VM-Series (50k EDL cap, ${hcV4}):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt
 
-# PA-3400 / PA-5400 / PA-7500 (150k EDL cap):
-${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt</pre>`,
-  opnsense: `<div class="muted"><b>Firewall → Aliases → Add</b> (Type: <code>URL Table (IPs)</code>, Refresh: <code>0.25</code> days). Keep IPv4 and IPv6 separate:</div>
-<pre>IPv4: ${PAGES_BASE}/block_strict_perimeter_ipv4.txt
-IPv6: ${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt</pre>`,
-  fortigate: `<div class="muted"><b>Security Fabric → External Connectors → Create New → IP Address</b> (Refresh Rate: <code>360</code> minutes). Use the Threat Feed object as Source/Destination in Firewall Policies (Action: <code>DENY</code>):</div>
-<pre># Recommended Blocklist (~34k CIDRs):
-${PAGES_BASE}/block_high_confidence_ipv4.txt</pre>`,
-  exabeam: `<div class="muted"><b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 6h):</div>
-<pre># Context Table CSV (IPv4):
+# PA-3400 / PA-5400 / PA-7500 (150k EDL cap, ${vpnV4}):
+${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt`,
+    },
+    opnsense: {
+      intro: `<b>Firewall → Aliases → Add</b> (Type: <code>URL Table (IPs)</code>, Refresh: <code>0.25</code> days). Keep IPv4 and IPv6 separate:`,
+      code: `IPv4 (${strictV4}): ${PAGES_BASE}/block_strict_perimeter_ipv4.txt
+IPv6 (${strictV6}): ${PAGES_BASE}/ipv6/block_strict_perimeter_ipv6.txt`,
+    },
+    fortigate: {
+      intro: `<b>Security Fabric → External Connectors → Create New → IP Address</b> (Refresh Rate: <code>360</code> minutes). Use the Threat Feed object as Source/Destination in Firewall Policies (Action: <code>DENY</code>):`,
+      code: `# Recommended Blocklist (${hcV4}):
+${PAGES_BASE}/block_high_confidence_ipv4.txt`,
+    },
+    exabeam: {
+      intro: `<b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 6h):`,
+      code: `# Context Table CSV (IPv4):
 ${PAGES_BASE}/siem_enrichment_ipv4.csv
 
 # New-Scale Search / Correlation Rule:
 src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
-| stats count() by src_ip, dst_ip, user</pre>`,
-  sentinel: `<div class="muted">Single-table KQL lookup against <code>siem_enrichment_ipv4.csv</code>:</div>
-<pre>let IpIntel = externaldata(cidr:string, category:string, risk:string, recommended_action:string, list_name:string)
+| stats count() by src_ip, dst_ip, user`,
+    },
+    sentinel: {
+      intro: `Single-table KQL lookup against <code>siem_enrichment_ipv4.csv</code>:`,
+      code: `let IpIntel = externaldata(cidr:string, category:string, risk:string, recommended_action:string, list_name:string)
     [@"${PAGES_BASE}/siem_enrichment_ipv4.csv"]
     with (format="csv", ignoreFirstRecord=true);
 CommonSecurityLog
 | where TimeGenerated > ago(24h)
 | evaluate ipv4_lookup(IpIntel, SourceIP, cidr, return_unmatched=false)
-| summarize Hits=count() by SourceIP, category, risk, recommended_action</pre>`,
-  splunk: `<div class="muted">Configure <code>match_type = CIDR(cidr)</code> in <code>transforms.conf</code> for <code>siem_enrichment_ipv4.csv</code>:</div>
-<pre>index=firewall earliest=-24h
+| summarize Hits=count() by SourceIP, category, risk, recommended_action`,
+    },
+    splunk: {
+      intro: `Configure <code>match_type = CIDR(cidr)</code> in <code>transforms.conf</code> for <code>siem_enrichment_ipv4.csv</code>:`,
+      code: `index=firewall earliest=-24h
 | lookup ip_lists_enrichment cidr AS src_ip OUTPUT category risk recommended_action list_name
 | where isnotnull(category)
-| stats count by src_ip, category, risk, recommended_action</pre>`,
-};
+| stats count by src_ip, category, risk, recommended_action`,
+    },
+  };
+  const s = snippets[key];
+  if (!s) return "";
+  return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+    <div class="muted">${s.intro}</div>
+    <button type="button" class="btn btn-xs" data-copy="${escHtml(s.code)}">Copy Snippet</button>
+  </div>
+<pre>${escHtml(s.code)}</pre>`;
+}
 
 let MANIFEST = null;
 let builderFamily = "ipv4";
 let catalogTab = "ipv4";
+let activeSetupTab = "unifi";
 let selectedKeys = new Set(["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4"]);
 let lastMergedText = "";
 let lastMergedFilename = "custom_merged_ipv4.txt";
 
 function syncThemeButton() {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   const btn = document.getElementById("theme-toggle");
-  if (btn) btn.textContent = document.documentElement.getAttribute("data-theme") === "dark" ? "Light mode" : "Dark mode";
+  if (btn) btn.textContent = isDark ? "Light mode" : "Dark mode";
+  const tc = document.getElementById("meta-theme-color");
+  if (tc) tc.setAttribute("content", isDark ? "#0d1117" : "#f6f8fa");
 }
 function toggleTheme() {
   const root = document.documentElement;
@@ -1330,20 +1441,57 @@ function fmtSize(b) {
 }
 function postureTag(k) {
   const info = META_INFO[k] || { posture: "warn", tag: "LIST" };
-  return `<span class="tag tag-${info.posture}"><i class="dot dot-${info.posture}"></i>${info.tag}</span>`;
+  return `<span class="tag tag-${info.posture}"><i class="dot dot-${info.posture}"></i>${escHtml(info.tag)}</span>`;
 }
 function edlTag(cap) {
   if (cap === "<=50k") return `<span class="tag tag-good">≤50k</span>`;
   if (cap === "<=100k") return `<span class="tag tag-neutral">≤100k</span>`;
   return `<span class="tag tag-warn">&gt;100k</span>`;
 }
+function flashButtonLabel(btn, msg) {
+  if (!btn) return;
+  if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+  clearTimeout(btn._copyTimer);
+  btn.textContent = msg;
+  btn._copyTimer = setTimeout(() => {
+    btn.textContent = btn.dataset.origLabel;
+    delete btn.dataset.origLabel;
+  }, 1300);
+}
+function fallbackCopyText(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
 function copyText(text, btn) {
-  navigator.clipboard.writeText(text).then(() => {
-    if (!btn) return;
-    const orig = btn.textContent;
-    btn.textContent = "Copied";
-    setTimeout(() => btn.textContent = orig, 1300);
-  });
+  const payload = String(text ?? "");
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(payload).then(() => {
+      flashButtonLabel(btn, "Copied");
+    }).catch(() => {
+      flashButtonLabel(btn, fallbackCopyText(payload) ? "Copied" : "Copy failed");
+    });
+  } else {
+    flashButtonLabel(btn, fallbackCopyText(payload) ? "Copied" : "Copy failed");
+  }
+}
+function downloadBlob(parts, filename, mimeType = "text/plain;charset=utf-8") {
+  const blob = new Blob(parts, { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 function getFamilyMap(fam) {
   return fam === "ipv4" ? (MANIFEST.lists || {}) : (MANIFEST.ipv6_lists || {});
@@ -1360,7 +1508,12 @@ function renderKPIs() {
   const exOk = ex.filter(e => e.passed).length;
   const srcs = MANIFEST.sources || [];
   const srcOk = srcs.filter(s => s.ok).length;
-  const clean = (MANIFEST.circuit_breakers_tripped || []).length === 0 && (sc.overblock_fps || 0) === 0;
+  const clean = (MANIFEST.circuit_breakers_tripped || []).length === 0
+    && (sc.overblock_fps ?? 0) === 0
+    && bloat === 0
+    && bogons === 0
+    && exOk === ex.length
+    && (sc.static_anchors_passed ?? 0) === (sc.static_anchors_total ?? 0);
 
   document.getElementById("hdr-updated").textContent = `updated ${MANIFEST.updated_utc}`;
   const st = document.getElementById("kpi-status");
@@ -1383,9 +1536,9 @@ function renderKPIs() {
   }
 
   const fp = document.getElementById("kpi-fps");
-  fp.textContent = `${sc.overblock_fps || 0} / ${sc.overblock_checks || 0}`;
-  fp.style.color = (sc.overblock_fps || 0) === 0 ? "var(--good)" : "var(--bad)";
-  document.getElementById("kpi-anchors").textContent = `${sc.static_anchors_passed || 0}/${sc.static_anchors_total || 0} anchors (${sc.recall_pct || 100}% recall)`;
+  fp.textContent = `${sc.overblock_fps ?? 0} / ${sc.overblock_checks ?? 0}`;
+  fp.style.color = (sc.overblock_fps ?? 0) === 0 ? "var(--good)" : "var(--bad)";
+  document.getElementById("kpi-anchors").textContent = `${sc.static_anchors_passed ?? 0}/${sc.static_anchors_total ?? 0} anchors (${sc.recall_pct ?? 100}% recall)`;
 
   const hy = document.getElementById("kpi-hygiene");
   hy.textContent = `${bloat} / ${bogons}`;
@@ -1404,10 +1557,10 @@ function renderBuilder() {
     return `<div class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}">
       <button type="button" class="bundle-main" data-action="select-bundle" data-key="${escHtml(b.key)}" aria-pressed="${isMatch}">
         <span class="b-top">
-          <span>${b.title}</span>
+          <span>${escHtml(b.title)}</span>
           ${m ? `<span class="mono muted-xs">${m.entries.toLocaleString()}</span>` : ""}
         </span>
-        <span class="b-sub">${b.desc}</span>
+        <span class="b-sub">${escHtml(b.desc)}</span>
       </button>
       <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(b.key)}" data-prevent aria-label="About ${escHtml(b.title)} and its upstream sources" title="About ${escHtml(b.title)} &amp; its upstream sources">i</button>
     </div>`;
@@ -1423,20 +1576,22 @@ function renderBuilder() {
   document.getElementById("builder-groups").innerHTML = groups.map(g => {
     const keys = baseKeys.filter(k => (META_INFO[k]?.posture || "warn") === g.posture);
     if (!keys.length) return "";
-    return `<div class="group-label"><i class="dot ${g.dot}"></i> ${g.title}</div>
+    return `<div class="group-label"><i class="dot ${g.dot}"></i> ${escHtml(g.title)}</div>
       <div class="check-list">${keys.map(k => {
         const m = map[k];
         const info = META_INFO[k] || { label: k, posture: "warn" };
         const checked = selectedKeys.has(k);
         const srcCount = getSourcesForKeys([k]).length;
-        return `<label class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
-          <input type="checkbox" ${checked ? "checked" : ""} data-toggle-key="${escHtml(k)}" />
-          <div class="check-row-main">
-            <div class="c-name">${info.label}</div>
-            <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
-          </div>
-          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(k)}" data-prevent aria-label="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"} for ${escHtml(META_INFO[k]?.label || k)}" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">i</button>
-        </label>`;
+        return `<div class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
+          <label class="check-row-label">
+            <input type="checkbox" ${checked ? "checked" : ""} data-toggle-key="${escHtml(k)}" />
+            <div class="check-row-main">
+              <div class="c-name">${escHtml(info.label)}</div>
+              <div class="c-meta">${m.entries.toLocaleString()} CIDRs · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
+            </div>
+          </label>
+          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(k)}" data-prevent aria-label="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"} for ${escHtml(info.label)}" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">i</button>
+        </div>`;
       }).join("")}</div>`;
   }).join("");
 
@@ -1473,6 +1628,18 @@ function findMatchingLiveFile() {
 }
 
 function updateOutputPanel() {
+  // Reset any previous merged payload so changing selection or family never
+  // leaves stale IPv4/IPv6 output behind for format dropdown changes.
+  lastMergedCidrs = [];
+  lastMergedText = "";
+  lastMergedPosture = "block";
+
+  const hasSelection = selectedKeys.size > 0;
+  for (const id of ["btn-merge-now", "btn-curl-unix", "btn-curl-win", "btn-clear-sel"]) {
+    const b = document.getElementById(id);
+    if (b) b.disabled = !hasSelection;
+  }
+
   const postures = new Set([...selectedKeys].map(k => META_INFO[k]?.posture || "warn"));
   const mixedGoodBad = postures.has("good") && (postures.has("bad") || postures.has("warn"));
   document.getElementById("mix-warning").style.display = mixedGoodBad ? "block" : "none";
@@ -1489,7 +1656,7 @@ function updateOutputPanel() {
   document.getElementById("merge-stats").textContent = "";
 
   const match = findMatchingLiveFile();
-  if (selectedKeys.size === 0) {
+  if (!hasSelection) {
     badge.className = "tag tag-neutral";
     badge.textContent = "0 selected";
     metricsEl.style.display = "none";
@@ -1506,7 +1673,7 @@ function updateOutputPanel() {
   const selSources = getSourcesForKeys([...selectedKeys]);
   if (selSources.length > 0) {
     const chips = selSources.map(s => {
-      const dot = s.builtin ? "" : `<i class="dot ${s.ok ? "dot-good" : "dot-warn"}"></i>`;
+      const dot = (s.builtin || s.scheduled) ? "" : `<i class="dot ${s.ok ? "dot-good" : "dot-warn"}"></i>`;
       const href = safeUrl(s.url);
       return href
         ? `<a class="src-chip" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escHtml(href)}">${dot}${escHtml(s.name)}</a>`
@@ -1515,7 +1682,7 @@ function updateOutputPanel() {
     sourcesWrap.innerHTML = `<details class="out-sources-box">
       <summary>
         <span>Upstream Sources (${selSources.length}) ▾</span>
-        <button type="button" class="btn btn-xs" onclick="event.preventDefault(); event.stopPropagation(); showSelectedSourcesModal()">Details</button>
+        <button type="button" class="btn btn-xs" data-action="show-selected-sources" data-prevent data-stop>Details</button>
       </summary>
       <div class="src-chip-list">${chips}</div>
     </details>`;
@@ -1538,7 +1705,7 @@ function updateOutputPanel() {
       ipsEl.textContent = match.meta.broadest_cidr || "n/a";
     }
     document.getElementById("live-url-input").value = pagesUrl;
-    document.getElementById("open-raw-link").href = pagesUrl;
+    document.getElementById("open-raw-link").href = safeUrl(pagesUrl) || "#";
     document.getElementById("copy-raw-btn").onclick = function () { copyText(rawUrl, this); };
     liveSec.style.display = "block";
   } else {
@@ -1617,6 +1784,7 @@ function summarizeRange(start, end, isV6, bareSingle) {
 
 let lastMergedCidrs = [];
 let lastMergedIsV6 = false;
+let lastMergedPosture = "block";
 
 function subtractIntervalsBigInt(src, excl) {
   if (!excl.length) return src;
@@ -1638,66 +1806,105 @@ function subtractIntervalsBigInt(src, excl) {
   return out;
 }
 
-function formatExportedList(cidrs, isV6, fmt) {
+function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
   const listName = `ip_lists_${isV6 ? "v6" : "v4"}`;
+  const isAllow = postureMode === "allow";
   if (fmt === "mikrotik") {
     const prefix = isV6 ? "/ipv6 firewall address-list" : "/ip firewall address-list";
+    const lines = cidrs.map(c => `add list=${listName} address=${c}`);
     return {
       ext: "rsc",
-      text: `${prefix}\n` + cidrs.map(c => `add list=${listName} address=${c}`).join("\n") + "\n",
+      text: `${prefix}\n` + (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
   if (fmt === "nftables") {
     const t = isV6 ? "ipv6_addr" : "ipv4_addr";
+    const body = cidrs.length ? `\n  ${cidrs.join(",\n  ")}\n` : "";
     return {
       ext: "nft",
-      text: `define ${listName} = {\n  ${cidrs.join(",\n  ")}\n}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
+      text: `define ${listName} = {${body}}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
     };
   }
   if (fmt === "ipset") {
     const fam = isV6 ? "inet6" : "inet";
+    const lines = cidrs.map(c => `add ${listName} ${c} -exist`);
     return {
       ext: "ipset",
       text: `create ${listName} hash:net family ${fam} maxelem ${Math.max(65536, cidrs.length + 1024)} -exist\n` +
-        cidrs.map(c => `add ${listName} ${c} -exist`).join("\n") + "\n",
+        (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
   if (fmt === "nginx") {
+    const directive = isAllow ? "allow" : "deny";
+    const hdr = isAllow
+      ? "# Posture: ALLOWLIST — include inside http/server/location block\n"
+      : "# Posture: BLOCKLIST — include inside http/server/location block\n";
+    const lines = cidrs.map(c => `${directive} ${c};`);
     return {
       ext: "conf",
-      text: `# Include inside http/server/location block\n` + cidrs.map(c => `deny ${c};`).join("\n") + "\n",
+      text: hdr + (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
   if (fmt === "htaccess") {
+    if (isAllow) {
+      const lines = cidrs.map(c => `  Require ip ${c}`);
+      return {
+        ext: "htaccess",
+        text: `# Posture: ALLOWLIST\n<RequireAny>\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAny>\n`,
+      };
+    }
+    const lines = cidrs.map(c => `  Require not ip ${c}`);
     return {
       ext: "htaccess",
-      text: `<RequireAll>\n  Require all granted\n` + cidrs.map(c => `  Require not ip ${c}`).join("\n") + `\n</RequireAll>\n`,
+      text: `# Posture: BLOCKLIST\n<RequireAll>\n  Require all granted\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAll>\n`,
     };
   }
   if (fmt === "cisco") {
     const cmd = isV6 ? "ipv6 prefix-list" : "ip prefix-list";
     return {
       ext: "txt",
-      text: cidrs.map((c, i) => `${cmd} ${listName} seq ${(i + 1) * 5} permit ${c}`).join("\n") + "\n",
+      text: cidrs.length ? cidrs.map((c, i) => `${cmd} ${listName} seq ${(i + 1) * 5} permit ${c}`).join("\n") + "\n" : "",
     };
   }
   if (fmt === "juniper") {
     return {
       ext: "conf",
-      text: cidrs.map(c => `set policy-options prefix-list ${listName} ${c}`).join("\n") + "\n",
+      text: cidrs.length ? cidrs.map(c => `set policy-options prefix-list ${listName} ${c}`).join("\n") + "\n" : "",
     };
   }
-  return { ext: "txt", text: cidrs.join("\n") + "\n" };
+  return { ext: "txt", text: cidrs.length ? cidrs.join("\n") + "\n" : "" };
+}
+
+function syncBareIpControl() {
+  const fmt = document.getElementById("opt-export-format")?.value || "txt";
+  const cb = document.getElementById("opt-bare-ip");
+  const lbl = document.getElementById("opt-bare-ip-label");
+  const isTxt = fmt === "txt";
+  if (cb) cb.disabled = !isTxt;
+  if (lbl) lbl.classList.toggle("opt-disabled", !isTxt);
+}
+
+function onCustomExcludeInput() {
+  if (!lastMergedCidrs.length && !lastMergedText) return;
+  lastMergedCidrs = [];
+  lastMergedText = "";
+  const dl = document.getElementById("btn-download");
+  const cp = document.getElementById("btn-copy-merged");
+  const st = document.getElementById("merge-stats");
+  if (dl) dl.style.display = "none";
+  if (cp) cp.style.display = "none";
+  if (st) st.textContent = "Exclusions modified — click Merge & Export to rebuild.";
 }
 
 function refreshMergedFormat() {
+  syncBareIpControl();
   if (!lastMergedCidrs.length) return;
   const fmt = document.getElementById("opt-export-format").value || "txt";
   const bareSingle = fmt === "txt" && document.getElementById("opt-bare-ip").checked;
   const src = bareSingle
     ? lastMergedCidrs.map(c => c.replace(/\/(32|128)$/, ""))
     : lastMergedCidrs;
-  const res = formatExportedList(src, lastMergedIsV6, fmt);
+  const res = formatExportedList(src, lastMergedIsV6, fmt, lastMergedPosture);
   lastMergedText = res.text;
   lastMergedFilename = `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}.${res.ext}`;
   const dlBtn = document.getElementById("btn-download");
@@ -1708,6 +1915,8 @@ async function runBrowserMerge() {
   if (selectedKeys.size === 0) return;
   const stats = document.getElementById("merge-stats");
   const btn = document.getElementById("btn-merge-now");
+  const dlBtn = document.getElementById("btn-download");
+  const cpBtn = document.getElementById("btn-copy-merged");
   btn.disabled = true;
   stats.textContent = "Fetching & collapsing CIDRs…";
 
@@ -1715,7 +1924,7 @@ async function runBrowserMerge() {
     const map = getFamilyMap(builderFamily);
     const isV6 = builderFamily === "ipv6";
     const urls = [...selectedKeys].map(k => `./lists/${map[k].file}`);
-    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })));
+    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })));
 
     const intervals = [];
     let rawCount = 0;
@@ -1723,8 +1932,10 @@ async function runBrowserMerge() {
       for (const raw of t.split(/\r?\n/)) {
         const s = raw.trim();
         if (!s || s.startsWith("#")) continue;
+        const p = validateAndParseQuery(s);
+        if (!p || p.isV6 !== isV6) continue;
         rawCount++;
-        intervals.push(parseCIDR(s, isV6));
+        intervals.push([p.start, p.end]);
       }
     }
     intervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
@@ -1735,17 +1946,24 @@ async function runBrowserMerge() {
       else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
     }
 
-    // Parse optional custom exclusions & subtract from merged intervals
+    // Parse optional custom exclusions (stripping # comments per line) & subtract
     const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
     let exclCount = 0;
+    const ignoredExcl = [];
     let finalMerged = merged;
     if (exclRaw) {
       const exclIntervals = [];
-      for (const tok of exclRaw.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)) {
-        const p = validateAndParseQuery(tok);
-        if (p && p.isV6 === isV6) {
-          exclIntervals.push([p.start, p.end]);
-          exclCount++;
+      for (const line of exclRaw.split(/\r?\n/)) {
+        const cleanLine = line.replace(/#.*$/, "").trim();
+        if (!cleanLine) continue;
+        for (const tok of cleanLine.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)) {
+          const p = validateAndParseQuery(tok);
+          if (p && p.isV6 === isV6) {
+            exclIntervals.push([p.start, p.end]);
+            exclCount++;
+          } else {
+            ignoredExcl.push(tok);
+          }
         }
       }
       if (exclIntervals.length) {
@@ -1766,8 +1984,25 @@ async function runBrowserMerge() {
       cidrs.push(...summarizeRange(s, e, isV6, false));
     }
 
-    lastMergedCidrs = cidrs;
     lastMergedIsV6 = isV6;
+    lastMergedPosture = [...selectedKeys].every(k => META_INFO[k]?.posture === "good") ? "allow" : "block";
+    const ignoredNote = ignoredExcl.length
+      ? ` · ⚠ ${ignoredExcl.length} exclusion${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
+      : "";
+
+    if (cidrs.length === 0) {
+      lastMergedCidrs = [];
+      lastMergedText = "";
+      document.getElementById("out-cidrs").textContent = "0";
+      document.getElementById("out-ips-label").textContent = isV6 ? "Merged IPv6 Space" : "Total Unique IPv4s";
+      document.getElementById("out-ips").textContent = "0";
+      stats.textContent = `0 CIDRs remaining (all entries excluded)${ignoredNote}`;
+      if (dlBtn) dlBtn.style.display = "none";
+      if (cpBtn) cpBtn.style.display = "none";
+      return;
+    }
+
+    lastMergedCidrs = cidrs;
     refreshMergedFormat();
 
     const saved = rawCount > 0 ? ((1 - cidrs.length / rawCount) * 100).toFixed(1) : "0.0";
@@ -1776,44 +2011,47 @@ async function runBrowserMerge() {
     if (!isV6) {
       document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";
       document.getElementById("out-ips").textContent = Number(totalIps).toLocaleString();
-      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction${exclNote})`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction${exclNote})${ignoredNote}`;
     } else {
       const slash64s = totalIps >> 64n;
       document.getElementById("out-ips-label").textContent = "Merged IPv6 Space";
       document.getElementById("out-ips").textContent = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${totalIps.toLocaleString()} IPs`;
-      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction${exclNote})`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction${exclNote})${ignoredNote}`;
     }
-    document.getElementById("btn-download").style.display = "inline-flex";
-    document.getElementById("btn-copy-merged").style.display = "inline-flex";
+    if (dlBtn) dlBtn.style.display = "inline-flex";
+    if (cpBtn) cpBtn.style.display = "inline-flex";
   } catch (err) {
     stats.textContent = `Merge failed: ${err.message}`;
   } finally {
-    btn.disabled = false;
+    btn.disabled = selectedKeys.size === 0;
   }
 }
 
 async function downloadAllLists(btn) {
+  if (!MANIFEST) return;
   const orig = btn.textContent;
   btn.disabled = true;
   try {
     const files = [...Object.values(MANIFEST.lists || {}), ...Object.values(MANIFEST.ipv6_lists || {})]
       .map(m => m.file)
       .sort();
-    const chunks = [`# ErRoR7/ip-lists — all published lists, concatenated\n# Generated ${new Date().toISOString()} · manifest updated ${MANIFEST.updated_utc || "unknown"}\n`];
+    const results = new Array(files.length);
+    let nextIdx = 0;
     let done = 0;
-    for (const file of files) {
-      btn.textContent = `Fetching ${++done}/${files.length}…`;
-      const resp = await fetch(`./lists/${file}`, { cache: "no-cache" });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${file}`);
-      const text = await resp.text();
-      chunks.push(`\n# ===== ${file} =====\n${text.replace(/\s+$/, "")}\n`);
-    }
-    const blob = new Blob(chunks, { type: "text/plain;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "ip-lists_all.txt";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const workers = Array.from({ length: Math.min(5, files.length) }, async () => {
+      while (nextIdx < files.length) {
+        const i = nextIdx++;
+        const file = files[i];
+        const resp = await fetch(`./lists/${file}`, { cache: "no-cache" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${file}`);
+        const text = await resp.text();
+        results[i] = `\n# ===== ${file} =====\n${text.replace(/\s+$/, "")}\n`;
+        btn.textContent = `Fetching ${++done}/${files.length}…`;
+      }
+    });
+    await Promise.all(workers);
+    const chunks = [`# ErRoR7/ip-lists — all published lists, concatenated\n# Generated ${new Date().toISOString()} · manifest updated ${MANIFEST.updated_utc || "unknown"}\n`, ...results];
+    downloadBlob(chunks, "ip-lists_all.txt", "text/plain;charset=utf-8");
     btn.textContent = "Downloaded ✓";
   } catch (err) {
     btn.textContent = `Failed: ${err.message}`;
@@ -1823,23 +2061,27 @@ async function downloadAllLists(btn) {
 }
 
 function downloadMerged() {
-  const blob = new Blob([lastMergedText], { type: "text/plain;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = lastMergedFilename;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  if (!lastMergedText) return;
+  downloadBlob([lastMergedText], lastMergedFilename, "text/plain;charset=utf-8");
 }
 function copyMerged(btn) { copyText(lastMergedText, btn); }
 function copyCurlCmd(btn, osMode = "unix") {
   if (selectedKeys.size === 0) return;
-  const map = getFamilyMap(builderFamily);
-  const urls = [...selectedKeys].map(k => `${PAGES_BASE}/${map[k].file}`);
-  const out = `custom_${builderFamily}.txt`;
+  const match = findMatchingLiveFile();
+  let urls;
+  let out;
+  if (match) {
+    urls = [`${PAGES_BASE}/${match.meta.file}`];
+    out = match.meta.file.split("/").pop();
+  } else {
+    const map = getFamilyMap(builderFamily);
+    urls = [...selectedKeys].map(k => `${PAGES_BASE}/${map[k].file}`);
+    out = `custom_${builderFamily}.txt`;
+  }
   if (osMode === "win") {
     const cmd = urls.length === 1
       ? `curl.exe -fsSL ${urls[0]} -o ${out}`
-      : `(curl.exe -fsSL ${urls.join(" ")}) | Where-Object { $_ } | Sort-Object -Unique | Set-Content ${out}`;
+      : `(curl.exe -fsSL ${urls.join(" ")}) | Where-Object { $_ } | Sort-Object -Unique | Set-Content -Encoding utf8 ${out}`;
     copyText(cmd, btn);
     return;
   }
@@ -1859,30 +2101,47 @@ function renderDeltaSparkline(m) {
   if (hist) {
     const min = Math.min(...hist);
     const max = Math.max(...hist);
-    const span = max - min || 1;
+    const span = max - min;
     const w = 44, h = 14;
     const pts = hist.map((v, i) => {
       const x = (i / (hist.length - 1)) * w;
-      const y = h - 2 - ((v - min) / span) * (h - 4);
+      const y = span === 0 ? h / 2 : h - 2 - ((v - min) / span) * (h - 4);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(" ");
     svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Entry-count history sparkline" style="vertical-align:middle;margin-left:6px;"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
   }
-  return `<span class="mono ${cls}" title="Change since previous 6h refresh">${label}${svg}</span>`;
+  const tipParts = ["Change since previous 6h refresh"];
+  if (typeof m.added_entries === "number" || typeof m.removed_entries === "number") {
+    tipParts.push(`+${(m.added_entries || 0).toLocaleString()} / -${(m.removed_entries || 0).toLocaleString()}`);
+  }
+  if (m.updated_utc) tipParts.push(`last changed ${m.updated_utc}`);
+  return `<span class="mono ${cls}" title="${escHtml(tipParts.join(" · "))}">${label}${svg}</span>`;
 }
 
 function renderCatalog() {
-  const q = (document.getElementById("catalog-search").value || "").toLowerCase();
+  const rawQ = (document.getElementById("catalog-search").value || "").trim();
+  const q = rawQ.toLowerCase();
   const c = document.getElementById("catalog-container");
   if (catalogTab === "siem") {
+    const siemItems = [
+      { feed: "Unified SIEM Enrichment (IPv4)", format: "CSV (cidr,category,risk,recommended_action,list_name)", file: "siem_enrichment_ipv4.csv" },
+      { feed: "Unified SIEM Enrichment (IPv6)", format: "CSV (cidr,category,risk,recommended_action,list_name)", file: "siem_enrichment_ipv6.csv" },
+      { feed: "SHA-256 Checksums", format: "sha256sum", file: "SHA256SUMS.txt" },
+      { feed: "Machine-Readable Manifest", format: "JSON", file: "manifest.json" },
+      { feed: "Atom Change Feed", format: "Atom XML (refresh history)", file: "feed.xml" },
+    ].filter(item => !q || item.feed.toLowerCase().includes(q) || item.format.toLowerCase().includes(q) || item.file.toLowerCase().includes(q));
+    const siemRows = siemItems.map(item => {
+      const url = `${PAGES_BASE}/${item.file}`;
+      return `<tr>
+        <td><b>${escHtml(item.feed)}</b></td>
+        <td class="mono muted">${escHtml(item.format)}</td>
+        <td class="mono">${escHtml(item.file)}</td>
+        <td><button class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button> <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank" rel="noopener noreferrer">Open</a></td>
+      </tr>`;
+    }).join("");
     c.innerHTML = `<table>
       <thead><tr><th>Feed</th><th>Format</th><th>File</th><th>Actions</th></tr></thead>
-      <tbody>
-        <tr><td><b>Unified SIEM Enrichment (IPv4)</b></td><td class="mono muted">CSV (cidr,category,risk,recommended_action,list_name)</td><td class="mono">siem_enrichment_ipv4.csv</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/siem_enrichment_ipv4.csv">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv4.csv" target="_blank">Open</a></td></tr>
-        <tr><td><b>Unified SIEM Enrichment (IPv6)</b></td><td class="mono muted">CSV (cidr,category,risk,recommended_action,list_name)</td><td class="mono">siem_enrichment_ipv6.csv</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/siem_enrichment_ipv6.csv">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/siem_enrichment_ipv6.csv" target="_blank">Open</a></td></tr>
-        <tr><td><b>SHA-256 Checksums</b></td><td class="mono muted">sha256sum</td><td class="mono">SHA256SUMS.txt</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/SHA256SUMS.txt">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/SHA256SUMS.txt" target="_blank">Open</a></td></tr>
-        <tr><td><b>Machine-Readable Manifest</b></td><td class="mono muted">JSON</td><td class="mono">manifest.json</td><td><button class="btn btn-xs" data-copy="${PAGES_BASE}/manifest.json">Copy URL</button> <a class="btn btn-xs" href="${PAGES_BASE}/manifest.json" target="_blank">Open</a></td></tr>
-      </tbody></table>`;
+      <tbody>${siemRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No SIEM or metadata feeds match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>`;
     return;
   }
 
@@ -1890,31 +2149,57 @@ function renderCatalog() {
   const isV4 = catalogTab === "ipv4";
   const order = { bad: 0, warn: 1, good: 2 };
   const rows = Object.entries(map)
-    .sort((a, b) => (order[META_INFO[a[0]]?.posture] ?? 1) - (order[META_INFO[b[0]]?.posture] ?? 1))
-    .filter(([k]) => !q || k.toLowerCase().includes(q) || (META_INFO[k]?.label || "").toLowerCase().includes(q) || (META_INFO[k]?.tag || "").toLowerCase().includes(q) || (META_INFO[k]?.action || "").toLowerCase().includes(q))
+    .sort((a, b) => {
+      const pa = order[META_INFO[a[0]]?.posture] ?? 1;
+      const pb = order[META_INFO[b[0]]?.posture] ?? 1;
+      if (pa !== pb) return pa - pb;
+      const ka = META_INFO[a[0]]?.kind === "bundle" ? 0 : 1;
+      const kb = META_INFO[b[0]]?.kind === "bundle" ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      return (META_INFO[a[0]]?.label || a[0]).localeCompare(META_INFO[b[0]]?.label || b[0]);
+    })
+    .filter(([k, m]) => {
+      if (!q) return true;
+      const info = META_INFO[k] || {};
+      const desc = LIST_DESCRIPTIONS[k] || "";
+      const srcNames = getSourcesForKeys([k]).map(s => s.name).join(" ");
+      const hay = `${k} ${m.file || ""} ${info.label || ""} ${info.tag || ""} ${info.action || ""} ${desc} ${srcNames}`.toLowerCase();
+      return hay.includes(q);
+    })
     .map(([k, m]) => {
       const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
       const srcCount = getSourcesForKeys([k]).length;
+      const age = m.updated_utc ? fmtAge(m.updated_utc) : "";
+      const bundleBadge = info.kind === "bundle" ? ` <span class="tag tag-neutral" style="font-size:9.5px;padding:1px 5px;vertical-align:middle;">BUNDLE</span>` : "";
       return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" tabindex="0" role="button" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
-        <td><b>${info.label}</b> <span class="muted-xs">↗</span><div class="mono muted-xs">${m.file} · ${srcCount} src</div></td>
+        <td><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs">${escHtml(m.file)} · ${srcCount} src${age ? ` · ${escHtml(age)}` : ""}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
-        <td class="wrap-cell muted">${info.action}</td>
+        <td class="wrap-cell muted">${escHtml(info.action)}</td>
         <td>
           <button class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button>
-          <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank">Raw</a>
+          <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank" rel="noopener noreferrer">Raw</a>
         </td>
       </tr>`;
     }).join("");
 
+  let missingNote = "";
+  if (!isV4) {
+    const missingV6 = (MANIFEST?.missing_lists || []).filter(ml => ml.family === "ipv6");
+    if (missingV6.length) {
+      const items = missingV6.map(ml => `<code>${escHtml(ml.name)}</code>: ${escHtml(ml.reason || "not produced")}`).join(" · ");
+      missingNote = `<div class="muted-sm" style="padding:10px 14px;border-top:1px solid var(--border);background:var(--bg);"><b>Note on omitted IPv6 feed${missingV6.length === 1 ? "" : "s"}:</b> ${items}</div>`;
+    }
+  }
+
   c.innerHTML = `<table>
     <thead><tr><th>Posture</th><th>List</th><th>CIDRs</th><th>6h Delta</th><th>${isV4 ? "Unique IPv4s" : "Broadest"}</th><th>Size</th><th>EDL</th><th>Recommended Action</th><th>Feed</th></tr></thead>
-    <tbody>${rows}</tbody></table>`;
+    <tbody>${rows || `<tr><td colspan="9" class="muted" style="text-align:center;padding:18px;">No lists match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>${missingNote}`;
 }
 
 function openDetailModal(title, sub, tagHtml, bodyHtml) {
@@ -1941,7 +2226,9 @@ function showScorecardDetail(kind) {
   ];
 
   if (kind === "overblock" || kind === "recall") {
-    const list = kind === "recall" ? anchors.filter(a => (a.must_be_in || []).length > 0) : anchors;
+    const list = (kind === "recall" ? anchors.filter(a => (a.must_be_in || []).length > 0) : anchors)
+      .slice()
+      .sort((a, b) => Number(a.passed) - Number(b.passed));
     const isOver = kind === "overblock";
     const rows = list.map(a => {
       const expected = (a.must_be_in || []).map(k => META_INFO[k]?.label || k).join(", ") || "Must not be blocked";
@@ -1955,8 +2242,8 @@ function showScorecardDetail(kind) {
       </tr>`;
     }).join("");
     const body = `<div class="modal-explain">${isOver
-      ? `Every build verifies <b>${sc.overblock_checks}</b> blocklist-exclusion checks across <b>${anchors.length}</b> trusted IPv4 &amp; IPv6 reference anchors (DNS, Cloud, CDNs, GitHub, Apple, Good Bots, Bogons) to guarantee 0% false-positive overblocking.`
-      : `Verifies <b>${sc.recall_hits}/${sc.recall_checks} (${sc.recall_pct}%)</b> expected positive list placements across known cloud, bot, and scanner reference IPs.`
+      ? `Every build verifies <b>${sc.overblock_checks ?? 0}</b> blocklist-exclusion checks across <b>${anchors.length}</b> trusted IPv4 &amp; IPv6 reference anchors (DNS, Cloud, CDNs, GitHub, Apple, Good Bots, Bogons) to guarantee 0% false-positive overblocking.`
+      : `Verifies <b>${sc.recall_hits ?? 0}/${sc.recall_checks ?? 0} (${sc.recall_pct ?? 100}%)</b> expected positive list placements across known cloud, bot, and scanner reference IPs.`
     }</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
@@ -1966,8 +2253,8 @@ function showScorecardDetail(kind) {
     </div>`;
     openDetailModal(
       isOver ? "Overblock (False Positives) Audit" : "Reference Anchor Recall Audit",
-      isOver ? `${sc.overblock_fps}/${sc.overblock_checks} false positives (${sc.overblock_fp_pct}%)` : `${sc.recall_hits}/${sc.recall_checks} recall hits (${sc.recall_pct}%)`,
-      `<span class="tag ${(isOver ? sc.overblock_fps === 0 : sc.recall_pct === 100) ? "tag-good" : "tag-bad"}">${(isOver ? sc.overblock_fps === 0 : sc.recall_pct === 100) ? "PASS" : "FAIL"}</span>`,
+      isOver ? `${sc.overblock_fps ?? 0}/${sc.overblock_checks ?? 0} false positives (${sc.overblock_fp_pct ?? 0}%)` : `${sc.recall_hits ?? 0}/${sc.recall_checks ?? 0} recall hits (${sc.recall_pct ?? 100}%)`,
+      `<span class="tag ${(isOver ? (sc.overblock_fps ?? 0) === 0 : (sc.recall_pct ?? 100) === 100) ? "tag-good" : "tag-bad"}">${(isOver ? (sc.overblock_fps ?? 0) === 0 : (sc.recall_pct ?? 100) === 100) ? "PASS" : "FAIL"}</span>`,
       body
     );
     return;
@@ -1976,11 +2263,16 @@ function showScorecardDetail(kind) {
   if (kind === "bloat" || kind === "bogons") {
     const isBloat = kind === "bloat";
     const totalBad = allEntries.reduce((a, m) => a + (isBloat ? (m.bloat || 0) : (m.bogon_overlap || 0)), 0);
-    const rows = allEntries.map(m => {
+    const sorted = allEntries.slice().sort((a, b) => {
+      const va = isBloat ? (a.bloat || 0) : (a.bogon_overlap || 0);
+      const vb = isBloat ? (b.bloat || 0) : (b.bogon_overlap || 0);
+      return vb - va || a.key.localeCompare(b.key);
+    });
+    const rows = sorted.map(m => {
       const val = isBloat ? (m.bloat || 0) : (m.bogon_overlap || 0);
       const label = META_INFO[m.key]?.label || m.key;
       return `<tr>
-        <td><b>${escHtml(label)}</b> <span class="muted-xs mono">(${m.fam})</span></td>
+        <td><b>${escHtml(label)}</b> <span class="muted-xs mono">(${escHtml(m.fam)})</span></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td class="mono">${val.toLocaleString()}</td>
         <td><span class="tag ${val === 0 ? "tag-good" : "tag-bad"}">${val === 0 ? "PASS" : "FAIL"}</span></td>
@@ -2006,7 +2298,7 @@ function showScorecardDetail(kind) {
   }
 
   if (kind === "exclusivity") {
-    const ex = MANIFEST.exclusivity || [];
+    const ex = (MANIFEST.exclusivity || []).slice().sort((a, b) => Number(a.passed) - Number(b.passed));
     const exOk = ex.filter(e => e.passed).length;
     const rows = ex.map(e => `<tr>
       <td><b>${escHtml(META_INFO[e.a]?.label || e.a)}</b><div class="mono muted-xs">${escHtml(e.a)}</div></td>
@@ -2032,13 +2324,21 @@ function showScorecardDetail(kind) {
 
   if (kind === "breakers") {
     const tripped = MANIFEST.circuit_breakers_tripped || [];
-    const rows = allEntries.map(m => {
-      const isTripped = tripped.some(t => t.includes(m.key));
+    const sorted = allEntries.map(m => {
+      const baseFile = String(m.file || "").split("/").pop();
+      const isTripped = (m.circuit_breaker && m.circuit_breaker !== "ok")
+        || tripped.some(t => t.startsWith(m.file + ":") || t.startsWith(baseFile + ":"));
+      return { ...m, isTripped };
+    }).sort((a, b) => Number(b.isTripped) - Number(a.isTripped) || a.key.localeCompare(b.key));
+    const rows = sorted.map(m => {
+      const reasonHtml = m.isTripped && m.breaker_reason
+        ? `<div class="muted-xs" style="white-space:normal;color:var(--bad);">${escHtml(m.breaker_reason)}</div>`
+        : "";
       return `<tr>
-        <td><b>${escHtml(META_INFO[m.key]?.label || m.key)}</b> <span class="muted-xs mono">(${m.fam})</span></td>
+        <td><b>${escHtml(META_INFO[m.key]?.label || m.key)}</b> <span class="muted-xs mono">(${escHtml(m.fam)})</span>${reasonHtml}</td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
-        <td><span class="tag ${isTripped ? "tag-bad" : "tag-good"}">${isTripped ? "TRIPPED" : "OK"}</span></td>
+        <td><span class="tag ${m.isTripped ? "tag-bad" : "tag-good"}">${m.isTripped ? "TRIPPED" : "OK"}</span></td>
       </tr>`;
     }).join("");
     const body = `<div class="modal-explain">Circuit breakers reject any staged list that fails format, bogon, bloat, max-prefix, <code>never_block.txt</code>, or sudden drop/spike delta checks—preserving the last known-good feed automatically.</div>
@@ -2052,6 +2352,53 @@ function showScorecardDetail(kind) {
       "Anti-Poisoning Circuit Breakers",
       `${tripped.length} tripped across ${allEntries.length} feeds`,
       `<span class="tag ${tripped.length === 0 ? "tag-good" : "tag-bad"}">${tripped.length === 0 ? "PASS" : "TRIPPED"}</span>`,
+      body
+    );
+    return;
+  }
+
+  if (kind === "missing") {
+    const missing = MANIFEST.missing_lists || [];
+    const rows = missing.map(ml => `<tr>
+      <td><b>${escHtml(META_INFO[ml.name]?.label || ml.name)}</b><div class="mono muted-xs">${escHtml(ml.name)}</div></td>
+      <td class="mono">${escHtml((ml.family || "").toUpperCase())}</td>
+      <td class="wrap-cell muted">${escHtml(ml.reason || "Not produced by the pipeline")}</td>
+    </tr>`).join("");
+    const body = `<div class="modal-explain">Expected lists defined in validator policies that were not emitted during the last build. Empty outputs are surfaced loudly instead of failing silently.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Expected List</th><th>Family</th><th>Reason</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="3" class="muted" style="text-align:center;">All expected lists are present.</td></tr>`}</tbody>
+      </table>
+    </div>`;
+    openDetailModal(
+      "Expected Feed Coverage",
+      `${missing.length} expected feed${missing.length === 1 ? "" : "s"} currently omitted`,
+      `<span class="tag ${missing.length === 0 ? "tag-good" : "tag-warn"}">${missing.length === 0 ? "COMPLETE" : `${missing.length} OMITTED`}</span>`,
+      body
+    );
+    return;
+  }
+
+  if (kind === "overlaps") {
+    const overlaps = MANIFEST.allow_block_overlaps || [];
+    const rows = overlaps.map(o => `<tr>
+      <td><b>${escHtml(META_INFO[o.allow]?.label || o.allow)}</b><div class="mono muted-xs">${escHtml(o.allow)}</div></td>
+      <td><b>${escHtml(META_INFO[o.block]?.label || o.block)}</b><div class="mono muted-xs">${escHtml(o.block)}</div></td>
+      <td class="mono">${(o.overlapping_entries || 0).toLocaleString()}</td>
+      <td class="mono">${typeof o.overlapping_ips === "number" ? o.overlapping_ips.toLocaleString() : "n/a (v6)"}</td>
+    </tr>`).join("");
+    const body = `<div class="modal-explain"><b>Informational (expected by design):</b> Trusted allowlists contain broad hyperscaler and CDN ranges, while blocklists legitimately contain individual abusive IPs inside those shared clouds. Apply specific block entries ahead of broad allow rules (see <code>docs/INTEGRATIONS.md</code> &ldquo;List Precedence&rdquo;).</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Allowlist</th><th>Block / Policy List</th><th>Block Entries Inside Allow</th><th>Overlapping IPv4s</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+    openDetailModal(
+      "Allow vs Block Precedence Audit",
+      `${overlaps.length} measured allow/block pairs (informational)`,
+      `<span class="tag tag-neutral">INFO</span>`,
       body
     );
   }
@@ -2141,20 +2488,28 @@ function renderScorecard() {
   const ex = MANIFEST.exclusivity || [];
   const exOk = ex.filter(e => e.passed).length;
   const cb = (MANIFEST.circuit_breakers_tripped || []).length;
+  const missing = MANIFEST.missing_lists || [];
+  const overlaps = MANIFEST.allow_block_overlaps || [];
 
   const checks = [
-    ["overblock", "Overblock (False Positives)", sc.overblock_fps === 0, `${sc.overblock_fps}/${sc.overblock_checks} (${sc.overblock_fp_pct}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Bots, Bogons`],
-    ["recall", "Reference Anchor Recall", sc.recall_pct === 100, `${sc.recall_hits}/${sc.recall_checks} (${sc.recall_pct}%) — Cloud, Bots, Scanners`],
-    ["bloat", "CIDR Consolidation (0% Bloat)", bloat === 0, `${bloat} collapsible/duplicate entries across ${all.length} lists`],
-    ["bogons", "Zero-Bogon Hygiene", bogons === 0, `${bogons} RFC1918 / CGNAT / ULA / Link-Local / Reserved leaks`],
-    ["exclusivity", "Cross-List Mutual Exclusivity", exOk === ex.length, `${exOk}/${ex.length} protected IPv4 & IPv6 pairs have 0 overlapping IPs`],
-    ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0, `${cb} tripped (0 unsafe overwrites promoted)`],
+    ["overblock", "Overblock (False Positives)", (sc.overblock_fps ?? 0) === 0 ? "PASS" : "FAIL", (sc.overblock_fps ?? 0) === 0 ? "tag-good" : "tag-bad", `${sc.overblock_fps ?? 0}/${sc.overblock_checks ?? 0} (${sc.overblock_fp_pct ?? 0}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Bots, Bogons`],
+    ["recall", "Reference Anchor Recall", (sc.recall_pct ?? 100) === 100 ? "PASS" : "FAIL", (sc.recall_pct ?? 100) === 100 ? "tag-good" : "tag-bad", `${sc.recall_hits ?? 0}/${sc.recall_checks ?? 0} (${sc.recall_pct ?? 100}%) — Cloud, Bots, Scanners`],
+    ["bloat", "CIDR Consolidation (0% Bloat)", bloat === 0 ? "PASS" : "FAIL", bloat === 0 ? "tag-good" : "tag-bad", `${bloat} collapsible/duplicate entries across ${all.length} lists`],
+    ["bogons", "Zero-Bogon Hygiene", bogons === 0 ? "PASS" : "FAIL", bogons === 0 ? "tag-good" : "tag-bad", `${bogons} RFC1918 / CGNAT / ULA / Link-Local / Reserved leaks`],
+    ["exclusivity", "Cross-List Mutual Exclusivity", exOk === ex.length ? "PASS" : "FAIL", exOk === ex.length ? "tag-good" : "tag-bad", `${exOk}/${ex.length} protected IPv4 & IPv6 pairs have 0 overlapping IPs`],
+    ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0 ? "PASS" : "FAIL", cb === 0 ? "tag-good" : "tag-bad", `${cb} tripped (0 unsafe overwrites promoted)`],
   ];
-  document.getElementById("scorecard-tbody").innerHTML = checks.map(([kind, name, ok, desc]) =>
-    `<tr class="click-row" data-action="scorecard-detail" data-kind="${kind}" tabindex="0" role="button" title="Click to inspect tested IPs &amp; full details">
-      <td><b>${name}</b> <span class="muted-xs">↗</span></td>
-      <td><span class="tag ${ok ? "tag-good" : "tag-bad"}">${ok ? "PASS" : "FAIL"}</span></td>
-      <td class="wrap-cell muted">${desc}</td>
+  if (missing.length > 0) {
+    checks.push(["missing", "Expected Feed Coverage", `${missing.length} OMITTED`, "tag-warn", `${missing.map(m => m.name).join(", ")} — click to see upstream explanation`]);
+  }
+  if (overlaps.length > 0) {
+    checks.push(["overlaps", "Allow vs Block Precedence", "INFO", "tag-neutral", `${overlaps.length} allow/block pairs measured (expected by design — click for breakdown)`]);
+  }
+  document.getElementById("scorecard-tbody").innerHTML = checks.map(([kind, name, badge, cls, desc]) =>
+    `<tr class="click-row" data-action="scorecard-detail" data-kind="${escHtml(kind)}" tabindex="0" role="button" title="Click to inspect full details">
+      <td><b>${escHtml(name)}</b> <span class="muted-xs">↗</span></td>
+      <td><span class="tag ${cls}">${escHtml(badge)}</span></td>
+      <td class="wrap-cell muted">${escHtml(desc)}</td>
     </tr>`
   ).join("");
 
@@ -2187,9 +2542,9 @@ function renderScorecard() {
       const chips = (data.providers || []).map(p =>
         `<button type="button" class="src-chip" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" data-provider="${escHtml(p.provider)}" title="Click to inspect ${escHtml(p.provider)} (${escHtml(p.ip)})"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</button>`
       ).join("");
-      return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" tabindex="0" role="button" title="Click to inspect all tested IPs for ${tm.title}">
+      return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" tabindex="0" role="button" title="Click to inspect all tested IPs for ${escHtml(tm.title)}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
-          <b style="font-size:12px;">${tm.title} <span class="muted" style="font-weight:400;">↗</span></b>
+          <b style="font-size:12px;">${escHtml(tm.title)} <span class="muted" style="font-weight:400;">↗</span></b>
           <span class="tag ${data.passed === data.total ? "tag-good" : "tag-warn"}">${data.passed}/${data.total} (${data.accuracy_pct}%)</span>
         </div>
         <div class="src-chip-list" style="margin-top:4px;">${chips}</div>
@@ -2207,6 +2562,9 @@ function renderScorecard() {
     const nameHtml = href
       ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
       : `<span class="mono">${escHtml(s.name)}</span>`;
+    const errHtml = !s.ok && s.error
+      ? `<div class="muted-xs" style="white-space:normal;color:var(--warn);">${escHtml(s.error)}</div>`
+      : "";
     const targets = SOURCE_TO_LISTS[s.name] || [];
     const targetHtml = targets.length
       ? targets.map(tk => {
@@ -2214,17 +2572,22 @@ function renderScorecard() {
           return `<button type="button" class="tag tag-${ti.posture}" style="cursor:pointer;margin-right:4px;" data-action="show-list" data-key="${escHtml(tk)}" title="View all sources for ${escHtml(ti.label)}">${escHtml(ti.label)}</button>`;
         }).join("")
       : `<span class="muted">—</span>`;
+    const fails = Number(s.consecutive_failures || 0);
+    const statusBadge = fails >= 3
+      ? `<span class="tag tag-bad">3+ FAILS (${fails})</span>`
+      : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
     return `<tr>
-      <td>${nameHtml}</td>
+      <td>${nameHtml}${errHtml}</td>
       <td>${targetHtml}</td>
-      <td><span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span></td>
+      <td>${statusBadge}</td>
       <td class="mono">${(s.raw_entries || 0).toLocaleString()}</td>
     </tr>`;
   }).join("");
 }
 
 function renderSetup(key) {
-  document.getElementById("setup-content").innerHTML = SETUP_SNIPPETS[key] || "";
+  activeSetupTab = key;
+  document.getElementById("setup-content").innerHTML = getSetupSnippet(key);
 }
 
 // --- Fast Cached O(log n) IPv4 & IPv6 IP / CIDR Lookup ---
@@ -2241,29 +2604,85 @@ const BOGONS_V6_RANGES = [
   "2001:10::/28","2001:db8::/32","fc00::/7","fe80::/10","ff00::/8"
 ].map(c => [...parseCIDR(c, true), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
+function isValidIPv4Octets(str) {
+  const parts = str.split(".");
+  if (parts.length !== 4) return false;
+  for (const p of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(p)) return false;
+    const n = Number(p);
+    if (n < 0 || n > 255) return false;
+  }
+  return true;
+}
+
 function validateAndParseQuery(raw) {
   let s = (raw || "").trim();
   if (!s) return null;
-  // Strip IPv4:port (e.g. 1.2.3.4:443) or [IPv6]:port
+
+  // If a full http(s):// URL is pasted, extract the host/authority so paths
+  // like "/24" are never misinterpreted as CIDR prefix lengths.
+  if (/^https?:\/\//i.test(s)) {
+    s = s.replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
+    const at = s.lastIndexOf("@");
+    if (at !== -1) s = s.slice(at + 1);
+    if (!s) return null;
+  }
+
+  // Strictly handle [IPv6] or [IPv6]:port
   if (s.startsWith("[")) {
-    const endBracket = s.indexOf("]");
-    if (endBracket > 1) s = s.slice(1, endBracket);
-  } else if (!s.includes("/") && (s.match(/:/g) || []).length === 1) {
-    s = s.split(":")[0];
+    const bm = s.match(/^\[([^\]]+)\](?::(\d{1,5}))?$/);
+    if (!bm) return null;
+    if (bm[2] !== undefined) {
+      const port = Number(bm[2]);
+      if (port < 1 || port > 65535 || /^0/.test(bm[2])) return null;
+    }
+    s = bm[1];
+  } else if (!s.includes("/")) {
+    // Strip IPv4:port strictly only when the port is a valid integer 1..65535
+    const pm = s.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/);
+    if (pm) {
+      const port = Number(pm[2]);
+      if (port < 1 || port > 65535 || /^0/.test(pm[2])) return null;
+      s = pm[1];
+    } else if ((s.match(/:/g) || []).length === 1) {
+      // Single colon that isn't a valid IPv4:port (e.g. "1.2.3.4:abc")
+      return null;
+    }
   }
 
   let ipPart = s;
   let pl = null;
   if (s.includes("/")) {
     const pieces = s.split("/");
-    if (pieces.length !== 2 || !/^\d{1,3}$/.test(pieces[1].trim())) return null;
+    if (pieces.length !== 2) return null;
+    const plRaw = pieces[1].trim();
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(plRaw)) return null;
     ipPart = pieces[0].trim();
-    pl = parseInt(pieces[1].trim(), 10);
+    pl = parseInt(plRaw, 10);
   }
 
   if (ipPart.includes(":")) {
-    if (!/^[0-9a-fA-F:]+$/.test(ipPart)) return null;
-    const dbl = ipPart.split("::");
+    let parsePart = ipPart;
+    // Strip optional RFC 4007 zone ID (e.g. fe80::1%eth0) on single addresses
+    if (pl === null && parsePart.includes("%")) {
+      const zm = parsePart.match(/^([^%]+)%[A-Za-z0-9._-]+$/);
+      if (!zm) return null;
+      parsePart = zm[1];
+      ipPart = parsePart;
+    }
+    // Support RFC 4291 dotted-quad IPv4-embedded IPv6 (e.g. ::ffff:192.0.2.128)
+    if (parsePart.includes(".")) {
+      const lastColon = parsePart.lastIndexOf(":");
+      if (lastColon === -1) return null;
+      const v4Tail = parsePart.slice(lastColon + 1);
+      if (!isValidIPv4Octets(v4Tail)) return null;
+      const octs = v4Tail.split(".").map(Number);
+      const hiHex = ((octs[0] << 8) | octs[1]).toString(16);
+      const loHex = ((octs[2] << 8) | octs[3]).toString(16);
+      parsePart = parsePart.slice(0, lastColon + 1) + `${hiHex}:${loHex}`;
+    }
+    if (!/^[0-9a-fA-F:]+$/.test(parsePart)) return null;
+    const dbl = parsePart.split("::");
     if (dbl.length > 2) return null;
     const left = dbl[0] ? dbl[0].split(":") : [];
     const right = dbl.length === 2 && dbl[1] ? dbl[1].split(":") : [];
@@ -2271,17 +2690,11 @@ function validateAndParseQuery(raw) {
     if (dbl.length === 2 && left.length + right.length >= 8) return null;
     if ([...left, ...right].some(g => g.length < 1 || g.length > 4)) return null;
     if (pl !== null && (pl < 0 || pl > 128)) return null;
-    const [start, end] = parseCIDR(pl !== null ? `${ipPart}/${pl}` : ipPart, true);
+    const [start, end] = parseCIDR(pl !== null ? `${parsePart}/${pl}` : parsePart, true);
     return { isV6: true, query: pl !== null ? `${ipPart}/${pl}` : ipPart, isCidr: pl !== null && pl < 128, start, end };
   }
 
-  const parts = ipPart.split(".");
-  if (parts.length !== 4) return null;
-  for (const p of parts) {
-    if (!/^\d{1,3}$/.test(p)) return null;
-    const n = Number(p);
-    if (n < 0 || n > 255) return null;
-  }
+  if (!isValidIPv4Octets(ipPart)) return null;
   if (pl !== null && (pl < 0 || pl > 32)) return null;
   const [start, end] = parseCIDR(pl !== null ? `${ipPart}/${pl}` : ipPart, false);
   return { isV6: false, query: pl !== null ? `${ipPart}/${pl}` : ipPart, isCidr: pl !== null && pl < 32, start, end };
@@ -2311,7 +2724,7 @@ function fmtRangeDetail([s, e, cidr], isV6) {
   const startStr = isV6 ? fmtIPv6(s) : fmtIPv4(s);
   const endStr = isV6 ? fmtIPv6(e) : fmtIPv4(e);
   if (s === e) {
-    return `<div><b>${cidr}</b></div><div class="muted-xs">Single host (1 IP)</div>`;
+    return `<div><b>${escHtml(cidr)}</b></div><div class="muted-xs">Single host (1 IP)</div>`;
   }
   const count = e - s + 1n;
   let sizeStr;
@@ -2321,7 +2734,7 @@ function fmtRangeDetail([s, e, cidr], isV6) {
     const slash64s = count >> 64n;
     sizeStr = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${count.toLocaleString()} IPs`;
   }
-  return `<div><b>${cidr}</b></div><div class="muted-xs">${startStr} – ${endStr} (${sizeStr})</div>`;
+  return `<div><b>${escHtml(cidr)}</b></div><div class="muted-xs">${escHtml(startStr)} – ${escHtml(endStr)} (${sizeStr})</div>`;
 }
 
 async function getIndexedList(file, isV6) {
@@ -2341,6 +2754,7 @@ async function getIndexedList(file, isV6) {
 }
 
 function quickLookup(ip) {
+  visitorPrefillCancelled = true;
   document.getElementById("lookup-input").value = ip;
   runIpLookup();
 }
@@ -2353,10 +2767,14 @@ function lookupWithResidential() {
 function extractHostname(raw) {
   let s = (raw || "").trim().toLowerCase();
   if (!s) return null;
-  s = s.replace(/^https?:\/\//, "").split(/[/?#]/)[0].split(":")[0].replace(/\.$/, "");
+  s = s.replace(/^https?:\/\//, "").split(/[/?#]/)[0];
+  const at = s.lastIndexOf("@");
+  if (at !== -1) s = s.slice(at + 1);
+  if (s.startsWith("[")) return null;
+  s = s.split(":")[0].replace(/\.$/, "");
   if (!s || s.length > 253 || !s.includes(".")) return null;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return null;
-  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s)) return null;
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/.test(s)) return null;
   return s;
 }
 
@@ -2370,12 +2788,18 @@ async function resolveDomainViaDoH(domain) {
   const ipv6 = [];
   if (aRes.status === "fulfilled" && Array.isArray(aRes.value?.Answer)) {
     for (const ans of aRes.value.Answer) {
-      if (ans.type === 1 && ans.data && validateAndParseQuery(ans.data)) ipv4.push(ans.data);
+      if (ans.type === 1 && ans.data) {
+        const p = validateAndParseQuery(ans.data);
+        if (p && !p.isV6 && !p.isCidr) ipv4.push(ans.data);
+      }
     }
   }
   if (aaaaRes.status === "fulfilled" && Array.isArray(aaaaRes.value?.Answer)) {
     for (const ans of aaaaRes.value.Answer) {
-      if (ans.type === 28 && ans.data && validateAndParseQuery(ans.data)) ipv6.push(ans.data);
+      if (ans.type === 28 && ans.data) {
+        const p = validateAndParseQuery(ans.data);
+        if (p && p.isV6 && !p.isCidr) ipv6.push(ans.data);
+      }
     }
   }
   return { ipv4: [...new Set(ipv4)], ipv6: [...new Set(ipv6)] };
@@ -2387,6 +2811,7 @@ async function runDomainLookup(domain) {
   const btn = document.getElementById("lookup-btn");
   const includeFullRes = document.getElementById("lookup-include-res").checked;
 
+  const mySeq = ++LOOKUP_SEQ;
   EXT_LOOKUP_SEQ++;
   btn.disabled = true;
   statusEl.style.display = "block";
@@ -2395,6 +2820,7 @@ async function runDomainLookup(domain) {
 
   try {
     const { ipv4, ipv6 } = await resolveDomainViaDoH(domain);
+    if (mySeq !== LOOKUP_SEQ) return;
     const allIps = [...ipv4, ...ipv6];
     if (!allIps.length) {
       statusEl.textContent = `No A or AAAA DNS records found for ${domain}.`;
@@ -2410,6 +2836,7 @@ async function runDomainLookup(domain) {
       Promise.all(v4Keys.map(async k => ({ key: k, ranges: await getIndexedList(v4Map[k].file, false) }))),
       Promise.all(v6Keys.map(async k => ({ key: k, ranges: await getIndexedList(v6Map[k].file, true) }))),
     ]);
+    if (mySeq !== LOOKUP_SEQ) return;
 
     const order = { bad: 0, warn: 1, good: 2 };
     const rows = allIps.map(ip => {
@@ -2465,9 +2892,10 @@ async function runDomainLookup(domain) {
       </table>
     </div>${renderDeepLinkTip(deepLink)}`;
   } catch (err) {
+    if (mySeq !== LOOKUP_SEQ) return;
     statusEl.textContent = `Domain lookup error: ${err.message}`;
   } finally {
-    btn.disabled = false;
+    if (mySeq === LOOKUP_SEQ) btn.disabled = false;
   }
 }
 
@@ -2485,27 +2913,38 @@ async function runIpLookup() {
       await runDomainLookup(dom);
       return;
     }
+    LOOKUP_SEQ++;
+    EXT_LOOKUP_SEQ++;
+    btn.disabled = false;
     statusEl.style.display = "block";
     statusEl.textContent = "Invalid IP, CIDR, or domain. Enter an IPv4/IPv6 address, CIDR (e.g. 185.220.101.0/24), or hostname (e.g. example.com).";
     resEl.style.display = "none";
     return;
   }
 
-  const bogonHits = findOverlappingRanges(parsed.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, parsed.start, parsed.end, 1);
-  if (bogonHits.length > 0 && !parsed.isCidr) {
+  const bogonPool = parsed.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES;
+  const bogonHits = findOverlappingRanges(bogonPool, parsed.start, parsed.end, 1);
+  const fullyInBogon = bogonHits.length > 0 && bogonHits[0][0] <= parsed.start && bogonHits[0][1] >= parsed.end;
+  if (fullyInBogon) {
+    LOOKUP_SEQ++;
+    EXT_LOOKUP_SEQ++;
+    btn.disabled = false;
     const [bs, be, bcidr] = bogonHits[0];
     const bStart = parsed.isV6 ? fmtIPv6(bs) : fmtIPv4(bs);
     const bEnd = parsed.isV6 ? fmtIPv6(be) : fmtIPv4(be);
     const link = syncDeepLink(parsed.query, false);
+    const mappedV4Btn = (parsed.isV6 && bcidr === "::ffff:0:0/96" && parsed.start === parsed.end)
+      ? `<button class="btn btn-xs btn-primary" data-action="quick-lookup" data-ip="${escHtml(fmtIPv4(parsed.start & 0xffffffffn))}">Check IPv4 (${escHtml(fmtIPv4(parsed.start & 0xffffffffn))})</button>`
+      : "";
     statusEl.style.display = "none";
     resEl.style.display = "block";
     resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
       <div>
         <span class="tag tag-neutral">NON-ROUTABLE / BOGON</span>
         <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
-        <span class="muted" style="margin-left:8px;">matches <code>${bcidr}</code> (<code>${bStart} – ${bEnd}</code>) — stripped from all lists by design.</span>
+        <span class="muted" style="margin-left:8px;">matches <code>${escHtml(bcidr)}</code> (<code>${escHtml(bStart)} – ${escHtml(bEnd)}</code>) — stripped from all lists by design.</span>
       </div>
-      <button class="btn btn-xs" data-copy="${escHtml(link)}">Copy Link</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${mappedV4Btn}<button class="btn btn-xs" data-copy="${escHtml(link)}">Copy Link</button></div>
     </div>${renderDeepLinkTip(link)}`;
     return;
   }
@@ -2516,6 +2955,8 @@ async function runIpLookup() {
   const keys = Object.keys(map).filter(k => includeFullRes || k !== "residential_proxies_ipv4");
   const deepLink = syncDeepLink(parsed.query, includeFullRes && !parsed.isV6);
 
+  const mySeq = ++LOOKUP_SEQ;
+  EXT_LOOKUP_SEQ++;
   btn.disabled = true;
   statusEl.style.display = "block";
   resEl.style.display = "none";
@@ -2531,6 +2972,7 @@ async function runIpLookup() {
         matches.push({ key: k, file: map[k].file, hits, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST", action: "" } });
       }
     }));
+    if (mySeq !== LOOKUP_SEQ) return;
 
     const ms = Math.round(performance.now() - t0);
     const order = { bad: 0, warn: 1, good: 2 };
@@ -2541,6 +2983,7 @@ async function runIpLookup() {
     statusEl.textContent = `Checked ${keys.length} ${fam.toUpperCase()} lists in ${ms} ms${resNote}.`;
     resEl.style.display = "block";
     const baseIp = parsed.isV6 ? fmtIPv6(parsed.start) : fmtIPv4(parsed.start);
+    const baseIsBogon = findOverlappingRanges(bogonPool, parsed.start, parsed.start, 1).length > 0;
     const extShell = renderExternalContextShell(baseIp, parsed.isCidr);
 
     if (matches.length === 0) {
@@ -2553,7 +2996,7 @@ async function runIpLookup() {
           <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(parsed.query)}</span>
           <span class="muted" style="margin-left:8px;">was not found on any of the ${keys.length} checked ${fam.toUpperCase()} feeds.</span>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">${resHint}<button class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${resHint}<button class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button></div>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     } else {
       const topPosture = matches[0].info.posture;
@@ -2566,11 +3009,11 @@ async function runIpLookup() {
       const rows = matches.map(m => {
         const shown = m.hits.slice(0, 4).map(h => fmtRangeDetail(h, parsed.isV6)).join('<div style="margin-top:4px;"></div>');
         const more = m.hits.length >= 5 ? '<div class="muted-xs" style="margin-top:3px;">+ additional overlapping CIDRs</div>' : "";
-        return `<tr>
+        return `<tr class="click-row" data-action="show-list" data-key="${escHtml(m.key)}" tabindex="0" role="button" title="Click to inspect details &amp; upstream sources">
           <td>${postureTag(m.key)}</td>
-          <td><b>${m.info.label}</b><div class="mono muted-xs">${m.file}</div></td>
+          <td><b>${escHtml(m.info.label)}</b> <span class="muted-xs">↗</span><div class="mono muted-xs">${escHtml(m.file)}</div></td>
           <td class="mono">${shown}${more}</td>
-          <td class="wrap-cell muted">${m.info.action}</td>
+          <td class="wrap-cell muted">${escHtml(m.info.action)}</td>
         </tr>`;
       }).join("");
 
@@ -2589,16 +3032,26 @@ async function runIpLookup() {
         </table>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     }
-    loadExternalContext(baseIp, parsed.start, parsed.isV6);
+    if (baseIsBogon) {
+      const ctxBody = document.getElementById("ext-context-body");
+      if (ctxBody) {
+        ctxBody.innerHTML = `<div class="ext-cell" style="grid-column:1 / -1;"><div class="ext-label">External Context Skipped</div><div class="ext-sub">Base IP <code class="mono">${escHtml(baseIp)}</code> is non-routable / bogon space, so external BGP/Geo/RDAP lookups were skipped.</div></div>`;
+      }
+    } else {
+      loadExternalContext(baseIp, parsed.start, parsed.isV6);
+    }
   } catch (err) {
+    if (mySeq !== LOOKUP_SEQ) return;
     statusEl.textContent = `Lookup error: ${err.message}`;
   } finally {
-    btn.disabled = false;
+    if (mySeq === LOOKUP_SEQ) btn.disabled = false;
   }
 }
 
 // --- External IP Context & SOC Pivot Links ---
+let LOOKUP_SEQ = 0;
 let EXT_LOOKUP_SEQ = 0;
+let visitorPrefillCancelled = false;
 const EXT_CONTEXT_CACHE = new Map();
 
 function escHtml(s) {
@@ -2609,8 +3062,12 @@ function escHtml(s) {
 
 // Only https: URLs may become hrefs; anything else renders as plain text.
 function safeUrl(u) {
-  const s = String(u ?? "");
-  return /^https:\/\//i.test(s) ? s : null;
+  try {
+    const parsed = new URL(String(u ?? ""));
+    return parsed.protocol === "https:" ? parsed.href : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 // Human age for manifest timestamps ("2026-12-18 22:47 UTC").
@@ -2825,7 +3282,11 @@ function syncDeepLink(query, includeRes) {
 }
 
 function clearSingleLookup() {
+  visitorPrefillCancelled = true;
+  LOOKUP_SEQ++;
   EXT_LOOKUP_SEQ++;
+  const btn = document.getElementById("lookup-btn");
+  if (btn) btn.disabled = false;
   const input = document.getElementById("lookup-input");
   input.value = "";
   document.getElementById("lookup-results").style.display = "none";
@@ -2836,12 +3297,28 @@ function clearSingleLookup() {
   input.focus();
 }
 
+function clearBulkLookup() {
+  LOOKUP_SEQ++;
+  EXT_LOOKUP_SEQ++;
+  LAST_BULK_ROWS = [];
+  BULK_ENRICHED = false;
+  BULK_FILTER = "all";
+  const btn = document.getElementById("bulk-btn");
+  if (btn) btn.disabled = false;
+  const input = document.getElementById("bulk-input");
+  if (input) input.value = "";
+  document.getElementById("lookup-results").style.display = "none";
+  document.getElementById("lookup-status").style.display = "none";
+  if (input) input.focus();
+}
+
 // --- Bulk IP Lookup + Domain DoH + Opt-In Enrichment + CIDR Tool ---
 let LAST_BULK_ROWS = [];
 let BULK_FILTER = "all";
 let BULK_ENRICHED = false;
 const BULK_ENRICH_CAP = 100;
 const BULK_LOOKUP_CAP = 500;
+const BULK_DOMAIN_CAP = 30;
 let LAST_RANDOM_IPS = [];
 
 // Segmented controls signal selection via .active; mirror it into
@@ -2853,7 +3330,12 @@ function syncSegPressed(scope) {
 }
 
 function setLookupMode(mode, keepResults = false) {
+  LOOKUP_SEQ++;
   EXT_LOOKUP_SEQ++;
+  const sBtn = document.getElementById("lookup-btn");
+  const bBtn = document.getElementById("bulk-btn");
+  if (sBtn) sBtn.disabled = false;
+  if (bBtn) bBtn.disabled = false;
   document.querySelectorAll("#lookup-mode-tabs button").forEach(b => {
     b.classList.toggle("active", b.dataset.mode === mode);
   });
@@ -2885,6 +3367,7 @@ function inspectFromBulk(ip) {
 
 async function runBulkLookup() {
   if (!MANIFEST) return;
+  const mySeq = ++LOOKUP_SEQ;
   EXT_LOOKUP_SEQ++;
   BULK_ENRICHED = false;
   const rawText = document.getElementById("bulk-input").value || "";
@@ -2912,23 +3395,37 @@ async function runBulkLookup() {
   const t0 = performance.now();
 
   try {
-    // Expand any domain tokens via Google DoH (up to 30 unique domains)
+    // Expand unique domain tokens via Google DoH (up to BULK_DOMAIN_CAP unique domains)
     const parsedItems = [];
-    const domainQueue = [];
+    const domainSet = new Set();
+    const skippedDomains = [];
     for (const tok of tokens) {
       const p = validateAndParseQuery(tok);
       if (p) {
         parsedItems.push({ raw: tok, parsed: p, viaDomain: "" });
       } else {
         const dom = extractHostname(tok);
-        if (dom && domainQueue.length < 30) domainQueue.push(dom);
-        else parsedItems.push({ raw: tok, parsed: null, viaDomain: "" });
+        if (dom) {
+          if (domainSet.has(dom)) continue;
+          if (domainSet.size < BULK_DOMAIN_CAP) domainSet.add(dom);
+          else skippedDomains.push(dom);
+        } else {
+          parsedItems.push({ raw: tok, parsed: null, viaDomain: "" });
+        }
       }
     }
+    const domainQueue = [...domainSet];
 
     if (domainQueue.length > 0) {
-      statusEl.textContent = `Resolving ${domainQueue.length} domain${domainQueue.length === 1 ? "" : "s"} via Google DoH…`;
-      const resolvedList = await Promise.all(domainQueue.map(async d => ({ domain: d, res: await resolveDomainViaDoH(d) })));
+      const batchSize = 6;
+      const resolvedList = [];
+      for (let i = 0; i < domainQueue.length; i += batchSize) {
+        statusEl.textContent = `Resolving domains via Google DoH (${Math.min(i + batchSize, domainQueue.length)}/${domainQueue.length})…`;
+        const batch = domainQueue.slice(i, i + batchSize);
+        const batchRes = await Promise.all(batch.map(async d => ({ domain: d, res: await resolveDomainViaDoH(d) })));
+        if (mySeq !== LOOKUP_SEQ) return;
+        resolvedList.push(...batchRes);
+      }
       for (const { domain, res } of resolvedList) {
         const ips = [...res.ipv4, ...res.ipv6];
         if (!ips.length) {
@@ -2939,6 +3436,9 @@ async function runBulkLookup() {
           }
         }
       }
+    }
+    for (const dom of skippedDomains) {
+      parsedItems.push({ raw: dom, parsed: null, label: "SKIPPED", viaDomain: `max ${BULK_DOMAIN_CAP} domains/batch` });
     }
 
     const needV4 = parsedItems.some(x => x.parsed && !x.parsed.isV6);
@@ -2955,19 +3455,21 @@ async function runBulkLookup() {
       Promise.all(v4Keys.map(async k => ({ key: k, file: v4Map[k].file, ranges: await getIndexedList(v4Map[k].file, false) }))),
       Promise.all(v6Keys.map(async k => ({ key: k, file: v6Map[k].file, ranges: await getIndexedList(v6Map[k].file, true) }))),
     ]);
+    if (mySeq !== LOOKUP_SEQ) return;
 
     const order = { bad: 0, warn: 1, good: 2 };
     const rows = [];
 
     for (const item of parsedItems) {
       if (!item.parsed) {
-        rows.push({ query: item.raw, viaDomain: item.viaDomain, baseIp: "", verdict: "invalid", label: "INVALID", posture: "neutral", matches: [], cidrs: [], ext: null });
+        rows.push({ query: item.raw, viaDomain: item.viaDomain, baseIp: "", verdict: "invalid", label: item.label || "INVALID", posture: "neutral", matches: [], cidrs: [], ext: null });
         continue;
       }
       const p = item.parsed;
       const baseIp = p.isV6 ? fmtIPv6(p.start) : fmtIPv4(p.start);
       const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
-      if (bogon.length > 0 && !p.isCidr) {
+      const fullyInBogon = bogon.length > 0 && bogon[0][0] <= p.start && bogon[0][1] >= p.end;
+      if (fullyInBogon) {
         rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, verdict: "bogon", label: "BOGON", posture: "neutral", matches: [], cidrs: [bogon[0][2]], ext: null });
         continue;
       }
@@ -3012,18 +3514,21 @@ async function runBulkLookup() {
     BULK_FILTER = "all";
     const ms = Math.round(performance.now() - t0);
     const domNote = domainQueue.length ? ` (including ${domainQueue.length} DoH-resolved domain${domainQueue.length === 1 ? "" : "s"})` : "";
-    statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}.`;
+    const skipNote = skippedDomains.length ? ` · ${skippedDomains.length} skipped (max ${BULK_DOMAIN_CAP} domains)` : "";
+    statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}${skipNote}.`;
     renderBulkResults();
   } catch (err) {
+    if (mySeq !== LOOKUP_SEQ) return;
     statusEl.textContent = `Bulk lookup error: ${err.message}`;
   } finally {
-    btn.disabled = false;
+    if (mySeq === LOOKUP_SEQ) btn.disabled = false;
   }
 }
 
 async function enrichBulkResults() {
   const candidates = LAST_BULK_ROWS.filter(r => r.baseIp && r.verdict !== "bogon" && r.verdict !== "invalid");
   if (!candidates.length) return;
+  const mySeq = ++LOOKUP_SEQ;
   const targets = candidates.slice(0, BULK_ENRICH_CAP);
   const statusEl = document.getElementById("lookup-status");
   const btn = document.getElementById("bulk-enrich-btn");
@@ -3056,6 +3561,7 @@ async function enrichBulkResults() {
       }
       done++;
     }));
+    if (mySeq !== LOOKUP_SEQ) return;
     statusEl.textContent = `Enriching IPs (ASN / Org / Country): ${done}/${targets.length}…`;
   }
 
@@ -3073,7 +3579,7 @@ function setBulkFilter(f) {
 function renderBulkResults() {
   const resEl = document.getElementById("lookup-results");
   resEl.style.display = "block";
-  const counts = { all: LAST_BULK_ROWS.length, bad: 0, warn: 0, good: 0, clean: 0 };
+  const counts = { all: LAST_BULK_ROWS.length, bad: 0, warn: 0, good: 0, clean: 0, bogon: 0, invalid: 0 };
   for (const r of LAST_BULK_ROWS) {
     if (r.verdict in counts) counts[r.verdict]++;
   }
@@ -3112,6 +3618,8 @@ function renderBulkResults() {
   const enrichBtn = enrichable > 0
     ? `<button class="btn btn-xs" id="bulk-enrich-btn" onclick="enrichBulkResults()">${BULK_ENRICHED ? "Re-Enrich" : `Enrich ASN/Country (${Math.min(enrichable, BULK_ENRICH_CAP)})`}</button>`
     : "";
+  const extraFilters = (counts.bogon > 0 ? `<button class="btn btn-xs ${BULK_FILTER === "bogon" ? "btn-primary" : ""}" onclick="setBulkFilter('bogon')">Bogon (${counts.bogon})</button>` : "")
+    + (counts.invalid > 0 ? `<button class="btn btn-xs ${BULK_FILTER === "invalid" ? "btn-primary" : ""}" onclick="setBulkFilter('invalid')">Invalid (${counts.invalid})</button>` : "");
   const colSpan = BULK_ENRICHED ? 7 : 5;
 
   resEl.innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
@@ -3121,6 +3629,7 @@ function renderBulkResults() {
       <button class="btn btn-xs ${BULK_FILTER === "warn" ? "btn-primary" : ""}" onclick="setBulkFilter('warn')"><i class="dot dot-warn"></i>Challenge (${counts.warn})</button>
       <button class="btn btn-xs ${BULK_FILTER === "good" ? "btn-primary" : ""}" onclick="setBulkFilter('good')"><i class="dot dot-good"></i>Allow (${counts.good})</button>
       <button class="btn btn-xs ${BULK_FILTER === "clean" ? "btn-primary" : ""}" onclick="setBulkFilter('clean')">Not Listed (${counts.clean})</button>
+      ${extraFilters}
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;">
       ${enrichBtn}
@@ -3137,7 +3646,13 @@ function renderBulkResults() {
 }
 
 function buildBulkCsvText() {
-  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on untrusted
+  // external strings (e.g. ASN org names or pasted tokens).
+  const esc = v => {
+    let s = String(v ?? "");
+    if (/^[\s]*[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
   const header = BULK_ENRICHED
     ? "query,domain,verdict,matched_count,lists,cidrs,asn,org,location"
     : "query,domain,verdict,matched_count,lists,cidrs";
@@ -3160,12 +3675,7 @@ function buildBulkCsvText() {
 }
 
 function exportBulkCsv() {
-  const blob = new Blob([buildBulkCsvText()], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `ip-lists_bulk_lookup_${LAST_BULK_ROWS.length}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  downloadBlob([buildBulkCsvText()], `ip-lists_bulk_lookup_${LAST_BULK_ROWS.length}.csv`, "text/csv;charset=utf-8");
 }
 function copyBulkCsv(btn) { copyText(buildBulkCsvText(), btn); }
 
@@ -3217,8 +3727,11 @@ function runCidrCalc() {
       subs.push(`${p.isV6 ? fmtIPv6(s) : fmtIPv4(s)}/${newPl}`);
     }
     splitHtml = `<div style="margin-top:8px;">
-      <div class="muted-sm" style="margin-bottom:4px;">Split into ${count} × <code>/${newPl}</code> subnets:</div>
-      <div class="src-chip-list" style="margin-top:0;">${subs.map(s => `<span class="src-chip">${escHtml(s)}</span>`).join("")}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+        <div class="muted-sm">Split into ${count} × <code>/${newPl}</code> subnets (click to copy):</div>
+        <button type="button" class="btn btn-xs" data-copy="${escHtml(subs.join("\n"))}">Copy All</button>
+      </div>
+      <div class="src-chip-list" style="margin-top:0;">${subs.map(s => `<button type="button" class="src-chip" style="cursor:pointer;" data-copy="${escHtml(s)}" title="Click to copy ${escHtml(s)}">${escHtml(s)}</button>`).join("")}</div>
     </div>`;
   } else if (splitBits > 0) {
     splitHtml = `<div class="muted-sm" style="margin-top:6px;">Cannot split /${pl} by +${splitBits} bits (exceeds /${bits}).</div>`;
@@ -3267,9 +3780,20 @@ function runCidrOverlap() {
 
   out.innerHTML = `<div style="padding:10px 12px;border-radius:6px;border:1px solid var(--warn-border);background:var(--warn-soft);font-size:12.5px;">
     <span class="tag tag-warn">${relation}</span>
-    <div style="margin-top:6px;">Overlap range: <code class="mono">${fmt(ovStart)} – ${fmt(ovEnd)}</code> (<b>${sizeStr}</b>)</div>
+    <div style="margin-top:6px;">Overlap range: <code class="mono">${escHtml(fmt(ovStart))} – ${escHtml(fmt(ovEnd))}</code> (<b>${sizeStr}</b>)</div>
   </div>`;
 }
+
+document.getElementById("lookup-input")?.addEventListener("input", () => {
+  visitorPrefillCancelled = true;
+});
+
+document.getElementById("bulk-input")?.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault();
+    runBulkLookup();
+  }
+});
 
 document.querySelectorAll("#lookup-mode-tabs button").forEach(btn => {
   btn.addEventListener("click", () => setLookupMode(btn.dataset.mode));
@@ -3303,7 +3827,8 @@ document.querySelectorAll("#setup-tabs button").forEach(btn => {
   });
 });
 
-renderSetup("unifi");
+syncBareIpControl();
+renderSetup(activeSetupTab);
 
 function pickRandomIpFromRanges(ranges, isV6) {
   if (!ranges || !ranges.length) return null;
@@ -3319,38 +3844,44 @@ function pickRandomIpFromRanges(ranges, isV6) {
 async function loadRandomExamples() {
   const el = document.getElementById("lookup-examples");
   const specs = [
-    { file: "tor_exit_nodes_ipv4.txt", isV6: false, dot: "dot-bad", title: "Random Tor Exit (IPv4)", fallback: "185.220.101.1" },
-    { file: "dc_tier3_low_reputability.txt", isV6: false, dot: "dot-bad", title: "Random Tier 3 High-Risk", fallback: "124.20.0.1" },
-    { file: "ai_bots_ipv4.txt", isV6: false, dot: "dot-warn", title: "Random AI Crawler", fallback: "20.171.206.1" },
-    { file: "good_bots_ipv4.txt", isV6: false, dot: "dot-good", title: "Random Good Bot", fallback: "66.249.66.1" },
-    { file: "ipv6/tor_exit_nodes_ipv6.txt", isV6: true, dot: "dot-bad", title: "Random Tor Exit (IPv6)", fallback: "2606:4700:d0::1" },
+    { file: "tor_exit_nodes_ipv4.txt", isV6: false, dot: "dot-bad", title: "Random Tor Exit (IPv4)" },
+    { file: "dc_tier3_low_reputability.txt", isV6: false, dot: "dot-bad", title: "Random Tier 3 High-Risk" },
+    { file: "ai_bots_ipv4.txt", isV6: false, dot: "dot-warn", title: "Random AI Crawler" },
+    { file: "good_bots_ipv4.txt", isV6: false, dot: "dot-good", title: "Random Good Bot" },
+    { file: "ipv6/tor_exit_nodes_ipv6.txt", isV6: true, dot: "dot-bad", title: "Random Tor Exit (IPv6)" },
   ];
 
-  const picked = await Promise.all(specs.map(async sp => {
+  const results = await Promise.all(specs.map(async sp => {
     try {
       const ranges = await getIndexedList(sp.file, sp.isV6);
       const ip = pickRandomIpFromRanges(ranges, sp.isV6);
-      return { ip: ip || sp.fallback, dot: sp.dot, title: sp.title };
+      return ip ? { ip, dot: sp.dot, title: sp.title } : null;
     } catch (_) {
-      return { ip: sp.fallback, dot: sp.dot, title: sp.title };
+      return null;
     }
   }));
+  const picked = results.filter(Boolean);
 
   LAST_RANDOM_IPS = picked.map(p => p.ip);
+  if (!picked.length) {
+    el.innerHTML = `<span>Examples:</span> <span class="muted-xs">unavailable (failed to sample live lists)</span>`;
+    return;
+  }
   el.innerHTML = `<span>Try random:</span>` + picked.map(p =>
-    `<button class="btn btn-xs mono" title="${p.title}" data-action="quick-lookup" data-ip="${escHtml(p.ip)}"><i class="dot ${p.dot}"></i>${p.ip}</button>`
+    `<button class="btn btn-xs mono" title="${escHtml(p.title)}" data-action="quick-lookup" data-ip="${escHtml(p.ip)}"><i class="dot ${escHtml(p.dot)}"></i>${escHtml(p.ip)}</button>`
   ).join("");
 }
 
 async function prefillVisitorIp() {
   const input = document.getElementById("lookup-input");
-  if (!input || input.value.trim()) return;
+  if (!input || visitorPrefillCancelled || input.value.trim()) return;
   for (const url of ["https://api64.ipify.org?format=json", "https://api.ipify.org?format=json"]) {
     try {
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) continue;
       const data = await resp.json();
-      if (data && data.ip && !input.value.trim()) {
+      if (visitorPrefillCancelled || input.value.trim()) return;
+      if (data && data.ip && validateAndParseQuery(data.ip)) {
         input.value = data.ip;
         input.placeholder = `Your IP (${data.ip}) or any IPv4 / IPv6 / CIDR`;
         return;
@@ -3377,12 +3908,14 @@ function initDashboard() {
       renderBuilder();
       renderCatalog();
       renderScorecard();
+      renderSetup(activeSetupTab);
       loadRandomExamples();
 
       // Auto-run IP lookup when opened via ?ip=... deep-link; otherwise prefill visitor's own IP
       const params = new URLSearchParams(window.location.search);
       const qIp = params.get("ip");
       if (qIp) {
+        visitorPrefillCancelled = true;
         document.getElementById("lookup-input").value = qIp;
         if (params.get("res") === "1" || params.get("res") === "true") {
           document.getElementById("lookup-include-res").checked = true;
