@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "updated_utc": "2026-12-19 01:16 UTC",
+  "updated_utc": "2026-12-19 01:29 UTC",
   "lists": {
     "ai_bots_ipv4": {
       "file": "ai_bots_ipv4.txt",
@@ -18,6 +18,7 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
+        405,
         405,
         405,
         405,
@@ -52,13 +53,14 @@
         3903,
         3903,
         3903,
+        3904,
         3904
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
-      "added_entries": 1,
+      "added_entries": 0,
       "removed_entries": 0,
-      "delta_entries": 1
+      "delta_entries": 0
     },
     "bad_bots_ipv4": {
       "file": "bad_bots_ipv4.txt",
@@ -81,21 +83,22 @@
         19787,
         19787,
         19787,
+        19774,
         19774
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
-      "added_entries": 86,
-      "removed_entries": 99,
-      "delta_entries": -13
+      "added_entries": 0,
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "block_high_confidence_ipv4": {
       "file": "block_high_confidence_ipv4.txt",
-      "entries": 33640,
-      "unique_ipv4": 10987097,
+      "entries": 33689,
+      "unique_ipv4": 10987166,
       "pct_ipv4": 0.2558,
-      "size_bytes": 578599,
-      "sha256": "7b9345f0e39a093eaca62d9ad612128b424ea674f670237494f7812cb74cb44f",
+      "size_bytes": 579415,
+      "sha256": "017ef04afec9ae811d5c3bfe69041897578e02184fed9e3566e7bd620b1ba7d6",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -110,21 +113,22 @@
         34020,
         34020,
         34020,
-        33640
+        33640,
+        33689
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 3643,
-      "removed_entries": 4023,
-      "delta_entries": -380
+      "added_entries": 99,
+      "removed_entries": 50,
+      "delta_entries": 49
     },
     "block_perimeter_plus_scanners_ipv4": {
       "file": "block_perimeter_plus_scanners_ipv4.txt",
-      "entries": 68878,
-      "unique_ipv4": 11223383,
+      "entries": 68926,
+      "unique_ipv4": 11223451,
       "pct_ipv4": 0.2613,
-      "size_bytes": 1184021,
-      "sha256": "1bb2a9e8c1e627008f0488af7af2dac6e6aee4e5ea5242c13b4bc879f8b01137",
+      "size_bytes": 1184819,
+      "sha256": "3138a46bde95c26a0c775cd261eacb135478c7aa7851f20419e0a8554250ca65",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -139,21 +143,22 @@
         69633,
         69633,
         69633,
-        68878
+        68878,
+        68926
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 2802,
-      "removed_entries": 3557,
-      "delta_entries": -755
+      "added_entries": 98,
+      "removed_entries": 50,
+      "delta_entries": 48
     },
     "block_perimeter_plus_vpn_ipv4": {
       "file": "block_perimeter_plus_vpn_ipv4.txt",
-      "entries": 77459,
-      "unique_ipv4": 14342861,
+      "entries": 77581,
+      "unique_ipv4": 14343005,
       "pct_ipv4": 0.3339,
-      "size_bytes": 1327527,
-      "sha256": "97d45760df2ff7968249d9e691c00dc715445085a4f53ab0417b848ddf29d651",
+      "size_bytes": 1329585,
+      "sha256": "8fab6ae28c45217e5328f83303b4d6d0e86780b5a10fdc21c067d2637309896e",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -168,21 +173,22 @@
         77712,
         77712,
         77712,
-        77459
+        77459,
+        77581
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 3747,
-      "removed_entries": 4000,
-      "delta_entries": -253
+      "added_entries": 287,
+      "removed_entries": 165,
+      "delta_entries": 122
     },
     "block_strict_perimeter_ipv4": {
       "file": "block_strict_perimeter_ipv4.txt",
-      "entries": 52613,
-      "unique_ipv4": 11164298,
+      "entries": 52662,
+      "unique_ipv4": 11164367,
       "pct_ipv4": 0.2599,
-      "size_bytes": 906479,
-      "sha256": "dcda1f5f3ea8b08e56eba53a20bacdd72adc217e0a82e55457bdb7aa37f34865",
+      "size_bytes": 907295,
+      "sha256": "9128db738a15a1e5dc267a331fc444a275b0a4feaeaf2d5955f048ad495b97f1",
       "broadest_cidr": "/15",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -197,21 +203,22 @@
         52995,
         52995,
         52995,
-        52613
+        52613,
+        52662
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 3702,
-      "removed_entries": 4084,
-      "delta_entries": -382
+      "added_entries": 99,
+      "removed_entries": 50,
+      "delta_entries": 49
     },
     "challenge_tag_all_ipv4": {
       "file": "challenge_tag_all_ipv4.txt",
-      "entries": 66300,
-      "unique_ipv4": 185422306,
+      "entries": 66303,
+      "unique_ipv4": 185422310,
       "pct_ipv4": 4.3172,
-      "size_bytes": 1067513,
-      "sha256": "67b6e7a3190cf3234719267d44eff15844352ebddb6570b2fbd1768dc93b4ec9",
+      "size_bytes": 1067558,
+      "sha256": "3ca62e0ca07a867530245c435682ba110fa98f04691868c392ac9b7cadfe628e",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -226,13 +233,14 @@
         66291,
         66291,
         66291,
-        66300
+        66300,
+        66303
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 29,
-      "removed_entries": 20,
-      "delta_entries": 9
+      "added_entries": 19,
+      "removed_entries": 16,
+      "delta_entries": 3
     },
     "dc_tier1_high_credibility": {
       "file": "dc_tier1_high_credibility.txt",
@@ -255,21 +263,22 @@
         3743,
         3743,
         3743,
+        3744,
         3744
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
-      "added_entries": 1,
+      "added_entries": 0,
       "removed_entries": 0,
-      "delta_entries": 1
+      "delta_entries": 0
     },
     "dc_tier2_medium_questionable": {
       "file": "dc_tier2_medium_questionable.txt",
-      "entries": 89823,
-      "unique_ipv4": 182086597,
+      "entries": 90362,
+      "unique_ipv4": 182086525,
       "pct_ipv4": 4.2395,
-      "size_bytes": 1481665,
-      "sha256": "5524a7b1c8518962f4d8c4e1d09b3b9d60b888565112f2ff56ace1016b1e46e9",
+      "size_bytes": 1490770,
+      "sha256": "fc766f0e34c996aa5c06a86f0fb321e85c78a695ecef4159475299f50cfe78f3",
       "broadest_cidr": "/13",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -284,13 +293,14 @@
         89833,
         89833,
         89833,
-        89823
+        89823,
+        90362
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 400,
-      "removed_entries": 410,
-      "delta_entries": -10
+      "added_entries": 971,
+      "removed_entries": 432,
+      "delta_entries": 539
     },
     "dc_tier3_low_reputability": {
       "file": "dc_tier3_low_reputability.txt",
@@ -313,13 +323,14 @@
         1648,
         1648,
         1648,
+        1651,
         1651
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
-      "added_entries": 4,
-      "removed_entries": 1,
-      "delta_entries": 3
+      "added_entries": 0,
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "good_bots_ipv4": {
       "file": "good_bots_ipv4.txt",
@@ -337,6 +348,7 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
+        866,
         866,
         866,
         866,
@@ -371,6 +383,7 @@
         3381,
         3381,
         3381,
+        3381,
         3381
       ],
       "updated_utc": "2026-12-18 22:17 UTC",
@@ -400,6 +413,7 @@
         24337,
         24337,
         24337,
+        24337,
         24337
       ],
       "updated_utc": "2026-12-18 22:17 UTC",
@@ -410,11 +424,11 @@
     },
     "malware_threats_ipv4": {
       "file": "malware_threats_ipv4.txt",
-      "entries": 32893,
-      "unique_ipv4": 47405,
+      "entries": 32943,
+      "unique_ipv4": 47475,
       "pct_ipv4": 0.0011,
-      "size_bytes": 568244,
-      "sha256": "61af579b9078d7556417927e3bcdb26d9b6ff3cc5a0d5d1c982049423ee0bb0e",
+      "size_bytes": 569076,
+      "sha256": "a2e1f64baa4474e6d3cfe77b3b868b8825964af15f5056870a15b580c62fe564",
       "broadest_cidr": "/21",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -429,13 +443,14 @@
         33373,
         33373,
         33373,
-        32893
+        32893,
+        32943
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 3646,
-      "removed_entries": 4126,
-      "delta_entries": -480
+      "added_entries": 100,
+      "removed_entries": 50,
+      "delta_entries": 50
     },
     "residential_proxies_ipv4": {
       "file": "residential_proxies_ipv4.txt",
@@ -458,13 +473,14 @@
         445570,
         445570,
         445570,
+        445948,
         445948
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
-      "added_entries": 425279,
-      "removed_entries": 424901,
-      "delta_entries": 378
+      "added_entries": 0,
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "residential_proxies_top100k_ipv4": {
       "file": "residential_proxies_top100k_ipv4.txt",
@@ -487,13 +503,14 @@
         99999,
         99999,
         99999,
+        99997,
         99997
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
-      "added_entries": 94973,
-      "removed_entries": 94975,
-      "delta_entries": -2
+      "added_entries": 0,
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "tor_exit_nodes_ipv4": {
       "file": "tor_exit_nodes_ipv4.txt",
@@ -516,21 +533,22 @@
         780,
         780,
         780,
+        779,
         779
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 1,
-      "delta_entries": -1
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "ultimate_vpn_ipv4": {
       "file": "ultimate_vpn_ipv4.txt",
-      "entries": 27380,
-      "unique_ipv4": 3275587,
+      "entries": 27456,
+      "unique_ipv4": 3275663,
       "pct_ipv4": 0.0763,
-      "size_bytes": 464359,
-      "sha256": "be82ef333c2e78b45c641a16a3ca796ff097a776e92621e38ad0d6a3c96b2bde",
+      "size_bytes": 465652,
+      "sha256": "1557c0f11417890db064580fed026e34d60c09b0aa91e828672ebd712520cc43",
       "broadest_cidr": "/18",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -545,13 +563,14 @@
         27385,
         27385,
         27385,
-        27380
+        27380,
+        27456
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 136,
-      "removed_entries": 141,
-      "delta_entries": -5
+      "added_entries": 190,
+      "removed_entries": 114,
+      "delta_entries": 76
     }
   },
   "ipv6_lists": {
@@ -573,6 +592,7 @@
         3958,
         3958,
         3959,
+        3959,
         3959
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
@@ -583,9 +603,9 @@
     },
     "bad_bots_ipv6": {
       "file": "ipv6/bad_bots_ipv6.txt",
-      "entries": 1136,
-      "size_bytes": 28616,
-      "sha256": "9fcc73b37decbb247eca322341c6aad15f1666808cca6222adede2cdc073bd5d",
+      "entries": 1139,
+      "size_bytes": 28690,
+      "sha256": "e8245f2d5c742f235944e2cd9bc89acb94e8ce316b61245dccfd0a57f78c1c57",
       "broadest_cidr": "/128",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -595,19 +615,20 @@
       "circuit_breaker": "ok",
       "history": [
         1271,
-        1136
+        1136,
+        1139
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 20,
-      "removed_entries": 155,
-      "delta_entries": -135
+      "added_entries": 3,
+      "removed_entries": 0,
+      "delta_entries": 3
     },
     "block_high_confidence_ipv6": {
       "file": "ipv6/block_high_confidence_ipv6.txt",
-      "entries": 1009,
-      "size_bytes": 30718,
-      "sha256": "7ccfe765d8a67aac867166f63a702a3cc04bc04f13f3cccb3dcf06697376208b",
+      "entries": 1010,
+      "size_bytes": 30713,
+      "sha256": "0f5a43584e9493592920a0d48922f85746393f4c648dfeadcc6f8299a1458d68",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -621,19 +642,20 @@
         996,
         996,
         1003,
-        1009
+        1009,
+        1010
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 19,
-      "removed_entries": 13,
-      "delta_entries": 6
+      "added_entries": 3,
+      "removed_entries": 2,
+      "delta_entries": 1
     },
     "block_perimeter_plus_scanners_ipv6": {
       "file": "ipv6/block_perimeter_plus_scanners_ipv6.txt",
-      "entries": 6362,
-      "size_bytes": 207905,
-      "sha256": "99861d521f2697ebb0cc06caab66cc40a24a6ec0b12d6016fc7215b2f2ea21c6",
+      "entries": 6361,
+      "size_bytes": 207846,
+      "sha256": "7268388f0eb5ccace55b9147d34d636dfa59825513780beaf4710fe9e13c917a",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -647,19 +669,20 @@
         6350,
         6350,
         6356,
-        6362
+        6362,
+        6361
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 16,
-      "removed_entries": 10,
-      "delta_entries": 6
+      "added_entries": 1,
+      "removed_entries": 2,
+      "delta_entries": -1
     },
     "block_perimeter_plus_vpn_ipv6": {
       "file": "ipv6/block_perimeter_plus_vpn_ipv6.txt",
-      "entries": 2823,
-      "size_bytes": 82571,
-      "sha256": "939f66cdd61e468ed6330c5828b7c7552b699a4c71d46d021086e79c12f7e5d9",
+      "entries": 2824,
+      "size_bytes": 82566,
+      "sha256": "390d5e5e17721e52074894a96bddb218f534017a5197a5edc71e3dbcd9efcbb4",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -673,19 +696,20 @@
         2805,
         2805,
         2817,
-        2823
+        2823,
+        2824
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 19,
-      "removed_entries": 13,
-      "delta_entries": 6
+      "added_entries": 3,
+      "removed_entries": 2,
+      "delta_entries": 1
     },
     "block_strict_perimeter_ipv6": {
       "file": "ipv6/block_strict_perimeter_ipv6.txt",
-      "entries": 2138,
-      "size_bytes": 59180,
-      "sha256": "dd0bda860b07dfea3fc2028c30c69bb9ba977692c81c3480ab46477c0b9c74b6",
+      "entries": 2142,
+      "size_bytes": 59249,
+      "sha256": "eecf6967a50022beac2a0cabd1f7e29e4d4a2ca015b05864e2519fccc2e53e15",
       "broadest_cidr": "/29",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -695,13 +719,14 @@
       "circuit_breaker": "ok",
       "history": [
         2267,
-        2138
+        2138,
+        2142
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 39,
-      "removed_entries": 168,
-      "delta_entries": -129
+      "added_entries": 6,
+      "removed_entries": 2,
+      "delta_entries": 4
     },
     "challenge_tag_all_ipv6": {
       "file": "ipv6/challenge_tag_all_ipv6.txt",
@@ -720,6 +745,7 @@
         23999,
         23999,
         23999,
+        24188,
         24188,
         24188
       ],
@@ -747,6 +773,7 @@
         3880,
         3880,
         3881,
+        3881,
         3881
       ],
       "updated_utc": "2026-12-18 22:54 UTC",
@@ -768,6 +795,7 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
+        148023,
         148023,
         148023,
         148023,
@@ -799,6 +827,7 @@
         85,
         85,
         85,
+        85,
         85
       ],
       "updated_utc": "2026-12-18 22:17 UTC",
@@ -820,6 +849,7 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
+        272,
         272,
         272,
         272,
@@ -851,6 +881,7 @@
         10582,
         10582,
         10582,
+        10582,
         10582
       ],
       "updated_utc": "2026-12-18 22:17 UTC",
@@ -877,6 +908,7 @@
         5423,
         5423,
         5423,
+        5423,
         5423
       ],
       "updated_utc": "2026-12-18 22:17 UTC",
@@ -887,9 +919,9 @@
     },
     "malware_threats_ipv6": {
       "file": "ipv6/malware_threats_ipv6.txt",
-      "entries": 378,
-      "size_bytes": 14107,
-      "sha256": "02648e0bd0cef75cfe48499f2c109c0046abbf080fddde70e98e1c560b31d0cd",
+      "entries": 379,
+      "size_bytes": 14102,
+      "sha256": "5ab78a4379f0a8289917e8dfb27e058930278ea66f91b4dec1c293aea093ecae",
       "broadest_cidr": "/128",
       "bloat": 0,
       "bogon_overlap": 0,
@@ -903,13 +935,14 @@
         365,
         365,
         371,
-        378
+        378,
+        379
       ],
-      "updated_utc": "2026-12-19 01:16 UTC",
+      "updated_utc": "2026-12-19 01:29 UTC",
       "status": "ok",
-      "added_entries": 19,
-      "removed_entries": 12,
-      "delta_entries": 7
+      "added_entries": 3,
+      "removed_entries": 2,
+      "delta_entries": 1
     },
     "tor_exit_nodes_ipv6": {
       "file": "ipv6/tor_exit_nodes_ipv6.txt",
@@ -929,13 +962,14 @@
         551,
         551,
         552,
+        551,
         551
       ],
       "updated_utc": "2026-12-19 01:16 UTC",
       "status": "ok",
       "added_entries": 0,
-      "removed_entries": 1,
-      "delta_entries": -1
+      "removed_entries": 0,
+      "delta_entries": 0
     },
     "ultimate_vpn_ipv6": {
       "file": "ipv6/ultimate_vpn_ipv6.txt",
@@ -950,6 +984,7 @@
       "errors": [],
       "circuit_breaker": "ok",
       "history": [
+        2744,
         2744,
         2744,
         2744,
@@ -1138,26 +1173,26 @@
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_high_confidence_ipv4",
-      "overlapping_entries": 2703,
-      "overlapping_ips": 3039
+      "overlapping_entries": 2726,
+      "overlapping_ips": 3071
     },
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_strict_perimeter_ipv4",
-      "overlapping_entries": 2703,
-      "overlapping_ips": 3039
+      "overlapping_entries": 2726,
+      "overlapping_ips": 3071
     },
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_perimeter_plus_vpn_ipv4",
-      "overlapping_entries": 2703,
-      "overlapping_ips": 3039
+      "overlapping_entries": 2726,
+      "overlapping_ips": 3071
     },
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "block_perimeter_plus_scanners_ipv4",
-      "overlapping_entries": 11057,
-      "overlapping_ips": 20903
+      "overlapping_entries": 11080,
+      "overlapping_ips": 20935
     },
     {
       "allow": "allow_trusted_all_ipv4",
@@ -1168,8 +1203,8 @@
     {
       "allow": "allow_trusted_all_ipv4",
       "block": "malware_threats_ipv4",
-      "overlapping_entries": 2703,
-      "overlapping_ips": 3039
+      "overlapping_entries": 2726,
+      "overlapping_ips": 3071
     },
     {
       "allow": "allow_trusted_all_ipv4",
@@ -1642,9 +1677,9 @@
           ]
         },
         "IPVanish": {
-          "hits": 2,
-          "resolved": 3,
-          "recall_pct": 66.7,
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0,
           "probes": [
             {
               "host": "nyc-a01.ipvanish.com",
@@ -1656,19 +1691,29 @@
               ]
             },
             {
-              "host": "chi-a01.ipvanish.com",
-              "ips": []
-            },
-            {
-              "host": "lon-c01.ipvanish.com",
-              "ips": []
-            },
-            {
-              "host": "fra-a01.ipvanish.com",
+              "host": "chi-b01.ipvanish.com",
               "ips": [
                 {
-                  "ip": "216.131.114.6",
-                  "hit": false
+                  "ip": "216.131.76.3",
+                  "hit": true
+                }
+              ]
+            },
+            {
+              "host": "lon-a01.ipvanish.com",
+              "ips": [
+                {
+                  "ip": "185.91.122.6",
+                  "hit": true
+                }
+              ]
+            },
+            {
+              "host": "fra-a02.ipvanish.com",
+              "ips": [
+                {
+                  "ip": "216.131.114.12",
+                  "hit": true
                 }
               ]
             },
@@ -2563,19 +2608,19 @@
           ]
         },
         "Surfshark": {
-          "hits": 6,
+          "hits": 8,
           "resolved": 8,
-          "recall_pct": 75.0,
+          "recall_pct": 100.0,
           "probes": [
             {
               "host": "ca-mon.prod.surfshark.com",
               "ips": [
                 {
-                  "ip": "37.120.205.149",
+                  "ip": "195.86.1.39",
                   "hit": true
                 },
                 {
-                  "ip": "62.93.167.118",
+                  "ip": "84.20.16.174",
                   "hit": true
                 }
               ]
@@ -2584,11 +2629,11 @@
               "host": "de-ber.prod.surfshark.com",
               "ips": [
                 {
-                  "ip": "86.38.98.63",
+                  "ip": "86.38.98.41",
                   "hit": true
                 },
                 {
-                  "ip": "86.38.98.76",
+                  "ip": "86.38.98.66",
                   "hit": true
                 }
               ]
@@ -2615,12 +2660,12 @@
               "host": "se-sto.prod.surfshark.com",
               "ips": [
                 {
-                  "ip": "185.76.9.34",
-                  "hit": false
+                  "ip": "130.195.218.203",
+                  "hit": true
                 },
                 {
-                  "ip": "195.181.166.226",
-                  "hit": false
+                  "ip": "130.195.218.205",
+                  "hit": true
                 }
               ]
             }
@@ -2679,51 +2724,51 @@
           ]
         },
         "CyberGhost": {
-          "hits": 46,
+          "hits": 47,
           "resolved": 50,
-          "recall_pct": 92.0,
+          "recall_pct": 94.0,
           "probes": [
             {
               "host": "87-1-ca.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "107.182.122.1",
+                  "ip": "107.182.122.22",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.122.32",
+                  "ip": "107.182.122.23",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.122.35",
+                  "ip": "107.182.122.25",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.122.48",
+                  "ip": "107.182.122.34",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.122.58",
+                  "ip": "107.182.122.57",
                   "hit": true
                 },
                 {
-                  "ip": "147.90.195.27",
+                  "ip": "147.90.195.15",
                   "hit": true
                 },
                 {
-                  "ip": "192.142.16.29",
+                  "ip": "147.90.195.26",
                   "hit": true
                 },
                 {
-                  "ip": "5.181.233.73",
+                  "ip": "192.142.16.33",
                   "hit": true
                 },
                 {
-                  "ip": "5.181.233.81",
+                  "ip": "192.142.16.7",
                   "hit": true
                 },
                 {
-                  "ip": "5.181.233.88",
+                  "ip": "66.56.82.15",
                   "hit": true
                 }
               ]
@@ -2732,43 +2777,43 @@
               "host": "87-1-de.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "158.173.155.46",
+                  "ip": "158.173.154.145",
                   "hit": true
                 },
                 {
-                  "ip": "158.173.156.69",
+                  "ip": "158.173.154.171",
                   "hit": true
                 },
                 {
-                  "ip": "173.239.248.19",
+                  "ip": "158.173.155.134",
                   "hit": true
                 },
                 {
-                  "ip": "173.239.248.23",
+                  "ip": "158.173.155.137",
                   "hit": true
                 },
                 {
-                  "ip": "176.115.236.158",
+                  "ip": "158.173.156.154",
                   "hit": true
                 },
                 {
-                  "ip": "176.115.236.241",
+                  "ip": "158.173.156.219",
                   "hit": true
                 },
                 {
-                  "ip": "176.115.236.69",
+                  "ip": "176.115.236.128",
                   "hit": true
                 },
                 {
-                  "ip": "185.179.67.20",
+                  "ip": "176.115.236.88",
                   "hit": true
                 },
                 {
-                  "ip": "185.179.67.243",
+                  "ip": "176.115.236.90",
                   "hit": true
                 },
                 {
-                  "ip": "185.179.67.251",
+                  "ip": "193.176.86.55",
                   "hit": true
                 }
               ]
@@ -2777,15 +2822,11 @@
               "host": "87-1-jp.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "138.199.39.168",
+                  "ip": "138.199.39.171",
                   "hit": true
                 },
                 {
-                  "ip": "138.199.39.172",
-                  "hit": true
-                },
-                {
-                  "ip": "138.199.39.173",
+                  "ip": "138.199.39.180",
                   "hit": true
                 },
                 {
@@ -2793,27 +2834,31 @@
                   "hit": true
                 },
                 {
-                  "ip": "138.199.39.184",
+                  "ip": "138.199.39.187",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.216",
+                  "ip": "154.47.20.210",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.225",
+                  "ip": "154.47.20.212",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.227",
+                  "ip": "154.47.20.213",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.229",
+                  "ip": "154.47.20.217",
                   "hit": true
                 },
                 {
-                  "ip": "154.47.20.235",
+                  "ip": "154.47.20.224",
+                  "hit": true
+                },
+                {
+                  "ip": "154.47.23.1",
                   "hit": true
                 }
               ]
@@ -2822,43 +2867,43 @@
               "host": "87-1-nl.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "107.182.118.11",
+                  "ip": "107.182.118.14",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.33",
+                  "ip": "107.182.118.16",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.35",
+                  "ip": "107.182.118.27",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.40",
+                  "ip": "107.182.118.3",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.44",
+                  "ip": "107.182.118.37",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.7",
+                  "ip": "107.182.118.65",
                   "hit": true
                 },
                 {
-                  "ip": "107.182.118.78",
+                  "ip": "107.182.118.70",
                   "hit": true
                 },
                 {
-                  "ip": "84.17.47.167",
-                  "hit": false
+                  "ip": "84.17.47.164",
+                  "hit": true
                 },
                 {
-                  "ip": "84.17.47.19",
-                  "hit": false
+                  "ip": "84.17.47.17",
+                  "hit": true
                 },
                 {
-                  "ip": "84.17.47.3",
+                  "ip": "84.17.47.24",
                   "hit": false
                 }
               ]
@@ -2867,15 +2912,7 @@
               "host": "87-1-se.cg-dialup.net",
               "ips": [
                 {
-                  "ip": "188.126.79.12",
-                  "hit": true
-                },
-                {
                   "ip": "188.126.79.15",
-                  "hit": true
-                },
-                {
-                  "ip": "188.126.79.19",
                   "hit": true
                 },
                 {
@@ -2883,27 +2920,35 @@
                   "hit": true
                 },
                 {
-                  "ip": "188.126.79.30",
+                  "ip": "188.126.79.22",
                   "hit": true
                 },
                 {
-                  "ip": "212.112.19.8",
+                  "ip": "188.126.79.29",
+                  "hit": true
+                },
+                {
+                  "ip": "188.126.79.7",
+                  "hit": true
+                },
+                {
+                  "ip": "188.126.79.9",
                   "hit": false
                 },
                 {
-                  "ip": "46.246.8.153",
+                  "ip": "212.112.19.10",
                   "hit": true
                 },
                 {
-                  "ip": "46.246.8.165",
+                  "ip": "46.246.8.148",
+                  "hit": false
+                },
+                {
+                  "ip": "46.246.8.152",
                   "hit": true
                 },
                 {
-                  "ip": "46.246.8.169",
-                  "hit": true
-                },
-                {
-                  "ip": "46.246.8.177",
+                  "ip": "46.246.8.180",
                   "hit": true
                 }
               ]
@@ -2971,7 +3016,7 @@
               "host": "ca.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "184.75.221.2",
+                  "ip": "192.30.89.66",
                   "hit": true
                 }
               ]
@@ -2998,7 +3043,7 @@
               "host": "nl.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "213.152.162.93",
+                  "ip": "213.152.161.116",
                   "hit": true
                 }
               ]
@@ -3007,7 +3052,7 @@
               "host": "se.vpn.airdns.org",
               "ips": [
                 {
-                  "ip": "31.3.152.99",
+                  "ip": "79.142.77.187",
                   "hit": true
                 }
               ]
@@ -3015,9 +3060,9 @@
           ]
         },
         "PureVPN": {
-          "hits": 4,
+          "hits": 3,
           "resolved": 5,
-          "recall_pct": 80.0,
+          "recall_pct": 60.0,
           "probes": [
             {
               "host": "ca2-auto-udp-obf.ptoserver.com",
@@ -3032,7 +3077,7 @@
               "host": "de2-obf-udp.ptoserver.com",
               "ips": [
                 {
-                  "ip": "185.232.23.102",
+                  "ip": "185.232.23.103",
                   "hit": true
                 }
               ]
@@ -3041,7 +3086,7 @@
               "host": "jp2-auto-udp-obf.ptoserver.com",
               "ips": [
                 {
-                  "ip": "135.136.27.12",
+                  "ip": "46.231.167.76",
                   "hit": true
                 }
               ]
@@ -3050,8 +3095,8 @@
               "host": "nl2-auto-udp-obf.ptoserver.com",
               "ips": [
                 {
-                  "ip": "77.243.180.202",
-                  "hit": true
+                  "ip": "178.239.167.141",
+                  "hit": false
                 }
               ]
             },
@@ -3059,7 +3104,7 @@
               "host": "se2-auto-udp-obf.ptoserver.com",
               "ips": [
                 {
-                  "ip": "79.142.77.212",
+                  "ip": "79.142.77.211",
                   "hit": false
                 }
               ]
@@ -3067,78 +3112,175 @@
           ]
         },
         "PIA": {
-          "hits": 0,
-          "resolved": 0,
-          "recall_pct": null,
+          "hits": 22,
+          "resolved": 23,
+          "recall_pct": 95.7,
           "probes": [
             {
-              "host": "us-east.privateinternetaccess.com",
-              "ips": []
+              "host": "us-new-york.pvt.site",
+              "ips": [
+                {
+                  "ip": "145.63.172.102",
+                  "hit": true
+                },
+                {
+                  "ip": "145.63.172.223",
+                  "hit": true
+                },
+                {
+                  "ip": "145.63.172.240",
+                  "hit": true
+                },
+                {
+                  "ip": "145.63.172.42",
+                  "hit": true
+                },
+                {
+                  "ip": "145.63.172.51",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "us-california.privateinternetaccess.com",
-              "ips": []
+              "host": "us-california.pvt.site",
+              "ips": [
+                {
+                  "ip": "136.144.33.159",
+                  "hit": true
+                },
+                {
+                  "ip": "136.144.33.164",
+                  "hit": true
+                },
+                {
+                  "ip": "147.90.21.166",
+                  "hit": true
+                },
+                {
+                  "ip": "147.90.21.220",
+                  "hit": true
+                },
+                {
+                  "ip": "147.90.21.233",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "uk-london.privateinternetaccess.com",
-              "ips": []
+              "host": "uk-london.pvt.site",
+              "ips": [
+                {
+                  "ip": "85.203.34.149",
+                  "hit": true
+                },
+                {
+                  "ip": "85.203.34.172",
+                  "hit": true
+                },
+                {
+                  "ip": "85.203.34.246",
+                  "hit": false
+                },
+                {
+                  "ip": "85.203.34.29",
+                  "hit": true
+                },
+                {
+                  "ip": "85.203.34.51",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "de-frankfurt.privateinternetaccess.com",
-              "ips": []
+              "host": "de-berlin.pvt.site",
+              "ips": [
+                {
+                  "ip": "194.5.49.102",
+                  "hit": true
+                },
+                {
+                  "ip": "194.5.49.113",
+                  "hit": true
+                },
+                {
+                  "ip": "194.5.49.133",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "nl.privateinternetaccess.com",
-              "ips": []
+              "host": "netherlands.pvt.site",
+              "ips": [
+                {
+                  "ip": "149.245.84.37",
+                  "hit": true
+                },
+                {
+                  "ip": "149.245.84.81",
+                  "hit": true
+                },
+                {
+                  "ip": "149.245.85.161",
+                  "hit": true
+                },
+                {
+                  "ip": "149.245.85.22",
+                  "hit": true
+                },
+                {
+                  "ip": "149.245.85.90",
+                  "hit": true
+                }
+              ]
             }
           ]
         },
         "Hide.me": {
-          "hits": 0,
+          "hits": 2,
           "resolved": 5,
-          "recall_pct": 0.0,
+          "recall_pct": 40.0,
           "probes": [
             {
-              "host": "us-east.hideservers.net",
+              "host": "us-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "92.119.19.78",
+                  "ip": "92.119.19.75",
                   "hit": false
                 }
               ]
             },
             {
-              "host": "uk.hideservers.net",
+              "host": "uk-v4.hideservers.net",
               "ips": [
                 {
                   "ip": "98.98.199.54",
+                  "hit": true
+                }
+              ]
+            },
+            {
+              "host": "de-v4.hideservers.net",
+              "ips": [
+                {
+                  "ip": "193.118.38.124",
                   "hit": false
                 }
               ]
             },
             {
-              "host": "de.hideservers.net",
+              "host": "nl-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "23.90.153.224",
-                  "hit": false
+                  "ip": "185.59.222.93",
+                  "hit": true
                 }
               ]
             },
             {
-              "host": "nl.hideservers.net",
+              "host": "jp-v4.hideservers.net",
               "ips": [
                 {
-                  "ip": "193.118.55.30",
-                  "hit": false
-                }
-              ]
-            },
-            {
-              "host": "jp.hideservers.net",
-              "ips": [
-                {
-                  "ip": "156.59.229.222",
+                  "ip": "156.59.229.216",
                   "hit": false
                 }
               ]
@@ -3192,57 +3334,55 @@
             }
           ]
         },
-        "PerfectPrivacy": {
-          "hits": 0,
-          "resolved": 0,
-          "recall_pct": null,
-          "probes": [
-            {
-              "host": "newyork.perfect-privacy.com",
-              "ips": []
-            },
-            {
-              "host": "london.perfect-privacy.com",
-              "ips": []
-            },
-            {
-              "host": "frankfurt.perfect-privacy.com",
-              "ips": []
-            },
-            {
-              "host": "amsterdam.perfect-privacy.com",
-              "ips": []
-            },
-            {
-              "host": "tokyo.perfect-privacy.com",
-              "ips": []
-            }
-          ]
-        },
         "OVPN": {
-          "hits": 0,
-          "resolved": 0,
-          "recall_pct": null,
+          "hits": 5,
+          "resolved": 5,
+          "recall_pct": 100.0,
           "probes": [
             {
-              "host": "vpn01.nyc.us.ovpn.com",
-              "ips": []
+              "host": "vpn18.prd.atlanta.ovpn.com",
+              "ips": [
+                {
+                  "ip": "45.134.140.67",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "vpn01.lon.gb.ovpn.com",
-              "ips": []
+              "host": "vpn68.prd.london.ovpn.com",
+              "ips": [
+                {
+                  "ip": "89.238.176.3",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "vpn01.fra.de.ovpn.com",
-              "ips": []
+              "host": "vpn90.prd.erfurt.ovpn.com",
+              "ips": [
+                {
+                  "ip": "84.19.175.164",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "vpn01.ams.nl.ovpn.com",
-              "ips": []
+              "host": "vpn28.prd.amsterdam.ovpn.com",
+              "ips": [
+                {
+                  "ip": "185.157.162.6",
+                  "hit": true
+                }
+              ]
             },
             {
-              "host": "vpn01.sto.se.ovpn.com",
-              "ips": []
+              "host": "vpn57.prd.gothenburg.ovpn.com",
+              "ips": [
+                {
+                  "ip": "193.187.91.195",
+                  "hit": true
+                }
+              ]
             }
           ]
         }
@@ -3473,7 +3613,7 @@
       "ok": true,
       "raw_entries": 56844,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:34Z",
       "consecutive_failures": 0
     },
     {
@@ -3482,7 +3622,7 @@
       "ok": true,
       "raw_entries": 10897,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:35Z",
       "consecutive_failures": 0
     },
     {
@@ -3491,7 +3631,7 @@
       "ok": true,
       "raw_entries": 132,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:35Z",
       "consecutive_failures": 0
     },
     {
@@ -3500,7 +3640,7 @@
       "ok": true,
       "raw_entries": 1074,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:35Z",
       "consecutive_failures": 0
     },
     {
@@ -3509,7 +3649,7 @@
       "ok": true,
       "raw_entries": 1121,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:35Z",
       "consecutive_failures": 0
     },
     {
@@ -3518,7 +3658,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:35Z",
       "consecutive_failures": 0
     },
     {
@@ -3527,7 +3667,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:56Z",
+      "fetched_at": "2026-12-19T01:27:35Z",
       "consecutive_failures": 0
     },
     {
@@ -3536,7 +3676,7 @@
       "ok": true,
       "raw_entries": 6109,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:57Z",
+      "fetched_at": "2026-12-19T01:27:36Z",
       "consecutive_failures": 0
     },
     {
@@ -3545,7 +3685,7 @@
       "ok": true,
       "raw_entries": 1763,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:57Z",
+      "fetched_at": "2026-12-19T01:27:36Z",
       "consecutive_failures": 0
     },
     {
@@ -3554,7 +3694,7 @@
       "ok": true,
       "raw_entries": 20,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:57Z",
+      "fetched_at": "2026-12-19T01:27:36Z",
       "consecutive_failures": 0
     },
     {
@@ -3563,7 +3703,7 @@
       "ok": true,
       "raw_entries": 1788,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:58Z",
+      "fetched_at": "2026-12-19T01:27:36Z",
       "consecutive_failures": 0
     },
     {
@@ -3572,7 +3712,7 @@
       "ok": true,
       "raw_entries": 46204,
       "error": "",
-      "fetched_at": "2026-12-19T01:13:58Z",
+      "fetched_at": "2026-12-19T01:27:37Z",
       "consecutive_failures": 0
     },
     {
@@ -3581,7 +3721,7 @@
       "ok": true,
       "raw_entries": 7092,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:38Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3590,7 +3730,7 @@
       "ok": true,
       "raw_entries": 16,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:38Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3599,7 +3739,7 @@
       "ok": true,
       "raw_entries": 95,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3608,7 +3748,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3617,7 +3757,7 @@
       "ok": true,
       "raw_entries": 7,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3626,7 +3766,7 @@
       "ok": true,
       "raw_entries": 3,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3635,7 +3775,7 @@
       "ok": true,
       "raw_entries": 1697,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:18Z",
       "consecutive_failures": 0
     },
     {
@@ -3644,7 +3784,7 @@
       "ok": true,
       "raw_entries": 91,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:19Z",
       "consecutive_failures": 0
     },
     {
@@ -3653,7 +3793,7 @@
       "ok": true,
       "raw_entries": 147,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:39Z",
+      "fetched_at": "2026-12-19T01:28:19Z",
       "consecutive_failures": 0
     },
     {
@@ -3662,7 +3802,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:40Z",
+      "fetched_at": "2026-12-19T01:28:19Z",
       "consecutive_failures": 0
     },
     {
@@ -3671,7 +3811,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:41Z",
+      "fetched_at": "2026-12-19T01:28:20Z",
       "consecutive_failures": 0
     },
     {
@@ -3680,7 +3820,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:41Z",
+      "fetched_at": "2026-12-19T01:28:20Z",
       "consecutive_failures": 0
     },
     {
@@ -3689,7 +3829,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:41Z",
+      "fetched_at": "2026-12-19T01:28:20Z",
       "consecutive_failures": 0
     },
     {
@@ -3698,7 +3838,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:41Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3707,7 +3847,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:41Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3716,7 +3856,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:41Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3725,7 +3865,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:42Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3734,7 +3874,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:42Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3743,7 +3883,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:42Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3752,7 +3892,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:42Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3761,7 +3901,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:42Z",
+      "fetched_at": "2026-12-19T01:28:21Z",
       "consecutive_failures": 0
     },
     {
@@ -3770,7 +3910,7 @@
       "ok": true,
       "raw_entries": 243365,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:43Z",
+      "fetched_at": "2026-12-19T01:28:23Z",
       "consecutive_failures": 0
     },
     {
@@ -3779,16 +3919,16 @@
       "ok": true,
       "raw_entries": 997,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:45Z",
+      "fetched_at": "2026-12-19T01:28:24Z",
       "consecutive_failures": 0
     },
     {
       "name": "Blocklist.de_v6",
       "url": "https://lists.blocklist.de/lists/all.txt",
       "ok": true,
-      "raw_entries": 378,
+      "raw_entries": 379,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:45Z",
+      "fetched_at": "2026-12-19T01:28:24Z",
       "consecutive_failures": 0
     },
     {
@@ -3797,7 +3937,7 @@
       "ok": true,
       "raw_entries": 752,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:45Z",
+      "fetched_at": "2026-12-19T01:28:24Z",
       "consecutive_failures": 0
     },
     {
@@ -3806,7 +3946,7 @@
       "ok": true,
       "raw_entries": 566,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:46Z",
+      "fetched_at": "2026-12-19T01:28:25Z",
       "consecutive_failures": 0
     },
     {
@@ -3815,7 +3955,7 @@
       "ok": true,
       "raw_entries": 85,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:47Z",
+      "fetched_at": "2026-12-19T01:28:26Z",
       "consecutive_failures": 0
     },
     {
@@ -3824,7 +3964,7 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:47Z",
+      "fetched_at": "2026-12-19T01:28:26Z",
       "consecutive_failures": 0
     },
     {
@@ -3833,7 +3973,7 @@
       "ok": true,
       "raw_entries": 8554,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:47Z",
+      "fetched_at": "2026-12-19T01:28:27Z",
       "consecutive_failures": 0
     },
     {
@@ -3842,43 +3982,16 @@
       "ok": true,
       "raw_entries": 5449,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:50Z",
+      "fetched_at": "2026-12-19T01:28:28Z",
       "consecutive_failures": 0
     },
     {
       "name": "StopForumSpam_7d_v6",
       "url": "https://www.stopforumspam.com/downloads/listed_ip_7_ipv6.zip",
       "ok": true,
-      "raw_entries": 1138,
+      "raw_entries": 1141,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:50Z",
-      "consecutive_failures": 0
-    },
-    {
-      "name": "Avastel_1day_proxy_bots",
-      "url": "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-1day.txt",
-      "ok": true,
-      "raw_entries": 500000,
-      "error": "",
-      "fetched_at": "2026-12-19T01:15:00Z",
-      "consecutive_failures": 0
-    },
-    {
-      "name": "Monosans_hourly_proxies",
-      "url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies.json",
-      "ok": true,
-      "raw_entries": 4634,
-      "error": "",
-      "fetched_at": "2026-12-19T01:15:00Z",
-      "consecutive_failures": 0
-    },
-    {
-      "name": "IPLocate_30m_proxies",
-      "url": "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt",
-      "ok": true,
-      "raw_entries": 4848,
-      "error": "",
-      "fetched_at": "2026-12-19T01:15:00Z",
+      "fetched_at": "2026-12-19T01:28:29Z",
       "consecutive_failures": 0
     },
     {
@@ -3887,7 +4000,7 @@
       "ok": true,
       "raw_entries": 41864,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:17Z",
+      "fetched_at": "2026-12-19T01:27:59Z",
       "consecutive_failures": 0
     },
     {
@@ -3896,7 +4009,7 @@
       "ok": true,
       "raw_entries": 25904,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:18Z",
+      "fetched_at": "2026-12-19T01:27:59Z",
       "consecutive_failures": 0
     },
     {
@@ -3905,7 +4018,7 @@
       "ok": true,
       "raw_entries": 170,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:02Z",
+      "fetched_at": "2026-12-19T01:27:41Z",
       "consecutive_failures": 0
     },
     {
@@ -3914,7 +4027,7 @@
       "ok": true,
       "raw_entries": 136,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:02Z",
+      "fetched_at": "2026-12-19T01:27:41Z",
       "consecutive_failures": 0
     },
     {
@@ -3923,7 +4036,7 @@
       "ok": true,
       "raw_entries": 548,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:02Z",
+      "fetched_at": "2026-12-19T01:27:41Z",
       "consecutive_failures": 0
     },
     {
@@ -3932,7 +4045,7 @@
       "ok": true,
       "raw_entries": 29,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:02Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3941,7 +4054,7 @@
       "ok": true,
       "raw_entries": 24,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3950,7 +4063,7 @@
       "ok": true,
       "raw_entries": 486,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3959,7 +4072,7 @@
       "ok": true,
       "raw_entries": 81,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3968,7 +4081,7 @@
       "ok": true,
       "raw_entries": 103,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3977,7 +4090,7 @@
       "ok": true,
       "raw_entries": 18,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3986,7 +4099,7 @@
       "ok": true,
       "raw_entries": 39,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:42Z",
       "consecutive_failures": 0
     },
     {
@@ -3995,7 +4108,7 @@
       "ok": true,
       "raw_entries": 363,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:43Z",
       "consecutive_failures": 0
     },
     {
@@ -4004,7 +4117,7 @@
       "ok": true,
       "raw_entries": 15,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:43Z",
       "consecutive_failures": 0
     },
     {
@@ -4013,7 +4126,7 @@
       "ok": true,
       "raw_entries": 21,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:43Z",
       "consecutive_failures": 0
     },
     {
@@ -4022,7 +4135,7 @@
       "ok": true,
       "raw_entries": 4,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:43Z",
       "consecutive_failures": 0
     },
     {
@@ -4031,7 +4144,7 @@
       "ok": true,
       "raw_entries": 0,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:03Z",
+      "fetched_at": "2026-12-19T01:27:43Z",
       "consecutive_failures": 0
     },
     {
@@ -4040,7 +4153,7 @@
       "ok": true,
       "raw_entries": 1821,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:04Z",
+      "fetched_at": "2026-12-19T01:27:43Z",
       "consecutive_failures": 0
     },
     {
@@ -4049,25 +4162,25 @@
       "ok": true,
       "raw_entries": 15000,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:04Z",
+      "fetched_at": "2026-12-19T01:27:44Z",
       "consecutive_failures": 0
     },
     {
       "name": "Blocklist.de",
       "url": "https://lists.blocklist.de/lists/all.txt",
       "ok": true,
-      "raw_entries": 25857,
+      "raw_entries": 25919,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:04Z",
+      "fetched_at": "2026-12-19T01:27:44Z",
       "consecutive_failures": 0
     },
     {
       "name": "GreenSnow",
       "url": "https://blocklist.greensnow.co/greensnow.txt",
       "ok": true,
-      "raw_entries": 3203,
+      "raw_entries": 3201,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:05Z",
+      "fetched_at": "2026-12-19T01:27:45Z",
       "consecutive_failures": 0
     },
     {
@@ -4076,7 +4189,7 @@
       "ok": true,
       "raw_entries": 2253,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:05Z",
+      "fetched_at": "2026-12-19T01:27:45Z",
       "consecutive_failures": 0
     },
     {
@@ -4085,7 +4198,7 @@
       "ok": true,
       "raw_entries": 20268,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:05Z",
+      "fetched_at": "2026-12-19T01:27:45Z",
       "consecutive_failures": 0
     },
     {
@@ -4094,7 +4207,7 @@
       "ok": true,
       "raw_entries": 5,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:05Z",
+      "fetched_at": "2026-12-19T01:27:46Z",
       "consecutive_failures": 0
     },
     {
@@ -4103,7 +4216,7 @@
       "ok": true,
       "raw_entries": 975,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:07Z",
+      "fetched_at": "2026-12-19T01:27:47Z",
       "consecutive_failures": 0
     },
     {
@@ -4112,7 +4225,7 @@
       "ok": true,
       "raw_entries": 3630,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:07Z",
+      "fetched_at": "2026-12-19T01:27:47Z",
       "consecutive_failures": 0
     },
     {
@@ -4121,7 +4234,7 @@
       "ok": true,
       "raw_entries": 10408,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:07Z",
+      "fetched_at": "2026-12-19T01:27:47Z",
       "consecutive_failures": 0
     },
     {
@@ -4130,7 +4243,7 @@
       "ok": true,
       "raw_entries": 608,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:07Z",
+      "fetched_at": "2026-12-19T01:27:47Z",
       "consecutive_failures": 0
     },
     {
@@ -4139,7 +4252,7 @@
       "ok": true,
       "raw_entries": 9233,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:07Z",
+      "fetched_at": "2026-12-19T01:27:48Z",
       "consecutive_failures": 0
     },
     {
@@ -4148,7 +4261,7 @@
       "ok": true,
       "raw_entries": 300,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:07Z",
+      "fetched_at": "2026-12-19T01:27:48Z",
       "consecutive_failures": 0
     },
     {
@@ -4157,7 +4270,7 @@
       "ok": true,
       "raw_entries": 1349,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:00Z",
+      "fetched_at": "2026-12-19T01:27:38Z",
       "consecutive_failures": 0
     },
     {
@@ -4166,7 +4279,7 @@
       "ok": true,
       "raw_entries": 1349,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:01Z",
+      "fetched_at": "2026-12-19T01:27:39Z",
       "consecutive_failures": 0
     },
     {
@@ -4175,7 +4288,7 @@
       "ok": true,
       "raw_entries": 1309,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:01Z",
+      "fetched_at": "2026-12-19T01:27:39Z",
       "consecutive_failures": 0
     },
     {
@@ -4184,7 +4297,7 @@
       "ok": true,
       "raw_entries": 11420,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:09Z",
+      "fetched_at": "2026-12-19T01:27:49Z",
       "consecutive_failures": 0
     },
     {
@@ -4193,7 +4306,7 @@
       "ok": true,
       "raw_entries": 15310,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:10Z",
+      "fetched_at": "2026-12-19T01:27:50Z",
       "consecutive_failures": 0
     },
     {
@@ -4202,7 +4315,7 @@
       "ok": true,
       "raw_entries": 22337,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:10Z",
+      "fetched_at": "2026-12-19T01:27:50Z",
       "consecutive_failures": 0
     },
     {
@@ -4211,7 +4324,7 @@
       "ok": true,
       "raw_entries": 6824,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:11Z",
+      "fetched_at": "2026-12-19T01:27:51Z",
       "consecutive_failures": 0
     },
     {
@@ -4220,16 +4333,16 @@
       "ok": true,
       "raw_entries": 576,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:12Z",
+      "fetched_at": "2026-12-19T01:27:52Z",
       "consecutive_failures": 0
     },
     {
       "name": "Live_PIA",
       "url": "https://serverlist.piaservers.net/vpninfo/servers/v6",
       "ok": true,
-      "raw_entries": 1636,
+      "raw_entries": 1599,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:12Z",
+      "fetched_at": "2026-12-19T01:27:52Z",
       "consecutive_failures": 0
     },
     {
@@ -4238,7 +4351,7 @@
       "ok": true,
       "raw_entries": 176,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:12Z",
+      "fetched_at": "2026-12-19T01:27:52Z",
       "consecutive_failures": 0
     },
     {
@@ -4247,7 +4360,7 @@
       "ok": true,
       "raw_entries": 1004,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:13Z",
+      "fetched_at": "2026-12-19T01:27:53Z",
       "consecutive_failures": 0
     },
     {
@@ -4256,13 +4369,126 @@
       "ok": true,
       "raw_entries": 281,
       "error": "",
-      "fetched_at": "2026-12-19T01:14:13Z",
+      "fetched_at": "2026-12-19T01:27:54Z",
+      "consecutive_failures": 0
+    },
+    {
+      "name": "Live_HideMe",
+      "url": "https://api.hide.me/v1/network/free/en",
+      "ok": true,
+      "raw_entries": 94,
+      "error": "",
+      "fetched_at": "2026-12-19T01:27:55Z",
       "consecutive_failures": 0
     }
   ],
   "persistent_source_failures": [],
   "circuit_breakers_tripped": [],
   "recent_changes": [
+    {
+      "run_utc": "2026-12-19 01:29 UTC",
+      "initial_snapshot": false,
+      "changed_lists": [
+        {
+          "name": "block_high_confidence_ipv4",
+          "family": "ipv4",
+          "entries": 33689,
+          "added_entries": 99,
+          "removed_entries": 50
+        },
+        {
+          "name": "block_perimeter_plus_scanners_ipv4",
+          "family": "ipv4",
+          "entries": 68926,
+          "added_entries": 98,
+          "removed_entries": 50
+        },
+        {
+          "name": "block_perimeter_plus_vpn_ipv4",
+          "family": "ipv4",
+          "entries": 77581,
+          "added_entries": 287,
+          "removed_entries": 165
+        },
+        {
+          "name": "block_strict_perimeter_ipv4",
+          "family": "ipv4",
+          "entries": 52662,
+          "added_entries": 99,
+          "removed_entries": 50
+        },
+        {
+          "name": "challenge_tag_all_ipv4",
+          "family": "ipv4",
+          "entries": 66303,
+          "added_entries": 19,
+          "removed_entries": 16
+        },
+        {
+          "name": "dc_tier2_medium_questionable",
+          "family": "ipv4",
+          "entries": 90362,
+          "added_entries": 971,
+          "removed_entries": 432
+        },
+        {
+          "name": "malware_threats_ipv4",
+          "family": "ipv4",
+          "entries": 32943,
+          "added_entries": 100,
+          "removed_entries": 50
+        },
+        {
+          "name": "ultimate_vpn_ipv4",
+          "family": "ipv4",
+          "entries": 27456,
+          "added_entries": 190,
+          "removed_entries": 114
+        },
+        {
+          "name": "bad_bots_ipv6",
+          "family": "ipv6",
+          "entries": 1139,
+          "added_entries": 3,
+          "removed_entries": 0
+        },
+        {
+          "name": "block_high_confidence_ipv6",
+          "family": "ipv6",
+          "entries": 1010,
+          "added_entries": 3,
+          "removed_entries": 2
+        },
+        {
+          "name": "block_perimeter_plus_scanners_ipv6",
+          "family": "ipv6",
+          "entries": 6361,
+          "added_entries": 1,
+          "removed_entries": 2
+        },
+        {
+          "name": "block_perimeter_plus_vpn_ipv6",
+          "family": "ipv6",
+          "entries": 2824,
+          "added_entries": 3,
+          "removed_entries": 2
+        },
+        {
+          "name": "block_strict_perimeter_ipv6",
+          "family": "ipv6",
+          "entries": 2142,
+          "added_entries": 6,
+          "removed_entries": 2
+        },
+        {
+          "name": "malware_threats_ipv6",
+          "family": "ipv6",
+          "entries": 379,
+          "added_entries": 3,
+          "removed_entries": 2
+        }
+      ]
+    },
     {
       "run_utc": "2026-12-19 01:16 UTC",
       "initial_snapshot": false,

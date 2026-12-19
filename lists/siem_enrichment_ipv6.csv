@@ -42,7 +42,6 @@ cidr,category,risk,recommended_action,list_name
 2001:4490:4909:26b3:49e1:7ee2:6ab1:de6b/128,malware_c2,critical,block,malware_threats_ipv6
 2001:4490:4e91:1fe0:3de3:c61e:9be:ba3e/128,malware_c2,critical,block,malware_threats_ipv6
 2001:4490:4e91:c316:a863:4098:fbe9:7483/128,malware_c2,critical,block,malware_threats_ipv6
-2001:4c4d:42a0:b200:5139:c7a8:bf99:2c5/128,malware_c2,critical,block,malware_threats_ipv6
 2001:4c4d:42a0:b200:568b:3285:ff35:b68d/128,malware_c2,critical,block,malware_threats_ipv6
 2001:4c4d:42a0:b200:7974:47a9:cf7e:c6b6/128,malware_c2,critical,block,malware_threats_ipv6
 2002:8fc6:da20::8fc6:da20/128,malware_c2,critical,block,malware_threats_ipv6
@@ -110,7 +109,6 @@ cidr,category,risk,recommended_action,list_name
 2404:c0:a202:7a37:684f:6197:771b:8663/128,malware_c2,critical,block,malware_threats_ipv6
 2404:c0:a302:bf03:a026:e147:7eba:4069/128,malware_c2,critical,block,malware_threats_ipv6
 2404:c0:a702:7902:a13d:96d5:7e43:63d5/128,malware_c2,critical,block,malware_threats_ipv6
-2404:c0:a702:7902:cc0a:7da2:409f:f3d8/128,malware_c2,critical,block,malware_threats_ipv6
 2404:c0:c202:ee9c:9d5a:25c5:d07:f7d/128,malware_c2,critical,block,malware_threats_ipv6
 2404:3100:1ca8:e04c:9b4:a298:3834:539c/128,malware_c2,critical,block,malware_threats_ipv6
 2404:3100:1d28:1da5:2014:5c4f:4902:6b8a/128,malware_c2,critical,block,malware_threats_ipv6
@@ -267,6 +265,7 @@ cidr,category,risk,recommended_action,list_name
 2a01:4f8:1c1a:b340::1/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4f8:1c1f:ac58::1/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4f8:1c1f:bb32::1/128,malware_c2,critical,block,malware_threats_ipv6
+2a01:4f8:c012:b374::1/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4f9:c013:77b6::1/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4f9:c013:e5d9::1/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:599:b07:34d8:9830:b9ee:51f8:ae4f/128,malware_c2,critical,block,malware_threats_ipv6
@@ -289,7 +288,9 @@ cidr,category,risk,recommended_action,list_name
 2a01:4020:1:1:103::5de/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4020:2:b:101::a/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4020:2:b:101::3c/128,malware_c2,critical,block,malware_threats_ipv6
+2a01:4020:2:b:101::176/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4020:2:b:101::2fc/128,malware_c2,critical,block,malware_threats_ipv6
+2a01:4020:2:b:101::3eb/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4020:2:b:101::40a/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4020:2:b:101::411/128,malware_c2,critical,block,malware_threats_ipv6
 2a01:4020:2:b:101::417/128,malware_c2,critical,block,malware_threats_ipv6
@@ -1426,6 +1427,7 @@ cidr,category,risk,recommended_action,list_name
 2404:c0:9603:3bc4::/128,bad_bot,high,block,bad_bots_ipv6
 2404:c0:a206:1712::/128,bad_bot,high,block,bad_bots_ipv6
 2404:c0:a206:6a28::/128,bad_bot,high,block,bad_bots_ipv6
+2404:c0:ba04:493f::/128,bad_bot,high,block,bad_bots_ipv6
 2404:1c40:482:af0a::/128,bad_bot,high,block,bad_bots_ipv6
 2404:1c40:487:6ef0::/128,bad_bot,high,block,bad_bots_ipv6
 2404:1c40:49e:db8b::/128,bad_bot,high,block,bad_bots_ipv6
@@ -1864,6 +1866,7 @@ cidr,category,risk,recommended_action,list_name
 2a06:d647:33cc:e1c3::/128,bad_bot,high,block,bad_bots_ipv6
 2a06:d647:71a0:ba71::/128,bad_bot,high,block,bad_bots_ipv6
 2a07:ca07:1ebc:4e1d::/128,bad_bot,high,block,bad_bots_ipv6
+2a07:ca07:290c:84c2::/128,bad_bot,high,block,bad_bots_ipv6
 2a07:ca07:44f4:fcab::/128,bad_bot,high,block,bad_bots_ipv6
 2a07:ca07:9036:f4db::/128,bad_bot,high,block,bad_bots_ipv6
 2a07:ca07:a184:1da7::/128,bad_bot,high,block,bad_bots_ipv6
@@ -2129,6 +2132,7 @@ cidr,category,risk,recommended_action,list_name
 2a10:3c0:3::/128,bad_bot,high,block,bad_bots_ipv6
 2a10:3c0:5::/128,bad_bot,high,block,bad_bots_ipv6
 2a10:484:3::/128,bad_bot,high,block,bad_bots_ipv6
+2a10:8741:bb:7e83::/128,bad_bot,high,block,bad_bots_ipv6
 2a10:8741:291:5164::/128,bad_bot,high,block,bad_bots_ipv6
 2a10:8741:1f36:76ec::/128,bad_bot,high,block,bad_bots_ipv6
 2a10:8741:2cb1:9d57::/128,bad_bot,high,block,bad_bots_ipv6
