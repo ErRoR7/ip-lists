@@ -76,11 +76,65 @@ GLUETUN_PROVIDERS = [
 ]
 
 
-def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int]:
-    """Fetches all IPv4 server endpoints from qdm12/gluetun-servers."""
+# Display names for the gluetun provider files above (provenance output).
+GLUETUN_PROVIDER_NAMES = {
+    "airvpn.json": "AirVPN",
+    "cyberghost.json": "CyberGhost",
+    "expressvpn.json": "ExpressVPN",
+    "fastestvpn.json": "FastestVPN",
+    "giganews.json": "Giganews",
+    "hidemyass.json": "HideMyAss",
+    "ipvanish.json": "IPVanish",
+    "ivpn.json": "IVPN",
+    "mullvad.json": "Mullvad",
+    "nordvpn.json": "NordVPN",
+    "ovpn.json": "OVPN",
+    "privado.json": "Privado",
+    "private internet access.json": "Private Internet Access",
+    "privatevpn.json": "PrivateVPN",
+    "protonvpn.json": "Proton VPN",
+    "purevpn.json": "PureVPN",
+    "slickvpn.json": "SlickVPN",
+    "surfshark.json": "Surfshark",
+    "torguard.json": "TorGuard",
+    "vpn unlimited.json": "VPN Unlimited",
+    "vpnsecure.json": "VPNSecure",
+    "vyprvpn.json": "VyprVPN",
+    "windscribe.json": "Windscribe",
+}
+
+# Display names for the live-scrape feeds in main() (provenance output).
+LIVE_PROVIDER_NAMES = {
+    "Live_NordVPN": "NordVPN",
+    "Live_Mullvad": "Mullvad",
+    "Live_PIA": "Private Internet Access",
+    "Live_IVPN": "IVPN",
+    "Live_AirVPN": "AirVPN",
+    "Live_Surfshark": "Surfshark",
+    "Live_HideMe": "Hide.me",
+    "Live_OVPN": "OVPN",
+}
+
+
+def _intersect_nets(
+    a: list[ipaddress.IPv4Network], b: list[ipaddress.IPv4Network]
+) -> list[ipaddress.IPv4Network]:
+    """Exact address-set intersection a ∩ b via double subtraction."""
+    if not a or not b:
+        return []
+    return subtract_intervals(a, subtract_intervals(a, b))
+
+
+def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int, dict[str, list[ipaddress.IPv4Network]]]:
+    """Fetches all IPv4 server endpoints from qdm12/gluetun-servers.
+
+    Returns (all nets, unique IP count, per-provider nets). The per-provider
+    breakdown is what lets main() persist provider provenance before the
+    merged list discards the labels.
+    """
     base = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/"
 
-    def fetch_one(fname: str) -> set[str]:
+    def fetch_one(fname: str) -> tuple[str, set[str]]:
         url = base + urllib.parse.quote(fname)
         ips: set[str] = set()
         try:
@@ -98,12 +152,20 @@ def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int]:
                         ips.add(val)
         except Exception as e:
             print(f"[WARN] gluetun {fname} failed: {e}", file=sys.stderr)
-        return ips
+        return fname, ips
 
     all_ips: set[str] = set()
+    per_provider: dict[str, list[ipaddress.IPv4Network]] = {}
     with ThreadPoolExecutor(max_workers=10) as ex:
-        for res in ex.map(fetch_one, GLUETUN_PROVIDERS):
-            all_ips.update(res)
+        for fname, ips in ex.map(fetch_one, GLUETUN_PROVIDERS):
+            all_ips.update(ips)
+            if ips:
+                display = GLUETUN_PROVIDER_NAMES.get(fname, fname.removesuffix(".json"))
+                per_provider[display] = [
+                    ipaddress.IPv4Network(f"{ip}/32")
+                    for ip in sorted(ips)
+                    if _valid_ipv4(ip)
+                ]
 
     nets = []
     for ip in sorted(all_ips):
@@ -111,7 +173,15 @@ def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int]:
             nets.append(ipaddress.IPv4Network(f"{ip}/32"))
         except ValueError:
             pass
-    return nets, len(all_ips)
+    return nets, len(all_ips), per_provider
+
+
+def _valid_ipv4(ip: str) -> bool:
+    try:
+        ipaddress.IPv4Address(ip)
+        return True
+    except ValueError:
+        return False
 
 
 def extract_hideme_hosts(data: object) -> list[str]:
@@ -233,7 +303,7 @@ def main() -> None:
             print(f"[WARN] {name} failed: {last_err}", file=sys.stderr)
 
     # --- Layer 2: qdm12/gluetun-servers (23 commercial VPN providers) ---
-    gt_nets, gt_count = fetch_gluetun_ips()
+    gt_nets, gt_count, gt_per_provider = fetch_gluetun_ips()
     live_feeds["Gluetun_23_VPNs"] = gt_nets
     statuses.append(
         SourceStatus(
@@ -403,6 +473,37 @@ def main() -> None:
         raise RuntimeError("Refusing to write empty ultimate_vpn_ipv4.txt")
 
     atomic_write_list(args.out_path, final_nets)
+
+    # --- Per-provider provenance -------------------------------------------
+    # The merge above discards which provider each range came from; persist
+    # that attribution NOW, while it still exists: each provider's ranges
+    # that actually survived into the final list (post-exclusion, and
+    # intersected with the final address set). Written next to the list —
+    # in run_all that is the staging dir, and validate_and_score.py
+    # promotes it into lists/provenance/. Consumed by build_enrichment.py
+    # for the manifest's top_providers and the weekly sidecar's
+    # vpn_provider column. Aggregate feeds (X4BNet, az0) are not providers
+    # and are deliberately not attributed.
+    provider_sources: dict[str, list[ipaddress.IPv4Network]] = {}
+    for prov, nets in gt_per_provider.items():
+        provider_sources.setdefault(prov, []).extend(nets)
+    for feed_name, prov in LIVE_PROVIDER_NAMES.items():
+        if feed_name in live_feeds:
+            provider_sources.setdefault(prov, []).extend(live_feeds[feed_name])
+    provenance: dict[str, list[str]] = {}
+    for prov, nets in sorted(provider_sources.items()):
+        cleaned = subtract_intervals(collapse_nets(nets), hard_exclusions)
+        kept = _intersect_nets(cleaned, final_nets)
+        if kept:
+            provenance[prov] = [str(n) for n in kept]
+    prov_dir = os.path.join(list_dir, "provenance")
+    os.makedirs(prov_dir, exist_ok=True)
+    prov_path = os.path.join(prov_dir, "ultimate_vpn_ipv4_providers.json")
+    prov_tmp = f"{prov_path}.tmp.{os.getpid()}"
+    with open(prov_tmp, "w", encoding="utf-8") as pf:
+        json.dump({"list": "ultimate_vpn_ipv4", "providers": provenance}, pf, indent=2, sort_keys=True)
+    os.replace(prov_tmp, prov_path)
+    print(f"  Provider provenance:    {len(provenance)} providers -> {prov_path}")
 
     final_ips = sum(n.num_addresses for n in final_nets)
     print("\n=== VPN ULTIMATE LIST ===")

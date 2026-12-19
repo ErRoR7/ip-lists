@@ -334,8 +334,16 @@ def build_vpn_v6(
     ai_bots_v6: list[ipaddress.IPv6Network],
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
-) -> list[ipaddress.IPv6Network]:
+) -> tuple[list[ipaddress.IPv6Network], dict[str, list[ipaddress.IPv6Network]]]:
+    """Returns (final VPN v6 nets, per-provider provenance nets).
+
+    The X4BNet feed is an aggregate, not a provider, and is not attributed;
+    the live per-provider sources (Mullvad, IVPN, AirVPN) are tracked
+    separately so main() can persist provider provenance before the merge
+    discards the labels (same pattern as build_ultimate_vpn_list.py).
+    """
     nets: list[ipaddress.IPv6Network] = []
+    per_provider: dict[str, list[ipaddress.IPv6Network]] = {}
 
     url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt"
     try:
@@ -359,6 +367,7 @@ def build_vpn_v6(
                 except ValueError:
                     pass
         nets.extend(s_nets)
+        per_provider["Mullvad"] = s_nets
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=False, error=str(e)))
@@ -378,6 +387,7 @@ def build_vpn_v6(
                         except ValueError:
                             pass
         nets.extend(s_nets)
+        per_provider["IVPN"] = s_nets
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=False, error=str(e)))
@@ -395,12 +405,22 @@ def build_vpn_v6(
                     except ValueError:
                         pass
         nets.extend(s_nets)
+        per_provider["AirVPN"] = s_nets
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=False, error=str(e)))
 
     hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
-    return subtract_intervals_v6(nets, hard_excl)
+    final = subtract_intervals_v6(nets, hard_excl)
+    # Provenance: each provider's ranges that survived into the final list
+    # (a ∩ b via double subtraction, as in the IPv4 builder).
+    provenance: dict[str, list[ipaddress.IPv6Network]] = {}
+    for prov, pnets in sorted(per_provider.items()):
+        cleaned = subtract_intervals_v6(collapse_nets_v6(pnets), hard_excl)
+        kept = subtract_intervals_v6(cleaned, subtract_intervals_v6(cleaned, final))
+        if kept:
+            provenance[prov] = kept
+    return final, provenance
 
 
 def build_tier2_v6(
@@ -462,7 +482,7 @@ def main() -> None:
     private_relay_v6 = build_private_relay_v6(never_block_v6, statuses)
     tor_v6 = build_tor_v6(never_block_v6, statuses)
     malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses)
-    vpn_v6 = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, never_block_v6, statuses)
+    vpn_v6, vpn_v6_provenance = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, never_block_v6, statuses)
     tier2_v6 = build_tier2_v6(tier1_v6, tier3_v6, vpn_v6, good_bots_v6, ai_bots_v6, private_relay_v6, never_block_v6, statuses)
     scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
     bad_bots_v6 = build_bad_bots_v6(tier1_v6, cdn_guard_v6, good_bots_v6, ai_bots_v6, malware_v6, never_block_v6, statuses)
@@ -562,6 +582,26 @@ def main() -> None:
                         rows += 1
     os.replace(siem_tmp, siem_v6_path)
     print(f"  siem_enrichment_ipv6.csv               rows={rows:7,} ({os.path.getsize(siem_v6_path) / 1024:,.1f} KB)")
+
+    # Per-provider VPN provenance (see build_vpn_v6): persisted next to the
+    # lists — staging under run_all; validate_and_score.py promotes it into
+    # lists/provenance/. Consumed by build_enrichment.py.
+    prov_dir = os.path.join(args.out_dir, "provenance")
+    os.makedirs(prov_dir, exist_ok=True)
+    prov_path = os.path.join(prov_dir, "ultimate_vpn_ipv6_providers.json")
+    prov_tmp = f"{prov_path}.tmp.{os.getpid()}"
+    with open(prov_tmp, "w", encoding="utf-8") as pf:
+        json.dump(
+            {
+                "list": "ultimate_vpn_ipv6",
+                "providers": {k: [str(n) for n in v] for k, v in vpn_v6_provenance.items()},
+            },
+            pf,
+            indent=2,
+            sort_keys=True,
+        )
+    os.replace(prov_tmp, prov_path)
+    print(f"  ultimate_vpn_ipv6 provenance: {len(vpn_v6_provenance)} providers -> {prov_path}")
 
     if args.report_dir:
         save_source_report(args.report_dir, "ipv6_lists", statuses)
