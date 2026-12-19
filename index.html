@@ -6255,6 +6255,8 @@ function cleanAndConsolidateBulkInput(rawText, opts = {}) {
   const invalid = [];
   const invalidSeen = new Set();
   const parsedSeen = new Set();
+  const maskedCidrs = [];
+  const maskedSeen = new Set();
 
   for (const line of String(rawText || "").split(/\r?\n/)) {
     const trimmedLine = line.trim();
@@ -6278,6 +6280,20 @@ function cleanAndConsolidateBulkInput(rawText, opts = {}) {
 
       const p = validateAndParseQuery(value);
       if (p) {
+        if (p.query.includes("/")) {
+          const [rawIp, plStr] = p.query.split("/");
+          if (!p.isV6 || !rawIp.includes(".")) {
+            const rawBig = p.isV6 ? parseIPv6(rawIp.split("%")[0]) : parseIPv4(rawIp);
+            if (rawBig !== p.start) {
+              const maskedIp = p.isV6 ? fmtIPv6(p.start) : fmtIPv4(p.start);
+              const pairKey = `${p.query}->${maskedIp}/${plStr}`;
+              if (!maskedSeen.has(pairKey)) {
+                maskedSeen.add(pairKey);
+                maskedCidrs.push({ from: p.query, to: `${maskedIp}/${plStr}` });
+              }
+            }
+          }
+        }
         const key = `${p.isV6 ? "6" : "4"}:${p.start}:${p.end}`;
         if (parsedSeen.has(key)) {
           dupesRemoved++;
@@ -6338,7 +6354,7 @@ function cleanAndConsolidateBulkInput(rawText, opts = {}) {
   const consolidatedSaved = preCollapseCount - ipTokens.length;
 
   const cleanedTokens = [...ipTokens, ...domains, ...invalid];
-  const anyChanged = commentsStripped > 0 || refangedCount > 0 || dupesRemoved > 0 || consolidatedSaved !== 0;
+  const anyChanged = commentsStripped > 0 || refangedCount > 0 || dupesRemoved > 0 || consolidatedSaved !== 0 || maskedCidrs.length > 0;
 
   return {
     cleanedTokens,
@@ -6349,6 +6365,7 @@ function cleanAndConsolidateBulkInput(rawText, opts = {}) {
     v6TotalIps: v6Pub.totalIps + v6Bog.totalIps,
     domains,
     invalid,
+    maskedCidrs,
     preCollapseCount,
     rawTokenCount,
     commentsStripped,
@@ -6526,6 +6543,7 @@ async function runBulkLookup() {
     if (cleaned.refangedCount) cleanParts.push(`refanged ${cleaned.refangedCount}`);
     if (cleaned.commentsStripped) cleanParts.push(`stripped ${cleaned.commentsStripped} comment${cleaned.commentsStripped === 1 ? "" : "s"}`);
     if (cleaned.dupesRemoved) cleanParts.push(`removed ${cleaned.dupesRemoved} dupe${cleaned.dupesRemoved === 1 ? "" : "s"}`);
+    if (cleaned.maskedCidrs.length) cleanParts.push(`masked ${cleaned.maskedCidrs.length} host-bit CIDR${cleaned.maskedCidrs.length === 1 ? "" : "s"}`);
     if (cleaned.consolidatedSaved > 0) cleanParts.push(`consolidated ${cleaned.consolidatedSaved} CIDR${cleaned.consolidatedSaved === 1 ? "" : "s"}`);
     const cleanNote = cleanParts.length ? ` · Auto-cleaned (${cleanParts.join(" · ")})` : "";
     statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}${skipNote}${cleanNote}.`;
@@ -6849,6 +6867,10 @@ function runCidrCollapse() {
     ? `<div class="muted-xs" style="padding:5px 8px;border-top:1px solid var(--border);">Showing first ${SHOW_CAP} of ${res.ipTokens.length.toLocaleString()} entries — use Copy or Download for the full list.</div>`
     : "";
   const skippedNotes = [];
+  if (res.maskedCidrs.length) {
+    const sample = res.maskedCidrs.slice(0, 5).map(m => `<code>${escHtml(m.from)}</code> → <code>${escHtml(m.to)}</code>`).join(", ");
+    skippedNotes.push(`Normalized ${res.maskedCidrs.length} CIDR${res.maskedCidrs.length === 1 ? "" : "s"} with host bits set: ${sample}${res.maskedCidrs.length > 5 ? "…" : ""}`);
+  }
   if (res.domains.length) skippedNotes.push(`Ignored ${res.domains.length} domain${res.domains.length === 1 ? "" : "s"}: <code>${escHtml(res.domains.slice(0, 5).join(", "))}${res.domains.length > 5 ? "…" : ""}</code>`);
   if (res.invalid.length) skippedNotes.push(`Ignored ${res.invalid.length} invalid token${res.invalid.length === 1 ? "" : "s"}: <code>${escHtml(res.invalid.slice(0, 5).join(", "))}${res.invalid.length > 5 ? "…" : ""}</code>`);
 
