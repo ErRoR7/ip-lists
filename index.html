@@ -376,6 +376,9 @@
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--bg); font-weight: 600; }
+    .sort-btn { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .sort-btn:hover { color: var(--text); }
+    .sort-ind { display: inline-block; width: 1em; font-size: 9px; line-height: 1; }
     tr:last-child td { border-bottom: none; }
     td.wrap-cell { white-space: normal; min-width: 240px; }
     .search-box {
@@ -1487,6 +1490,7 @@ document.addEventListener("click", e => {
   else if (a === "modal-browse-cidrs") openModalCidrBrowser(el.getAttribute("data-key"));
   else if (a === "modal-cidr-prev") stepModalCidrPage(-1);
   else if (a === "modal-cidr-next") stepModalCidrPage(1);
+  else if (a === "enrich-sort") sortEnrichTable(el.getAttribute("data-table"), el.getAttribute("data-col"));
   else if (a === "copy-pinned-sha") pinAndCopyCommitShaUrl(el.getAttribute("data-file"), el, document.getElementById("modal-pin-status"));
   else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
   else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
@@ -1674,18 +1678,104 @@ function fmtSharePct(f) {
   return pct.toFixed(2) + "%";
 }
 
+// Sortable enrichment tables (feed info modal). Rows are the builder's
+// top 10 per table; sorting reorders within that set only. State is
+// per-table and reset by renderEnrichment each time a modal opens, so a
+// new list starts in the builder's emitted order.
+const ENRICH_COLS = {
+  asn: [
+    { key: "asn", label: "Top ASN", type: "num", first: "desc", get: r => r.asn },
+    { key: "org", label: "Org", type: "text", first: "asc", get: r => r.org || "" },
+    { key: "entries", label: "Entries", type: "num", first: "desc", get: r => r.entries },
+    { key: "addresses", label: "Addresses", type: "num", first: "desc", get: r => r.addresses },
+    { key: "share", label: "Addr share", type: "num", first: "desc", get: r => (typeof r.addresses_share === "number" ? r.addresses_share : -1) },
+  ],
+  cc: [
+    { key: "country", label: "Top Country (registered)", type: "text", first: "asc", get: r => r.country || "" },
+    { key: "entries", label: "Entries", type: "num", first: "desc", get: r => r.entries },
+    { key: "addresses", label: "Addresses", type: "num", first: "desc", get: r => r.addresses },
+    { key: "share", label: "Addr share", type: "num", first: "desc", get: r => (typeof r.addresses_share === "number" ? r.addresses_share : -1) },
+  ],
+  prov: [
+    { key: "provider", label: "Top VPN Provider (build provenance)", type: "text", first: "asc", get: r => r.provider || "" },
+    { key: "entries", label: "Entries", type: "num", first: "desc", get: r => r.entries },
+    { key: "addresses", label: "Addresses", type: "num", first: "desc", get: r => r.addresses },
+    { key: "share", label: "Addr share", type: "num", first: "desc", get: r => (typeof r.addresses_share === "number" ? r.addresses_share : -1) },
+  ],
+};
+let ENRICH_TABLES = {};
+let ENRICH_SORT = {};
+
+function enrichRowHtml(id, r) {
+  if (id === "asn") return `<tr><td class="mono">AS${r.asn}</td><td>${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  if (id === "cc") return `<tr><td class="mono">${escHtml(r.country)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  return `<tr><td>${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+}
+
+function enrichHeadHtml(id) {
+  const sort = ENRICH_SORT[id];
+  return ENRICH_COLS[id].map(c => {
+    const active = sort && sort.col === c.key;
+    const ariaSort = active ? ` aria-sort="${sort.dir === "desc" ? "descending" : "ascending"}"` : "";
+    const ind = active ? (sort.dir === "desc" ? "▼" : "▲") : "";
+    return `<th${ariaSort}><button type="button" class="sort-btn" data-action="enrich-sort" data-table="${id}" data-col="${c.key}">${escHtml(c.label)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
+  }).join("");
+}
+
+function enrichBodyHtml(id) {
+  const t = ENRICH_TABLES[id];
+  if (!t || !t.rows.length) return t ? t.emptyHtml : "";
+  const sort = ENRICH_SORT[id];
+  let rows = t.rows;
+  if (sort) {
+    const col = ENRICH_COLS[id].find(c => c.key === sort.col);
+    if (col) {
+      rows = [...t.rows].sort((a, b) => {
+        const va = col.get(a), vb = col.get(b);
+        const cmp = col.type === "text" ? String(va).localeCompare(String(vb)) : va - vb;
+        return sort.dir === "desc" ? -cmp : cmp;
+      });
+    }
+  }
+  return rows.map(r => enrichRowHtml(id, r)).join("");
+}
+
+// Re-render one enrichment table in place after a header click; header
+// states are updated on the existing <th> elements so the clicked
+// button keeps focus.
+function sortEnrichTable(id, colKey) {
+  if (!ENRICH_TABLES[id]) return;
+  const col = ENRICH_COLS[id].find(c => c.key === colKey);
+  if (!col) return;
+  const cur = ENRICH_SORT[id];
+  const dir = cur && cur.col === colKey ? (cur.dir === "desc" ? "asc" : "desc") : col.first;
+  ENRICH_SORT[id] = { col: colKey, dir };
+  const table = document.getElementById("enrich-table-" + id);
+  if (!table) return;
+  const tbody = table.querySelector("tbody");
+  if (tbody) tbody.innerHTML = enrichBodyHtml(id);
+  table.querySelectorAll("thead th").forEach((th, i) => {
+    const c = ENRICH_COLS[id][i];
+    const active = c && ENRICH_SORT[id].col === c.key;
+    if (active) th.setAttribute("aria-sort", ENRICH_SORT[id].dir === "desc" ? "descending" : "ascending");
+    else th.removeAttribute("aria-sort");
+    const ind = th.querySelector(".sort-ind");
+    if (ind) ind.textContent = active ? (ENRICH_SORT[id].dir === "desc" ? "▼" : "▲") : "";
+  });
+}
+
 function renderEnrichment(meta) {
   const e = meta.enrichment;
   if (!e) return "";
-  const asnRows = (e.top_asns || []).map(r =>
-    `<tr><td class="mono">AS${r.asn}</td><td>${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`
-  ).join("");
-  const ccRows = (e.top_countries || []).map(r =>
-    `<tr><td class="mono">${escHtml(r.country)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`
-  ).join("");
-  const provRows = (e.top_providers || []).map(r =>
-    `<tr><td>${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`
-  ).join("");
+  ENRICH_TABLES = {
+    asn: { rows: e.top_asns || [], emptyHtml: `<tr><td colspan="5" class="muted">No ASN data.</td></tr>` },
+    cc: { rows: e.top_countries || [], emptyHtml: `<tr><td colspan="4" class="muted">No country data.</td></tr>` },
+    prov: { rows: e.top_providers || [], emptyHtml: "" },
+  };
+  ENRICH_SORT = {};
+  const asnRows = enrichBodyHtml("asn");
+  const ccRows = enrichBodyHtml("cc");
+  const provRows = enrichBodyHtml("prov");
   const cov = e.coverage || {};
   const covLine = (key, n, label) =>
     typeof cov[key] === "number" && n > 0
@@ -1699,24 +1789,24 @@ function renderEnrichment(meta) {
     <div class="muted-sm"><b>IP Enrichment</b> · ASN match <b>${(typeof e.matched_pct === "number" ? e.matched_pct : 0).toFixed(2)}%</b> of entries</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;">
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;flex:1 1 300px;">
-        <table>
-          <thead><tr><th>Top ASN</th><th>Org</th><th>Entries</th><th>Addresses</th><th>Addr share</th></tr></thead>
-          <tbody>${asnRows || `<tr><td colspan="5" class="muted">No ASN data.</td></tr>`}</tbody>
+        <table id="enrich-table-asn">
+          <thead><tr>${enrichHeadHtml("asn")}</tr></thead>
+          <tbody>${asnRows}</tbody>
         </table>
         ${covLine("top_asns_addresses", (e.top_asns || []).length, "ASNs")}
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;flex:1 1 220px;">
-        <table>
-          <thead><tr><th>Top Country (registered)</th><th>Entries</th><th>Addresses</th><th>Addr share</th></tr></thead>
-          <tbody>${ccRows || `<tr><td colspan="4" class="muted">No country data.</td></tr>`}</tbody>
+        <table id="enrich-table-cc">
+          <thead><tr>${enrichHeadHtml("cc")}</tr></thead>
+          <tbody>${ccRows}</tbody>
         </table>
         ${covLine("top_countries_addresses", (e.top_countries || []).length, "countries")}
       </div>
     </div>`;
   if (provRows) {
     html += `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-top:10px;">
-      <table>
-        <thead><tr><th>Top VPN Provider (build provenance)</th><th>Entries</th><th>Addresses</th><th>Addr share</th></tr></thead>
+      <table id="enrich-table-prov">
+        <thead><tr>${enrichHeadHtml("prov")}</tr></thead>
         <tbody>${provRows}</tbody>
       </table>
       ${covLine("top_providers_addresses", (e.top_providers || []).length, "providers")}
