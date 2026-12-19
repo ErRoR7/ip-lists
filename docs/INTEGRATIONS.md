@@ -160,7 +160,7 @@ Rather than stuffing tens of thousands of CIDRs into Fail2ban's ban DB, preload 
 
 ```bash
 ./scripts/sync_verified.sh --out-dir /etc/ip-lists \
-  --reload-cmd "python3 -c 'import pathlib; ips=\", \".join(pathlib.Path(\"/etc/ip-lists/block_high_confidence_ipv4.txt\").read_text().split()); print(f\"flush set inet filter iplists_v4\\nadd element inet filter iplists_v4 {{ {ips} }}\")' | nft -f -" \
+  --reload-cmd "python3 -c 'import pathlib; ips=\", \".join(pathlib.Path(\"/etc/ip-lists/block_high_confidence_ipv4.txt\").read_text().split()); print(\"flush set inet filter iplists_v4\\nadd element inet filter iplists_v4 { \" + ips + \" }\")' | nft -f -" \
   block_high_confidence_ipv4.txt
 ```
 
