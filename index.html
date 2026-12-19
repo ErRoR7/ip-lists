@@ -1657,6 +1657,58 @@ function renderModalCidrPage() {
     </div>`;
 }
 
+function fmtAddrCount(n) {
+  if (typeof n !== "number" || !isFinite(n)) return "—";
+  // IPv6 address counts are astronomically large; past ~1e21 the exact
+  // integer stops being the useful figure, so switch to compact notation.
+  if (n >= 1e21) return n.toExponential(1);
+  return n.toLocaleString();
+}
+
+function renderEnrichment(meta) {
+  const e = meta.enrichment;
+  if (!e) return "";
+  const asnRows = (e.top_asns || []).map(r =>
+    `<tr><td class="mono">AS${r.asn}</td><td>${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td></tr>`
+  ).join("");
+  const ccRows = (e.top_countries || []).map(r =>
+    `<tr><td class="mono">${escHtml(r.country)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td></tr>`
+  ).join("");
+  const provRows = (e.top_providers || []).map(r =>
+    `<tr><td>${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td></tr>`
+  ).join("");
+  const ds = (typeof MANIFEST !== "undefined" && MANIFEST && MANIFEST.enrichment_dataset) || {};
+  const dsLine = ds.source
+    ? `<div class="muted-xs" style="margin-top:6px;">Enrichment data: ${escHtml(ds.source)} · release ${escHtml(ds.release_tag || "")} · vintage ${escHtml(ds.vintage || "")}. Country is the <b>registered</b> (registry) country of the covering range — not a user location.</div>`
+    : "";
+  let html = `<div style="margin-top:12px;">
+    <div class="muted-sm"><b>IP Enrichment</b> · ASN match <b>${(typeof e.matched_pct === "number" ? e.matched_pct : 0).toFixed(2)}%</b> of entries</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;">
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;flex:1 1 300px;">
+        <table>
+          <thead><tr><th>Top ASN</th><th>Org</th><th>Entries</th><th>Addresses</th></tr></thead>
+          <tbody>${asnRows || `<tr><td colspan="4" class="muted">No ASN data.</td></tr>`}</tbody>
+        </table>
+      </div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;flex:1 1 220px;">
+        <table>
+          <thead><tr><th>Top Country (registered)</th><th>Entries</th><th>Addresses</th></tr></thead>
+          <tbody>${ccRows || `<tr><td colspan="3" class="muted">No country data.</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>`;
+  if (provRows) {
+    html += `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-top:10px;">
+      <table>
+        <thead><tr><th>Top VPN Provider (build provenance)</th><th>Entries</th><th>Addresses</th></tr></thead>
+        <tbody>${provRows}</tbody>
+      </table>
+    </div>`;
+  }
+  html += `${dsLine}</div>`;
+  return html;
+}
+
 function showListSources(listKey) {
   MODAL_CIDR_STATE = null;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn", action: "" };
@@ -1695,6 +1747,7 @@ function showListSources(listKey) {
       ${shaBtn}
     </div>
     <div id="modal-pin-status" class="muted-xs mono" style="margin-top:5px;display:none;"></div>`;
+    explainHtml += renderEnrichment(meta);
   }
   if (members && members.length) {
     const memberTags = members.map(mk => {
