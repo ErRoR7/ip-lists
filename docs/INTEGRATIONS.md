@@ -263,3 +263,9 @@ Example: `https://error7.github.io/ip-lists/?ip=162.159.192.1#lookup`
 - **Change notifications:** subscribe to the Atom feed (`https://error7.github.io/ip-lists/lists/feed.xml`) or watch `CHANGELOG.md` to see which lists changed in each refresh and by how many entries, instead of diffing files yourself.
 - **Fail-safe:** always load into a *new* set/table and swap atomically (as in the nftables example). The pipeline's circuit breakers already guarantee a published file never collapses unexpectedly, but a failed download on your side should never empty a live blocklist either.
 
+---
+
+## 14. Enrichment Sidecar (ASN / Org / Country joins in your SIEM)
+
+For alert triage you often want to know *whose* range fired, not just that it matched a list. A weekly GitHub Release tagged `enrichment-YYYY-Www` publishes `ip-enrichment.csv.gz` — one row per unique CIDR across all lists with `cidr, family, asn, org, country, lists, vpn_provider` (~820k rows). Download it from the [releases page](https://github.com/ErRoR7/ip-lists/releases?q=enrichment-), load it as a lookup table next to the SIEM CSVs in sections 5–7, and join your event IPs against `cidr` with a longest-prefix match to attach the origin ASN, organization, registered country (registry country, not user location — see the README's "IP Enrichment" section), the lists the range belongs to, and its VPN provider where build provenance exists. The per-list `enrichment` aggregates in `lists/manifest.json` cover the common reporting questions (top ASNs/countries per list) without any join at all.
+

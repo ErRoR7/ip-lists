@@ -54,6 +54,17 @@ Both files live in `config/` and hold one IPv4/IPv6 address or CIDR per line (`#
 - **Residential proxies are IPv4-only.** The upstream residential-proxy aggregators publish IPv4 addresses only, so there is no `residential_proxies_ipv6` list and none is planned until an upstream publishes IPv6 data. This is a data-availability limit, not an oversight.
 - **`ai_bots_ipv6` is normally empty.** As of Dec 2026, OpenAI, Anthropic, Perplexity, and Mistral publish IPv4-only crawler ranges, so the IPv6 AI-bots list has nothing to contain. The pipeline records this loudly — the builder logs it and the validator reports the list in the manifest's `missing_lists` — and the list will be published automatically if an upstream starts publishing IPv6 prefixes.
 
+## IP Enrichment (ASN / Org / Country)
+
+Every list in `lists/manifest.json` carries an `enrichment` block: the top 10 ASNs and top 10 registered countries covering its ranges (ranked by entry count, with covered address counts alongside — the two rankings diverge sharply), the share of entries with an origin ASN, and, for the ultimate VPN lists, the top VPN providers from the builders' own provenance records (`lists/provenance/`). The dashboard's per-list detail modal renders the same data. Two caveats:
+
+- **Country is the *registered* (registry) country** of the covering announced range — not the physical location of a server or user. Anycast and VPN space in particular will look "wrong" if read as location (e.g. Cloudflare's 1.1.1.0/24 registers as AU).
+- Ranges that are allocated but not announced have a registry country but **no origin ASN**; they count against the ASN match rate rather than being attributed to a wrong network.
+
+Data: [DB-IP Lite](https://db-ip.com/db/lite) (free), republished as CSV by [sapics/ip-location-db](https://github.com/sapics/ip-location-db), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — IP Geolocation by DB-IP (see `ATTRIBUTIONS.md`). Downloads are pinned by SHA-256 in `config/dbip_lite.json` and verified against the publisher's checksum release on every fetch; the active dataset is recorded in the manifest's `enrichment_dataset` block.
+
+**Full sidecar:** a weekly GitHub Release tagged `enrichment-YYYY-Www` (e.g. `enrichment-2026-W51`) publishes `ip-enrichment.csv.gz` — one row per unique CIDR across all lists with its ASN, org, registered country, list memberships, and VPN provider where provenance exists (~820k rows, ~5 MB gzipped). Browse them under [Releases](https://github.com/ErRoR7/ip-lists/releases?q=enrichment-). The list files themselves stay plain CIDRs — enrichment is always a sidecar, never inline, so firewall/EDL consumers are unaffected.
+
 ## Local Build & Testing
 
 Python 3.11+ standard library only (`curl` required):

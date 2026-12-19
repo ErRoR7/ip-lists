@@ -20,5 +20,6 @@ The build scripts, automation, configuration, and documentation in this reposito
 | [Tor Project](https://check.torproject.org/) & [SecOps-Institute/Tor-IP-Addresses](https://github.com/SecOps-Institute/Tor-IP-Addresses) | `tor_exit_nodes` | Public / MIT |
 | [OpenFilters/internet-scanners](https://github.com/OpenFilters/internet-scanners) | `internet_scanners` | MIT |
 | Official Vendor Feeds (AWS, Google/GCP, Oracle OCI, Cloudflare, Fastly, GitHub, Apple iCloud Private Relay, Bing, DuckDuckGo, OpenAI, Anthropic, Perplexity, Mistral, Ahrefs, UptimeRobot) | `dc_tier1`, `good_bots`, `ai_bots`, `icloud_private_relay` | Official public vendor feeds |
+| [DB-IP Lite](https://db-ip.com/db/lite) (free ASN & country tables, republished as CSV by [sapics/ip-location-db](https://github.com/sapics/ip-location-db)) | Manifest `enrichment` aggregates, dashboard enrichment panels, weekly enrichment sidecar release | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — "IP Geolocation by DB-IP" |
 
 If you redistribute generated lists downstream, please retain upstream attributions (including CC BY-SA 4.0 attribution for IPLocate data via X4BNet).

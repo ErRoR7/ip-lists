@@ -25,6 +25,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `circuit_breakers_tripped` | array | Lists rejected by validation in the last run (previous known-good file kept). Empty on a healthy run. |
 | `recent_changes` | array | Run-to-run change log, newest first, capped at 40 runs (see below). Drives `lists/feed.xml` and `CHANGELOG.md`. |
 | `missing_lists` | array | Expected lists the pipeline did **not** produce: `{name, family, reason}`. Non-empty means a wired feed is silently empty upstream (e.g. `ai_bots_ipv6`, whose upstreams publish IPv4-only ranges) or a build step failed. |
+| `enrichment_dataset` | object | The ASN/country dataset behind every per-list `enrichment` block: `{source, release_tag, vintage, downloaded_utc, files}` where `files` maps each DB-IP Lite CSV name to the SHA-256 actually used. Carried forward unchanged on runs where the enrichment step did not produce a fresh report. May be `null` on manifests written before enrichment existed. |
 | `overrides` | object | Read-only snapshot of active manual override entries from `config/never_block.txt` and `config/force_block.txt`: `{never_block: [...], force_block: [...]}`. |
 
 ## Per-list metadata (`lists.<name>` / `ipv6_lists.<name>`)
@@ -52,6 +53,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `added_entries` | int | Entries present after the last refresh that were not in the previous file. |
 | `removed_entries` | int | Entries in the previous file that are gone after the last refresh. `added_entries − removed_entries = delta_entries` for promoted lists; both are `0` when a circuit breaker kept the previous file. |
 | `status` | string | `"ok"` for every produced list. Lists that were expected but not produced appear in top-level `missing_lists` instead. |
+| `enrichment` | object | Optional (present when the enrichment step ran or was carried forward): ASN/org/registered-country aggregates for this list — see the `enrichment` section below. Purely additive metadata; it never affects the list file itself. |
 
 ## `scorecard`
 
@@ -86,6 +88,62 @@ Example (illustrative — see `lists/manifest.json` for the live data):
 listed once, with `added_entries` = its full entry count). The same data is
 published as an Atom feed at `lists/feed.xml` and as `CHANGELOG.md` at the
 repo root.
+
+## `enrichment` (per-list ASN / org / country aggregates)
+
+Computed by `scripts/build_enrichment.py` from the DB-IP Lite range tables
+(see top-level `enrichment_dataset` for the exact dataset used) and joined
+by covering range: each list CIDR is attributed to the single DB-IP range
+row containing its network address.
+
+```json
+"enrichment": {
+  "top_asns": [
+    {"asn": 212238, "org": "Datacamp Limited", "entries": 2882, "addresses": 1118462}
+  ],
+  "top_countries": [
+    {"country": "US", "entries": 8672, "addresses": 897693}
+  ],
+  "matched_pct": 97.24,
+  "top_providers": [
+    {"provider": "NordVPN", "entries": 6843, "addresses": 7031}
+  ]
+}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `top_asns` | Top 10 origin ASNs, ranked by `entries` (list CIDRs attributed to the ASN) with `addresses` (total addresses those CIDRs cover) carried alongside. The two rankings diverge sharply — one /16 outweighs thousands of /32s — so both numbers are published rather than a single ranking. `org` is the AS organization name from DB-IP Lite. |
+| `top_countries` | Top 10 **registered** (registry) countries, same shape minus `asn`/`org`. This is the country the covering range is registered to — *not* a server or user location; anycast/VPN space routinely differs. |
+| `matched_pct` | Percentage of the list's entries whose covering range has an origin ASN (2 decimals). Allocated-but-unannounced ranges have a registry country but no ASN and count as unmatched — that is the truthful answer, not a join failure. Typical values: ~99.5% for IPv4 lists, ~93% for IPv6 lists. |
+| `top_providers` | `ultimate_vpn_ipv4` / `ultimate_vpn_ipv6` only: top 10 VPN providers by attributed entries, from the builders' provenance artifacts (below). Only ranges a provider actually contributed — and that survived into the final list — are attributed; the aggregate X4BNet/az0 feeds are not providers and are never attributed. |
+
+Freshness rule: the validator attaches a fresh enrichment block only when
+the enrichment report's per-list `sha256` matches the promoted file's
+`sha256`. On runs without a fresh report (CI validation, or an enrichment
+step failure — which never blocks the list pipeline), the previous
+manifest's block is carried forward unchanged, so `enrichment` can be one
+refresh behind the list content but never describes a different file than
+the previous manifest did.
+
+### Provenance artifacts (`lists/provenance/`)
+
+`ultimate_vpn_ipv4_providers.json` and `ultimate_vpn_ipv6_providers.json`:
+`{"list": <name>, "providers": {<provider>: [<collapsed CIDR>, ...]}}` —
+each provider's ranges that survived into the published list, recorded by
+the VPN builders at build time (before the merge discards the labels) and
+promoted alongside the lists. They are the source of `top_providers` and
+of the sidecar's `vpn_provider` column.
+
+### Weekly sidecar release
+
+A GitHub Release tagged `enrichment-YYYY-Www` (ISO week) publishes
+`ip-enrichment.csv.gz`: one row per unique CIDR across all lists with
+columns `cidr, family, asn, org, country, lists, vpn_provider` (`lists` is
+the comma-joined set of list keys containing the CIDR; `vpn_provider` is
+`;`-joined where build provenance attributes the range, empty otherwise).
+Produced by `.github/workflows/release-enrichment.yml`; see the README's
+"IP Enrichment" section.
 
 ## Pinning a list version (immutable URLs)
 

@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/lib/dbip.py and scripts/build_enrichment.py."""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+from build_enrichment import _provider_aggregates, _provider_lookup_tables
+from lib.dbip import DbipTables, RangeTable, aggregate_networks, ensure_dataset
+
+
+def _write_dataset(dirpath: str) -> None:
+    files = {
+        "dbip-asn-ipv4.csv": (
+            '1.0.0.0,1.0.0.255,13335,"Cloudflare, Inc."\n'
+            "8.8.8.0,8.8.8.255,15169,Google LLC\n"
+        ),
+        "dbip-country-ipv4.csv": (
+            "1.0.0.0,1.0.0.255,AU\n"
+            "8.8.8.0,8.8.8.255,US\n"
+            "203.0.113.0,203.0.113.255,NL\n"
+        ),
+        "dbip-asn-ipv6.csv": "2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,64500,Example V6 Org\n",
+        "dbip-country-ipv6.csv": "2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,DE\n",
+    }
+    for name, content in files.items():
+        with open(os.path.join(dirpath, name), "w", encoding="utf-8") as f:
+            f.write(content)
+
+
+class TestRangeTable(unittest.TestCase):
+    def test_covering_match_and_boundaries(self) -> None:
+        # Deliberately unsorted input; RangeTable must sort by start.
+        t = RangeTable([100, 0, 300], [199, 99, 399], ["b", "a", "c"])
+        self.assertEqual(t.lookup(0), "a")
+        self.assertEqual(t.lookup(99), "a")
+        self.assertEqual(t.lookup(100), "b")
+        self.assertEqual(t.lookup(250), None)  # gap between ranges
+        self.assertEqual(t.lookup(399), "c")
+        self.assertEqual(t.lookup(400), None)
+        self.assertEqual(t.lookup(-1), None)
+
+
+class TestDbipTables(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        _write_dataset(self._tmp.name)
+        self.tables = DbipTables(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_lookup_asn_and_country(self) -> None:
+        ip = int(ipaddress.IPv4Address("1.0.0.7"))
+        self.assertEqual(self.tables.lookup_asn(4, ip), (13335, "Cloudflare, Inc."))
+        self.assertEqual(self.tables.lookup_country(4, ip), "AU")
+
+    def test_unannounced_space_has_country_but_no_asn(self) -> None:
+        # 203.0.113.0/24 exists in the country table only (allocated, not
+        # announced): country resolves, ASN is honestly None.
+        ip = int(ipaddress.IPv4Address("203.0.113.9"))
+        self.assertIsNone(self.tables.lookup_asn(4, ip))
+        self.assertEqual(self.tables.lookup_country(4, ip), "NL")
+
+    def test_uncovered_space(self) -> None:
+        ip = int(ipaddress.IPv4Address("198.51.100.1"))
+        self.assertIsNone(self.tables.lookup_asn(4, ip))
+        self.assertIsNone(self.tables.lookup_country(4, ip))
+
+
+class TestAggregateNetworks(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        _write_dataset(self._tmp.name)
+        self.tables = DbipTables(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_entries_ranking_carries_addresses(self) -> None:
+        nets = [
+            ipaddress.IPv4Network("1.0.0.0/24"),  # Cloudflare: 1 entry, 256 addresses
+            ipaddress.IPv4Network("8.8.8.1/32"),  # Google: 3 entries, 3 addresses
+            ipaddress.IPv4Network("8.8.8.2/32"),
+            ipaddress.IPv4Network("8.8.8.3/32"),
+            ipaddress.IPv4Network("203.0.113.0/32"),  # no ASN (unannounced)
+        ]
+        agg = aggregate_networks(nets, 4, self.tables)
+        # Ranked by entries: Google first even though Cloudflare covers
+        # far more addresses — both numbers must be present per row.
+        self.assertEqual(agg["top_asns"][0]["asn"], 15169)
+        self.assertEqual(agg["top_asns"][0]["entries"], 3)
+        self.assertEqual(agg["top_asns"][0]["addresses"], 3)
+        self.assertEqual(agg["top_asns"][1]["asn"], 13335)
+        self.assertEqual(agg["top_asns"][1]["entries"], 1)
+        self.assertEqual(agg["top_asns"][1]["addresses"], 256)
+        # 4 of 5 entries have an origin ASN.
+        self.assertEqual(agg["matched_pct"], 80.0)
+        countries = {c["country"]: c for c in agg["top_countries"]}
+        self.assertEqual(countries["NL"]["entries"], 1)  # unannounced still counts for country
+        self.assertEqual(countries["AU"]["addresses"], 256)
+
+    def test_empty_list(self) -> None:
+        agg = aggregate_networks([], 4, self.tables)
+        self.assertEqual(agg["matched_pct"], 0.0)
+        self.assertEqual(agg["top_asns"], [])
+
+
+class TestEnsureDatasetOffline(unittest.TestCase):
+    def test_offline_missing_dataset_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(RuntimeError):
+                ensure_dataset(d, offline=True)
+
+    def test_offline_uses_cached_files(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            _write_dataset(d)
+            desc = ensure_dataset(d, offline=True)
+            self.assertEqual(sorted(desc["files"].keys()), sorted(os.listdir(d)))
+
+
+class TestProviderAggregates(unittest.TestCase):
+    def test_entries_and_addresses(self) -> None:
+        providers = {
+            "Mullvad": ["192.0.2.0/31", "192.0.2.2/32"],
+            "Proton VPN": ["198.51.100.0/30"],
+        }
+        agg = _provider_aggregates(providers, 4)
+        by_name = {r["provider"]: r for r in agg}
+        self.assertEqual(by_name["Mullvad"]["entries"], 2)
+        self.assertEqual(by_name["Mullvad"]["addresses"], 3)
+        self.assertEqual(by_name["Proton VPN"]["addresses"], 4)
+        # Ranked by entries first: Mullvad (2) ahead of Proton VPN (1).
+        self.assertEqual(agg[0]["provider"], "Mullvad")
+
+    def test_provider_lookup_table(self) -> None:
+        tables = _provider_lookup_tables({"Mullvad": ["192.0.2.0/30"]})
+        hit = tables["Mullvad"].lookup(int(ipaddress.IPv4Address("192.0.2.2")))
+        self.assertEqual(hit, "Mullvad")
+        self.assertIsNone(tables["Mullvad"].lookup(int(ipaddress.IPv4Address("192.0.3.1"))))
+
+
+if __name__ == "__main__":
+    unittest.main()
