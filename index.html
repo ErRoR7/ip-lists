@@ -1819,7 +1819,7 @@ function buildCidrShareUrl() {
   if (split && split !== "0") url.searchParams.set("cidr_split", split);
   if (a) url.searchParams.set("cidr_a", a.slice(0, 64));
   if (b) url.searchParams.set("cidr_b", b.slice(0, 64));
-  url.hash = "lookup";
+  url.hash = "";
   return url.toString();
 }
 
@@ -1840,7 +1840,7 @@ function buildDiffShareUrl() {
   if (b) url.searchParams.set("diff_b", b);
   if (sha && /^[0-9a-f]{40}$/i.test(sha)) url.searchParams.set("diff_sha", sha);
   if (DIFF_ACTIVE_TAB && VALID_DIFF_TABS.has(DIFF_ACTIVE_TAB)) url.searchParams.set("diff_tab", DIFF_ACTIVE_TAB);
-  url.hash = "lookup";
+  url.hash = "";
   return url.toString();
 }
 
@@ -1923,12 +1923,12 @@ function showShortcutsModal() {
   ].map(([k, desc]) => `<tr><td><span class="kbd">${escHtml(k)}</span></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
 
   const linkRows = [
-    ["?ip=<VALUE>#lookup", "Single IP, CIDR, domain, or ASN (add &res=1 for full 24h Residential Proxies)"],
-    ["?ips=1.1.1.1,8.8.8.8#lookup", "Pre-loaded Bulk Lookup batch (or ?mode=bulk#lookup)"],
+    ["?ip=<VALUE>", "Single IP, CIDR, domain, or ASN (add &res=1 for full 24h Residential Proxies)"],
+    ["?ips=1.1.1.1,8.8.8.8", "Pre-loaded Bulk Lookup batch (or ?mode=bulk)"],
     ["?list=<KEY>", "List Details modal (add &mtab=cidrs&mq=<FILTER> to browse CIDRs)"],
     ["?history=<KEY>", "Run History chart & delta table for a list"],
-    ["?mode=cidr#lookup", "CIDR Tool (supports &cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=)"],
-    ["?mode=diff#lookup", "Diff Tool (supports &diff_a=, &diff_b=, &diff_sha=, &diff_tab=)"],
+    ["?mode=cidr", "CIDR Tool (supports &cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=)"],
+    ["?mode=diff", "Diff Tool (supports &diff_a=, &diff_b=, &diff_sha=, &diff_tab=)"],
     ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
     ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
     ["#sources", "Jump to and auto-expand Upstream Source Health"],
@@ -6346,7 +6346,7 @@ function renderDeepLinkTip(deepLink) {
   return `<div style="margin-top:10px;padding:9px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:12px;color:var(--muted);line-height:1.5;">
     <b>Deep Link:</b> The page URL updated automatically to <code style="color:var(--text);">${escHtml(deepLink)}</code>.
     To pivot directly from a SIEM (Exabeam, Sentinel, Splunk), ticket, or bookmark, link to
-    <code>${escHtml(base)}?ip=&lt;IP_OR_CIDR&gt;#lookup</code> (add <code>&amp;res=1</code> to include full 24h Residential Proxies).
+    <code>${escHtml(base)}?ip=&lt;IP_OR_CIDR&gt;</code> (add <code>&amp;res=1</code> to include full 24h Residential Proxies).
   </div>`;
 }
 
@@ -6355,7 +6355,7 @@ function syncDeepLink(query, includeRes) {
   url.search = "";
   url.searchParams.set("ip", query);
   if (includeRes) url.searchParams.set("res", "1");
-  url.hash = "lookup";
+  url.hash = "";
   try { history.replaceState(null, "", url.toString()); } catch (_) {}
   return url.toString();
 }
@@ -6409,7 +6409,7 @@ function copyBulkShareLink(btn) {
   url.searchParams.set("ips", LAST_BULK_TOKENS.join(","));
   const incRes = document.getElementById("bulk-include-res")?.checked;
   if (incRes) url.searchParams.set("res", "1");
-  url.hash = "lookup";
+  url.hash = "";
   const full = url.toString();
   if (full.length > 2000) {
     const statusEl = document.getElementById("lookup-status");
@@ -6470,7 +6470,7 @@ function setLookupMode(mode, keepResults = false) {
       url.searchParams.delete("diff_sha");
       url.searchParams.delete("diff_tab");
       if (!url.searchParams.get("ips")) url.searchParams.set("mode", "bulk");
-      url.hash = "lookup";
+      url.hash = "";
     });
   } else if (mode === "single" && !IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
     replaceUrlState(url => {
