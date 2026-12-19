@@ -2635,10 +2635,12 @@ function renderKPIs() {
   if (staleEl) {
     const updMs = Date.parse(String(MANIFEST.updated_utc || "").replace(" UTC", "Z").replace(" ", "T"));
     if (!isNaN(updMs) && Date.now() - updMs > 7 * 3600 * 1000) {
-      staleEl.innerHTML = `⚠ <b>These lists may be stale:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(fmtUtcAndLocal(MANIFEST.updated_utc))}). The pipeline normally refreshes every 6 hours — check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
+      const severe = Date.now() - updMs > 24 * 3600 * 1000;
+      staleEl.innerHTML = `${severe ? "⛔" : "⚠"} <b>These lists ${severe ? "are severely stale" : "may be stale"}:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(fmtUtcAndLocal(MANIFEST.updated_utc))}). The pipeline normally refreshes every 6 hours — check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
+      staleEl.classList.toggle("error", severe);
       staleEl.classList.add("show");
     } else {
-      staleEl.classList.remove("show");
+      staleEl.classList.remove("show", "error");
     }
   }
 

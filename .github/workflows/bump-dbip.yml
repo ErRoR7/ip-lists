@@ -74,9 +74,14 @@ jobs:
                       out.write(f"files={','.join(changed)}\n")
           PY
 
-      - name: Run enrichment tests
+      - name: Run full validation checks (GITHUB_TOKEN PRs skip on:pull_request CI)
         if: steps.check.outputs.changed == 'true'
-        run: python3 -m unittest tests.test_enrichment -v
+        run: |
+          python3 -m py_compile scripts/*.py scripts/lib/*.py tests/*.py
+          ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
+          python3 -m unittest discover -s tests -v
+          python3 scripts/validate_and_score.py --target lists --no-delta --strict-ci
+          node tests/check_dashboard.js
 
       - name: Open PR with updated pin
         if: steps.check.outputs.changed == 'true'
@@ -99,5 +104,7 @@ jobs:
               --base main \
               --head "$BRANCH" \
               --title "chore: bump DB-IP Lite checksum pin (${VINTAGE})" \
-              --body "Automated monthly check detected updated SHA-256 checksums on \`sapics/ip-location-db\` \`checksum\` release for: \`${FILES}\`. Updated \`config/dbip_lite.json\` to vintage \`${VINTAGE}\`."
+              --body "Automated monthly check detected updated SHA-256 checksums on \`sapics/ip-location-db\` \`checksum\` release for: \`${FILES}\`. Updated \`config/dbip_lite.json\` to vintage \`${VINTAGE}\`.
+
+          _Note: GitHub suppresses \`pull_request\` CI triggers on \`GITHUB_TOKEN\`-created PRs, so full syntax, unit tests, strict list validation, and dashboard checks ran directly inside this \`bump-dbip\` workflow run before opening this PR._"
           fi

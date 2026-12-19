@@ -1,0 +1,72 @@
+name: Live Pages Smoke Test
+
+# Weekly: verify the deployed GitHub Pages site loads cleanly end-to-end
+# (catches live CDN, CORS, service-worker, or staleness regressions that
+# local CI cannot see).
+on:
+  schedule:
+    - cron: "0 9 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: live-pages-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright & Chromium
+        run: |
+          python3 -m pip install --quiet "playwright==1.65.2"
+          python3 -m playwright install chromium --with-deps
+
+      - name: Verify live GitHub Pages dashboard
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          from datetime import datetime, timezone
+          from playwright.sync_api import sync_playwright
+
+          url = "https://error7.github.io/ip-lists/"
+          manifest_url = "https://error7.github.io/ip-lists/lists/manifest.json"
+
+          # 1. Verify live manifest is reachable and not severely stale (>24h)
+          with urllib.request.urlopen(manifest_url, timeout=30) as resp:
+              assert resp.status == 200, f"manifest HTTP {resp.status}"
+              manifest = json.loads(resp.read().decode("utf-8"))
+          upd = manifest.get("updated_utc", "")
+          dt = datetime.strptime(upd, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
+          age_h = (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0
+          print(f"Live manifest updated_utc={upd} (age={age_h:.1f}h)")
+          assert age_h <= 24.0, f"Live manifest is stale ({age_h:.1f}h old, last updated {upd})"
+
+          # 2. Load live dashboard in headless Chromium
+          errors = []
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              ctx = b.new_context(viewport={"width": 1280, "height": 900})
+              page = ctx.new_page()
+              page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+              page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+              page.goto(url, wait_until="networkidle", timeout=45000)
+              page.wait_for_selector("#scorecard-tbody tr", timeout=20000)
+              page.wait_for_selector("#catalog-container tr.click-row", timeout=20000)
+              for w in (1280, 375):
+                  page.set_viewport_size({"width": w, "height": 900})
+                  page.wait_for_timeout(100)
+                  ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                  assert ov <= 1, f"Horizontal overflow {ov}px at {w}px on live site"
+              b.close()
+          assert not errors, f"Live browser errors: {errors}"
+          print("OK: live GitHub Pages dashboard healthy (fresh manifest, 0 errors, 0 overflow)")
+          PY

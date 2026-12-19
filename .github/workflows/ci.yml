@@ -80,7 +80,7 @@ jobs:
 
       - name: Install Playwright & Chromium
         run: |
-          python3 -m pip install --quiet playwright
+          python3 -m pip install --quiet "playwright==1.65.2"
           python3 -m playwright install chromium --with-deps
 
       - name: Smoke-test dashboard (zero JS errors, zero mobile overflow)

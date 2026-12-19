@@ -115,16 +115,31 @@ jobs:
             echo "No changes to commit."
           fi
 
-      - name: Alert if a circuit breaker tripped, a source failed 3+ runs, or a live probe went dead
-        if: steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true'
+      - name: Alert on workflow failure, circuit breaker, persistent source failure, or dead probe
+        if: failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           BODY=$(python3 - <<'PY'
-          import json
-          m = json.load(open("lists/manifest.json"))
+          import json, os
+
           lines = ["Automated alert from the scheduled IP list refresh:", ""]
+          if os.environ.get("JOB_STATUS") == "failure":
+              lines.append("### Workflow Job Failed")
+              lines.append("The scheduled `Update IP Lists` workflow failed (crash, timeout, test failure, or push error). Inspect the run logs below.")
+              lines.append("")
+
+          try:
+              with open("lists/manifest.json", encoding="utf-8") as f:
+                  m = json.load(f)
+          except Exception as exc:
+              m = {}
+              lines.append(f"_Could not read `lists/manifest.json`: `{exc}`_")
+              lines.append("")
+
           cb = m.get("circuit_breakers_tripped", [])
           if cb:
               lines.append("### Circuit Breakers Tripped (previous known-good lists preserved)")
@@ -144,14 +159,30 @@ jobs:
                   hosts = ", ".join(item.get("hosts", []))
                   lines.append(f"- `{item.get('list')}` / **{item.get('provider')}**: `{hosts}`")
               lines.append("")
-          lines.append("Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
+
+          lines.append(f"Workflow run: {os.environ.get('RUN_URL', '')}")
           print("\n".join(lines))
           PY
           )
           TITLE="IP list pipeline alert ($(date -u +'%Y-%m-%d %H:%M UTC'))"
-          gh issue create \
-            --title "$TITLE" \
-            --body "$BODY" || true
+          gh label create "pipeline-alert" \
+            --color "D93F0B" \
+            --description "Automated alerts from Update IP Lists workflow" \
+            2>/dev/null || true
+          EXISTING_ISSUE=$(gh issue list \
+            --label "pipeline-alert" \
+            --state open \
+            --limit 1 \
+            --json number \
+            --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$EXISTING_ISSUE" ]; then
+            gh issue comment "$EXISTING_ISSUE" --body "$BODY" || true
+          else
+            gh issue create \
+              --label "pipeline-alert" \
+              --title "$TITLE" \
+              --body "$BODY" || true
+          fi
           if [ -n "${ALERT_WEBHOOK_URL:-}" ]; then
             PAYLOAD=$(ALERT_TITLE="$TITLE" ALERT_BODY="$BODY" python3 - <<'PY'
           import json, os
