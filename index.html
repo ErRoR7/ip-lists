@@ -1165,8 +1165,9 @@ const LIST_SOURCE_MAP = {
     "Applebot", "DuckDuckBot", "Ahrefs", "UptimeRobot",
   ],
   ai_bots_ipv4: [
-    "OpenAI_GPTBot", "OpenAI_SearchBot", "OpenAI_ChatGPT",
-    "Anthropic_ClaudeBot", "PerplexityBot", "Mistral_AI",
+    "OpenAI_GPTBot", "OpenAI_SearchBot", "OpenAI_ChatGPT", "OpenAI_AdsBot",
+    "Anthropic_ClaudeBot", "PerplexityBot", "Perplexity_User", "Mistral_AI",
+    "CommonCrawl_CCBot",
   ],
   residential_proxies_ipv4: [
     "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies",
@@ -1196,8 +1197,9 @@ const LIST_SOURCE_MAP = {
     "Bingbot_v6", "Applebot_v6", "Ahrefs_v6", "UptimeRobot_v6",
   ],
   ai_bots_ipv6: [
-    "OpenAI_GPTBot_v6", "OpenAI_SearchBot_v6", "OpenAI_ChatGPT_v6",
-    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6", "Mistral_AI_v6",
+    "OpenAI_GPTBot_v6", "OpenAI_SearchBot_v6", "OpenAI_ChatGPT_v6", "OpenAI_AdsBot_v6",
+    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6", "Perplexity_User_v6", "Mistral_AI_v6",
+    "CommonCrawl_CCBot_v6",
   ],
 };
 
@@ -1341,7 +1343,7 @@ const LIST_DESCRIPTIONS = {
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
-  ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User), Anthropic (ClaudeBot), Perplexity, and Mistral. Lets you govern, allow, or rate-limit AI scraping independently of search engines.",
+  ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User, AdsBot), Anthropic (ClaudeBot), Perplexity (PerplexityBot, Perplexity-User), Mistral, and Common Crawl (CCBot). Broad /16 cloud blocks (e.g. OpenAI's Azure 9.129.0.0/16) are filtered out by min_prefixlen=17 to prevent collateral throttling.",
   residential_proxies_top100k_ipv4: "EDL-safe (≤100,000 entries) subset of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies), prioritizing live-verified endpoints first with all datacenter, VPN, Tor, bot, and bogon ranges stripped.",
   residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies; refreshed daily at 00:00 UTC) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
   dc_tier1_high_credibility: "Official IP ranges of major hyperscalers, CDNs, and core internet infrastructure (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Public DNS). Guaranteed 0% overlap with Tier 2 and Tier 3.",
@@ -1350,7 +1352,7 @@ const LIST_DESCRIPTIONS = {
   block_high_confidence_ipv6: "IPv6 high-confidence perimeter blocklist combining Spamhaus DROP v6, Blocklist.de IPv6 threats, and Tor IPv6 exit nodes. Strictly excludes IPv6 bogons, Core DNS, CDNs, and Good Bots.",
   block_strict_perimeter_ipv6: "IPv6 Strict Perimeter: High-Confidence Block plus IPv6 Bad Bots (StopForumSpam). The IPv6 counterpart of block_strict_perimeter_ipv4 — best for public-facing dual-stack apps and login portals.",
   bad_bots_ipv6: "Known IPv6 forum spammers and abusive bots from StopForumSpam's 7-day listed IPv6 set (the IPv6 counterpart of the FireHOL StopForumSpam_7d source used for IPv4). Strictly cleaned of Tier 1 CDNs, Good Bots, AI crawlers, and malware-list ranges.",
-  ai_bots_ipv6: "Official IPv6 crawler ranges for AI bots. As of Dec 2026 every upstream (OpenAI, Anthropic, Perplexity, Mistral) publishes IPv4-only ranges, so this list is normally empty; the pipeline records that loudly (manifest missing_lists) instead of failing silently, and the list appears automatically if an upstream starts publishing IPv6 prefixes.",
+  ai_bots_ipv6: "Official IPv6 crawler ranges for AI bots. Common Crawl (CCBot) currently publishes official IPv6 prefixes; OpenAI, Anthropic, Perplexity, and Mistral still publish IPv4-only ranges and are polled every refresh so any newly published IPv6 prefixes are picked up automatically.",
   block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet, Mullvad, IVPN, AirVPN).",
   block_perimeter_plus_scanners_ipv6: "IPv6 High-Confidence Block plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
   challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",

@@ -267,9 +267,12 @@ def build_ai_bots_v6(
         ("OpenAI_GPTBot_v6", "https://openai.com/gptbot.json"),
         ("OpenAI_SearchBot_v6", "https://openai.com/searchbot.json"),
         ("OpenAI_ChatGPT_v6", "https://openai.com/chatgpt-user.json"),
+        ("OpenAI_AdsBot_v6", "https://openai.com/adsbot.json"),
         ("Anthropic_ClaudeBot_v6", "https://claude.com/crawling/bots.json"),
         ("PerplexityBot_v6", "https://www.perplexity.ai/perplexitybot.json"),
+        ("Perplexity_User_v6", "https://www.perplexity.ai/perplexity-user.json"),
         ("Mistral_AI_v6", "https://mistral.ai/mistralai-user-ips.json"),
+        ("CommonCrawl_CCBot_v6", "https://index.commoncrawl.org/ccbot.json"),
     ]:
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))

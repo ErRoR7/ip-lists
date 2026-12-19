@@ -131,7 +131,11 @@ def main() -> None:
                 allow_fail=True,
             )
         else:
-            print("\n>>> Skipping residential proxy rebuild (--skip-residential); reusing existing lists.")
+            run_step(
+                "Re-apply exclusions to reused Residential Proxy lists (--skip-residential)",
+                [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--reapply-exclusions"],
+                allow_fail=True,
+            )
 
         # 8. ASN / org / registered-country enrichment aggregates (DB-IP
         # Lite). Fail-open by design: a dataset or checksum failure must

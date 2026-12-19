@@ -622,6 +622,28 @@ class TestNewCoverageAndAudits(unittest.TestCase):
             nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1)
         self.assertEqual(nets, [ipaddress.IPv4Network("1.1.1.1/32")])
 
+    def test_reapply_exclusions_file_strips_overlap_and_skips_noop(self) -> None:
+        from build_residential_proxy_list import reapply_exclusions_file
+
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "residential_proxies_ipv4.txt")
+            atomic_write_list(
+                p,
+                [
+                    ipaddress.IPv4Network("185.148.1.88/32"),
+                    ipaddress.IPv4Network("198.51.100.10/32"),
+                ],
+            )
+            removed, remaining = reapply_exclusions_file(p, [ipaddress.IPv4Network("185.148.1.88/32")])
+            self.assertEqual(removed, 1)
+            self.assertEqual(remaining, 1)
+            self.assertEqual(read_entry_set(p), {"198.51.100.10/32"})
+
+            # Second pass with same exclusions is a no-op (0 removed)
+            removed2, remaining2 = reapply_exclusions_file(p, [ipaddress.IPv4Network("185.148.1.88/32")])
+            self.assertEqual(removed2, 0)
+            self.assertEqual(remaining2, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

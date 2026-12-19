@@ -219,6 +219,8 @@ EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
     ("dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "ultimate_vpn_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "good_bots_ipv6"),
+    ("dc_tier2_medium_questionable_ipv6", "ai_bots_ipv6"),
+    ("good_bots_ipv6", "ai_bots_ipv6"),
     ("good_bots_ipv6", "malware_threats_ipv6"),
     ("good_bots_ipv6", "bad_bots_ipv6"),
     ("malware_threats_ipv6", "bad_bots_ipv6"),

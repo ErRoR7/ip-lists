@@ -52,7 +52,7 @@ Both files live in `config/` and hold one IPv4/IPv6 address or CIDR per line (`#
 ### Coverage notes
 
 - **Residential proxies are IPv4-only.** The upstream residential-proxy aggregators publish IPv4 addresses only, so there is no `residential_proxies_ipv6` list and none is planned until an upstream publishes IPv6 data. This is a data-availability limit, not an oversight.
-- **`ai_bots_ipv6` is normally empty.** As of Dec 2026, OpenAI, Anthropic, Perplexity, and Mistral publish IPv4-only crawler ranges, so the IPv6 AI-bots list has nothing to contain. The pipeline records this loudly — the builder logs it and the validator reports the list in the manifest's `missing_lists` — and the list will be published automatically if an upstream starts publishing IPv6 prefixes.
+- **`ai_bots_ipv6` currently contains only Common Crawl (`CCBot`).** OpenAI, Anthropic, Perplexity, and Mistral still publish IPv4-only crawler ranges; `CCBot` (`index.commoncrawl.org/ccbot.json`) publishes official IPv6 prefixes, so `ai_bots_ipv6` is populated and will automatically pick up additional IPv6 ranges as other AI providers publish them.
 
 ## IP Enrichment (ASN / Org / Country)
 

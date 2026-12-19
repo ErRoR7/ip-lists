@@ -136,9 +136,12 @@ def build_ai_bots(
         ("OpenAI_GPTBot", "https://openai.com/gptbot.json"),
         ("OpenAI_SearchBot", "https://openai.com/searchbot.json"),
         ("OpenAI_ChatGPT", "https://openai.com/chatgpt-user.json"),
+        ("OpenAI_AdsBot", "https://openai.com/adsbot.json"),
         ("Anthropic_ClaudeBot", "https://claude.com/crawling/bots.json"),
         ("PerplexityBot", "https://www.perplexity.ai/perplexitybot.json"),
+        ("Perplexity_User", "https://www.perplexity.ai/perplexity-user.json"),
         ("Mistral_AI", "https://mistral.ai/mistralai-user-ips.json"),
+        ("CommonCrawl_CCBot", "https://index.commoncrawl.org/ccbot.json"),
     ]
     print("\n=== AI BOT SOURCES ===")
     for name, url in json_sources:

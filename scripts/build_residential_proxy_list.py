@@ -35,6 +35,7 @@ from lib.iputils import (
     load_list_file,
     load_overrides,
     save_source_report,
+    subtract_intervals,
 )
 
 HOSTING_ASN_REGEX = re.compile(
@@ -52,7 +53,7 @@ HOSTING_ASN_REGEX = re.compile(
 EDL_CAP = 100_000
 
 
-def load_exclusion_index(list_dir: str) -> IntervalIndex:
+def load_exclusion_nets(list_dir: str) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = [*BOGONS, *load_overrides("never_block.txt")]
     for fname in (
         "dc_tier1_high_credibility.txt",
@@ -65,17 +66,54 @@ def load_exclusion_index(list_dir: str) -> IntervalIndex:
         "icloud_private_relay_ipv4.txt",
     ):
         nets.extend(load_list_file(os.path.join(list_dir, fname)))
-    return IntervalIndex(nets)
+    return nets
+
+
+def load_exclusion_index(list_dir: str) -> IntervalIndex:
+    return IntervalIndex(load_exclusion_nets(list_dir))
+
+
+def reapply_exclusions_file(path: str, excl_nets: list[ipaddress.IPv4Network]) -> tuple[int, int]:
+    """Re-subtract current exclusion CIDRs from an existing residential list.
+
+    Returns (removed_ips, final_entries). Writes atomically only when at least
+    one address was removed, preventing pointless churn on clean runs.
+    """
+    if not os.path.exists(path):
+        return 0, 0
+    existing = collapse_nets(load_list_file(path))
+    if not existing:
+        return 0, 0
+    cleaned = subtract_intervals(existing, excl_nets)
+    before_ips = sum(n.num_addresses for n in existing)
+    after_ips = sum(n.num_addresses for n in cleaned)
+    removed_ips = before_ips - after_ips
+    if removed_ips > 0 and cleaned:
+        atomic_write_list(path, cleaned)
+    return removed_ips, len(cleaned)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build residential proxy IPv4 lists.")
     parser.add_argument("out_dir", nargs="?", default="lists")
     parser.add_argument("--report-dir", default="")
+    parser.add_argument(
+        "--reapply-exclusions",
+        action="store_true",
+        help="Skip upstream downloads and only re-subtract current exclusions from existing lists",
+    )
     args = parser.parse_args()
 
     out_full = os.path.join(args.out_dir, "residential_proxies_ipv4.txt")
     out_top100k = os.path.join(args.out_dir, "residential_proxies_top100k_ipv4.txt")
+
+    if args.reapply_exclusions:
+        excl_nets = load_exclusion_nets(args.out_dir)
+        print("=== RESIDENTIAL PROXY EXCLUSION RE-APPLY (offline) ===")
+        for label, p in (("full", out_full), ("top100k", out_top100k)):
+            removed_ips, final_cnt = reapply_exclusions_file(p, excl_nets)
+            print(f"  {label:8}: removed {removed_ips:,} newly excluded IP(s) -> {final_cnt:,} entries")
+        return
 
     exclusions = load_exclusion_index(args.out_dir)
     statuses: list[SourceStatus] = []
