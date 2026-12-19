@@ -8,7 +8,7 @@ Sources (strictly VPNs):
   1. X4BNet/lists_vpn (output/vpn/ipv4.txt)
   2. az0/vpn_ip (ip.txt)
   3. qdm12/gluetun-servers (all 23 commercial VPN provider JSONs)
-  4. Live provider API scrapes: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN
+  4. Live provider API scrapes & DNS: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo
 
 Safety guardrails:
   - Explicit IANA bogon / RFC1918 / CGNAT / multicast / reserved strip.

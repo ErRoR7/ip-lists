@@ -6,15 +6,13 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   2. malware_threats_ipv6.txt        (Blocklist.de IPv6 + force_block)
   3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
   4. tor_exit_nodes_ipv6.txt         (SecOps IPv6 Tor exits)
-  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad + IVPN + AirVPN)
+  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
+  7b. dc_tier2_medium_questionable_top100k_ipv6.txt (100k-EDL-safe broadest subset of Tier 2 v6)
   8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS)
   9. good_bots_ipv6.txt              (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
- 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral — emitted when upstream publishes v6;
-                                      as of Dec 2026 every upstream publishes IPv4-only ranges, so this
-                                      list is normally EMPTY and its absence is reported loudly via
-                                      build_outputs_ipv6.json + manifest missing_lists)
+ 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral, Common Crawl CCBot — currently CCBot publishes v6)
  11. icloud_private_relay_ipv6.txt   (Official Apple IPv6 egress CSV)
  12. bad_bots_ipv6.txt               (StopForumSpam listed IPv6, 7-day window — parity with bad_bots_ipv4)
  13. block_strict_perimeter_ipv6.txt (Preset: Tier 3 + Malware + Tor + Bad Bots + force_block — parity
@@ -619,6 +617,17 @@ def build_tier2_v6(
         return []
 
 
+def build_top100k_v6(
+    nets: list[ipaddress.IPv6Network], cap: int = 100_000
+) -> list[ipaddress.IPv6Network]:
+    """Return an EDL-safe (<= cap entries) collapsed IPv6 subset prioritizing broadest prefixes."""
+    collapsed = collapse_nets_v6(nets)
+    if len(collapsed) <= cap:
+        return collapsed
+    ranked = sorted(collapsed, key=lambda n: (n.prefixlen, int(n.network_address)))
+    return collapse_nets_v6(ranked[:cap])
+
+
 def build_scanners_v6(
     good_bots_v6: list[ipaddress.IPv6Network],
     never_block_v6: list[ipaddress.IPv6Network],
@@ -700,6 +709,7 @@ def main() -> None:
         ("ultimate_vpn_ipv6.txt", vpn_v6),
         ("internet_scanners_ipv6.txt", scanners_v6),
         ("dc_tier2_medium_questionable_ipv6.txt", tier2_v6),
+        ("dc_tier2_medium_questionable_top100k_ipv6.txt", build_top100k_v6(tier2_v6)),
         ("dc_tier1_high_credibility_ipv6.txt", tier1_v6),
         ("good_bots_ipv6.txt", good_bots_v6),
         ("ai_bots_ipv6.txt", ai_bots_v6),

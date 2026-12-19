@@ -34,7 +34,7 @@ Two related cautions:
 - **`dc_tier1_high_credibility` is a classification feed, not a blocklist.** It catalogs high-credibility datacenter ranges — including public DNS resolver IPs (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`, …) — and exists to *build* the allowlist and to be subtracted from the other tiers. Never point a firewall block rule at it.
 - **`config/never_block.txt` IPs never appear in any block list** (the pipeline subtracts and validates this), so DNS resolution to public resolvers is safe even with every block bundle loaded.
 
-> **100k EDL cap note:** As of Dec 2026, two published lists exceed 100k entries: `residential_proxies_ipv4.txt` (~447k — use `residential_proxies_top100k_ipv4.txt` at ~100k instead) and `dc_tier2_medium_questionable_ipv6.txt` (~106k). All other IPv4 and IPv6 lists fit under 100k entries; see live counts and EDL badges on the [dashboard](https://error7.github.io/ip-lists/#catalog) or in [`lists/manifest.json`](../lists/manifest.json).
+> **100k EDL cap note:** As of Dec 2026, two full lists exceed 100k entries: `residential_proxies_ipv4.txt` (~447k — use `residential_proxies_top100k_ipv4.txt` at ~100k instead) and `dc_tier2_medium_questionable_ipv6.txt` (~106k — use `dc_tier2_medium_questionable_top100k_ipv6.txt` at ≤100k instead). All other IPv4 and IPv6 lists fit under 100k entries; see live counts and EDL badges on the [dashboard](https://error7.github.io/ip-lists/#catalog) or in [`lists/manifest.json`](../lists/manifest.json).
 
 ---
 

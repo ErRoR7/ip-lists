@@ -1122,9 +1122,10 @@ const META_INFO = {
   dc_tier3_low_reputability_ipv6:   { label: "Datacenter Tier 3 (v6)",        posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Spamhaus DROP v6)" },
   tor_exit_nodes_ipv6:              { label: "Tor Exit Nodes (v6)",           posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (SecOps IPv6 Tor exits)" },
   bad_bots_ipv6:                    { label: "Known Bad Bots (v6)",         posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (StopForumSpam IPv6, 7-day)" },
-  ai_bots_ipv6:                     { label: "AI Bots & Crawlers (v6)",     posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently — empty while upstreams publish IPv4-only ranges" },
-  ultimate_vpn_ipv6:                { label: "VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + Mullvad + IVPN + AirVPN)" },
-  dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6)" },
+  ai_bots_ipv6:                     { label: "AI Bots & Crawlers (v6)",     posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently (CCBot IPv6 live; others polled automatically)" },
+  ultimate_vpn_ipv6:                { label: "VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + 8 live IPv6 VPN feeds)" },
+  dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6, >100k)" },
+  dc_tier2_medium_questionable_top100k_ipv6:{ label: "Datacenter Tier 2 v6 (Top 100k)", posture: "warn", tag: "CHALLENGE", kind: "base", action: "EDL-safe broadest ≤100k subset of Tier 2 IPv6 (fits UniFi/EDL caps)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
   icloud_private_relay_ipv6:        { label: "Apple iCloud Private Relay (v6)",posture: "warn",tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple CSV)" },
   dc_tier1_high_credibility_ipv6:   { label: "Datacenter Tier 1 (v6)",        posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS" },
@@ -1206,6 +1207,7 @@ const LIST_SOURCE_MAP = {
     "Cloudflare_CDN_v6", "Fastly_CDN_v6", "GitHub_official_v6",
   ],
   dc_tier2_medium_questionable_ipv6: ["X4BNet_datacenter_v6"],
+  dc_tier2_medium_questionable_top100k_ipv6: ["X4BNet_datacenter_v6"],
   dc_tier3_low_reputability_ipv6: ["Spamhaus_DROP_v6"],
   ultimate_vpn_ipv6: [
     "X4BNet_vpn_v6", "Live_Mullvad_v6", "Live_IVPN_v6", "Live_AirVPN_v6",
@@ -1364,7 +1366,7 @@ const LIST_DESCRIPTIONS = {
   dc_tier3_low_reputability: "High-risk / bulletproof hosting and hijacked or non-responsive netblocks sourced from Spamhaus DROP v4, SANS DShield Top 20, and Emerging Threats Firewall Block IPs. Safe to block on sight.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
   bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
-  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
+  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs/DNS (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
@@ -1378,15 +1380,16 @@ const LIST_DESCRIPTIONS = {
   block_strict_perimeter_ipv6: "IPv6 Strict Perimeter: High-Confidence Block plus IPv6 Bad Bots (StopForumSpam). The IPv6 counterpart of block_strict_perimeter_ipv4 — best for public-facing dual-stack apps and login portals.",
   bad_bots_ipv6: "Known IPv6 forum spammers and abusive bots from StopForumSpam's 7-day listed IPv6 set (the IPv6 counterpart of the FireHOL StopForumSpam_7d source used for IPv4). Strictly cleaned of Tier 1 CDNs, Good Bots, AI crawlers, and malware-list ranges.",
   ai_bots_ipv6: "Official IPv6 crawler ranges for AI bots. Common Crawl (CCBot) currently publishes official IPv6 prefixes; OpenAI, Anthropic, Perplexity, and Mistral still publish IPv4-only ranges and are polled every refresh so any newly published IPv6 prefixes are picked up automatically.",
-  block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet, Mullvad, IVPN, AirVPN).",
+  block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet plus live Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds).",
   block_perimeter_plus_scanners_ipv6: "IPv6 High-Confidence Block plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
   challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",
   allow_trusted_all_ipv6: "Unified IPv6 Green allowlist combining Tier 1 Cloud/CDNs v6 and Good Bots v6. Do not load into a deny rule.",
   malware_threats_ipv6: "Active IPv6 attackers and brute-force sources from Blocklist.de IPv6, cleaned of bogons, CDNs, and Good Bots.",
   dc_tier3_low_reputability_ipv6: "High-risk IPv6 netblocks published in Spamhaus DROP v6. Safe to block on sight.",
   tor_exit_nodes_ipv6: "Active IPv6 Tor exit nodes from SecOps-Institute.",
-  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, and AirVPN APIs.",
+  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds.",
   dc_tier2_medium_questionable_ipv6: "IPv6 VPS and unmanaged hosting ranges from X4BNet Datacenter v6, cleaned for 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
+  dc_tier2_medium_questionable_top100k_ipv6: "EDL-safe (≤100,000 entries) broadest-prefix subset of dc_tier2_medium_questionable_ipv6 for firewalls with a 100k entry cap (e.g. UniFi / PAN-OS).",
   internet_scanners_ipv6: "Known IPv6 internet-wide scanners from OpenFilters IPv6.",
   icloud_private_relay_ipv6: "Official Apple iCloud Private Relay IPv6 egress ranges from Apple's published CSV.",
   dc_tier1_high_credibility_ipv6: "Official IPv6 ranges of Tier 1 cloud providers, CDNs, GitHub, Apple, and Core DNS.",
@@ -3888,16 +3891,32 @@ function fmtShortLocalAxisTime(utcStr) {
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function showHistoryModal(listKey) {
+let HISTORY_DATA_CACHE = null;
+async function loadHistoryData() {
+  if (HISTORY_DATA_CACHE) return HISTORY_DATA_CACHE;
+  try {
+    const resp = await fetch("./lists/history.json", { cache: "no-cache" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    HISTORY_DATA_CACHE = await resp.json();
+  } catch {
+    HISTORY_DATA_CACHE = { lists: {}, ipv6_lists: {} };
+  }
+  return HISTORY_DATA_CACHE;
+}
+
+async function showHistoryModal(listKey) {
   const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
   if (!meta) return;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn" };
   const isV4 = Boolean((MANIFEST?.lists || {})[listKey]);
+  const histDoc = await loadHistoryData();
+  const extRuns = (isV4 ? histDoc?.lists : histDoc?.ipv6_lists)?.[listKey];
 
-  // Prefer structured history_runs (run_utc, entries, unique_ipv4); fall back to legacy history ints.
+  // Prefer lists/history.json, fall back to embedded meta.history_runs or legacy history ints.
   let runs = [];
-  if (Array.isArray(meta.history_runs) && meta.history_runs.length > 0) {
-    runs = meta.history_runs
+  const rawRuns = Array.isArray(extRuns) && extRuns.length > 0 ? extRuns : meta.history_runs;
+  if (Array.isArray(rawRuns) && rawRuns.length > 0) {
+    runs = rawRuns
       .filter(r => r && typeof r.entries === "number")
       .map(r => ({
         run_utc: String(r.run_utc || ""),
@@ -4564,14 +4583,22 @@ function showDcTierModal(tierKey, focusProvider = "") {
 }
 
 function renderVpnProbeRows(provsMap, listName) {
+  const ROTATING_DNS_PROVIDERS = new Set(["Hide.me"]);
   return Object.entries(provsMap).map(([prov, st]) => {
     const isDead = (st.resolved || 0) === 0;
     const pct = st.recall_pct ?? 0;
+    const isRotating = ROTATING_DNS_PROVIDERS.has(prov);
+    const tip = isRotating
+      ? `${prov} uses TTL=0 round-robin DNS; low single-probe recall is expected. Click to view probed hostnames & resolved IPs.`
+      : `Click to view probed hostnames & resolved IPs for ${prov}`;
+    const provHtml = isRotating
+      ? `<span>${escHtml(prov)} <span class="muted-xs" title="TTL=0 round-robin DNS pool">↻</span></span>`
+      : `<span>${escHtml(prov)}</span>`;
     const rightHtml = isDead
       ? `<span class="tag tag-warn vpn-metric" style="justify-self:end;">DEAD (0/0)</span>`
       : `<span class="mono muted vpn-metric">${st.hits}/${st.resolved} (${pct}%)</span>`;
-    return `<div class="vpn-row clickable" data-action="vpn-provider" data-list="${escHtml(listName)}" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="Click to view probed hostnames &amp; resolved IPs for ${escHtml(prov)}">
-      <span>${escHtml(prov)}</span>
+    return `<div class="vpn-row clickable" data-action="vpn-provider" data-list="${escHtml(listName)}" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="${escHtml(tip)}">
+      ${provHtml}
       <div class="bar-track"><div class="bar-val ${isDead || pct < 80 ? "mid" : ""}" style="width:${isDead ? 0 : pct}%"></div></div>
       ${rightHtml}
     </div>`;

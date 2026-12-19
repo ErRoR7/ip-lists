@@ -282,6 +282,7 @@ LIST_POLICIES_V6: dict[str, dict] = {
     "challenge_tag_all_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
     "dc_tier1_high_credibility_ipv6": {"min_entries": 500, "min_prefixlen": 24, "max_drop_ratio": 0.40, "max_spike_ratio": 2.5},
     "dc_tier2_medium_questionable_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
+    "dc_tier2_medium_questionable_top100k_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
     "dc_tier3_low_reputability_ipv6": {"min_entries": 10, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
     "good_bots_ipv6": {"min_entries": 50, "min_prefixlen": 48, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
     "ai_bots_ipv6": {"min_entries": 1, "min_prefixlen": 48, "max_drop_ratio": 0.60, "max_spike_ratio": 4.0},
@@ -1496,14 +1497,28 @@ def main() -> None:
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     prev_global_utc = prev_manifest.get("updated_utc")
 
+    history_path = os.path.join(args.target, "history.json")
+    prev_history_doc: dict = {}
+    if os.path.exists(history_path):
+        try:
+            with open(history_path, encoding="utf-8") as hf:
+                prev_history_doc = json.load(hf)
+        except Exception:
+            prev_history_doc = {}
+    history_doc: dict = {"schema_version": 1, "lists": {}, "ipv6_lists": {}}
+
     for section_key, cur_map in (("lists", manifest_lists), ("ipv6_lists", manifest_v6)):
         prev_map = prev_manifest.get(section_key, {})
+        prev_hist_map = prev_history_doc.get(section_key, {})
         for name, meta in cur_map.items():
             prev_meta = prev_map.get(name, {})
             cur_entries = meta.get("entries", 0)
             meta["history"] = _next_history(prev_meta, cur_entries, promote=bool(args.promote))
-            meta["history_runs"] = _next_history_runs(
-                prev_meta,
+            seed_prev = dict(prev_meta)
+            if name in prev_hist_map:
+                seed_prev["history_runs"] = prev_hist_map[name]
+            history_doc[section_key][name] = _next_history_runs(
+                seed_prev,
                 cur_entries,
                 now_str,
                 unique_ipv4=meta.get("unique_ipv4") if section_key == "lists" else None,
@@ -1610,8 +1625,8 @@ def main() -> None:
     empty_output_reasons = {
         "ai_bots_ipv6": (
             "builder ran but produced 0 entries — OpenAI, Anthropic, Perplexity, "
-            "and Mistral publish IPv4-only crawler ranges, so no usable IPv6 "
-            "ranges exist (see README 'Coverage notes')"
+            "and Mistral publish IPv4-only ranges, and Common Crawl (CCBot) returned "
+            "no usable IPv6 prefixes in this run (see README 'Coverage notes')"
         ),
     }
     generic_missing_reason = "expected list was not produced by the pipeline"
@@ -1677,7 +1692,9 @@ def main() -> None:
     os.makedirs(args.target, exist_ok=True)
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
-    print(f"\nWrote {manifest_path}")
+    with open(history_path, "w", encoding="utf-8") as hf:
+        json.dump(history_doc, hf, indent=2)
+    print(f"\nWrote {manifest_path} and {history_path}")
     enriched_count = sum(
         1
         for section in (manifest_lists, manifest_v6)

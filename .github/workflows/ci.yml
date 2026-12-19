@@ -10,6 +10,8 @@ on:
       - "tests/**"
       - "lists/**"
       - "index.html"
+      - "docs/**"
+      - "*.md"
       - ".github/workflows/**"
 
 permissions:
@@ -35,6 +37,26 @@ jobs:
         run: |
           ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
 
+      - name: Check Markdown for unescaped Jekyll/Liquid {{ syntax
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          bad = []
+          for path in sorted(glob.glob("*.md") + glob.glob("docs/*.md")):
+              text = open(path, encoding="utf-8").read()
+              # Strip {% raw %}...{% endraw %} blocks before scanning
+              cleaned = re.sub(r"\{%\s*raw\s*%\}.*?\{%\s*endraw\s*%\}", "", text, flags=re.S)
+              for m in re.finditer(r"\{\{", cleaned):
+                  ln = cleaned.count("\n", 0, m.start()) + 1
+                  bad.append(f"{path}:{ln}")
+          if bad:
+              print("Unescaped Liquid {{ syntax found (breaks GitHub Pages Jekyll build):", file=sys.stderr)
+              for b in bad:
+                  print(f"  - {b}", file=sys.stderr)
+              sys.exit(1)
+          print("OK: no unescaped Liquid {{ tags in Markdown files")
+          PY
+
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
@@ -43,3 +65,54 @@ jobs:
 
       - name: Run dashboard JS and source-map checks
         run: node tests/check_dashboard.js
+
+  playwright-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright & Chromium
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install chromium --with-deps
+
+      - name: Smoke-test dashboard (zero JS errors, zero mobile overflow)
+        run: |
+          python3 - <<'PY'
+          import http.server, socketserver, threading
+          from playwright.sync_api import sync_playwright
+
+          class Quiet(http.server.SimpleHTTPRequestHandler):
+              def log_message(self, *a): pass
+
+          httpd = socketserver.TCPServer(("127.0.0.1", 0), Quiet)
+          port = httpd.server_address[1]
+          threading.Thread(target=httpd.serve_forever, daemon=True).start()
+          errors = []
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              ctx = b.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
+              page = ctx.new_page()
+              page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+              page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+              page.route("https://**", lambda r: r.abort())
+              page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle")
+              page.wait_for_selector("#scorecard-tbody tr")
+              page.wait_for_selector("#catalog-container tr.click-row")
+              for w in (1280, 375):
+                  page.set_viewport_size({"width": w, "height": 900})
+                  page.wait_for_timeout(80)
+                  ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                  assert ov <= 1, f"Horizontal overflow {ov}px at {w}px"
+              b.close()
+          httpd.shutdown()
+          assert not errors, f"Browser errors: {errors}"
+          print("OK: Playwright smoke test passed (0 errors, 0 overflow)")
+          PY

@@ -671,6 +671,27 @@ class TestNewCoverageAndAudits(unittest.TestCase):
         self.assertEqual(len(capped), 14)
         self.assertEqual(capped[-1]["run_utc"], "t14")
 
+    def test_build_top100k_v6_keeps_broadest_prefixes(self) -> None:
+        from build_ipv6_lists import build_top100k_v6
+
+        nets = [
+            ipaddress.IPv6Network("2a00:1450:1::/64"),
+            ipaddress.IPv6Network("2a00:1450:2::/64"),
+            ipaddress.IPv6Network("2a00:1451::/32"),
+            ipaddress.IPv6Network("2a00:1452::/48"),
+        ]
+        # Cap at 2 should retain /32 and /48 (broadest prefixes)
+        out = build_top100k_v6(nets, cap=2)
+        self.assertEqual(
+            out,
+            [
+                ipaddress.IPv6Network("2a00:1451::/32"),
+                ipaddress.IPv6Network("2a00:1452::/48"),
+            ],
+        )
+        # Larger cap returns all collapsed
+        self.assertEqual(len(build_top100k_v6(nets, cap=10)), 4)
+
 
 if __name__ == "__main__":
     unittest.main()
