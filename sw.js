@@ -1,10 +1,10 @@
 // sw.js — Offline-friendly Service Worker for ErRoR7/ip-lists dashboard
 // Strategy:
-//   - Network-first for lists/ and manifest.json so data stays fresh when online
-//     and falls back cleanly to cache when offline.
-//   - Stale-while-revalidate for the app shell (./, index.html, icons, manifest).
-const CACHE_NAME = "ip-lists-shell-v1";
-const DATA_CACHE = "ip-lists-data-v1";
+//   - Network-first for HTML documents, lists/, and manifest.json so index.html
+//     stays in sync with manifest data when online and falls back to cache offline.
+//   - Stale-while-revalidate for static shell assets (icons, webmanifest).
+const CACHE_NAME = "ip-lists-shell-v2";
+const DATA_CACHE = "ip-lists-data-v2";
 
 const SHELL_ASSETS = [
   "./",
@@ -40,13 +40,15 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   const isData = url.pathname.includes("/lists/") || url.pathname.endsWith("manifest.json");
-  if (isData) {
+  const isHtml = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
+  if (isData || isHtml) {
+    const cacheName = isData ? DATA_CACHE : CACHE_NAME;
     event.respondWith(
       fetch(req)
         .then(resp => {
           if (resp.ok) {
             const copy = resp.clone();
-            caches.open(DATA_CACHE).then(c => c.put(req, copy)).catch(() => {});
+            caches.open(cacheName).then(c => c.put(req, copy)).catch(() => {});
           }
           return resp;
         })

@@ -1125,7 +1125,7 @@ const META_INFO = {
   ai_bots_ipv6:                     { label: "AI Bots & Crawlers (v6)",     posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently (CCBot IPv6 live; others polled automatically)" },
   ultimate_vpn_ipv6:                { label: "VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + 8 live IPv6 VPN feeds)" },
   dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6, >100k)" },
-  dc_tier2_medium_questionable_top100k_ipv6:{ label: "Datacenter Tier 2 v6 (Top 100k)", posture: "warn", tag: "CHALLENGE", kind: "base", action: "EDL-safe broadest ≤100k subset of Tier 2 IPv6 (fits UniFi/EDL caps)" },
+  dc_tier2_medium_questionable_top100k_ipv6:{ label: "Datacenter Tier 2 (v6, Top 100k)", posture: "warn", tag: "CHALLENGE", kind: "base", action: "EDL-safe broadest ≤100k subset of Tier 2 IPv6 (fits UniFi/EDL caps)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
   icloud_private_relay_ipv6:        { label: "Apple iCloud Private Relay (v6)",posture: "warn",tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple CSV)" },
   dc_tier1_high_credibility_ipv6:   { label: "Datacenter Tier 1 (v6)",        posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS" },
@@ -6891,7 +6891,7 @@ async function loadDiffCommitHistory() {
 initDashboard();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   });
 }
 </script>
