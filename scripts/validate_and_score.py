@@ -369,6 +369,30 @@ def _next_history(prev_meta: dict, cur_entries: int, *, promote: bool) -> list[i
     return hist[-14:]
 
 
+def _next_history_runs(
+    prev_meta: dict,
+    cur_entries: int,
+    run_utc: str,
+    *,
+    unique_ipv4: int | None = None,
+    promote: bool,
+) -> list[dict]:
+    """Rolling per-list structured run history (up to the last 14 runs),
+    recording run_utc, entries, and (for IPv4) unique_ipv4."""
+    runs = [dict(r) for r in prev_meta.get("history_runs", []) if isinstance(r, dict)]
+    if not runs and isinstance(prev_meta.get("entries"), int) and prev_meta.get("updated_utc"):
+        seed: dict = {"run_utc": prev_meta["updated_utc"], "entries": prev_meta["entries"]}
+        if isinstance(prev_meta.get("unique_ipv4"), int):
+            seed["unique_ipv4"] = prev_meta["unique_ipv4"]
+        runs = [seed]
+    if promote:
+        point: dict = {"run_utc": run_utc, "entries": cur_entries}
+        if unique_ipv4 is not None:
+            point["unique_ipv4"] = int(unique_ipv4)
+        runs.append(point)
+    return runs[-14:]
+
+
 def _counted(n: int, singular: str) -> str:
     """'1 list' / '35 lists' — generated copy knows the count, so pluralize."""
     return f"{n} {singular}" if n == 1 else f"{n} {singular}s"
@@ -1478,6 +1502,13 @@ def main() -> None:
             prev_meta = prev_map.get(name, {})
             cur_entries = meta.get("entries", 0)
             meta["history"] = _next_history(prev_meta, cur_entries, promote=bool(args.promote))
+            meta["history_runs"] = _next_history_runs(
+                prev_meta,
+                cur_entries,
+                now_str,
+                unique_ipv4=meta.get("unique_ipv4") if section_key == "lists" else None,
+                promote=bool(args.promote),
+            )
             # Per-list freshness: when this list's content last changed.
             meta["updated_utc"] = resolve_updated_utc(prev_meta, prev_global_utc, meta.get("sha256", ""), now_str)
             meta["status"] = "ok"

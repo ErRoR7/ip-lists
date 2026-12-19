@@ -49,6 +49,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `breaker_reason` | string | Present when a breaker tripped: why the new file was rejected. |
 | `delta_entries` | int | Net entry-count change vs the previous run (`entries` now − `entries` before). |
 | `history` | array | Entry counts for up to the last 14 runs, oldest first. |
+| `history_runs` | array | Structured run history for up to the last 14 promote runs, oldest first: `{run_utc, entries, unique_ipv4}` (`unique_ipv4` present on IPv4 lists only). |
 | `updated_utc` | string | **When this list's content last changed** — the `updated_utc` of the run in which its `sha256` last differed from the previous manifest. Carried forward unchanged across runs where the content did not change, so it is a true per-list freshness signal (unlike the global `updated_utc`, which advances on every refresh). |
 | `added_entries` | int | Entries present after the last refresh that were not in the previous file. |
 | `removed_entries` | int | Entries in the previous file that are gone after the last refresh. `added_entries − removed_entries = delta_entries` for promoted lists; both are `0` when a circuit breaker kept the previous file. |

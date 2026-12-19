@@ -644,6 +644,33 @@ class TestNewCoverageAndAudits(unittest.TestCase):
             self.assertEqual(removed2, 0)
             self.assertEqual(remaining2, 1)
 
+    def test_next_history_runs_records_ts_and_ipv4_and_caps_at_14(self) -> None:
+        from validate_and_score import _next_history_runs
+
+        prev = {
+            "entries": 100,
+            "unique_ipv4": 1000,
+            "updated_utc": "2026-12-18 12:00 UTC",
+        }
+        # Validation-only run seeds once and does not duplicate
+        seeded = _next_history_runs(prev, 100, "2026-12-18 18:00 UTC", unique_ipv4=1000, promote=False)
+        self.assertEqual(seeded, [{"run_utc": "2026-12-18 12:00 UTC", "entries": 100, "unique_ipv4": 1000}])
+
+        # Promote run appends timestamp + entries + unique_ipv4
+        after = _next_history_runs({"history_runs": seeded}, 105, "2026-12-18 18:00 UTC", unique_ipv4=1200, promote=True)
+        self.assertEqual(len(after), 2)
+        self.assertEqual(after[-1], {"run_utc": "2026-12-18 18:00 UTC", "entries": 105, "unique_ipv4": 1200})
+
+        # IPv6 run omits unique_ipv4
+        v6_runs = _next_history_runs({}, 50, "2026-12-18 18:00 UTC", unique_ipv4=None, promote=True)
+        self.assertEqual(v6_runs, [{"run_utc": "2026-12-18 18:00 UTC", "entries": 50}])
+
+        # Capped at 14
+        full = {"history_runs": [{"run_utc": f"t{i}", "entries": i, "unique_ipv4": i * 10} for i in range(14)]}
+        capped = _next_history_runs(full, 99, "t14", unique_ipv4=990, promote=True)
+        self.assertEqual(len(capped), 14)
+        self.assertEqual(capped[-1]["run_utc"], "t14")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -480,6 +480,23 @@
       padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px;
       background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad-border);
     }
+    .hist-readout {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+      padding: 8px 12px; margin-bottom: 10px;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg); font-size: 12px; min-height: 38px;
+    }
+    .hist-chart-card {
+      border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
+      padding: 8px 10px 6px; margin-bottom: 10px;
+    }
+    .hist-chart-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px;
+      margin-bottom: 4px; font-size: 11.5px;
+    }
+    .hist-svg { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
+    .hist-svg:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+    .hist-row.hist-active td { background: var(--surface-2); }
 
     pre {
       background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
@@ -3862,69 +3879,229 @@ function diffListFromModal(listKey) {
   document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
 }
 
+function fmtShortLocalAxisTime(utcStr) {
+  const s = String(utcStr || "").trim();
+  const iso = s.replace(" UTC", "Z").replace(" ", "T");
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return s.replace(" UTC", "");
+  const pad = n => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function showHistoryModal(listKey) {
   const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
   if (!meta) return;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn" };
-  const hist = Array.isArray(meta.history) ? meta.history.map(Number) : [];
-  if (!hist.length) return;
-  const min = Math.min(...hist);
-  const max = Math.max(...hist);
-  const avg = Math.round(hist.reduce((a, b) => a + b, 0) / hist.length);
-  const span = max - min;
-  const W = 680, H = 200, PL = 64, PR = 20, PT = 18, PB = 30;
-  const plotW = W - PL - PR;
-  const plotH = H - PT - PB;
-  const xFor = i => hist.length === 1 ? PL + plotW / 2 : PL + (i / (hist.length - 1)) * plotW;
-  const yFor = v => span === 0 ? PT + plotH / 2 : PT + plotH - ((v - min) / span) * plotH;
-  const linePts = hist.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(" ");
-  const areaPts = `${xFor(0).toFixed(1)},${(PT + plotH).toFixed(1)} ${linePts} ${xFor(hist.length - 1).toFixed(1)},${(PT + plotH).toFixed(1)}`;
-  const circles = hist.map((v, i) => `<circle cx="${xFor(i).toFixed(1)}" cy="${yFor(v).toFixed(1)}" r="3.5" fill="var(--link)"><title>Run #${i + 1}: ${v.toLocaleString()} CIDRs</title></circle>`).join("");
-  const svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;border:1px solid var(--border);border-radius:6px;background:var(--bg);" role="img" aria-label="14-run entry count trend chart">
-    <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-    <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-    <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
-    <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="var(--mono)">${max.toLocaleString()}</text>
-    <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="var(--mono)">${min.toLocaleString()}</text>
-    <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="11">Oldest (${hist.length} runs)</text>
-    <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="11">Latest</text>
-    <polygon points="${areaPts}" fill="var(--link)" opacity="0.12"/>
-    <polyline points="${linePts}" fill="none" stroke="var(--link)" stroke-width="2"/>
-    ${circles}
-  </svg>`;
-  const rowsHtml = hist.map((v, i) => {
-    const prev = i > 0 ? hist[i - 1] : null;
-    const diff = prev === null ? null : v - prev;
-    const diffCls = diff === null ? "muted" : diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-flat";
-    const diffStr = diff === null ? "baseline" : (diff === 0 ? "0" : `${diff > 0 ? "+" : ""}${diff.toLocaleString()}`);
-    return `<tr>
-      <td class="mono muted">${i === hist.length - 1 ? "Latest" : `Run #${i + 1}`}</td>
-      <td class="mono">${v.toLocaleString()}</td>
-      <td class="mono ${diffCls}">${diffStr}</td>
+  const isV4 = Boolean((MANIFEST?.lists || {})[listKey]);
+
+  // Prefer structured history_runs (run_utc, entries, unique_ipv4); fall back to legacy history ints.
+  let runs = [];
+  if (Array.isArray(meta.history_runs) && meta.history_runs.length > 0) {
+    runs = meta.history_runs
+      .filter(r => r && typeof r.entries === "number")
+      .map(r => ({
+        run_utc: String(r.run_utc || ""),
+        entries: Number(r.entries),
+        unique_ipv4: typeof r.unique_ipv4 === "number" ? Number(r.unique_ipv4) : null,
+      }));
+  } else if (Array.isArray(meta.history) && meta.history.length > 0) {
+    runs = meta.history.map((v, i) => ({
+      run_utc: i === meta.history.length - 1 ? String(meta.updated_utc || "") : "",
+      entries: Number(v),
+      unique_ipv4: i === meta.history.length - 1 && isV4 && typeof meta.unique_ipv4 === "number" ? Number(meta.unique_ipv4) : null,
+    }));
+  }
+  if (!runs.length) return;
+
+  const hasIpSeries = isV4 && runs.some(r => typeof r.unique_ipv4 === "number");
+  const fmtDeltaHtml = diff => {
+    if (diff === null || diff === undefined) return `<span class="muted">baseline</span>`;
+    const cls = diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-flat";
+    const str = diff === 0 ? "0" : `${diff > 0 ? "+" : ""}${diff.toLocaleString()}`;
+    return `<span class="${cls}">${str}</span>`;
+  };
+
+  function buildChartCard(chartId, title, colorVar, values, unitLabel) {
+    const valid = values.filter(v => typeof v === "number");
+    if (!valid.length) return "";
+    const min = Math.min(...valid);
+    const max = Math.max(...valid);
+    const avg = Math.round(valid.reduce((a, b) => a + b, 0) / valid.length);
+    const cur = valid[valid.length - 1];
+    const span = max - min;
+    const W = 720, H = 136, PL = 94, PR = 20, PT = 14, PB = 26;
+    const plotW = W - PL - PR;
+    const plotH = H - PT - PB;
+    const xFor = i => runs.length === 1 ? PL + plotW / 2 : PL + (i / (runs.length - 1)) * plotW;
+    const yFor = v => span === 0 ? PT + plotH / 2 : PT + plotH - ((v - min) / span) * plotH;
+
+    const definedPts = [];
+    values.forEach((v, i) => {
+      if (typeof v === "number") definedPts.push({ i, x: xFor(i), y: yFor(v), v });
+    });
+    const linePts = definedPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const areaPts = definedPts.length >= 2
+      ? `${definedPts[0].x.toFixed(1)},${(PT + plotH).toFixed(1)} ${linePts} ${definedPts[definedPts.length - 1].x.toFixed(1)},${(PT + plotH).toFixed(1)}`
+      : "";
+    const midY = (PT + plotH / 2).toFixed(1);
+    const midVal = Math.round((max + min) / 2);
+
+    const firstLbl = runs[0].run_utc ? fmtShortLocalAxisTime(runs[0].run_utc) : "Oldest";
+    const midIdx = Math.floor((runs.length - 1) / 2);
+    const midLbl = runs.length >= 3 && runs[midIdx].run_utc ? fmtShortLocalAxisTime(runs[midIdx].run_utc) : "";
+    const lastLbl = runs[runs.length - 1].run_utc ? fmtShortLocalAxisTime(runs[runs.length - 1].run_utc) : "Latest";
+
+    const dots = definedPts.map(p => {
+      const ts = runs[p.i].run_utc ? fmtUtcAndLocal(runs[p.i].run_utc) : `Run #${p.i + 1}`;
+      return `<circle class="hist-dot" data-idx="${p.i}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="${colorVar}" stroke="var(--bg)" stroke-width="1.2"><title>${escHtml(ts)}: ${p.v.toLocaleString()} ${escHtml(unitLabel)}</title></circle>`;
+    }).join("");
+
+    const hits = runs.map((r, i) => {
+      const left = i === 0 ? PL : (xFor(i - 1) + xFor(i)) / 2;
+      const right = i === runs.length - 1 ? W - PR : (xFor(i) + xFor(i + 1)) / 2;
+      return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(4, right - left).toFixed(1)}" height="${plotH}" fill="transparent"/>`;
+    }).join("");
+
+    return `<div class="hist-chart-card">
+      <div class="hist-chart-head">
+        <b>${escHtml(title)}</b>
+        <span class="mono muted-xs">Now <b>${cur.toLocaleString()}</b> · Min ${min.toLocaleString()} · Avg ${avg.toLocaleString()} · Max ${max.toLocaleString()} · Spread ${span.toLocaleString()}</span>
+      </div>
+      <svg id="${chartId}" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${escHtml(title)} trend chart across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
+        <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+        <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+        <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+        <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
+        <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${max.toLocaleString()}</text>
+        ${span > 0 ? `<text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${midVal.toLocaleString()}</text>` : ""}
+        <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${min.toLocaleString()}</text>
+        <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
+        ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
+        <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
+        ${areaPts ? `<polygon points="${areaPts}" fill="${colorVar}" opacity="0.12"/>` : ""}
+        ${linePts ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2"/>` : ""}
+        <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="${colorVar}" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
+        <circle class="hist-active-dot" cx="0" cy="0" r="5.5" fill="${colorVar}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+        ${dots}
+        ${hits}
+      </svg>
+    </div>`;
+  }
+
+  const entryChart = buildChartCard("hist-svg-entries", "CIDRs (Collapsed Entries)", "var(--link)", runs.map(r => r.entries), "CIDRs");
+  const ipChart = hasIpSeries
+    ? buildChartCard("hist-svg-ips", "Total IPv4 Addresses", "var(--warn)", runs.map(r => r.unique_ipv4), "IPv4 addresses")
+    : "";
+  const v6Note = !isV4
+    ? `<div class="muted-xs" style="margin-bottom:8px;">Note: IPv6 lists chart CIDRs only because integer address counts (e.g. a single /48 = 1.2×10²⁴ addresses) are not meaningful to plot linearly.</div>`
+    : "";
+
+  const rowsHtml = runs.map((r, i) => {
+    const prev = i > 0 ? runs[i - 1] : null;
+    const eDiff = prev ? r.entries - prev.entries : null;
+    const ipDiff = (prev && typeof r.unique_ipv4 === "number" && typeof prev.unique_ipv4 === "number")
+      ? r.unique_ipv4 - prev.unique_ipv4
+      : null;
+    const timeLabel = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${i + 1}`;
+    const latestTag = i === runs.length - 1 ? ` <span class="tag tag-neutral" style="font-size:9.5px;padding:1px 5px;margin-left:4px;">LATEST</span>` : "";
+    return `<tr class="hist-row" data-idx="${i}">
+      <td class="mono wrap-sub" style="font-size:11.5px;">${escHtml(timeLabel)}${latestTag}</td>
+      <td class="mono">${r.entries.toLocaleString()}</td>
+      <td class="mono">${fmtDeltaHtml(eDiff)}</td>
+      ${hasIpSeries ? `<td class="mono">${typeof r.unique_ipv4 === "number" ? r.unique_ipv4.toLocaleString() : "—"}</td><td class="mono">${typeof r.unique_ipv4 === "number" ? fmtDeltaHtml(ipDiff) : `<span class="muted">—</span>`}</td>` : ""}
     </tr>`;
   }).reverse().join("");
-  const body = `<div class="modal-explain">
-    <div style="display:flex;flex-wrap:wrap;gap:14px;" class="mono">
-      <span>Current: <b>${hist[hist.length - 1].toLocaleString()}</b></span>
-      <span>Min: <b>${min.toLocaleString()}</b></span>
-      <span>Avg: <b>${avg.toLocaleString()}</b></span>
-      <span>Max: <b>${max.toLocaleString()}</b></span>
-      <span>Spread: <b>${span.toLocaleString()}</b></span>
-    </div>
-  </div>
-  ${svg}
-  <div class="table-wrap" style="margin-top:12px;border:1px solid var(--border);border-radius:6px;max-height:260px;overflow-y:auto;">
+
+  const body = `<div id="hist-readout" class="hist-readout mono" aria-live="polite"></div>
+  ${entryChart}
+  ${ipChart}
+  ${v6Note}
+  <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:260px;overflow-y:auto;">
     <table>
-      <thead><tr><th>Refresh</th><th>CIDRs</th><th>Run-over-Run Δ</th></tr></thead>
+      <thead><tr><th>Run Time (UTC / Local)</th><th>CIDRs</th><th>CIDRs Δ</th>${hasIpSeries ? `<th>Total IPv4 IPs</th><th>IPs Δ</th>` : ""}</tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>
   </div>`;
+
   openDetailModal(
-    `${info.label} — Entry History`,
-    `${hist.length}-run rolling trend (${meta.file})`,
+    `${info.label} — Run History`,
+    `${runs.length}-run rolling trend (${meta.file}) · Hover chart or use arrow keys`,
     postureTag(listKey),
     body
   );
+
+  // Wire synchronized hover + keyboard focus indicator across charts and table rows.
+  let activeIdx = runs.length - 1;
+  const readout = document.getElementById("hist-readout");
+  const svgEls = ["hist-svg-entries", "hist-svg-ips"]
+    .map(id => document.getElementById(id))
+    .filter(Boolean);
+  const rowEls = [...document.querySelectorAll("#sources-modal-body .hist-row")];
+
+  function updateActive(idx) {
+    const clamped = Math.max(0, Math.min(runs.length - 1, idx));
+    activeIdx = clamped;
+    const r = runs[clamped];
+    const prev = clamped > 0 ? runs[clamped - 1] : null;
+    const eDiff = prev ? r.entries - prev.entries : null;
+    const ipDiff = (prev && typeof r.unique_ipv4 === "number" && typeof prev.unique_ipv4 === "number")
+      ? r.unique_ipv4 - prev.unique_ipv4
+      : null;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${clamped + 1}`;
+    const latestMark = clamped === runs.length - 1 ? " (latest)" : "";
+
+    if (readout) {
+      readout.innerHTML =
+        `<span><b>${escHtml(ts)}</b><span class="muted">${latestMark}</span></span>` +
+        `<span style="display:flex;flex-wrap:wrap;gap:14px;">` +
+        `<span>CIDRs: <b>${r.entries.toLocaleString()}</b> (${fmtDeltaHtml(eDiff)})</span>` +
+        (hasIpSeries
+          ? `<span>Total IPs: <b>${typeof r.unique_ipv4 === "number" ? r.unique_ipv4.toLocaleString() : "—"}</b>${typeof r.unique_ipv4 === "number" ? ` (${fmtDeltaHtml(ipDiff)})` : ""}</span>`
+          : "") +
+        `</span>`;
+    }
+
+    for (const svg of svgEls) {
+      const dot = svg.querySelector(`.hist-dot[data-idx="${clamped}"]`);
+      const ch = svg.querySelector(".hist-crosshair");
+      const ad = svg.querySelector(".hist-active-dot");
+      if (dot && ch && ad) {
+        const cx = dot.getAttribute("cx");
+        const cy = dot.getAttribute("cy");
+        ch.setAttribute("x1", cx);
+        ch.setAttribute("x2", cx);
+        ch.setAttribute("opacity", "0.75");
+        ad.setAttribute("cx", cx);
+        ad.setAttribute("cy", cy);
+        ad.setAttribute("opacity", "1");
+      } else if (ch && ad) {
+        ch.setAttribute("opacity", "0");
+        ad.setAttribute("opacity", "0");
+      }
+    }
+
+    for (const tr of rowEls) {
+      tr.classList.toggle("hist-active", Number(tr.getAttribute("data-idx")) === clamped);
+    }
+  }
+
+  for (const svg of svgEls) {
+    svg.querySelectorAll(".hist-hit").forEach(rect => {
+      const idx = Number(rect.getAttribute("data-idx"));
+      rect.addEventListener("mouseenter", () => updateActive(idx));
+      rect.addEventListener("click", () => updateActive(idx));
+    });
+    svg.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft") { e.preventDefault(); updateActive(activeIdx - 1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); updateActive(activeIdx + 1); }
+    });
+  }
+  for (const tr of rowEls) {
+    const idx = Number(tr.getAttribute("data-idx"));
+    tr.addEventListener("mouseenter", () => updateActive(idx));
+  }
+
+  updateActive(runs.length - 1);
 }
 
 function renderEnrichSearchResults(query) {
