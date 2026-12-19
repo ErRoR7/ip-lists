@@ -2,6 +2,9 @@ __pycache__/
 *.py[cod]
 .DS_Store
 
+# Enrichment dataset cache (DB-IP Lite CSVs, ~60 MB — downloaded, never committed)
+.dbip-cache/
+
 # Secrets — never commit credentials or key material
 .env
 .env.*

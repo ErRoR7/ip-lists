@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""
+scripts/lib/dbip.py
+DB-IP Lite range tables (ASN/org + registered country) for IP enrichment:
+pinned download with checksum verification, plus the bisect range join and
+per-list aggregate computation used by scripts/build_enrichment.py.
+
+Data: DB-IP Lite (free), republished as CSV by sapics/ip-location-db under
+CC BY 4.0 (attribution in ATTRIBUTIONS.md). The upstream project publishes
+only rolling 'latest' / 'checksum' release tags, so the pin lives in
+config/dbip_lite.json as a SHA-256 set: every download is verified against
+the publisher's checksum release, and a file that no longer matches the
+recorded pin is a dataset roll-forward — reported loudly, never silent.
+
+Join semantics: a list CIDR is attributed to the single DB-IP range row
+containing its network address (the covering announced block). Ranges that
+are allocated but not announced have a registry country but no origin ASN;
+lookup_asn() returns None for them, which is the truthful answer.
+"""
+
+from __future__ import annotations
+
+import bisect
+import csv
+import hashlib
+import ipaddress
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lib.iputils import config_path, curl_get, curl_get_bytes, sha256_file
+
+DATASET_FILES = (
+    "dbip-asn-ipv4.csv",
+    "dbip-asn-ipv6.csv",
+    "dbip-country-ipv4.csv",
+    "dbip-country-ipv6.csv",
+)
+
+
+def load_pin() -> dict:
+    with open(config_path("dbip_lite.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def ensure_dataset(dataset_dir: str, offline: bool = False) -> dict:
+    """
+    Make sure the four DB-IP Lite CSVs are present in dataset_dir, downloading
+    and verifying them as needed. Returns the dataset descriptor recorded in
+    the manifest: {source, release_tag, vintage, downloaded_utc, files}.
+
+    Verification is two-layered:
+      1. A downloaded file MUST match the publisher's own checksum (from the
+         'checksum' release) — an integrity failure raises.
+      2. A file that differs from the pin in config/dbip_lite.json is a
+         roll-forward: accepted (weekly refresh keeps working) but logged
+         loudly so the pin gets bumped deliberately.
+    A file already in dataset_dir is reused only while it still matches the
+    publisher's current checksum; otherwise it is re-downloaded and verified
+    the same way.
+    """
+    pin = load_pin()
+    pinned: dict[str, str] = pin.get("files", {})
+    os.makedirs(dataset_dir, exist_ok=True)
+    actual: dict[str, str] = {}
+
+    for fname in DATASET_FILES:
+        path = os.path.join(dataset_dir, fname)
+        have = sha256_file(path) if os.path.exists(path) else ""
+        if offline:
+            if have:
+                actual[fname] = have
+                continue
+            raise RuntimeError(f"dataset file missing and downloads disabled: {fname}")
+        # The publisher checksum is a few dozen bytes: fetch it even on a
+        # cache hit so a cached file is only reused while it still verifies
+        # against the publisher's record.
+        expected_raw = curl_get(f"{pin['checksum_base']}/{fname}.sha256", timeout=60, retries=3)
+        publisher_sha = expected_raw.split()[0].strip().lower()
+        if have and have == publisher_sha:
+            actual[fname] = have
+            continue
+        data = curl_get_bytes(f"{pin['release_base']}/{fname}", timeout=180, retries=3)
+        got_sha = hashlib.sha256(data).hexdigest()
+        if got_sha != publisher_sha:
+            raise RuntimeError(
+                f"{fname}: downloaded file fails the publisher checksum "
+                f"(got {got_sha}, publisher says {publisher_sha}) — refusing to use it"
+            )
+        tmp_path = f"{path}.tmp.{os.getpid()}"
+        with open(tmp_path, "wb") as f:
+            f.write(data)
+        os.replace(tmp_path, path)
+        actual[fname] = got_sha
+
+    drifted = [fn for fn in DATASET_FILES if actual.get(fn) != pinned.get(fn)]
+    if drifted:
+        print(
+            "[ENRICH] [WARN] DB-IP Lite dataset has rolled forward past the pinned "
+            f"vintage {pin.get('vintage', '?')} for: {', '.join(drifted)}. "
+            "Downloads verified against the publisher checksum release. "
+            "Update config/dbip_lite.json to re-pin.",
+            file=sys.stderr,
+        )
+        vintage = f"rolling (post-{pin.get('vintage', '?')})"
+    else:
+        vintage = str(pin.get("vintage", "unknown"))
+
+    return {
+        "source": pin.get("source", "DB-IP Lite via sapics/ip-location-db"),
+        "release_tag": pin.get("release_tag", "latest"),
+        "vintage": vintage,
+        "downloaded_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "files": actual,
+    }
+
+
+class RangeTable:
+    """Sorted (start, end) range rows with a bisect covering-range lookup."""
+
+    def __init__(self, starts: list[int], ends: list[int], values: list):
+        order = sorted(range(len(starts)), key=lambda i: starts[i])
+        self.starts = [starts[i] for i in order]
+        self.ends = [ends[i] for i in order]
+        self.values = [values[i] for i in order]
+
+    def __len__(self) -> int:
+        return len(self.starts)
+
+    def lookup(self, ip_int: int):
+        """Value of the range containing ip_int, or None if uncovered."""
+        i = bisect.bisect_right(self.starts, ip_int) - 1
+        if i >= 0 and ip_int <= self.ends[i]:
+            return self.values[i]
+        return None
+
+
+def _load_table(path: str, version: int, kind: str) -> RangeTable:
+    addr = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
+    starts: list[int] = []
+    ends: list[int] = []
+    values: list = []
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.reader(f):
+            if not row or len(row) < 3:
+                continue
+            try:
+                starts.append(int(addr(row[0].strip())))
+                ends.append(int(addr(row[1].strip())))
+            except ValueError:
+                continue
+            if kind == "asn":
+                asn_raw = row[2].strip().upper().removeprefix("AS")
+                try:
+                    asn: int | None = int(asn_raw)
+                except ValueError:
+                    asn = None
+                org = row[3].strip() if len(row) > 3 else ""
+                values.append((asn, org))
+            else:
+                values.append(row[2].strip().upper())
+    return RangeTable(starts, ends, values)
+
+
+class DbipTables:
+    """The four DB-IP Lite tables with per-family ASN/country lookups."""
+
+    def __init__(self, dataset_dir: str):
+        self.asn: dict[int, RangeTable] = {}
+        self.country: dict[int, RangeTable] = {}
+        for version in (4, 6):
+            self.asn[version] = _load_table(
+                os.path.join(dataset_dir, f"dbip-asn-ipv{version}.csv"), version, "asn"
+            )
+            self.country[version] = _load_table(
+                os.path.join(dataset_dir, f"dbip-country-ipv{version}.csv"), version, "country"
+            )
+
+    def lookup_asn(self, version: int, ip_int: int) -> tuple[int | None, str] | None:
+        """(asn, org) for the covering range; None when the space is
+        unannounced/uncovered (no origin AS — the truthful answer)."""
+        hit = self.asn[version].lookup(ip_int)
+        if hit is None or hit[0] is None:
+            return None
+        return hit
+
+    def lookup_country(self, version: int, ip_int: int) -> str | None:
+        """Registered (registry) country code for the covering range."""
+        return self.country[version].lookup(ip_int)
+
+
+def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) -> dict:
+    """
+    Per-list enrichment aggregates over parsed networks: top ASNs and top
+    registered countries, ranked by entry count with the covered address
+    count carried alongside (the two rankings diverge sharply — a single
+    /16 outweighs thousands of /32s — so both numbers are published).
+    matched_pct is the share of entries whose covering range has an origin
+    ASN, as a percentage rounded to 2 decimals.
+    """
+    asn_stats: dict[tuple[int, str], list[int]] = {}
+    country_stats: dict[str, list[int]] = {}
+    matched = 0
+    total = 0
+    for net in nets:
+        total += 1
+        ip_int = int(net.network_address)
+        size = net.num_addresses
+        hit = tables.lookup_asn(version, ip_int)
+        if hit is not None:
+            matched += 1
+            key = (hit[0], hit[1])
+            st = asn_stats.setdefault(key, [0, 0])
+            st[0] += 1
+            st[1] += size
+        cc = tables.lookup_country(version, ip_int)
+        if cc:
+            stc = country_stats.setdefault(cc, [0, 0])
+            stc[0] += 1
+            stc[1] += size
+
+    top_asns = [
+        {"asn": asn, "org": org, "entries": st[0], "addresses": st[1]}
+        for (asn, org), st in sorted(
+            asn_stats.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0][0])
+        )[:top_n]
+    ]
+    top_countries = [
+        {"country": cc, "entries": st[0], "addresses": st[1]}
+        for cc, st in sorted(
+            country_stats.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0])
+        )[:top_n]
+    ]
+    return {
+        "top_asns": top_asns,
+        "top_countries": top_countries,
+        "matched_pct": round(100.0 * matched / total, 2) if total else 0.0,
+    }
