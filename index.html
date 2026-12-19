@@ -205,6 +205,53 @@
     .seg button:last-child { border-right: none; }
     .seg button.active { background: var(--surface-2); color: var(--text); }
 
+    /* Setup platform bar: clean grouped pill rows on desktop */
+    #setup-tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      overflow: visible;
+      width: 100%;
+    }
+    .setup-tab-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .setup-group-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      min-width: 124px;
+    }
+    #setup-tabs button {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+    }
+    #setup-tabs button:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    #setup-tabs button.active {
+      background: var(--text);
+      border-color: var(--text);
+      color: var(--bg);
+    }
+
     /* Posture badges & dots */
     .dot {
       display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
@@ -688,13 +735,17 @@
 
       #setup-tabs {
         display: flex;
+        flex-direction: row;
         flex-wrap: nowrap;
         overflow-x: auto;
         width: 100%;
+        gap: 6px;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
       }
       #setup-tabs::-webkit-scrollbar { display: none; }
+      .setup-tab-group { display: contents; }
+      .setup-group-lbl { display: none; }
       #setup-tabs button {
         flex-shrink: 0;
         min-height: 36px;
@@ -1213,25 +1264,31 @@
           <h2>Device &amp; SIEM Setup</h2>
           <div class="muted">Drop-in URLs and queries. Full reference in <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md</a> · <button type="button" class="btn btn-xs" id="btn-copy-setup-link" data-action="copy-setup-link" title="Copy shareable link to this platform setup snippet">Copy Link</button></div>
         </div>
-        <div class="seg" id="setup-tabs" role="group" aria-label="Setup platform">
-          <button class="active" data-setup="unifi" aria-pressed="true">UniFi</button>
-          <button data-setup="paloalto" aria-pressed="false">Palo Alto</button>
-          <button data-setup="opnsense" aria-pressed="false">OPNsense</button>
-          <button data-setup="fortigate" aria-pressed="false">FortiGate</button>
-          <button data-setup="cloudflare" aria-pressed="false">Cloudflare</button>
-          <button data-setup="aws_waf" aria-pressed="false">AWS WAF</button>
-          <button data-setup="mikrotik" aria-pressed="false">MikroTik</button>
-          <button data-setup="pfsense" aria-pressed="false">pfSense</button>
-          <button data-setup="caddy" aria-pressed="false">Caddy / Traefik</button>
-          <button data-setup="fail2ban" aria-pressed="false">Fail2ban</button>
-          <button data-setup="suricata" aria-pressed="false">Suricata</button>
-          <button data-setup="wazuh" aria-pressed="false">Wazuh</button>
-          <button data-setup="exabeam" aria-pressed="false">Exabeam</button>
-          <button data-setup="sentinel" aria-pressed="false">Sentinel</button>
-          <button data-setup="splunk" aria-pressed="false">Splunk</button>
-          <button data-setup="elastic" aria-pressed="false">Elastic</button>
-          <button data-setup="qradar" aria-pressed="false">QRadar</button>
-          <button data-setup="crowdstrike" aria-pressed="false">CrowdStrike</button>
+        <div id="setup-tabs" role="group" aria-label="Setup platform">
+          <div class="setup-tab-group">
+            <span class="setup-group-lbl">Firewalls &amp; Edge</span>
+            <button class="active" data-setup="unifi" aria-pressed="true">UniFi</button>
+            <button data-setup="paloalto" aria-pressed="false">Palo Alto</button>
+            <button data-setup="opnsense" aria-pressed="false">OPNsense</button>
+            <button data-setup="fortigate" aria-pressed="false">FortiGate</button>
+            <button data-setup="cloudflare" aria-pressed="false">Cloudflare</button>
+            <button data-setup="aws_waf" aria-pressed="false">AWS WAF</button>
+            <button data-setup="mikrotik" aria-pressed="false">MikroTik</button>
+            <button data-setup="pfsense" aria-pressed="false">pfSense</button>
+            <button data-setup="caddy" aria-pressed="false">Caddy / Traefik</button>
+            <button data-setup="fail2ban" aria-pressed="false">Fail2ban</button>
+          </div>
+          <div class="setup-tab-group">
+            <span class="setup-group-lbl">SIEM &amp; IDS</span>
+            <button data-setup="suricata" aria-pressed="false">Suricata</button>
+            <button data-setup="wazuh" aria-pressed="false">Wazuh</button>
+            <button data-setup="exabeam" aria-pressed="false">Exabeam</button>
+            <button data-setup="sentinel" aria-pressed="false">Sentinel</button>
+            <button data-setup="splunk" aria-pressed="false">Splunk</button>
+            <button data-setup="elastic" aria-pressed="false">Elastic</button>
+            <button data-setup="qradar" aria-pressed="false">QRadar</button>
+            <button data-setup="crowdstrike" aria-pressed="false">CrowdStrike</button>
+          </div>
         </div>
       </div>
       <div class="panel-body" id="setup-content"></div>
