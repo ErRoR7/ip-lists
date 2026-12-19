@@ -429,6 +429,13 @@
         "nl-ams-wg-004.relays.mullvad.net",
         "se-got-wg-001.relays.mullvad.net"
       ],
+      "AirVPN": [
+        "us.ipv6.vpn.airdns.org",
+        "ca.ipv6.vpn.airdns.org",
+        "de.ipv6.vpn.airdns.org",
+        "nl.ipv6.vpn.airdns.org",
+        "se.ipv6.vpn.airdns.org"
+      ],
       "ProtonVPN": [
         "node-ca-18.protonvpn.net",
         "node-uk-10.protonvpn.net",
@@ -436,12 +443,30 @@
         "node-se-05.protonvpn.net",
         "node-ch-10.protonvpn.net"
       ],
+      "FrootVPN": [
+        "se.frootvpn.com",
+        "nl.frootvpn.com",
+        "dk.frootvpn.com",
+        "ch.frootvpn.com",
+        "cz.frootvpn.com"
+      ],
       "Hide.me": [
         "us-v6.hideservers.net",
         "uk-v6.hideservers.net",
         "de-v6.hideservers.net",
         "nl-v6.hideservers.net",
         "jp-v6.hideservers.net"
+      ],
+      "AzireVPN": [
+        "au-mel.azirevpn.net",
+        "us-dal.azirevpn.net"
+      ],
+      "Xeovo": [
+        "nl.gw.xeovo.com",
+        "de.gw.xeovo.com",
+        "se.gw.xeovo.com",
+        "uk.gw.xeovo.com",
+        "ch.gw.xeovo.com"
       ]
     }
   },
