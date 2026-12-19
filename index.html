@@ -1687,8 +1687,7 @@ function fmtSharePct(f) {
 
 // Sortable enrichment tables (feed info modal). Rows are the builder's
 // top 10 per table; sorting reorders within that set only. State is
-// per-table and reset by renderEnrichment each time a modal opens, so a
-// new list starts in the builder's emitted order.
+// per-table and defaults to "Addr share" descending whenever a modal opens.
 const ENRICH_COLS = {
   asn: [
     { key: "asn", label: "Top ASN", type: "num", first: "desc", get: r => r.asn },
@@ -1740,7 +1739,8 @@ function enrichBodyHtml(id) {
       rows = [...t.rows].sort((a, b) => {
         const va = col.get(a), vb = col.get(b);
         const cmp = col.type === "text" ? String(va).localeCompare(String(vb)) : va - vb;
-        return sort.dir === "desc" ? -cmp : cmp;
+        if (cmp !== 0) return sort.dir === "desc" ? -cmp : cmp;
+        return (b.addresses - a.addresses) || (b.entries - a.entries);
       });
     }
   }
@@ -1779,7 +1779,11 @@ function renderEnrichment(meta) {
     cc: { rows: e.top_countries || [], emptyHtml: `<tr><td colspan="4" class="muted">No country data.</td></tr>` },
     prov: { rows: e.top_providers || [], emptyHtml: "" },
   };
-  ENRICH_SORT = {};
+  ENRICH_SORT = {
+    asn: { col: "share", dir: "desc" },
+    cc: { col: "share", dir: "desc" },
+    prov: { col: "share", dir: "desc" },
+  };
   const asnRows = enrichBodyHtml("asn");
   const ccRows = enrichBodyHtml("cc");
   const provRows = enrichBodyHtml("prov");
