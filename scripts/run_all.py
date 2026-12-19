@@ -83,9 +83,9 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 4. Pure VPNs (depends on Tier 1, Tor, Good/AI Bots)
+        # 4. VPNs (depends on Tier 1, Tor, Good/AI Bots)
         run_step(
-            "Build Pure-VPN list",
+            "Build VPN list",
             [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
             allow_fail=True,
         )

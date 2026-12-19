@@ -2,12 +2,12 @@
 """
 build_presets.py
 1. Runs the final cross-list hygiene pass on dc_tier2_medium_questionable.txt
-   so it has 0% overlap with Tier 1, Tier 3, Pure VPNs, Good Bots, AI Bots,
+   so it has 0% overlap with Tier 1, Tier 3, VPNs, Good Bots, AI Bots,
    and iCloud Private Relay.
 2. Builds pre-merged, pre-collapsed auto-updating firewall/EDL preset bundles:
    - block_high_confidence_ipv4.txt      (Tier 3 + Malware + Tor)
    - block_strict_perimeter_ipv4.txt     (Tier 3 + Malware + Tor + Bad Bots)
-   - block_perimeter_plus_vpn_ipv4.txt   (Tier 3 + Malware + Tor + Bad Bots + Pure VPNs)
+   - block_perimeter_plus_vpn_ipv4.txt   (Tier 3 + Malware + Tor + Bad Bots + VPNs)
    - block_perimeter_plus_scanners_ipv4.txt (Tier 3 + Malware + Tor + Bad Bots + Internet Scanners)
    - allow_trusted_all_ipv4.txt          (Tier 1 Critical Infra + Good Bots)
 3. Builds lists/siem_enrichment_ipv4.csv for single-table SIEM lookups.
@@ -85,7 +85,7 @@ def main() -> None:
         ),
         (
             "block_perimeter_plus_vpn_ipv4.txt",
-            "Strict Perimeter + Pure VPNs",
+            "Strict Perimeter + VPNs",
             subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + vpns + force_block), block_guard),
         ),
         (

@@ -834,7 +834,7 @@
           </div>
           <div>
             <h3 class="subhead" style="margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
-            <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (Pure VPNs)</div>
+            <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)</div>
             <div id="vpn-bars"></div>
           </div>
         </div>
@@ -917,16 +917,16 @@ const META_INFO = {
   // IPv4 Bundles
   block_high_confidence_ipv4:       { label: "High-Confidence Block", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (≤50k EDL)" },
   block_strict_perimeter_ipv4:      { label: "Strict Perimeter",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots" },
-  block_perimeter_plus_vpn_ipv4:    { label: "Perimeter + Pure VPNs", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Pure VPNs" },
+  block_perimeter_plus_vpn_ipv4:    { label: "Perimeter + VPNs", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + VPNs" },
   block_perimeter_plus_scanners_ipv4:{ label: "Perimeter + Scanners", posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Strict Perimeter + Shodan/Censys/Mass Scanners" },
-  challenge_tag_all_ipv4:           { label: "Challenge / Tag Tier",  posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots" },
+  challenge_tag_all_ipv4:           { label: "Challenge / Tag Tier",  posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots" },
   allow_trusted_all_ipv4:           { label: "Trusted Allowlist",     posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 Cloud/CDNs + Good Bots" },
   // IPv4 Base
   malware_threats_ipv4:             { label: "Malware & Active Threats",      posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (SSLBL, ET, DShield, CINS, Blocklist.de, IPsum L3+)" },
   dc_tier3_low_reputability:        { label: "Datacenter Tier 3 (High-Risk)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Spamhaus DROP v4 + DShield + ET Block)" },
   tor_exit_nodes_ipv4:              { label: "Tor Exit Nodes",                posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (Tor Project + TorDNSEL + SecOps)" },
   bad_bots_ipv4:                    { label: "Known Bad Bots & Scrapers",     posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (FireHOL, StopForumSpam, CleanTalk, Avastel)" },
-  ultimate_vpn_ipv4:                { label: "Pure VPNs",                     posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (23+ providers aggregated + Live APIs; 0 cloud collateral)" },
+  ultimate_vpn_ipv4:                { label: "VPNs",                     posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (23+ providers aggregated + Live APIs; 0 cloud collateral)" },
   dc_tier2_medium_questionable:     { label: "Datacenter Tier 2 (VPS/Host)",  posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (0% overlap with VPN/Good Bots)" },
   internet_scanners_ipv4:           { label: "Internet-Wide Scanners",        posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (Shodan, Censys, Shadowserver, etc.)" },
   icloud_private_relay_ipv4:        { label: "Apple iCloud Private Relay",    posture: "warn", tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple egress CSV)" },
@@ -938,9 +938,9 @@ const META_INFO = {
   // IPv6 Bundles
   block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor (IPv6)" },
   block_strict_perimeter_ipv6:      { label: "Strict Perimeter v6",         posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Malware + Tor + Bad Bots (IPv6)" },
-  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + Pure VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Pure VPNs (IPv6)" },
+  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + VPNs (IPv6)" },
   block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Malware + Tor + Scanners (IPv6)" },
-  challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — Pure VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
+  challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
   allow_trusted_all_ipv6:           { label: "Trusted Allowlist v6",          posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 + Good Bots (IPv6)" },
   // IPv6 Base
   malware_threats_ipv6:             { label: "Malware & Active Threats (v6)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Blocklist.de IPv6)" },
@@ -948,7 +948,7 @@ const META_INFO = {
   tor_exit_nodes_ipv6:              { label: "Tor Exit Nodes (v6)",           posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (SecOps IPv6 Tor exits)" },
   bad_bots_ipv6:                    { label: "Known Bad Bots (v6)",         posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (StopForumSpam IPv6, 7-day)" },
   ai_bots_ipv6:                     { label: "AI Bots & Crawlers (v6)",     posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently — empty while upstreams publish IPv4-only ranges" },
-  ultimate_vpn_ipv6:                { label: "Pure VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + Mullvad + IVPN + AirVPN)" },
+  ultimate_vpn_ipv6:                { label: "VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + Mullvad + IVPN + AirVPN)" },
   dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
   icloud_private_relay_ipv6:        { label: "Apple iCloud Private Relay (v6)",posture: "warn",tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple CSV)" },
@@ -960,7 +960,7 @@ const PRESET_BUNDLES = {
   ipv4: [
     { key: "block_high_confidence_ipv4",       title: "High-Confidence Block", posture: "bad",  desc: "Tier 3 + Malware + Tor",            members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4"] },
     { key: "block_strict_perimeter_ipv4",      title: "Strict Perimeter",      posture: "bad",  desc: "High-Confidence + Bad Bots",        members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4"] },
-    { key: "block_perimeter_plus_vpn_ipv4",    title: "Perimeter + VPNs",      posture: "bad",  desc: "Strict Perimeter + Pure VPNs",      members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "ultimate_vpn_ipv4"] },
+    { key: "block_perimeter_plus_vpn_ipv4",    title: "Perimeter + VPNs",      posture: "bad",  desc: "Strict Perimeter + VPNs",      members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "ultimate_vpn_ipv4"] },
     { key: "block_perimeter_plus_scanners_ipv4",title: "Perimeter + Scanners", posture: "bad",  desc: "Strict Perimeter + Mass Scanners",  members: ["dc_tier3_low_reputability", "malware_threats_ipv4", "tor_exit_nodes_ipv4", "bad_bots_ipv4", "internet_scanners_ipv4"] },
     { key: "challenge_tag_all_ipv4",           title: "Challenge / Tag Tier",  posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay + AI", members: ["ultimate_vpn_ipv4", "dc_tier2_medium_questionable", "internet_scanners_ipv4", "icloud_private_relay_ipv4", "ai_bots_ipv4"] },
     { key: "allow_trusted_all_ipv4",           title: "Trusted Allowlist",     posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility", "good_bots_ipv4"] },
@@ -968,7 +968,7 @@ const PRESET_BUNDLES = {
   ipv6: [
     { key: "block_high_confidence_ipv6",       title: "High-Confidence v6",    posture: "bad",  desc: "Tier 3 + Malware + Tor",            members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
     { key: "block_strict_perimeter_ipv6",      title: "Strict Perimeter v6", posture: "bad",  desc: "High-Confidence + Bad Bots",        members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "bad_bots_ipv6"] },
-    { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + Pure VPNs",       members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
+    { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + VPNs",       members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
     { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners v6",posture:"bad", desc: "High-Confidence + Scanners",        members: ["dc_tier3_low_reputability_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
     { key: "challenge_tag_all_ipv6",           title: "Challenge / Tag v6",    posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay",  members: ["ultimate_vpn_ipv6", "dc_tier2_medium_questionable_ipv6", "internet_scanners_ipv6", "icloud_private_relay_ipv6"] },
     { key: "allow_trusted_all_ipv6",           title: "Trusted Allowlist v6",  posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",     members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
@@ -1173,16 +1173,16 @@ const LIST_DESCRIPTIONS = {
   // IPv4 Bundles
   block_high_confidence_ipv4: "Drop-in, low-false-positive perimeter blocklist combining High-Risk Datacenter Tier 3 (Spamhaus DROP/DShield/ET), Active Malware/C2, and Tor Exit Nodes. Fits inside Palo Alto 50k EDL and UniFi 100k limits while strictly excluding bogons, core DNS, CDNs, and Good Bots.",
   block_strict_perimeter_ipv4: "High-Confidence Block plus Known Bad Bots & Scrapers (FireHOL, StopForumSpam, CleanTalk, Avastel). Best for public-facing web apps, login portals, and home/office firewalls where automated abuse should be dropped at the edge.",
-  block_perimeter_plus_vpn_ipv4: "Strict Perimeter plus Pure VPN egress IPs (23+ providers aggregated & live APIs). Ideal for admin portals, banking/SSO endpoints, or geo-restricted services that should not accept anonymous commercial VPN traffic. Zero cloud/CDN collateral.",
+  block_perimeter_plus_vpn_ipv4: "Strict Perimeter plus VPN egress IPs (23+ providers aggregated & live APIs). Ideal for admin portals, banking/SSO endpoints, or geo-restricted services that should not accept anonymous commercial VPN traffic. Zero cloud/CDN collateral.",
   block_perimeter_plus_scanners_ipv4: "Strict Perimeter plus Internet-Wide Scanners (Shodan, Censys, Shadowserver, BinaryEdge, etc.). Dramatically cuts firewall log noise and port-scan alerts while keeping Tier 1 infrastructure and Good Bots untouched.",
-  challenge_tag_all_ipv4: "Unified Amber policy bundle combining Pure VPNs, Tier 2 VPS/Hosting, Internet Scanners, Apple iCloud Private Relay, and AI Crawlers. Designed for WAF step-up challenges (CAPTCHA/JS), rate limiting, or SIEM risk scoring rather than blind blocking.",
+  challenge_tag_all_ipv4: "Unified Amber policy bundle combining VPNs, Tier 2 VPS/Hosting, Internet Scanners, Apple iCloud Private Relay, and AI Crawlers. Designed for WAF step-up challenges (CAPTCHA/JS), rate limiting, or SIEM risk scoring rather than blind blocking.",
   allow_trusted_all_ipv4: "Unified Green allowlist combining Tier 1 Hyperscalers/CDNs (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Core DNS) and verified Good Bots. Use as an allowlist or WAF bypass — never load into a deny rule.",
   // IPv4 Base
   malware_threats_ipv4: "Actively observed malware C2 servers, botnet controllers, brute-force attackers, and high-confidence threat indicators aggregated from abuse.ch (SSLBL/Feodo), Emerging Threats, CINS Army, Blocklist.de, GreenSnow, Binary Defense, and IPsum Level 3+.",
   dc_tier3_low_reputability: "High-risk / bulletproof hosting and hijacked or non-responsive netblocks sourced from Spamhaus DROP v4, SANS DShield Top 20, and Emerging Threats Firewall Block IPs. Safe to block on sight.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
   bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
-  ultimate_vpn_ipv4: "Pure VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
+  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
@@ -1198,7 +1198,7 @@ const LIST_DESCRIPTIONS = {
   ai_bots_ipv6: "Official IPv6 crawler ranges for AI bots. As of Dec 2026 every upstream (OpenAI, Anthropic, Perplexity, Mistral) publishes IPv4-only ranges, so this list is normally empty; the pipeline records that loudly (manifest missing_lists) instead of failing silently, and the list appears automatically if an upstream starts publishing IPv6 prefixes.",
   block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet, Mullvad, IVPN, AirVPN).",
   block_perimeter_plus_scanners_ipv6: "IPv6 High-Confidence Block plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
-  challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining Pure VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",
+  challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",
   allow_trusted_all_ipv6: "Unified IPv6 Green allowlist combining Tier 1 Cloud/CDNs v6 and Good Bots v6. Do not load into a deny rule.",
   malware_threats_ipv6: "Active IPv6 attackers and brute-force sources from Blocklist.de IPv6, cleaned of bogons, CDNs, and Good Bots.",
   dc_tier3_low_reputability_ipv6: "High-risk IPv6 netblocks published in Spamhaus DROP v6. Safe to block on sight.",
@@ -1668,7 +1668,7 @@ function getSetupSnippet(key) {
       code: `# Recommended Blocklist (${hcV4}):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt
 
-# Strict Perimeter + Pure VPNs (${vpnV4}, fits 100k cap):
+# Strict Perimeter + VPNs (${vpnV4}, fits 100k cap):
 ${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt
 
 # IPv6 High-Confidence Block (${hcV6}):
@@ -3156,7 +3156,7 @@ function showScorecardDetail(kind) {
       <td class="mono">${(e.overlap_ips || 0).toLocaleString()}</td>
       <td><span class="tag ${e.passed ? "tag-good" : "tag-bad"}">${e.passed ? "PASS" : "FAIL"}</span></td>
     </tr>`).join("");
-    const body = `<div class="modal-explain">Verifies <b>0 overlapping IP addresses</b> between protected list pairs (e.g. Tier 1 vs Tier 2/3, Good Bots vs Blocklists, Pure VPNs vs Tor, Residential Proxies vs Datacenters).</div>
+    const body = `<div class="modal-explain">Verifies <b>0 overlapping IP addresses</b> between protected list pairs (e.g. Tier 1 vs Tier 2/3, Good Bots vs Blocklists, VPNs vs Tor, Residential Proxies vs Datacenters).</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
         <thead><tr><th>List A</th><th>List B</th><th>Overlap IPs</th><th>Result</th></tr></thead>
@@ -3259,7 +3259,7 @@ function showVpnProviderModal(prov) {
   const st = vpns[prov];
   if (!st) return;
   const pct = st.recall_pct ?? 0;
-  let body = `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames and checking whether the returned IPv4 addresses are covered by <code>ultimate_vpn_ipv4.txt</code> (Pure VPNs).</div>`;
+  let body = `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames and checking whether the returned IPv4 addresses are covered by <code>ultimate_vpn_ipv4.txt</code> (VPNs).</div>`;
 
   if (Array.isArray(st.probes) && st.probes.length > 0) {
     const rows = st.probes.flatMap(pr => {

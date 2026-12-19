@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-build_ultimate_vpn_list.py (Pure VPN / Zero-Datacenter-Collateral Edition)
+build_ultimate_vpn_list.py (VPN / Zero-Datacenter-Collateral Edition)
 Builds a pre-collapsed, firewall/EDL-ready IPv4 VPN-only blocklist without
 blocking cloud/datacenter networks or mixing in non-VPN feeds (e.g., Tor).
 
@@ -151,7 +151,7 @@ def build_exclusions(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build pure-VPN IPv4 blocklist.")
+    parser = argparse.ArgumentParser(description="Build VPN IPv4 blocklist.")
     parser.add_argument("out_path", nargs="?", default="lists/ultimate_vpn_ipv4.txt")
     parser.add_argument("--report-dir", default="")
     args = parser.parse_args()
@@ -161,7 +161,7 @@ def main() -> None:
     cidr_feeds: dict[str, list[ipaddress.IPv4Network]] = {}
     live_feeds: dict[str, list[ipaddress.IPv4Network]] = {}
 
-    # --- Layer 1: Pure VPN CIDR & Endpoint Feeds ---
+    # --- Layer 1: VPN CIDR & Endpoint Feeds ---
     for name, urls in [
         ("X4BNet_vpn", ["https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt"]),
         # HTTPS only: a plaintext-HTTP fallback would let a network attacker
@@ -354,7 +354,7 @@ def main() -> None:
     atomic_write_list(args.out_path, final_nets)
 
     final_ips = sum(n.num_addresses for n in final_nets)
-    print("\n=== PURE-VPN ULTIMATE LIST ===")
+    print("\n=== VPN ULTIMATE LIST ===")
     print(f"  Total entries:          {len(final_nets):,} (0.0% bloat)")
     print(f"  Unique IPv4s:           {final_ips:,} ({final_ips / TOTAL_IPV4 * 100:.4f}% of IPv4)")
     print(f"  IPs per entry:          {final_ips / len(final_nets):,.1f}")
