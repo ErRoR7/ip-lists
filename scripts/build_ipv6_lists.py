@@ -34,6 +34,7 @@ import json
 import os
 import socket
 import sys
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -110,13 +111,18 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
 
     # Oracle Cloud OCI IPv6 (AS31898) & Akamai IPv6 (AS20940) via RIPEstat
     # (Oracle's public_ip_ranges.json currently publishes IPv4-only CIDRs.)
+    # Persist last known-good JSON in .source-cache/ (cached in CI) so a
+    # transient RIPEstat timeout never dumps Tier 1 ranges into Tier 2.
+    cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".source-cache")
     for name, asn, add_to_cdn in [
         ("Oracle_OCI_v6", "AS31898", False),
         ("Akamai_v6", "AS20940", True),
     ]:
         url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
+        cache_file = os.path.join(cache_dir, f"{name}.json")
         try:
-            data = json.loads(curl_get(url, timeout=30))
+            raw_json = curl_get(url, timeout=35)
+            data = json.loads(raw_json)
             s_nets = []
             for p in data.get("data", {}).get("prefixes", []):
                 pref = p.get("prefix", "")
@@ -125,13 +131,40 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
                 net = ipaddress.IPv6Network(pref, strict=False)
                 if net.prefixlen >= 24:
                     s_nets.append(net)
+            if not s_nets:
+                raise RuntimeError("0 IPv6 prefixes returned")
+            try:
+                os.makedirs(cache_dir, exist_ok=True)
+                with open(cache_file, "w", encoding="utf-8") as cf:
+                    cf.write(raw_json)
+            except OSError:
+                pass
             nets.extend(s_nets)
             if add_to_cdn:
                 cdn_guard.extend(s_nets)
-            statuses.append(SourceStatus(name=name, url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 prefixes"))
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
         except Exception as e:
-            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
-            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+            cached_nets = []
+            if os.path.exists(cache_file):
+                try:
+                    data = json.loads(open(cache_file, encoding="utf-8").read())
+                    for p in data.get("data", {}).get("prefixes", []):
+                        pref = p.get("prefix", "")
+                        if ":" in pref:
+                            net = ipaddress.IPv6Network(pref, strict=False)
+                            if net.prefixlen >= 24:
+                                cached_nets.append(net)
+                except Exception:
+                    cached_nets = []
+            if cached_nets:
+                nets.extend(cached_nets)
+                if add_to_cdn:
+                    cdn_guard.extend(cached_nets)
+                statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(cached_nets), error=f"used cache after: {e}"))
+                print(f"[WARN] {name} failed ({e}); reused {len(cached_nets)} cached IPv6 prefixes", file=sys.stderr)
+            else:
+                statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+                print(f"[WARN] {name} failed (no cache): {e}", file=sys.stderr)
 
     # Cloudflare IPv6
     url = "https://www.cloudflare.com/ips-v6"
@@ -376,7 +409,9 @@ def _resolve_aaaa_nets(hosts: list[str], *, passes: int = 1, workers: int = 16) 
             return []
 
     found: set[ipaddress.IPv6Address] = set()
-    for _ in range(max(1, passes)):
+    for p_idx in range(max(1, passes)):
+        if p_idx > 0:
+            time.sleep(0.15)
         with ThreadPoolExecutor(max_workers=workers) as ex:
             for addrs in ex.map(_lookup, hosts):
                 for a in addrs:
@@ -502,7 +537,7 @@ def build_vpn_v6(
     try:
         hm_data = json.loads(curl_get(url))
         hm_hosts = extract_hideme_v6_hosts(hm_data)
-        s_nets = _resolve_aaaa_nets(hm_hosts, passes=3, workers=20)
+        s_nets = _resolve_aaaa_nets(hm_hosts, passes=5, workers=20)
         nets.extend(s_nets)
         per_provider["Hide.me"] = s_nets
         statuses.append(SourceStatus(name="Live_HideMe_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))

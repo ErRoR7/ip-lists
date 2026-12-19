@@ -543,5 +543,85 @@ class TestOverridesAndLiveProbes(unittest.TestCase):
         self.assertEqual(extract_azirevpn_pools([]), [])
 
 
+class TestNewCoverageAndAudits(unittest.TestCase):
+    def test_compute_entry_diff_sample_bounded_and_sorted(self) -> None:
+        from validate_and_score import compute_entry_diff_sample
+
+        with tempfile.TemporaryDirectory() as d:
+            prev = os.path.join(d, "prev.txt")
+            cur = os.path.join(d, "cur.txt")
+            prev_lines = [f"198.51.100.{i}/32" for i in range(30)]
+            cur_lines = [f"198.51.100.{i}/32" for i in range(3)] + [f"203.0.113.{i}/32" for i in range(35)]
+            with open(prev, "w", encoding="utf-8") as f:
+                f.write("\n".join(prev_lines) + "\n")
+            with open(cur, "w", encoding="utf-8") as f:
+                f.write("\n".join(cur_lines) + "\n")
+            a_cnt, r_cnt, a_smp, r_smp = compute_entry_diff_sample(prev, cur, limit=25)
+            self.assertEqual(a_cnt, 35)
+            self.assertEqual(r_cnt, 27)
+            self.assertEqual(len(a_smp), 25)
+            self.assertEqual(len(r_smp), 25)
+            self.assertEqual(a_smp, sorted(a_smp))
+            self.assertEqual(r_smp, sorted(r_smp))
+
+    def test_compute_tier3_audit_v6_clean_and_bleed(self) -> None:
+        from validate_and_score import compute_tier3_audit_v6
+
+        ref = {
+            "datacenter_tier_checks_v6": {
+                "dc_tier1_high_credibility_ipv6": [{"provider": "Cloudflare", "ip": "2606:4700::1"}],
+                "dc_tier2_medium_questionable_ipv6": [{"provider": "DO", "ip": "2604:a880::1"}],
+            }
+        }
+        sources = [{"name": "Spamhaus_DROP_v6", "url": "https://www.spamhaus.org/drop/drop_v6.json", "ok": True, "raw_entries": 42}]
+        loaded_clean = {
+            "dc_tier1_high_credibility_ipv6": [ipaddress.IPv6Network("2606:4700::/32")],
+            "dc_tier2_medium_questionable_ipv6": [ipaddress.IPv6Network("2604:a880::/32")],
+            "dc_tier3_low_reputability_ipv6": [ipaddress.IPv6Network("2a00:1450:bad::/48")],
+            "good_bots_ipv6": [],
+        }
+        res_ok = compute_tier3_audit_v6(loaded_clean, ref, [], sources, live_probes=False)
+        self.assertTrue(res_ok["bleed_audit"]["passed"])
+        self.assertEqual(res_ok["bleed_audit"]["protected_checked"], 2)
+        self.assertEqual(res_ok["upstream_feeds"][0]["name"], "Spamhaus_DROP_v6")
+        self.assertEqual(res_ok["upstream_feeds"][0]["raw_entries"], 42)
+
+        loaded_bad = dict(loaded_clean)
+        loaded_bad["dc_tier3_low_reputability_ipv6"] = [ipaddress.IPv6Network("2606:4700::/48")]
+        res_bad = compute_tier3_audit_v6(loaded_bad, ref, [], sources, live_probes=False)
+        self.assertFalse(res_bad["bleed_audit"]["passed"])
+        self.assertEqual(res_bad["bleed_audit"]["protected_leaked"], 1)
+
+    def test_ipv4_vpn_helpers_filter_non_global(self) -> None:
+        from unittest.mock import patch
+        import build_ultimate_vpn_list as vpn4
+
+        self.assertEqual(
+            vpn4.extract_azirevpn_pools({"locations": [{"pool": "US-NYC.azirevpn.net."}]}),
+            ["us-nyc.azirevpn.net"],
+        )
+
+        def fake_getaddrinfo(host: str, *_args: object):
+            return [
+                (2, 1, 6, "", ("198.51.100.10", 0)),
+                (2, 1, 6, "", ("10.0.0.5", 0)),
+                (2, 1, 6, "", ("127.0.0.1", 0)),
+            ]
+
+        with patch.object(vpn4.socket, "getaddrinfo", side_effect=fake_getaddrinfo):
+            nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1)
+        self.assertEqual(nets, [])
+
+        def fake_global(host: str, *_args: object):
+            return [
+                (2, 1, 6, "", ("1.1.1.1", 0)),
+                (2, 1, 6, "", ("10.0.0.5", 0)),
+            ]
+
+        with patch.object(vpn4.socket, "getaddrinfo", side_effect=fake_global):
+            nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1)
+        self.assertEqual(nets, [ipaddress.IPv4Network("1.1.1.1/32")])
+
+
 if __name__ == "__main__":
     unittest.main()

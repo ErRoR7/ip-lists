@@ -113,6 +113,9 @@ LIVE_PROVIDER_NAMES = {
     "Live_Surfshark": "Surfshark",
     "Live_HideMe": "Hide.me",
     "Live_OVPN": "OVPN",
+    "Live_AzireVPN": "AzireVPN",
+    "Live_FrootVPN": "FrootVPN",
+    "Live_Xeovo": "Xeovo",
 }
 
 
@@ -123,6 +126,56 @@ def _intersect_nets(
     if not a or not b:
         return []
     return subtract_intervals(a, subtract_intervals(a, b))
+
+
+FROOTVPN_HOSTS = [
+    f"{cc}.frootvpn.com"
+    for cc in ("se", "nl", "dk", "ch", "pl", "cz", "de", "uk", "fr", "es", "no", "fi", "us", "ca", "ro", "bg", "at")
+]
+
+XEOVO_HOSTS = [
+    f"{cc}.gw.xeovo.com"
+    for cc in ("us", "ca", "uk", "gb", "nl", "de", "se", "no", "fi", "ch", "fr", "es", "it", "pl", "ro", "bg", "at", "be", "cz", "dk", "jp", "sg", "au", "hk", "lu", "lv", "is", "md")
+]
+
+
+def extract_azirevpn_pools(data: object) -> list[str]:
+    """Extract pool hostnames from https://api.azirevpn.com/v3/locations."""
+    pools: set[str] = set()
+    if isinstance(data, dict):
+        for loc in data.get("locations", []):
+            if isinstance(loc, dict):
+                pool = loc.get("pool")
+                if isinstance(pool, str) and pool.strip():
+                    pools.add(pool.strip().rstrip(".").lower())
+    return sorted(pools)
+
+
+def resolve_ipv4_nets(hosts: list[str], *, passes: int = 1, workers: int = 16) -> list[ipaddress.IPv4Network]:
+    """Resolve A records for hostnames into global IPv4 /32 networks."""
+    if not hosts:
+        return []
+
+    def _lookup(h: str) -> list[str]:
+        try:
+            return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)]
+        except Exception:
+            return []
+
+    found: set[ipaddress.IPv4Address] = set()
+    for p_idx in range(max(1, passes)):
+        if p_idx > 0:
+            time.sleep(0.15)
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for addrs in ex.map(_lookup, hosts):
+                for a in addrs:
+                    try:
+                        ip = ipaddress.IPv4Address(a)
+                        if ip.is_global:
+                            found.add(ip)
+                    except ValueError:
+                        pass
+    return [ipaddress.IPv4Network(f"{ip}/32") for ip in sorted(found)]
 
 
 def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int, dict[str, list[ipaddress.IPv4Network]]]:
@@ -459,6 +512,44 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_OVPN", url=ov_url, ok=False, error=str(e)))
         print(f"[WARN] Live_OVPN failed: {e}", file=sys.stderr)
+
+    # AzireVPN (pool hostnames from public v3/locations API -> A records)
+    az_url = "https://api.azirevpn.com/v3/locations"
+    try:
+        az_data = json.loads(curl_get(az_url, timeout=30))
+        az_pools = extract_azirevpn_pools(az_data)
+        az_nets = resolve_ipv4_nets(az_pools, passes=1, workers=16)
+        if not az_nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from AzireVPN API")
+        live_feeds["Live_AzireVPN"] = az_nets
+        statuses.append(SourceStatus(name="Live_AzireVPN", url=az_url, ok=True, raw_entries=len(az_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_AzireVPN", url=az_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_AzireVPN failed: {e}", file=sys.stderr)
+
+    # FrootVPN (<cc>.frootvpn.com -> A records)
+    fr_url = "https://frootvpn.com"
+    try:
+        fr_nets = resolve_ipv4_nets(FROOTVPN_HOSTS, passes=2, workers=12)
+        if not fr_nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from FrootVPN gateways")
+        live_feeds["Live_FrootVPN"] = fr_nets
+        statuses.append(SourceStatus(name="Live_FrootVPN", url=fr_url, ok=True, raw_entries=len(fr_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_FrootVPN", url=fr_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_FrootVPN failed: {e}", file=sys.stderr)
+
+    # Xeovo (<cc>.gw.xeovo.com -> A records)
+    xe_url = "https://xeovo.com"
+    try:
+        xe_nets = resolve_ipv4_nets(XEOVO_HOSTS, passes=2, workers=16)
+        if not xe_nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from Xeovo gateways")
+        live_feeds["Live_Xeovo"] = xe_nets
+        statuses.append(SourceStatus(name="Live_Xeovo", url=xe_url, ok=True, raw_entries=len(xe_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_Xeovo", url=xe_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_Xeovo failed: {e}", file=sys.stderr)
 
     # --- Layer 4: Strict Cloud / CDN / DNS / Tor / Good-Bot Guardrails ---
     hard_exclusions, hyperscalers = build_exclusions(list_dir)

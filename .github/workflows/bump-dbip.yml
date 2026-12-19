@@ -1,0 +1,103 @@
+name: Bump DB-IP Lite Pin
+
+on:
+  schedule:
+    - cron: "0 6 3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bump-dbip-pin
+  cancel-in-progress: false
+
+jobs:
+  check-and-bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Compare config/dbip_lite.json against upstream checksum release
+        id: check
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timezone
+
+          cfg_path = "config/dbip_lite.json"
+          with open(cfg_path, encoding="utf-8") as f:
+              cfg = json.load(f)
+
+          base = cfg["checksum_base"].rstrip("/")
+          new_files = {}
+          changed = []
+          for fname, old_sha in cfg["files"].items():
+              url = f"{base}/{fname}.sha256"
+              with urllib.request.urlopen(url, timeout=30) as resp:
+                  raw = resp.read().decode("utf-8").strip()
+              sha = raw.split()[0].lower()
+              if len(sha) != 64:
+                  raise RuntimeError(f"Unexpected sha256 response for {fname}: {raw!r}")
+              new_files[fname] = sha
+              if sha != old_sha.lower():
+                  changed.append(fname)
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if not changed:
+              print("DB-IP Lite pin is already up to date.")
+              if gh_out:
+                  with open(gh_out, "a", encoding="utf-8") as out:
+                      out.write("changed=false\n")
+          else:
+              vintage = datetime.now(timezone.utc).strftime("%Y-%m")
+              cfg["files"] = new_files
+              cfg["vintage"] = vintage
+              with open(cfg_path, "w", encoding="utf-8") as f:
+                  json.dump(cfg, f, separators=(",", ":"), sort_keys=True)
+                  f.write("\n")
+              print(f"Updated {len(changed)} DB-IP Lite file checksum(s) -> vintage {vintage}: {', '.join(changed)}")
+              if gh_out:
+                  with open(gh_out, "a", encoding="utf-8") as out:
+                      out.write("changed=true\n")
+                      out.write(f"vintage={vintage}\n")
+                      out.write(f"files={','.join(changed)}\n")
+          PY
+
+      - name: Run enrichment tests
+        if: steps.check.outputs.changed == 'true'
+        run: python3 -m unittest tests.test_enrichment -v
+
+      - name: Open PR with updated pin
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VINTAGE: ${{ steps.check.outputs.vintage }}
+          FILES: ${{ steps.check.outputs.files }}
+        run: |
+          BRANCH="chore/bump-dbip-${VINTAGE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add config/dbip_lite.json
+          git commit -m "chore: bump DB-IP Lite checksum pin to ${VINTAGE}"
+          git push --force-with-lease origin "HEAD:${BRANCH}"
+          if gh pr view "$BRANCH" >/dev/null 2>&1; then
+            echo "PR already exists for ${BRANCH}."
+          else
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: bump DB-IP Lite checksum pin (${VINTAGE})" \
+              --body "Automated monthly check detected updated SHA-256 checksums on \`sapics/ip-location-db\` \`checksum\` release for: \`${FILES}\`. Updated \`config/dbip_lite.json\` to vintage \`${VINTAGE}\`."
+          fi

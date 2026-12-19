@@ -52,6 +52,16 @@ jobs:
           restore-keys: |
             dbip-lite-${{ runner.os }}-
 
+      # Last-known-good JSON cache for RIPEstat IPv6 prefix queries (Oracle OCI,
+      # Akamai) so a transient API timeout never dumps Tier 1 ranges into Tier 2.
+      - name: Cache transient upstream JSON fallbacks
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .source-cache
+          key: source-cache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            source-cache-${{ runner.os }}-
+
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
@@ -105,12 +115,13 @@ jobs:
             echo "No changes to commit."
           fi
 
-      - name: Alert if a circuit breaker tripped or a source failed 3+ runs in a row
-        if: steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true'
+      - name: Alert if a circuit breaker tripped, a source failed 3+ runs, or a live probe went dead
+        if: steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
-          BODY=$(python3 -c '
+          BODY=$(python3 - <<'PY'
           import json
           m = json.load(open("lists/manifest.json"))
           lines = ["Automated alert from the scheduled IP list refresh:", ""]
@@ -126,9 +137,26 @@ jobs:
               for item in pf:
                   lines.append(f"- `{item}`")
               lines.append("")
-          lines.append(f"Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
+          dp = m.get("scorecard", {}).get("dead_probes", [])
+          if dp:
+              lines.append("### Dead Live DNS Probes (0 addresses resolved)")
+              for item in dp:
+                  hosts = ", ".join(item.get("hosts", []))
+                  lines.append(f"- `{item.get('list')}` / **{item.get('provider')}**: `{hosts}`")
+              lines.append("")
+          lines.append("Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
           print("\n".join(lines))
-          ')
+          PY
+          )
+          TITLE="IP list pipeline alert ($(date -u +'%Y-%m-%d %H:%M UTC'))"
           gh issue create \
-            --title "IP list pipeline alert ($(date -u +'%Y-%m-%d %H:%M UTC'))" \
+            --title "$TITLE" \
             --body "$BODY" || true
+          if [ -n "${ALERT_WEBHOOK_URL:-}" ]; then
+            PAYLOAD=$(ALERT_TITLE="$TITLE" ALERT_BODY="$BODY" python3 - <<'PY'
+          import json, os
+          print(json.dumps({"text": f"{os.environ['ALERT_TITLE']}\n\n{os.environ['ALERT_BODY']}", "content": f"**{os.environ['ALERT_TITLE']}**\n\n{os.environ['ALERT_BODY']}"}))
+          PY
+            )
+            curl -fsS --max-time 15 -H "Content-Type: application/json" -d "$PAYLOAD" "$ALERT_WEBHOOK_URL" || true
+          fi

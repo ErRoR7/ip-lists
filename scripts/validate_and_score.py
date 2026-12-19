@@ -46,6 +46,7 @@ from lib.iputils import (
     count_overlapping_entries_v6,
     curl_get,
     filter_max_prefix,
+    filter_max_prefix_v6,
     load_overrides,
     load_overrides_v6,
     overlap_count,
@@ -314,6 +315,21 @@ def compute_entry_diff(prev_path: str | None, cur_path: str) -> tuple[int, int]:
         return len(cur), 0
     prev = read_entry_set(prev_path)
     return len(cur - prev), len(prev - cur)
+
+
+def compute_entry_diff_sample(
+    prev_path: str | None, cur_path: str, limit: int = 25
+) -> tuple[int, int, list[str], list[str]]:
+    """Return (added_count, removed_count, added_sample, removed_sample) with
+    bounded deterministic samples (<= limit each) for changelog inspection."""
+    cur = read_entry_set(cur_path)
+    if not prev_path or not os.path.exists(prev_path):
+        added = sorted(cur)
+        return len(added), 0, added[:limit], []
+    prev = read_entry_set(prev_path)
+    added = sorted(cur - prev)
+    removed = sorted(prev - cur)
+    return len(added), len(removed), added[:limit], removed[:limit]
 
 
 def resolve_updated_utc(prev_meta: dict, prev_global_utc: str | None, cur_sha256: str, now_utc: str) -> str:
@@ -985,6 +1001,112 @@ def compute_tier3_audit(
     return {"bleed_audit": bleed_audit, "upstream_feeds": upstream_feeds}
 
 
+def compute_tier3_audit_v6(
+    loaded_v6: dict[str, list[ipaddress.IPv6Network]],
+    ref: dict,
+    never_block_v6: list[ipaddress.IPv6Network],
+    sources: list[dict],
+    live_probes: bool = False,
+    prev_tier3_v6: dict | None = None,
+) -> dict:
+    """Audit dc_tier3_low_reputability_ipv6 for cross-tier bleed and Spamhaus DROPv6 coverage."""
+    tier3 = loaded_v6.get("dc_tier3_low_reputability_ipv6", [])
+    tier1 = loaded_v6.get("dc_tier1_high_credibility_ipv6", [])
+    tier2 = loaded_v6.get("dc_tier2_medium_questionable_ipv6", [])
+    good_bots = loaded_v6.get("good_bots_ipv6", [])
+
+    tier1_ov = overlap_count_v6(tier3, tier1) if tier3 and tier1 else 0
+    tier2_ov = overlap_count_v6(tier3, tier2) if tier3 and tier2 else 0
+    good_bots_ov = overlap_count_v6(tier3, good_bots) if tier3 and good_bots else 0
+    bogon_ov = overlap_count_v6(tier3, BOGONS_V6) if tier3 else 0
+    nb_ov = overlap_count_v6(tier3, never_block_v6) if tier3 and never_block_v6 else 0
+
+    tier3_idx = IntervalIndexV6(tier3)
+    dc_checks = ref.get("datacenter_tier_checks_v6", {})
+    protected_providers = []
+    for src_tier in ("dc_tier1_high_credibility_ipv6", "dc_tier2_medium_questionable_ipv6"):
+        for item in dc_checks.get(src_tier, []):
+            protected_providers.append((src_tier, item["provider"], item["ip"]))
+
+    leaked_providers = []
+    for src_tier, prov, ip in protected_providers:
+        if tier3_idx.contains(ip):
+            leaked_providers.append({"provider": prov, "ip": ip, "tier": src_tier})
+
+    bleed_audit = {
+        "tier1_overlap_ips": tier1_ov,
+        "tier2_overlap_ips": tier2_ov,
+        "good_bots_overlap_ips": good_bots_ov,
+        "bogon_overlap_ips": bogon_ov,
+        "never_block_overlap_ips": nb_ov,
+        "protected_checked": len(protected_providers),
+        "protected_leaked": len(leaked_providers),
+        "leaked_providers": leaked_providers,
+        "passed": (
+            tier1_ov == 0
+            and tier2_ov == 0
+            and good_bots_ov == 0
+            and bogon_ov == 0
+            and nb_ov == 0
+            and len(leaked_providers) == 0
+        ),
+    }
+
+    src_by_name = {s["name"]: s for s in sources if isinstance(s, dict) and s.get("name")}
+    prev_feeds_by_name = {
+        f["name"]: f
+        for f in (prev_tier3_v6 or {}).get("upstream_feeds", [])
+        if isinstance(f, dict) and f.get("name")
+    }
+    excl_guard = collapse_nets_v6(BOGONS_V6 + tier1 + never_block_v6)
+    url_default = "https://www.spamhaus.org/drop/drop_v6.json"
+    src = src_by_name.get("Spamhaus_DROP_v6", {})
+    url = src.get("url") or url_default
+    entry: dict = {
+        "name": "Spamhaus_DROP_v6",
+        "url": url,
+        "ok": bool(src.get("ok", True)) if src else None,
+        "raw_entries": int(src.get("raw_entries", 0)) if src else 0,
+    }
+    prev_feed = prev_feeds_by_name.get("Spamhaus_DROP_v6", {})
+    if live_probes and tier3:
+        try:
+            raw_text = curl_get(url)
+            s_nets: list[ipaddress.IPv6Network] = []
+            for line in raw_text.splitlines():
+                if not line.strip():
+                    continue
+                obj = json.loads(line)
+                if "cidr" in obj and ":" in obj["cidr"]:
+                    s_nets.append(ipaddress.IPv6Network(obj["cidr"], strict=False))
+            kept, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24)
+            eligible_cnt = 0
+            covered = 0
+            for n in kept:
+                guard_ov = overlap_count_v6([n], excl_guard)
+                if guard_ov >= n.num_addresses:
+                    continue
+                eligible_cnt += 1
+                if overlap_count_v6([n], tier3) >= n.num_addresses - guard_ov:
+                    covered += 1
+            entry["eligible_cidrs"] = eligible_cnt
+            entry["covered_cidrs"] = covered
+            entry["recall_pct"] = round(covered / eligible_cnt * 100, 1) if eligible_cnt else 100.0
+            entry["raw_entries"] = len(s_nets)
+            entry["ok"] = True
+        except Exception as e:
+            print(f"[WARN] Tier 3 IPv6 coverage probe failed for Spamhaus_DROP_v6: {e}", file=sys.stderr)
+            for k in ("eligible_cidrs", "covered_cidrs", "recall_pct"):
+                if k in prev_feed:
+                    entry[k] = prev_feed[k]
+    else:
+        for k in ("eligible_cidrs", "covered_cidrs", "recall_pct"):
+            if k in prev_feed:
+                entry[k] = prev_feed[k]
+
+    return {"bleed_audit": bleed_audit, "upstream_feeds": [entry]}
+
+
 def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[dict], list[dict]]:
     prev_sources: list[dict] = []
     prev_streaks: dict[str, int] = {}
@@ -1078,9 +1200,10 @@ def main() -> None:
     manifest_lists: dict[str, dict] = {}
     loaded_final: dict[str, list[ipaddress.IPv4Network]] = {}
     breakers_tripped: list[str] = []
-    # (added, removed) entry counts vs the previous committed file, captured
-    # BEFORE promotion overwrites it. Promote mode only.
+    # (added, removed) entry counts + bounded samples vs the previous committed
+    # file, captured BEFORE promotion overwrites it. Promote mode only.
     entry_diffs: dict[str, tuple[int, int]] = {}
+    entry_diff_samples: dict[str, tuple[list[str], list[str]]] = {}
 
     print("=== IPv4 VALIDATION & CIRCUIT-BREAKER AUDIT ===")
     for path in list_files:
@@ -1097,7 +1220,9 @@ def main() -> None:
         )
 
         if args.promote and args.staging:
-            entry_diffs[name] = compute_entry_diff(prev_path, path)
+            a_cnt, r_cnt, a_smp, r_smp = compute_entry_diff_sample(prev_path, path, limit=25)
+            entry_diffs[name] = (a_cnt, r_cnt)
+            entry_diff_samples[name] = (a_smp, r_smp)
 
         if args.promote and args.staging:
             dest_path = os.path.join(args.target, fname)
@@ -1168,7 +1293,9 @@ def main() -> None:
             )
 
             if args.promote and args.staging:
-                entry_diffs[name] = compute_entry_diff(prev_path, path)
+                a_cnt, r_cnt, a_smp, r_smp = compute_entry_diff_sample(prev_path, path, limit=25)
+                entry_diffs[name] = (a_cnt, r_cnt)
+                entry_diff_samples[name] = (a_smp, r_smp)
 
             if args.promote and args.staging:
                 dest_dir = os.path.join(args.target, "ipv6")
@@ -1299,6 +1426,31 @@ def main() -> None:
             f"({ba['protected_checked'] - ba['protected_leaked']}/{ba['protected_checked']} protected anchors clean)"
         )
 
+    if "dc_tier3_low_reputability_ipv6" in scorecard.get("datacenter_tiers_v6", {}):
+        ref_path = config_path("reference_ips.json")
+        with open(ref_path, encoding="utf-8") as rf:
+            ref_cfg = json.load(rf)
+        never_block_v6 = load_overrides_v6("never_block.txt")
+        prev_t3_v6 = (
+            prev_manifest.get("scorecard", {})
+            .get("datacenter_tiers_v6", {})
+            .get("dc_tier3_low_reputability_ipv6")
+        )
+        t3_audit_v6 = compute_tier3_audit_v6(
+            loaded_v6,
+            ref_cfg,
+            never_block_v6,
+            sources,
+            live_probes=args.live_probes,
+            prev_tier3_v6=prev_t3_v6,
+        )
+        scorecard["datacenter_tiers_v6"]["dc_tier3_low_reputability_ipv6"].update(t3_audit_v6)
+        ba6 = t3_audit_v6["bleed_audit"]
+        print(
+            f"  Tier 3 v6 bleed:  {'PASS' if ba6['passed'] else 'FAIL'} "
+            f"({ba6['protected_checked'] - ba6['protected_leaked']}/{ba6['protected_checked']} protected anchors clean)"
+        )
+
     # Enrichment aggregates (build_enrichment.py -> <report-dir>/enrichment.json).
     # Attached to a list only when the report's sha256 matches the list's
     # final file hash (so a circuit-breaker run that kept the previous file
@@ -1382,15 +1534,20 @@ def main() -> None:
                         }
                     )
                 elif prev_meta.get("sha256") != meta.get("sha256"):
-                    changed_lists.append(
-                        {
-                            "name": name,
-                            "family": "ipv6" if section_key == "ipv6_lists" else "ipv4",
-                            "entries": meta.get("entries", 0),
-                            "added_entries": meta.get("added_entries", 0),
-                            "removed_entries": meta.get("removed_entries", 0),
-                        }
-                    )
+                    chg_entry: dict = {
+                        "name": name,
+                        "family": "ipv6" if section_key == "ipv6_lists" else "ipv4",
+                        "entries": meta.get("entries", 0),
+                        "added_entries": meta.get("added_entries", 0),
+                        "removed_entries": meta.get("removed_entries", 0),
+                    }
+                    if name in entry_diff_samples:
+                        a_smp, r_smp = entry_diff_samples[name]
+                        if a_smp:
+                            chg_entry["added_sample"] = a_smp
+                        if r_smp:
+                            chg_entry["removed_sample"] = r_smp
+                    changed_lists.append(chg_entry)
         if changed_lists:
             recent_changes.insert(
                 0,
@@ -1511,6 +1668,7 @@ def main() -> None:
         with open(gh_out, "a", encoding="utf-8") as f:
             f.write(f"circuit_breaker_tripped={'true' if breakers_tripped else 'false'}\n")
             f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
+            f.write(f"dead_probes={'true' if scorecard.get('dead_probes') else 'false'}\n")
             f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
             f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
             f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")

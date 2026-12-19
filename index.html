@@ -427,13 +427,51 @@
       display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
       font-size: 11.5px; color: var(--muted);
     }
-    .vpn-row {
-      display: grid; grid-template-columns: 105px 1fr 88px; align-items: center;
-      gap: 10px; margin-bottom: 7px; font-size: 12.5px;
+    .vpn-split-grid {
+      display: grid; grid-template-columns: 1.5fr 0.85fr; gap: 22px;
+      align-items: start; margin-top: 18px; padding-top: 16px;
+      border-top: 1px solid var(--border);
     }
-    .bar-track { height: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+    .vpn-split-grid > * { min-width: 0; }
+    .vpn-grid-2 {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px;
+    }
+    @media (max-width: 960px) { .vpn-split-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 680px) { .vpn-grid-2 { grid-template-columns: 1fr; } }
+    .vpn-row {
+      display: grid; grid-template-columns: minmax(82px, 108px) 1fr max-content; align-items: center;
+      gap: 10px; margin-bottom: 6px; font-size: 12.5px; min-width: 0;
+    }
+    .vpn-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vpn-metric {
+      text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px;
+    }
+    .bar-track { height: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; min-width: 44px; }
     .bar-val { height: 100%; background: var(--good); }
     .bar-val.mid { background: var(--warn); }
+    .asn-link {
+      font: inherit; color: var(--link); background: none; border: 0; padding: 0;
+      cursor: pointer; text-align: left; text-decoration: none;
+    }
+    .asn-link:hover { text-decoration: underline; }
+    .spark-btn {
+      font: inherit; background: none; border: 0; padding: 2px 4px; margin: -2px -4px;
+      border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center;
+    }
+    .spark-btn:hover { background: var(--surface-2); }
+    .diff-sample-box {
+      padding: 8px 12px; background: var(--surface); border-top: 1px dashed var(--border);
+      font-size: 11.5px; line-height: 1.5;
+    }
+    .diff-sample-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .sample-chip-add {
+      padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px;
+      background: var(--good-soft); color: var(--good); border: 1px solid var(--good-border);
+    }
+    .sample-chip-rem {
+      padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px;
+      background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad-border);
+    }
 
     pre {
       background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
@@ -524,6 +562,7 @@
       background: var(--link); color: #ffffff; border-color: var(--link);
     }
     .diff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .diff-cols > * { min-width: 0; }
     .diff-kpis {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;
     }
@@ -719,6 +758,13 @@
                 <span class="muted-xs" id="diff-b-hint">Auto-fetched &amp; cached in browser</span>
               </div>
               <select id="diff-select-b" class="search-box mono" style="width:100%;margin-bottom:8px;" aria-label="Published list to compare against"></select>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;min-width:0;">
+                <button type="button" class="btn btn-xs" id="diff-load-commits-btn" onclick="loadDiffCommitHistory()">Compare vs past refresh…</button>
+                <select id="diff-commit-select" class="search-box mono" style="display:none;flex:1 1 200px;max-width:100%;min-width:0;width:100%;font-size:11.5px;" aria-label="Historical commit snapshot for Set B">
+                  <option value="">Latest published (main)</option>
+                </select>
+              </div>
+              <div id="diff-commit-status" class="muted-xs mono" style="display:none;margin-bottom:8px;"></div>
               <div class="muted-sm" style="line-height:1.45;margin-bottom:10px;">
                 Computes exact collapsed BigInt interval intersections and symmetric differences: <b>Overlap (A ∩ B)</b>, <b>Only in A (A \ B)</b>, and <b>Only in B (B \ A)</b>.
               </div>
@@ -870,6 +916,7 @@
           <div class="muted">Pure CIDRs, strictly sorted, no duplicates or collapsible entries within any file. Filter by name, posture, or source.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn btn-xs" id="btn-enrich-search" type="button" onclick="openEnrichSearchModal()" title="Search which lists contain an ASN, org, country, or VPN provider">Search ASNs / Countries</button>
           <button class="btn btn-xs" id="btn-export-catalog-csv" type="button" onclick="exportCatalogReport('csv')" title="Export current filtered Feed Catalog table as CSV">Export CSV</button>
           <button class="btn btn-xs" id="btn-export-catalog-json" type="button" onclick="exportCatalogReport('json')" title="Export current filtered Feed Catalog metadata as JSON">Export JSON</button>
           <button class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
@@ -908,22 +955,22 @@
         </div>
       </div>
       <div class="panel-body">
-        <div class="score-cols">
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
-              <tbody id="scorecard-tbody"></tbody>
-            </table>
-          </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
+            <tbody id="scorecard-tbody"></tbody>
+          </table>
+        </div>
+        <div class="vpn-split-grid">
           <div>
             <h3 class="subhead" style="margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
             <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)</div>
-            <div id="vpn-bars"></div>
-            <div id="vpn-v6-wrap" style="display:none;margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
-              <h3 class="subhead" style="margin-bottom:3px;" id="vpn-v6-title">Live IPv6 VPN Spot-Check</h3>
-              <div class="muted-sm" style="margin-bottom:8px;">AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code></div>
-              <div id="vpn-v6-bars"></div>
-            </div>
+            <div id="vpn-bars" class="vpn-grid-2"></div>
+          </div>
+          <div id="vpn-v6-wrap" style="display:none;">
+            <h3 class="subhead" style="margin-bottom:3px;" id="vpn-v6-title">Live IPv6 VPN Spot-Check</h3>
+            <div class="muted-sm" style="margin-bottom:10px;">AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code></div>
+            <div id="vpn-v6-bars"></div>
           </div>
         </div>
         <div id="dc-tier-section" style="margin-top:16px;display:none;">
@@ -938,8 +985,8 @@
         <details id="sources-details" style="margin-top:16px;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
           <div class="table-wrap" style="margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
-            <table>
-              <thead><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th></tr></thead>
+            <table id="sources-health-table">
+              <thead id="sources-thead"><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th><th>Failures</th></tr></thead>
               <tbody id="sources-tbody"></tbody>
             </table>
           </div>
@@ -960,12 +1007,18 @@
           <button data-setup="opnsense" aria-pressed="false">OPNsense</button>
           <button data-setup="fortigate" aria-pressed="false">FortiGate</button>
           <button data-setup="cloudflare" aria-pressed="false">Cloudflare</button>
+          <button data-setup="aws_waf" aria-pressed="false">AWS WAF</button>
           <button data-setup="mikrotik" aria-pressed="false">MikroTik</button>
           <button data-setup="pfsense" aria-pressed="false">pfSense</button>
+          <button data-setup="caddy" aria-pressed="false">Caddy / Traefik</button>
+          <button data-setup="fail2ban" aria-pressed="false">Fail2ban</button>
+          <button data-setup="suricata" aria-pressed="false">Suricata</button>
+          <button data-setup="wazuh" aria-pressed="false">Wazuh</button>
           <button data-setup="exabeam" aria-pressed="false">Exabeam</button>
           <button data-setup="sentinel" aria-pressed="false">Sentinel</button>
           <button data-setup="splunk" aria-pressed="false">Splunk</button>
           <button data-setup="elastic" aria-pressed="false">Elastic</button>
+          <button data-setup="qradar" aria-pressed="false">QRadar</button>
           <button data-setup="crowdstrike" aria-pressed="false">CrowdStrike</button>
         </div>
       </div>
@@ -1088,6 +1141,7 @@ const LIST_SOURCE_MAP = {
   ultimate_vpn_ipv4: [
     "X4BNet_vpn", "az0_vpn_ip", "Gluetun_23_VPNs",
     "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
+    "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo",
   ],
   tor_exit_nodes_ipv4: [
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
@@ -1498,6 +1552,11 @@ document.addEventListener("click", e => {
   else if (a === "modal-cidr-prev") stepModalCidrPage(-1);
   else if (a === "modal-cidr-next") stepModalCidrPage(1);
   else if (a === "enrich-sort") sortEnrichTable(el.getAttribute("data-table"), el.getAttribute("data-col"));
+  else if (a === "lookup-asn") lookupAsnFromModal(el.getAttribute("data-asn"));
+  else if (a === "show-history") showHistoryModal(el.getAttribute("data-key"));
+  else if (a === "diff-list") diffListFromModal(el.getAttribute("data-key"));
+  else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
+  else if (a === "sources-sort") sortSourcesTable(el.getAttribute("data-col"));
   else if (a === "copy-pinned-sha") pinAndCopyCommitShaUrl(el.getAttribute("data-file"), el, document.getElementById("modal-pin-status"));
   else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
   else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
@@ -1713,7 +1772,7 @@ let ENRICH_TABLES = {};
 let ENRICH_SORT = {};
 
 function enrichRowHtml(id, r) {
-  if (id === "asn") return `<tr><td class="mono">AS${r.asn}</td><td class="wrap-cell">${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  if (id === "asn") return `<tr><td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="AS${r.asn}" title="Run ASN lookup for AS${r.asn}">AS${r.asn}</button></td><td class="wrap-cell">${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
   if (id === "cc") return `<tr><td class="mono">${escHtml(r.country)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
   return `<tr><td class="wrap-cell">${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
 }
@@ -1843,7 +1902,7 @@ function showListSources(listKey) {
     const rawUrl = `${RAW_BASE}/${meta.file}`;
     const statParts = [
       `<b>${meta.entries.toLocaleString()}</b> CIDRs`,
-      `6h Δ ${renderDeltaSparkline(meta)}`,
+      `6h Δ ${renderDeltaSparkline(meta, listKey)}`,
       meta.updated_utc ? `Updated <b>${escHtml(fmtAge(meta.updated_utc))}</b>` : "",
       (typeof meta.added_entries === "number" || typeof meta.removed_entries === "number")
         ? `Last run <b>+${(meta.added_entries || 0).toLocaleString()}</b> / <b>-${(meta.removed_entries || 0).toLocaleString()}</b> entries`
@@ -1861,6 +1920,7 @@ function showListSources(listKey) {
       <button type="button" class="btn btn-xs btn-primary" data-copy="${escHtml(pagesUrl)}">Copy Pages URL</button>
       <button type="button" class="btn btn-xs" data-copy="${escHtml(rawUrl)}">Copy Raw URL</button>
       <button type="button" class="btn btn-xs" data-action="copy-pinned-sha" data-file="${escHtml(meta.file)}" title="Resolve latest main commit SHA from GitHub and copy immutable raw URL">Copy Pinned SHA URL</button>
+      <button type="button" class="btn btn-xs" data-action="diff-list" data-key="${escHtml(listKey)}" title="Open this list pre-loaded in the Diff Tool">Diff This List…</button>
       <a class="btn btn-xs" href="${escHtml(safeUrl(pagesUrl) || "#")}" target="_blank" rel="noopener noreferrer">Open Raw ↗</a>
       ${shaBtn}
     </div>
@@ -2038,6 +2098,71 @@ ${PAGES_BASE}/siem_enrichment_ipv4.csv
 | match(file="siem_enrichment_ipv4.csv", field=RemoteAddressIP4, column=cidr, mode=cidr, include=[category, risk, recommended_action, list_name])
 | risk = "critical" OR risk = "high"
 | groupBy([RemoteAddressIP4, category, risk, recommended_action])`,
+    },
+    aws_waf: {
+      intro: `AWS WAFv2 IP sets hold up to <b>10,000 CIDRs</b> per IPSet — sync smaller lists (e.g. <code>dc_tier3_low_reputability</code>, <code>tor_exit_nodes_ipv4</code>) or split larger feeds across multiple IPSets every 6h via AWS CLI:`,
+      code: `# Create or update an IPv4 IPSet (max 10k CIDRs per set):
+IPS=$(curl -fsSL ${PAGES_BASE}/tor_exit_nodes_ipv4.txt | jq -R -s 'split("\\n") | map(select(length > 0))')
+TOKEN=$(aws wafv2 get-ip-set --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> --query LockToken --output text)
+aws wafv2 update-ip-set \\
+  --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> \\
+  --lock-token "$TOKEN" --addresses "$IPS"`,
+    },
+    caddy: {
+      intro: `Build a Caddyfile snippet using standard <code>remote_ip</code> matching (or <b>Traefik</b> <code>ipDenyList</code> middleware) refreshed via <code>scripts/sync_verified.sh</code>:`,
+      code: `# Generate /etc/caddy/blocked_ips.caddy from the verified CIDR list:
+./scripts/sync_verified.sh --out-dir /etc/ip-lists \\
+  --reload-cmd "printf 'remote_ip %s\\n' \\\"\$(tr '\\n' ' ' < /etc/ip-lists/block_high_confidence_ipv4.txt)\\\" > /etc/caddy/blocked_ips.caddy && caddy reload --config /etc/caddy/Caddyfile" \\
+  block_high_confidence_ipv4.txt
+
+# Caddyfile:
+#   @blocked {
+#       import /etc/caddy/blocked_ips.caddy
+#   }
+#   respond @blocked 403`,
+    },
+    fail2ban: {
+      intro: `Feed <code>block_high_confidence_ipv4.txt</code> into Fail2ban's <code>ignoreip</code>/<code>nftables</code> or preload an <b>ipset</b> / <b>nftables</b> set every 6h alongside Fail2ban:`,
+      code: `# Sync verified list & reload nftables set atomically (no Fail2ban log bloat):
+./scripts/sync_verified.sh --out-dir /etc/ip-lists \\
+  --reload-cmd "python3 -c 'import pathlib; ips=\", \".join(pathlib.Path(\"/etc/ip-lists/block_high_confidence_ipv4.txt\").read_text().split()); print(f\"flush set inet filter iplists_v4\\nadd element inet filter iplists_v4 {{ {ips} }}\")' | nft -f -" \\
+  block_high_confidence_ipv4.txt`,
+    },
+    suricata: {
+      intro: `Use Suricata <b>Datasets</b> or reference the verified files in <code>suricata.yaml</code> / rule variables (refresh every 6h with <code>suricatasc -c reload-rules</code>):`,
+      code: `# Download & verify high-confidence list:
+./scripts/sync_verified.sh --out-dir /etc/suricata/ip-lists \\
+  --reload-cmd "suricatasc -c reload-rules" \\
+  block_high_confidence_ipv4.txt
+
+# Example rule using iprep/dataset or address group in suricata.yaml:
+#   vars:
+#     address-groups:
+#       IP_LISTS_BLOCK: "[$(paste -sd, /etc/suricata/ip-lists/block_high_confidence_ipv4.txt)]"`,
+    },
+    wazuh: {
+      intro: `Convert <code>siem_enrichment_ipv4.csv</code> (or a target CIDR list) into a Wazuh <b>CDB list</b> under <code>/var/ossec/etc/lists/</code> for real-time rule matching:`,
+      code: `# Build CDB list (prefix/host lookup) and wire into ossec.conf:
+curl -fsSL ${PAGES_BASE}/tor_exit_nodes_ipv4.txt \\
+  | sed 's|/32$||; s|$|:tor_exit|' > /var/ossec/etc/lists/ip-lists-tor
+chown wazuh:wazuh /var/ossec/etc/lists/ip-lists-tor
+/var/ossec/bin/wazuh-analysisd -t && systemctl reload wazuh-manager
+
+# local_rules.xml example:
+# <rule id="100501" level="10"><if_sid>5710</if_sid><list field="srcip" lookup="address_match_key">etc/lists/ip-lists-tor</list><description>Connection from Tor exit node</description></rule>`,
+    },
+    qradar: {
+      intro: `Import <code>block_high_confidence_ipv4.txt</code> or <code>siem_enrichment_ipv4.csv</code> into a QRadar <b>Reference Set</b> or <b>Reference Table</b> via the REST API (refresh every 6h):`,
+      code: `# Create a Reference Set once:
+#   POST /api/reference_data/sets?name=ip_lists_block_v4&element_type=IP
+# Bulk-load CIDRs/IPs (split to /32s or use Reference Table with CIDR key):
+curl -fsSL ${PAGES_BASE}/siem_enrichment_ipv4.csv -o /tmp/siem_enrichment_ipv4.csv
+
+# AQL query example (with Reference Table 'ip_lists_enrichment'):
+SELECT sourceip, destinationip, REFERENCETABLE('ip_lists_enrichment', 'category', sourceip) AS category
+FROM events
+WHERE REFERENCETABLE('ip_lists_enrichment', 'risk', sourceip) IN ('critical', 'high')
+LAST 24 HOURS`,
     },
   };
   const s = snippets[key];
@@ -3255,7 +3380,7 @@ function importProfilesJson(input) {
   reader.readAsText(file);
 }
 
-function renderDeltaSparkline(m) {
+function renderDeltaSparkline(m, listKey = "") {
   const d = typeof m.delta_entries === "number" ? m.delta_entries : 0;
   const cls = d > 0 ? "delta-up" : d < 0 ? "delta-down" : "delta-flat";
   const sign = d > 0 ? "+" : "";
@@ -3279,6 +3404,10 @@ function renderDeltaSparkline(m) {
     tipParts.push(`+${(m.added_entries || 0).toLocaleString()} / -${(m.removed_entries || 0).toLocaleString()}`);
   }
   if (m.updated_utc) tipParts.push(`last changed ${fmtUtcAndLocal(m.updated_utc)}`);
+  if (listKey && hist) {
+    tipParts.push("click for 14-run history chart");
+    return `<button type="button" class="spark-btn mono ${cls}" data-action="show-history" data-key="${escHtml(listKey)}" title="${escHtml(tipParts.join(" · "))}">${label}${svg}</button>`;
+  }
   return `<span class="mono ${cls}" title="${escHtml(tipParts.join(" · "))}">${label}${svg}</span>`;
 }
 
@@ -3450,6 +3579,30 @@ function exportScorecardReport(fmt) {
   downloadBlob([lines.join("\n") + "\n"], `ip-lists_scorecard_${ts}.csv`, "text/csv;charset=utf-8");
 }
 
+let CATALOG_SORT = { col: "posture", dir: "asc" };
+
+const CATALOG_SORT_COLS = [
+  { key: "posture", label: "Posture", first: "asc", type: "num", get: ([k]) => ({ bad: 0, warn: 1, good: 2 })[META_INFO[k]?.posture] ?? 3 },
+  { key: "list", label: "List", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.label || k },
+  { key: "entries", label: "CIDRs", first: "desc", type: "num", get: ([, m]) => Number(m.entries) || 0 },
+  { key: "delta", label: "6h Delta", first: "desc", type: "num", get: ([, m]) => Number(m.delta_entries) || 0 },
+  { key: "addr", label: "Unique IPv4s", first: "desc", type: "num", get: ([, m], isV4) => isV4 ? (Number(m.unique_ipv4) || 0) : parseInt(String(m.broadest_cidr || "128").replace("/", ""), 10) || 128 },
+  { key: "size", label: "Size", first: "desc", type: "num", get: ([, m]) => Number(m.size_bytes) || 0 },
+  { key: "edl", label: "EDL", first: "asc", type: "num", get: ([, m]) => m.edl_cap === "<=50k" ? 0 : m.edl_cap === "<=100k" ? 1 : 2 },
+  { key: "updated", label: "Recommended Action", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.action || "" },
+];
+
+function sortCatalogTable(colKey) {
+  const col = CATALOG_SORT_COLS.find(c => c.key === colKey);
+  if (!col) return;
+  if (CATALOG_SORT.col === colKey) {
+    CATALOG_SORT = { col: colKey, dir: CATALOG_SORT.dir === "desc" ? "asc" : "desc" };
+  } else {
+    CATALOG_SORT = { col: colKey, dir: col.first };
+  }
+  renderCatalog();
+}
+
 function renderCatalog() {
   const rawQ = (document.getElementById("catalog-search").value || "").trim();
   const q = rawQ.toLowerCase();
@@ -3473,9 +3626,23 @@ function renderCatalog() {
         <td><button class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button> <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank" rel="noopener noreferrer">Open</a></td>
       </tr>`;
     }).join("");
+    const verifyCmd = `# Download & verify SHA-256 checksums before importing into your firewall/SIEM:
+curl -fsSLO ${PAGES_BASE}/SHA256SUMS.txt
+curl -fsSLO ${PAGES_BASE}/block_high_confidence_ipv4.txt
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+# Or use the ready-to-run atomic sync script (supports --reload-cmd):
+./scripts/sync_verified.sh --out-dir /etc/ip-lists block_high_confidence_ipv4.txt ipv6/block_high_confidence_ipv6.txt`;
+    const verifyCard = `<div style="padding:14px 16px;border-top:1px solid var(--border);background:var(--bg);">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="muted-sm"><b>Verify Integrity Before Loading</b> (Linux <code>sha256sum</code> / macOS <code>shasum -a 256</code>)</div>
+        <button type="button" class="btn btn-xs" data-copy="${escHtml(verifyCmd)}">Copy Verification Snippet</button>
+      </div>
+      <pre>${escHtml(verifyCmd)}</pre>
+    </div>`;
     c.innerHTML = `<table>
       <thead><tr><th>Feed</th><th>Format</th><th>File</th><th>Actions</th></tr></thead>
-      <tbody>${siemRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No SIEM or metadata feeds match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>`;
+      <tbody>${siemRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No SIEM or metadata feeds match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>${verifyCard}`;
     return;
   }
 
@@ -3525,9 +3692,20 @@ function renderCatalog() {
         const netCls = net > 0 ? "delta-up" : net < 0 ? "delta-down" : "delta-flat";
         const netStr = net === 0 ? "0" : `${net > 0 ? "+" : ""}${net.toLocaleString()}`;
         const famLabel = cl.family === "ipv6" ? "IPv6" : "IPv4";
+        const addSmp = Array.isArray(cl.added_sample) ? cl.added_sample : [];
+        const remSmp = Array.isArray(cl.removed_sample) ? cl.removed_sample : [];
+        const sampleHtml = (addSmp.length || remSmp.length)
+          ? `<details style="margin-top:4px;">
+              <summary class="muted-xs" style="cursor:pointer;color:var(--link);">Sample changed CIDRs (${addSmp.length ? `+${addSmp.length}` : ""}${addSmp.length && remSmp.length ? " / " : ""}${remSmp.length ? `-${remSmp.length}` : ""})</summary>
+              <div class="diff-sample-box">
+                ${addSmp.length ? `<div><b class="delta-up">Added (sample)</b><div class="diff-sample-list">${addSmp.map(s => `<span class="sample-chip-add">+${escHtml(s)}</span>`).join("")}</div></div>` : ""}
+                ${remSmp.length ? `<div style="${addSmp.length ? "margin-top:6px;" : ""}"><b class="delta-down">Removed (sample)</b><div class="diff-sample-list">${remSmp.map(s => `<span class="sample-chip-rem">-${escHtml(s)}</span>`).join("")}</div></div>` : ""}
+              </div>
+            </details>`
+          : "";
         return `<tr>
           <td>${postureTag(cl.name)}</td>
-          <td><button type="button" class="btn btn-xs" style="border:none;background:none;padding:0;color:var(--link);font-weight:600;text-align:left;" data-action="show-list" data-key="${escHtml(cl.name)}">${escHtml(info.label)} ↗</button><div class="mono muted-xs">${escHtml(cl.name)}</div></td>
+          <td><button type="button" class="btn btn-xs" style="border:none;background:none;padding:0;color:var(--link);font-weight:600;text-align:left;" data-action="show-list" data-key="${escHtml(cl.name)}">${escHtml(info.label)} ↗</button><div class="mono muted-xs">${escHtml(cl.name)}</div>${sampleHtml}</td>
           <td class="mono muted">${famLabel}</td>
           <td class="mono">${(Number(cl.entries) || 0).toLocaleString()}</td>
           <td class="mono delta-up">+${added.toLocaleString()}</td>
@@ -3554,7 +3732,15 @@ function renderCatalog() {
   }
 
   const isV4 = catalogTab === "ipv4";
-  const rows = getFilteredCatalogEntries(catalogTab)
+  const sortCol = CATALOG_SORT_COLS.find(col => col.key === CATALOG_SORT.col) || CATALOG_SORT_COLS[0];
+  const entries = getFilteredCatalogEntries(catalogTab).slice().sort((a, b) => {
+    const va = sortCol.get(a, isV4);
+    const vb = sortCol.get(b, isV4);
+    const cmp = sortCol.type === "text" ? String(va).localeCompare(String(vb)) : va - vb;
+    if (cmp !== 0) return CATALOG_SORT.dir === "desc" ? -cmp : cmp;
+    return String(a[0]).localeCompare(String(b[0]));
+  });
+  const rows = entries
     .map(([k, m]) => {
       const info = META_INFO[k] || { label: k, action: "", posture: "warn", tag: "LIST" };
       const url = `${PAGES_BASE}/${m.file}`;
@@ -3565,7 +3751,7 @@ function renderCatalog() {
         <td>${postureTag(k)}</td>
         <td class="wrap-sub"><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs wrap-sub">${escHtml(m.file)} · ${srcCount} src${age ? ` · ${escHtml(age)}` : ""}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
-        <td>${renderDeltaSparkline(m)}</td>
+        <td>${renderDeltaSparkline(m, k)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
@@ -3586,8 +3772,16 @@ function renderCatalog() {
     }
   }
 
+  const headHtml = CATALOG_SORT_COLS.map(col => {
+    const lbl = col.key === "addr" ? (isV4 ? "Unique IPv4s" : "Broadest") : col.label;
+    const active = CATALOG_SORT.col === col.key;
+    const ariaSort = active ? ` aria-sort="${CATALOG_SORT.dir === "desc" ? "descending" : "ascending"}"` : "";
+    const ind = active ? (CATALOG_SORT.dir === "desc" ? "▼" : "▲") : "";
+    return `<th${ariaSort}><button type="button" class="sort-btn" data-action="catalog-sort" data-col="${col.key}">${escHtml(lbl)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
+  }).join("") + `<th>Feed</th>`;
+
   c.innerHTML = `<table>
-    <thead><tr><th>Posture</th><th>List</th><th>CIDRs</th><th>6h Delta</th><th>${isV4 ? "Unique IPv4s" : "Broadest"}</th><th>Size</th><th>EDL</th><th>Recommended Action</th><th>Feed</th></tr></thead>
+    <thead><tr>${headHtml}</tr></thead>
     <tbody>${rows || `<tr><td colspan="9" class="muted" style="text-align:center;padding:18px;">No lists match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>${missingNote}`;
 }
 
@@ -3604,6 +3798,186 @@ function lookupFromModal(ip) {
   setLookupMode("single", true);
   document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
   quickLookup(ip);
+}
+
+function lookupAsnFromModal(asn) {
+  const norm = String(asn || "").trim().toUpperCase();
+  if (!/^AS\d+$/.test(norm)) return;
+  closeSourcesModal();
+  setLookupMode("single", true);
+  document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+  const inp = document.getElementById("lookup-input");
+  if (inp) inp.value = norm;
+  runAsnLookup(norm);
+}
+
+function diffListFromModal(listKey) {
+  if (!MANIFEST) return;
+  const isV6 = Boolean((MANIFEST.ipv6_lists || {})[listKey]);
+  const fam = isV6 ? "ipv6" : "ipv4";
+  closeSourcesModal();
+  setLookupMode("diff", true);
+  populateDiffSelectors();
+  const selA = document.getElementById("diff-preset-a");
+  const selB = document.getElementById("diff-select-b");
+  const ta = document.getElementById("diff-input-a");
+  if (selA) {
+    selA.value = `${fam}:${listKey}`;
+    if (ta) {
+      ta.disabled = Boolean(selA.value);
+      ta.style.opacity = selA.value ? "0.55" : "1";
+    }
+  }
+  if (selB) {
+    const preferred = isV6 ? "ipv6:block_high_confidence_ipv6" : "ipv4:block_high_confidence_ipv4";
+    if (selA?.value !== preferred && [...selB.options].some(o => o.value === preferred)) {
+      selB.value = preferred;
+    } else {
+      const alt = [...selB.options].find(o => o.value.startsWith(fam + ":") && o.value !== selA?.value);
+      if (alt) selB.value = alt.value;
+    }
+  }
+  document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+}
+
+function showHistoryModal(listKey) {
+  const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
+  if (!meta) return;
+  const info = META_INFO[listKey] || { label: listKey, posture: "warn" };
+  const hist = Array.isArray(meta.history) ? meta.history.map(Number) : [];
+  if (!hist.length) return;
+  const min = Math.min(...hist);
+  const max = Math.max(...hist);
+  const avg = Math.round(hist.reduce((a, b) => a + b, 0) / hist.length);
+  const span = max - min;
+  const W = 680, H = 200, PL = 64, PR = 20, PT = 18, PB = 30;
+  const plotW = W - PL - PR;
+  const plotH = H - PT - PB;
+  const xFor = i => hist.length === 1 ? PL + plotW / 2 : PL + (i / (hist.length - 1)) * plotW;
+  const yFor = v => span === 0 ? PT + plotH / 2 : PT + plotH - ((v - min) / span) * plotH;
+  const linePts = hist.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(" ");
+  const areaPts = `${xFor(0).toFixed(1)},${(PT + plotH).toFixed(1)} ${linePts} ${xFor(hist.length - 1).toFixed(1)},${(PT + plotH).toFixed(1)}`;
+  const circles = hist.map((v, i) => `<circle cx="${xFor(i).toFixed(1)}" cy="${yFor(v).toFixed(1)}" r="3.5" fill="var(--link)"><title>Run #${i + 1}: ${v.toLocaleString()} CIDRs</title></circle>`).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;border:1px solid var(--border);border-radius:6px;background:var(--bg);" role="img" aria-label="14-run entry count trend chart">
+    <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+    <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+    <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+    <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="var(--mono)">${max.toLocaleString()}</text>
+    <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="var(--mono)">${min.toLocaleString()}</text>
+    <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="11">Oldest (${hist.length} runs)</text>
+    <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="11">Latest</text>
+    <polygon points="${areaPts}" fill="var(--link)" opacity="0.12"/>
+    <polyline points="${linePts}" fill="none" stroke="var(--link)" stroke-width="2"/>
+    ${circles}
+  </svg>`;
+  const rowsHtml = hist.map((v, i) => {
+    const prev = i > 0 ? hist[i - 1] : null;
+    const diff = prev === null ? null : v - prev;
+    const diffCls = diff === null ? "muted" : diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-flat";
+    const diffStr = diff === null ? "baseline" : (diff === 0 ? "0" : `${diff > 0 ? "+" : ""}${diff.toLocaleString()}`);
+    return `<tr>
+      <td class="mono muted">${i === hist.length - 1 ? "Latest" : `Run #${i + 1}`}</td>
+      <td class="mono">${v.toLocaleString()}</td>
+      <td class="mono ${diffCls}">${diffStr}</td>
+    </tr>`;
+  }).reverse().join("");
+  const body = `<div class="modal-explain">
+    <div style="display:flex;flex-wrap:wrap;gap:14px;" class="mono">
+      <span>Current: <b>${hist[hist.length - 1].toLocaleString()}</b></span>
+      <span>Min: <b>${min.toLocaleString()}</b></span>
+      <span>Avg: <b>${avg.toLocaleString()}</b></span>
+      <span>Max: <b>${max.toLocaleString()}</b></span>
+      <span>Spread: <b>${span.toLocaleString()}</b></span>
+    </div>
+  </div>
+  ${svg}
+  <div class="table-wrap" style="margin-top:12px;border:1px solid var(--border);border-radius:6px;max-height:260px;overflow-y:auto;">
+    <table>
+      <thead><tr><th>Refresh</th><th>CIDRs</th><th>Run-over-Run Δ</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </div>`;
+  openDetailModal(
+    `${info.label} — Entry History`,
+    `${hist.length}-run rolling trend (${meta.file})`,
+    postureTag(listKey),
+    body
+  );
+}
+
+function renderEnrichSearchResults(query) {
+  const out = document.getElementById("enrich-search-out");
+  if (!out || !MANIFEST) return;
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) {
+    out.innerHTML = `<div class="muted-sm" style="padding:14px;text-align:center;">Type an ASN (e.g. <code>AS9009</code> or <code>9009</code>), org (e.g. <code>M247</code>, <code>Hetzner</code>), country code (e.g. <code>DE</code>, <code>NL</code>), or VPN provider (e.g. <code>Mullvad</code>).</div>`;
+    return;
+  }
+  const matches = [];
+  const all = [
+    ...Object.entries(MANIFEST.lists || {}).map(([k, m]) => ({ key: k, fam: "IPv4", meta: m })),
+    ...Object.entries(MANIFEST.ipv6_lists || {}).map(([k, m]) => ({ key: k, fam: "IPv6", meta: m })),
+  ];
+  for (const item of all) {
+    const e = item.meta.enrichment;
+    if (!e) continue;
+    for (const r of (e.top_asns || [])) {
+      const hay = `as${r.asn} ${r.asn} ${r.org || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        matches.push({ key: item.key, fam: item.fam, kind: "ASN", label: `AS${r.asn} · ${r.org || ""}`, entries: r.entries, share: r.addresses_share, asn: `AS${r.asn}` });
+      }
+    }
+    for (const r of (e.top_countries || [])) {
+      if (String(r.country || "").toLowerCase() === q || (q.length >= 2 && String(r.country || "").toLowerCase().includes(q))) {
+        matches.push({ key: item.key, fam: item.fam, kind: "Country", label: r.country, entries: r.entries, share: r.addresses_share });
+      }
+    }
+    for (const r of (e.top_providers || [])) {
+      if (String(r.provider || "").toLowerCase().includes(q)) {
+        matches.push({ key: item.key, fam: item.fam, kind: "VPN Provider", label: r.provider, entries: r.entries, share: r.addresses_share });
+      }
+    }
+  }
+  matches.sort((a, b) => (b.share || 0) - (a.share || 0) || (b.entries || 0) - (a.entries || 0));
+  if (!matches.length) {
+    out.innerHTML = `<div class="muted-sm" style="padding:14px;text-align:center;">No top-10 enrichment matches for &ldquo;${escHtml(query)}&rdquo; across ${all.length} lists.</div>`;
+    return;
+  }
+  const rows = matches.slice(0, 80).map(m => {
+    const info = META_INFO[m.key] || { label: m.key };
+    const lblHtml = m.asn
+      ? `<button type="button" class="asn-link mono" data-action="lookup-asn" data-asn="${escHtml(m.asn)}">${escHtml(m.asn)}</button> <span class="muted-xs">${escHtml(m.label.replace(/^AS\d+\s*·\s*/, ""))}</span>`
+      : `<span class="mono">${escHtml(m.label)}</span>`;
+    return `<tr>
+      <td><span class="tag tag-neutral">${escHtml(m.kind)}</span></td>
+      <td class="wrap-cell">${lblHtml}</td>
+      <td class="wrap-sub"><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(m.key)}"><b>${escHtml(info.label)}</b></button><div class="mono muted-xs">${m.fam} · ${escHtml(m.key)}</div></td>
+      <td class="mono">${(m.entries || 0).toLocaleString()}</td>
+      <td class="mono">${fmtSharePct(m.share)}</td>
+    </tr>`;
+  }).join("");
+  const capNote = matches.length > 80 ? `<div class="muted-xs" style="padding:6px 10px;border-top:1px solid var(--border);">Showing top 80 of ${matches.length} matches.</div>` : "";
+  out.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+    <table>
+      <thead><tr><th>Type</th><th>Match</th><th>List</th><th>Entries</th><th>Addr Share</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>${capNote}
+  </div>`;
+}
+
+function openEnrichSearchModal() {
+  const body = `<div class="modal-explain">Search across every IPv4 &amp; IPv6 list's top-10 enrichment tables (DB-IP Lite ASNs, registered countries, and VPN provider provenance).</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <input type="text" id="enrich-search-input" class="search-box mono" style="flex:1;min-width:220px;" placeholder="e.g. AS9009, M247, DE, Mullvad, Hetzner…" aria-label="Search ASNs, orgs, countries, or VPN providers across all lists" />
+    </div>
+    <div id="enrich-search-out"></div>`;
+  openDetailModal("Cross-List Enrichment Search", "Matches ASNs, orgs, registered countries, and VPN providers", `<span class="tag tag-neutral">SEARCH</span>`, body);
+  const inp = document.getElementById("enrich-search-input");
+  if (inp) {
+    inp.addEventListener("input", () => renderEnrichSearchResults(inp.value));
+    renderEnrichSearchResults("");
+    setTimeout(() => inp.focus(), 20);
+  }
 }
 
 function showScorecardDetail(kind) {
@@ -3951,7 +4325,7 @@ function showDcTierModal(tierKey, focusProvider = "") {
       [
         "Protected Tier 1 & Tier 2 Anchors",
         `${(Number(ba.protected_checked) || 0) - (Number(ba.protected_leaked) || 0)}/${Number(ba.protected_checked) || 0} clean` +
-          (Array.isArray(ba.leaked_providers) && ba.leaked_providers.length ? ` (leaked: ${ba.leaked_providers.join(", ")})` : ""),
+          (Array.isArray(ba.leaked_providers) && ba.leaked_providers.length ? ` (leaked: ${ba.leaked_providers.map(p => typeof p === "object" && p ? (p.provider || p.ip || "?") : String(p)).join(", ")})` : ""),
         (ba.protected_leaked || 0) === 0,
       ],
     ];
@@ -3995,8 +4369,8 @@ function renderVpnProbeRows(provsMap, listName) {
     const isDead = (st.resolved || 0) === 0;
     const pct = st.recall_pct ?? 0;
     const rightHtml = isDead
-      ? `<span class="tag tag-warn" style="justify-self:end;">DEAD (0/0)</span>`
-      : `<span class="mono muted" style="text-align:right">${st.hits}/${st.resolved} (${pct}%)</span>`;
+      ? `<span class="tag tag-warn vpn-metric" style="justify-self:end;">DEAD (0/0)</span>`
+      : `<span class="mono muted vpn-metric">${st.hits}/${st.resolved} (${pct}%)</span>`;
     return `<div class="vpn-row clickable" data-action="vpn-provider" data-list="${escHtml(listName)}" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="Click to view probed hostnames &amp; resolved IPs for ${escHtml(prov)}">
       <span>${escHtml(prov)}</span>
       <div class="bar-track"><div class="bar-val ${isDead || pct < 80 ? "mid" : ""}" style="width:${isDead ? 0 : pct}%"></div></div>
@@ -4136,22 +4510,87 @@ function renderScorecard() {
       const chips = (data.providers || []).map(p =>
         `<button type="button" class="src-chip" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" data-provider="${escHtml(p.provider)}" title="Click to inspect ${escHtml(p.provider)} (${escHtml(p.ip)})"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</button>`
       ).join("");
+      let tier3ExtraV6 = "";
+      if (tm.key === "dc_tier3_low_reputability_ipv6" && (Array.isArray(data.upstream_feeds) || data.bleed_audit)) {
+        const extraChips = [];
+        for (const f of (data.upstream_feeds || [])) {
+          const dotCls = !f.ok ? "dot-bad" : (typeof f.recall_pct === "number" && f.recall_pct < 50 ? "dot-warn" : "dot-good");
+          const lbl = f.name === "Spamhaus_DROP_v6" ? "Spamhaus DROPv6" : String(f.name || "").replace(/_/g, " ");
+          const tip = typeof f.recall_pct === "number" ? `${f.name}: ${f.covered_cidrs}/${f.eligible_cidrs} (${f.recall_pct}%)` : `${f.name}: ${f.ok ? "OK" : "FAIL"} (${(f.raw_entries || 0).toLocaleString()} raw)`;
+          extraChips.push(`<span class="src-chip" title="${escHtml(tip)}"><i class="dot ${dotCls}"></i>${escHtml(lbl)}</span>`);
+        }
+        if (data.bleed_audit) {
+          const ok = Boolean(data.bleed_audit.passed);
+          const lbl = ok ? "0 Bleed" : "Bleed Detected";
+          const tip = `Protected Tier 1 & 2 v6 anchors: ${(data.bleed_audit.protected_checked || 0) - (data.bleed_audit.protected_leaked || 0)}/${data.bleed_audit.protected_checked || 0} clean`;
+          extraChips.push(`<span class="src-chip" title="${escHtml(tip)}"><i class="dot ${ok ? "dot-good" : "dot-bad"}"></i>${escHtml(lbl)}</span>`);
+        }
+        if (extraChips.length) {
+          tier3ExtraV6 = `<div class="src-chip-list" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">${extraChips.join("")}</div>`;
+        }
+      }
       return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" tabindex="0" role="button" title="Click to inspect all tested IPv6 addresses for ${escHtml(tm.title)}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
           <b style="font-size:12px;">${escHtml(tm.title)} <span class="muted" style="font-weight:400;">↗</span></b>
           <span class="tag ${data.passed === data.total ? "tag-good" : "tag-warn"}">${data.passed}/${data.total} (${data.accuracy_pct}%)</span>
         </div>
-        <div class="src-chip-list" style="margin-top:4px;">${chips}</div>
+        <div class="src-chip-list" style="margin-top:4px;">${chips}</div>${tier3ExtraV6}
       </div>`;
     }).join("");
   } else if (dcV6Wrap) {
     dcV6Wrap.style.display = "none";
   }
 
-  const srcs = MANIFEST.sources || [];
+  renderSourcesHealthTable();
+}
+
+let SOURCES_SORT = { col: "fails", dir: "desc" };
+const SOURCES_SORT_COLS = [
+  { key: "name", label: "Source", first: "asc", type: "text", get: s => String(s.name || "") },
+  { key: "target", label: "Target List(s)", first: "asc", type: "text", get: s => (SOURCE_TO_LISTS[s.name] || []).join(",") },
+  { key: "status", label: "Status", first: "asc", type: "num", get: s => Number(s.consecutive_failures || 0) >= 3 ? 0 : (s.ok ? 2 : 1) },
+  { key: "raw", label: "Raw Entries", first: "desc", type: "num", get: s => Number(s.raw_entries || 0) },
+  { key: "fails", label: "Failures", first: "desc", type: "num", get: s => Number(s.consecutive_failures || 0) },
+];
+
+function sortSourcesTable(colKey) {
+  const col = SOURCES_SORT_COLS.find(c => c.key === colKey);
+  if (!col) return;
+  if (SOURCES_SORT.col === colKey) {
+    SOURCES_SORT = { col: colKey, dir: SOURCES_SORT.dir === "desc" ? "asc" : "desc" };
+  } else {
+    SOURCES_SORT = { col: colKey, dir: col.first };
+  }
+  renderSourcesHealthTable();
+}
+
+function renderSourcesHealthTable() {
+  const srcs = Array.isArray(MANIFEST?.sources) ? MANIFEST.sources : [];
   const okSrc = srcs.filter(s => s.ok).length;
-  document.getElementById("sources-summary").textContent = `Upstream Source Health (${okSrc}/${srcs.length} healthy)`;
-  document.getElementById("sources-tbody").innerHTML = srcs.map(s => {
+  const sumEl = document.getElementById("sources-summary");
+  if (sumEl) sumEl.textContent = `Upstream Source Health (${okSrc}/${srcs.length} healthy)`;
+
+  const thead = document.getElementById("sources-thead");
+  if (thead) {
+    thead.innerHTML = `<tr>` + SOURCES_SORT_COLS.map(col => {
+      const active = SOURCES_SORT.col === col.key;
+      const ariaSort = active ? ` aria-sort="${SOURCES_SORT.dir === "desc" ? "descending" : "ascending"}"` : "";
+      const ind = active ? (SOURCES_SORT.dir === "desc" ? "▼" : "▲") : "";
+      return `<th${ariaSort}><button type="button" class="sort-btn" data-action="sources-sort" data-col="${col.key}">${escHtml(col.label)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
+    }).join("") + `</tr>`;
+  }
+
+  const col = SOURCES_SORT_COLS.find(c => c.key === SOURCES_SORT.col) || SOURCES_SORT_COLS[0];
+  const sorted = srcs.slice().sort((a, b) => {
+    const va = col.get(a), vb = col.get(b);
+    const cmp = col.type === "text" ? String(va).localeCompare(String(vb)) : va - vb;
+    if (cmp !== 0) return SOURCES_SORT.dir === "desc" ? -cmp : cmp;
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  });
+
+  const tbody = document.getElementById("sources-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = sorted.map(s => {
     const href = safeUrl(s.url);
     const nameHtml = href
       ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
@@ -4170,11 +4609,17 @@ function renderScorecard() {
     const statusBadge = fails >= 3
       ? `<span class="tag tag-bad">3+ FAILS (${fails})</span>`
       : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
+    const failCell = fails >= 3
+      ? `<span class="tag tag-bad">${fails}</span>`
+      : fails > 0
+        ? `<span class="tag tag-warn">${fails}</span>`
+        : `<span class="mono muted">0</span>`;
     return `<tr>
       <td>${nameHtml}${errHtml}</td>
       <td>${targetHtml}</td>
       <td>${statusBadge}</td>
       <td class="mono">${(s.raw_entries || 0).toLocaleString()}</td>
+      <td>${failCell}</td>
     </tr>`;
   }).join("");
 }
@@ -5940,7 +6385,26 @@ async function runDiffTool() {
       intervalsA = collapseBigIntIntervals(rawPairs);
     }
 
-    const loadedB = await getIndexedList(metaB.file, isV6);
+    const commitSha = (document.getElementById("diff-commit-select")?.value || "").trim();
+    let loadedB;
+    let labelB = META_INFO[keyB]?.label || keyB;
+    if (commitSha && /^[0-9a-f]{40}$/i.test(commitSha)) {
+      const histUrl = `https://raw.githubusercontent.com/ErRoR7/ip-lists/${commitSha}/lists/${metaB.file}`;
+      const resp = await fetch(histUrl);
+      if (!resp.ok) throw new Error(`Could not load ${metaB.file} at ${commitSha.slice(0, 7)} (HTTP ${resp.status})`);
+      const txt = await resp.text();
+      const parsedB = [];
+      for (const line of txt.split(/\r?\n/)) {
+        const s = line.trim();
+        if (!s || s.startsWith("#")) continue;
+        const p = validateAndParseQuery(s);
+        if (p && p.isV6 === isV6) parsedB.push([p.start, p.end]);
+      }
+      loadedB = parsedB;
+      labelB = `${labelB} @ ${commitSha.slice(0, 7)}`;
+    } else {
+      loadedB = await getIndexedList(metaB.file, isV6);
+    }
     const intervalsB = collapseBigIntIntervals(loadedB.map(r => [r[0], r[1]]));
 
     const ovIntervals = intersectBigIntIntervals(intervalsA, intervalsB);
@@ -5950,7 +6414,7 @@ async function runDiffTool() {
     LAST_DIFF_DATA = {
       isV6,
       labelA,
-      labelB: META_INFO[keyB]?.label || keyB,
+      labelB,
       aCidrsCount: intervalsToCidrs(intervalsA, isV6).length,
       aIps: sumIntervalIps(intervalsA),
       overlap: intervalsToCidrs(ovIntervals, isV6),
@@ -6154,7 +6618,56 @@ function initDashboard() {
       console.error(err);
     });
 }
+let DIFF_COMMITS_CACHE = null;
+async function loadDiffCommitHistory() {
+  const btn = document.getElementById("diff-load-commits-btn");
+  const sel = document.getElementById("diff-commit-select");
+  const status = document.getElementById("diff-commit-status");
+  if (!sel || !status) return;
+  if (DIFF_COMMITS_CACHE && sel.options.length > 1) {
+    sel.style.display = "inline-block";
+    return;
+  }
+  if (btn) btn.disabled = true;
+  status.style.display = "block";
+  status.textContent = "Loading recent refreshes from GitHub API…";
+  try {
+    const resp = await fetch("https://api.github.com/repos/ErRoR7/ip-lists/commits?path=lists&per_page=15", {
+      headers: { "Accept": "application/vnd.github+json" },
+    });
+    if (!resp.ok) {
+      if (resp.status === 403 || resp.status === 429) {
+        throw new Error("GitHub API rate limit reached (HTTP " + resp.status + "). Try again later.");
+      }
+      throw new Error("GitHub API returned HTTP " + resp.status);
+    }
+    const data = await resp.json();
+    const commits = (Array.isArray(data) ? data : []).filter(c => c && /^[0-9a-f]{40}$/i.test(c.sha || ""));
+    DIFF_COMMITS_CACHE = commits;
+    sel.innerHTML = `<option value="">Latest published (main)</option>`;
+    for (const c of commits) {
+      const opt = document.createElement("option");
+      const dateStr = (c.commit?.committer?.date || "").slice(0, 16).replace("T", " ");
+      const msg = String(c.commit?.message || "").split("\n")[0].slice(0, 46);
+      opt.value = c.sha;
+      opt.textContent = `${c.sha.slice(0, 7)} · ${dateStr} · ${msg}`;
+      sel.appendChild(opt);
+    }
+    sel.style.display = "inline-block";
+    status.textContent = `Loaded ${commits.length} snapshots — pick one to diff Set B against a historical run.`;
+  } catch (err) {
+    status.textContent = `Could not load history: ${err.message}`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 initDashboard();
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
 </script>
 </body>
 </html>

@@ -5,6 +5,9 @@ __pycache__/
 # Enrichment dataset cache (DB-IP Lite CSVs, ~60 MB — downloaded, never committed)
 .dbip-cache/
 
+# Transient upstream JSON fallback cache (RIPEstat IPv6 prefixes, cached in CI)
+.source-cache/
+
 # Secrets — never commit credentials or key material
 .env
 .env.*

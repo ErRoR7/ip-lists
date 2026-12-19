@@ -66,7 +66,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `live_dns_probes` | Per-provider live DNS recall probes for `ultimate_vpn_ipv4` (A records) and `ultimate_vpn_ipv6` (AAAA records), populated on scheduled/live-probe runs. |
 | `dead_probes` | Array of `{list, provider, hosts}` for any live DNS probe provider whose hostnames all failed to resolve (`resolved === 0`). Empty when all probe providers resolve. |
 | `datacenter_tiers` | Per-tier IPv4 provider placement accuracy spot-checks. `dc_tier3_low_reputability` additionally includes `upstream_feeds` (Spamhaus DROP, SANS DShield Top 20, and ET Firewall Block coverage) and `bleed_audit` (zero-overlap checks vs Tier 1, Tier 2, Good Bots, bogons, `never_block.txt`, and protected Tier 1/2 anchors). |
-| `datacenter_tiers_v6` | Per-tier IPv6 provider placement accuracy spot-checks (`dc_tier1_high_credibility_ipv6`, `dc_tier2_medium_questionable_ipv6`, `dc_tier3_low_reputability_ipv6`). |
+| `datacenter_tiers_v6` | Per-tier IPv6 provider placement accuracy spot-checks (`dc_tier1_high_credibility_ipv6`, `dc_tier2_medium_questionable_ipv6`, `dc_tier3_low_reputability_ipv6`). `dc_tier3_low_reputability_ipv6` additionally includes `bleed_audit` and `upstream_feeds` (`Spamhaus_DROP_v6` status & recall). |
 
 ## `recent_changes`
 
@@ -79,15 +79,23 @@ Example (illustrative — see `lists/manifest.json` for the live data):
   "initial_snapshot": false,
   "changed_lists": [
     {"name": "bad_bots_ipv4", "family": "ipv4", "entries": 19787,
-     "added_entries": 120, "removed_entries": 30}
+     "added_entries": 120, "removed_entries": 30,
+     "added_sample": ["198.51.100.1/32"], "removed_sample": ["203.0.113.9/32"]}
   ]
 }
 ```
 
-`initial_snapshot` is `true` only for the first recorded run (every list
-listed once, with `added_entries` = its full entry count). The same data is
-published as an Atom feed at `lists/feed.xml` and as `CHANGELOG.md` at the
-repo root.
+`added_sample` and `removed_sample` are optional sorted arrays capped at 25
+CIDRs per list so consumers can inspect representative entry changes without
+bloating `manifest.json`. `initial_snapshot` is `true` only for the first
+recorded run (every list listed once, with `added_entries` = its full entry
+count). The same data is published as an Atom feed at `lists/feed.xml` and as
+`CHANGELOG.md` at the repo root.
+
+> Note on IPv6 coverage gaps: `ai_bots_ipv6` is omitted when upstream AI
+> crawler feeds publish IPv4-only ranges, and `residential_proxies` has no
+> IPv6 sibling because its upstream feeds (`Monosans`, `IPLocate`) publish
+> IPv4-only endpoints (0/1,421 and 0/5,110 IPv6 entries respectively).
 
 ## `enrichment` (per-list ASN / org / country aggregates)
 
