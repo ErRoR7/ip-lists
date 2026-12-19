@@ -36,6 +36,22 @@ jobs:
         with:
           python-version: "3.11"
 
+      # DB-IP Lite enrichment dataset (~60 MB of CSVs): cached under an
+      # ISO-week key so the 6-hourly runs reuse one verified download and
+      # the dataset rolls forward weekly. build_enrichment.py verifies
+      # every file against the publisher's checksum release on use.
+      - name: Compute enrichment dataset cache key (ISO week)
+        id: dbip-week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache DB-IP Lite enrichment dataset
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .dbip-cache
+          key: dbip-lite-${{ runner.os }}-${{ steps.dbip-week.outputs.week }}
+          restore-keys: |
+            dbip-lite-${{ runner.os }}-
+
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 

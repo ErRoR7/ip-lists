@@ -1,0 +1,96 @@
+name: Release IP Enrichment Sidecar
+
+# Weekly: join the committed lists against the DB-IP Lite range tables and
+# publish the full per-CIDR enrichment sidecar as a GitHub Release asset
+# (too large for git). The 6-hourly update-lists workflow only computes
+# the per-list aggregates that land in lists/manifest.json; this workflow
+# publishes the complete joined dataset for SIEM consumers.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: release-enrichment
+  cancel-in-progress: false
+
+jobs:
+  build-sidecar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Only this job publishes the release; nothing else needs write access.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Compute enrichment dataset cache key (ISO week)
+        id: dbip-week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache DB-IP Lite enrichment dataset
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .dbip-cache
+          key: dbip-lite-${{ runner.os }}-${{ steps.dbip-week.outputs.week }}
+          restore-keys: |
+            dbip-lite-${{ runner.os }}-
+
+      - name: Build enrichment sidecar
+        run: |
+          mkdir -p dist enrichment-report
+          python3 scripts/build_enrichment.py \
+            --lists-dir lists \
+            --target-dir lists \
+            --report-dir enrichment-report \
+            --sidecar-gz-out dist/ip-enrichment.csv.gz
+          ls -la dist/
+
+      - name: Create or update the weekly enrichment release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="enrichment-$(date -u +%G-W%V)"
+          echo "Release tag: $TAG"
+          python3 - <<'PYEOF'
+          import json
+          rep = json.load(open("enrichment-report/enrichment.json"))
+          stats = rep.get("sidecar", {})
+          ds = rep.get("dataset", {})
+          rows = stats.get("rows", 0)
+          raw_mb = stats.get("raw_bytes", 0) / 1e6
+          gz_mb = stats.get("gz_bytes", 0) / 1e6
+          source = ds.get("source", "DB-IP Lite")
+          rel = ds.get("release_tag", "latest")
+          vintage = ds.get("vintage", "?")
+          downloaded = ds.get("downloaded_utc", "?")
+          lines = [
+              "Weekly IP enrichment sidecar for [ErRoR7/ip-lists](https://github.com/ErRoR7/ip-lists).",
+              "",
+              f"- **Rows:** {rows:,} unique CIDRs (one per CIDR across all published lists)",
+              f"- **Uncompressed size:** {raw_mb:.1f} MB CSV ({gz_mb:.1f} MB gzipped asset)",
+              "- **Columns:** `cidr, family, asn, org, country, lists, vpn_provider`",
+              f"- **Dataset:** {source} · release {rel} · vintage {vintage} · downloaded {downloaded}",
+              "",
+              "`country` is the *registered* (registry) country of the covering range, not a user location.",
+              "`vpn_provider` is populated from the VPN builder provenance records where they exist.",
+              "",
+              "Data: DB-IP Lite (CC BY 4.0) — IP Geolocation by DB-IP. See ATTRIBUTIONS.md in the repo.",
+          ]
+          open("release-notes.md", "w").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PYEOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/ip-enrichment.csv.gz --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" dist/ip-enrichment.csv.gz \
+              --title "IP Enrichment Sidecar $TAG" \
+              --notes-file release-notes.md
+          fi
