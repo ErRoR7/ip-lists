@@ -36,6 +36,7 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 
 - **Interactive Web Dashboard & Custom CIDR Merger:** [https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)
 - **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, nftables/ipset, MikroTik, Cloudflare WAF, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
+- **Dashboard Deep Links:** [`docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links`](docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links) — shareable URLs for lookups, tools, tabs, and modals.
 - **Manifest schema (v3):** [`docs/MANIFEST_SCHEMA.md`](docs/MANIFEST_SCHEMA.md) — every field in `lists/manifest.json`, plus how to pin a list to an immutable commit-SHA URL.
 - **Change notifications:** subscribe to the [Atom feed](https://error7.github.io/ip-lists/lists/feed.xml) (one entry per refresh, summarizing which lists changed and by how much) or read [`CHANGELOG.md`](CHANGELOG.md), which is generated from the same per-run diff data.
 - **Permanent Overrides:** [`config/never_block.txt`](config/never_block.txt) · [`config/force_block.txt`](config/force_block.txt) · [`config/reference_ips.json`](config/reference_ips.json)

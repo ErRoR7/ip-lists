@@ -411,15 +411,29 @@ Supports both `sha256sum` (Linux) and `shasum -a 256` (macOS), plus `--base-url`
 
 ## 20. SIEM Analyst Pivot Deep-Links
 
-Configure custom drill-down URLs in your SIEM to open any IP, CIDR, domain, or ASN directly in the live dashboard:
+Every interactive view, modal, tab, filter, and tool on the live dashboard supports URL deep-linking (and updates the address bar automatically as you navigate). Clicking any **Copy Link** button copies the exact shareable URL; clicking **`ip-lists`** in the top-left resets back to a clean home URL.
 
-- **Single IP / CIDR / domain / ASN:** `https://error7.github.io/ip-lists/?ip=<VALUE>#lookup`
-- **Include full 24h Residential Proxies:** `https://error7.github.io/ip-lists/?ip=<IP_OR_CIDR>&res=1#lookup`
-- **Bulk lookup:** `https://error7.github.io/ip-lists/?ips=1.1.1.1,8.8.8.8#lookup`
-- **Pre-loaded List Builder:** `https://error7.github.io/ip-lists/?family=ipv4&lists=dc_tier3_low_reputability,malware_threats_ipv4&fmt=nftables#builder`
-- **Recent Changes tab:** `https://error7.github.io/ip-lists/?tab=changes`
+| View / Action | Query / Hash Pattern | Example |
+| --- | --- | --- |
+| **Single IP / CIDR / domain / ASN** | `?ip=<VALUE>[&res=1]#lookup` | `?ip=162.159.192.1#lookup` |
+| **Bulk lookup** | `?ips=<CSV_TOKENS>[&res=1]#lookup` (or `?mode=bulk#lookup`) | `?ips=1.1.1.1,8.8.8.8#lookup` |
+| **CIDR Tool** | `?mode=cidr[&cidr_p=<CIDR>&cidr_split=<0..4>&cidr_a=<CIDR>&cidr_b=<CIDR>]#lookup` | `?mode=cidr&cidr_p=198.51.100.0/24&cidr_split=2#lookup` |
+| **Diff Tool** | `?mode=diff&diff_a=<FAM:KEY>&diff_b=<FAM:KEY>[&diff_sha=<40HEX>][&diff_tab=overlap\|onlyA\|onlyB]#lookup` | `?mode=diff&diff_a=ipv6:dc_tier2_medium_questionable_ipv6&diff_b=ipv6:dc_tier2_medium_questionable_top100k_ipv6&diff_tab=onlyA#lookup` |
+| **Custom List Builder** | `?family=ipv4\|ipv6&lists=<KEYS>[&fmt=<FMT>][&bare=1][&excl=<CIDRS>]#builder` (or `?builder=ipv6#builder`) | `?family=ipv4&lists=dc_tier3_low_reputability,malware_threats_ipv4&fmt=nftables#builder` |
+| **Feed Catalog state** | `?tab=ipv4\|ipv6\|siem\|changes[&filter=all\|bad\|warn\|good\|changed\|edl50k\|edl100k][&q=<TERM>][&sort=<COL>&dir=asc\|desc]#catalog` | `?tab=ipv6&filter=warn&q=tier&sort=entries&dir=desc#catalog` |
+| **Device & SIEM Setup tab** | `?setup=<PLATFORM>#integrations` | `?setup=fail2ban#integrations` |
+| **List Details modal** | `?list=<KEY>` | `?list=ultimate_vpn_ipv4` |
+| **Browse CIDRs modal + filter** | `?list=<KEY>&mtab=cidrs[&mq=<FILTER>]` | `?list=tor_exit_nodes_ipv4&mtab=cidrs&mq=/32` |
+| **Run History modal** | `?history=<KEY>` | `?history=dc_tier2_medium_questionable_ipv6` |
+| **Scorecard Detail modal** | `?scorecard=overblock\|recall\|bloat\|bogons\|exclusivity\|breakers\|missing\|overlaps\|overrides\|dead_probes` | `?scorecard=exclusivity` |
+| **VPN Provider Probe modal** | `?vpn=<PROVIDER>[&vlist=ultimate_vpn_ipv4\|ultimate_vpn_ipv6]` | `?vpn=Mullvad&vlist=ultimate_vpn_ipv6` |
+| **Datacenter Tier modal** | `?dc=<TIER_KEY>[&provider=<NAME>]` | `?dc=dc_tier3_low_reputability_ipv6` |
+| **Cross-List Enrichment Search** | `?enrich=<QUERY>` | `?enrich=AS9009` |
+| **Selected Builder Sources modal** | `?family=<FAM>&lists=<KEYS>&modal=sources#builder` | `?family=ipv4&lists=tor_exit_nodes_ipv4,ai_bots_ipv4&modal=sources#builder` |
+| **Keyboard Shortcuts modal** | `?modal=shortcuts` | `?modal=shortcuts` |
+| **Section anchors** | `#lookup`, `#builder`, `#catalog`, `#scorecard`, `#sources` (auto-expands source health), `#integrations` (aliases `#setup`) | `https://error7.github.io/ip-lists/#sources` |
 
-Example: `https://error7.github.io/ip-lists/?ip=162.159.192.1#lookup`
+Base URL: `https://error7.github.io/ip-lists/`. Add `&res=1` on `?ip=` / `?ips=` lookups to include the full 24h Residential Proxies list.
 
 ---
 
