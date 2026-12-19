@@ -39,7 +39,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib.dbip import DbipTables, RangeTable, aggregate_networks, ensure_dataset
+from lib.dbip import DbipTables, RangeTable, aggregate_networks, compute_shares, ensure_dataset
 from lib.iputils import repo_root, sha256_file
 
 TOP_N = 10
@@ -78,7 +78,16 @@ def _load_provenance(lists_dir: str, target_dir: str, fname: str) -> dict[str, l
     return {}
 
 
-def _provider_aggregates(providers: dict[str, list], version: int) -> list[dict]:
+def _provider_aggregates(
+    providers: dict[str, list],
+    version: int,
+    total_entries: int = 0,
+    total_addresses: int = 0,
+) -> list[dict]:
+    """Top providers by attributed entries/addresses. Shares are computed
+    against the owning list's own totals (entries / total address space),
+    passed in by the caller — the same denominators the ASN/country
+    tables use, so all three tables' shares are comparable."""
     out = []
     for name, cidrs in providers.items():
         nets = []
@@ -88,11 +97,14 @@ def _provider_aggregates(providers: dict[str, list], version: int) -> list[dict]
             except ValueError:
                 pass
         if nets:
+            entries = len(nets)
+            addresses = sum(n.num_addresses for n in nets)
             out.append(
                 {
                     "provider": name,
-                    "entries": len(nets),
-                    "addresses": sum(n.num_addresses for n in nets),
+                    "entries": entries,
+                    "addresses": addresses,
+                    **compute_shares(entries, addresses, total_entries, total_addresses),
                 }
             )
     out.sort(key=lambda r: (-r["entries"], -r["addresses"], r["provider"]))
@@ -192,7 +204,16 @@ def main() -> None:
         nets, _ = per_list[name]
         agg = aggregate_networks(nets, version, tables, top_n=TOP_N)
         if name in provenance and provenance[name]:
-            agg["top_providers"] = _provider_aggregates(provenance[name], version)
+            list_total_addresses = sum(n.num_addresses for n in nets)
+            prov_rows = _provider_aggregates(
+                provenance[name], version, len(nets), list_total_addresses
+            )
+            agg["top_providers"] = prov_rows
+            agg.setdefault("coverage", {})["top_providers_addresses"] = (
+                round(sum(r["addresses"] for r in prov_rows) / list_total_addresses, 4)
+                if list_total_addresses
+                else 0.0
+            )
         section = "ipv6_lists" if version == 6 else "lists"
         report[section][name] = {"sha256": sha256_file(path), "enrichment": agg}
 

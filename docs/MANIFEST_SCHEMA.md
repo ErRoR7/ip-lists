@@ -99,15 +99,16 @@ row containing its network address.
 ```json
 "enrichment": {
   "top_asns": [
-    {"asn": 212238, "org": "Datacamp Limited", "entries": 2882, "addresses": 1118462}
+    {"asn": 212238, "org": "Datacamp Limited", "entries": 2882, "addresses": 1118462, "addresses_share": 0.3419, "entries_share": 0.0931}
   ],
   "top_countries": [
-    {"country": "US", "entries": 8672, "addresses": 897693}
+    {"country": "US", "entries": 8672, "addresses": 897693, "addresses_share": 0.2744, "entries_share": 0.2801}
   ],
   "matched_pct": 97.24,
   "top_providers": [
-    {"provider": "NordVPN", "entries": 6843, "addresses": 7031}
-  ]
+    {"provider": "NordVPN", "entries": 6843, "addresses": 7031, "addresses_share": 0.0021, "entries_share": 0.2211}
+  ],
+  "coverage": {"top_asns_addresses": 0.8731, "top_countries_addresses": 0.912, "top_providers_addresses": 0.0062}
 }
 ```
 
@@ -117,6 +118,9 @@ row containing its network address.
 | `top_countries` | Top 10 **registered** (registry) countries, same shape minus `asn`/`org`. This is the country the covering range is registered to — *not* a server or user location; anycast/VPN space routinely differs. |
 | `matched_pct` | Percentage of the list's entries whose covering range has an origin ASN (2 decimals). Allocated-but-unannounced ranges have a registry country but no ASN and count as unmatched — that is the truthful answer, not a join failure. Typical values: ~99.5% for IPv4 lists, ~93% for IPv6 lists. |
 | `top_providers` | `ultimate_vpn_ipv4` / `ultimate_vpn_ipv6` only: top 10 VPN providers by attributed entries, from the builders' provenance artifacts (below). Only ranges a provider actually contributed — and that survived into the final list — are attributed; the aggregate X4BNet/az0 feeds are not providers and are never attributed. |
+| `addresses_share` (per row) | The row's share of the list's total address space, as a **fraction 0–1** rounded to 4 decimals (multiply by 100 for a percentage — the dashboard does this at render time). The denominator is the sum of CIDR sizes over the list's own entries, computed in the same pass as the row's `addresses` numerator. This is the primary ranking signal: entry counts flatter /32-heavy contributors, address share does not. |
+| `entries_share` (per row) | Secondary companion to `addresses_share`: the row's `entries` divided by the list's total entry count, same fraction format and rounding. Published so consumers can see the two shares diverge (e.g. a provider with thousands of /32s has a high `entries_share` and a near-zero `addresses_share`). |
+| `coverage` | Object with one entry per top table present on the list — `top_asns_addresses`, `top_countries_addresses`, `top_providers_addresses` — each the sum of that table's top-10 rows' `addresses_share` (fraction 0–1, 4 decimals): how much of the list's address space the table's top 10 account for. The remainder is the long tail below the top 10. |
 
 Freshness rule: the validator attaches a fresh enrichment block only when
 the enrichment report's per-list `sha256` matches the promoted file's
