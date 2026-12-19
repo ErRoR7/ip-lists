@@ -764,6 +764,29 @@
               <div id="cidr-ov-out"></div>
             </div>
           </div>
+          <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);margin-top:14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:8px;">
+              <h3 class="subhead" style="margin:0;">CIDR Collapser &amp; Cleaner</h3>
+              <span class="muted-xs">Auto-refangs IOCs, strips <code>#</code> comments, deduplicates &amp; collapses overlapping/adjacent IPv4 &amp; IPv6 CIDRs</span>
+            </div>
+            <div class="diff-cols">
+              <div>
+                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;" aria-label="IP addresses or CIDRs to collapse" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (one per line, or comma/space-separated, # comments and defanged IOCs allowed)…"></textarea>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <button type="button" class="btn btn-primary btn-xs" id="cidr-collapse-btn" onclick="runCidrCollapse()">Collapse</button>
+                  <button type="button" class="btn btn-xs" onclick="loadCidrCollapseSample()">Load Sample</button>
+                  <button type="button" class="btn btn-xs" onclick="clearCidrCollapse()">Clear</button>
+                  <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);cursor:pointer;margin-left:4px;">
+                    <input type="checkbox" id="cidr-collapse-force-mask" onchange="if (document.getElementById('cidr-collapse-input').value.trim()) runCidrCollapse()" />
+                    Keep /32 &amp; /128
+                  </label>
+                </div>
+              </div>
+              <div id="cidr-collapse-out">
+                <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
+              </div>
+            </div>
+          </div>
           <div style="display:flex;justify-content:flex-end;margin-top:8px;">
             <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
           </div>
@@ -6214,7 +6237,9 @@ function refangToken(raw) {
   return { value: s, refanged };
 }
 
-function cleanAndConsolidateBulkInput(rawText) {
+function cleanAndConsolidateBulkInput(rawText, opts = {}) {
+  const bareSingle = opts.bareSingle !== false;
+  const splitBogons = opts.splitBogons !== false;
   let commentsStripped = 0;
   let refangedCount = 0;
   let dupesRemoved = 0;
@@ -6259,10 +6284,14 @@ function cleanAndConsolidateBulkInput(rawText) {
           continue;
         }
         parsedSeen.add(key);
-        const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
-        const isFullBogon = bogon.length > 0 && bogon[0][0] <= p.start && bogon[0][1] >= p.end;
-        if (p.isV6) (isFullBogon ? v6Bogon : v6Public).push([p.start, p.end]);
-        else (isFullBogon ? v4Bogon : v4Public).push([p.start, p.end]);
+        if (splitBogons) {
+          const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
+          const isFullBogon = bogon.length > 0 && bogon[0][0] <= p.start && bogon[0][1] >= p.end;
+          if (p.isV6) (isFullBogon ? v6Bogon : v6Public).push([p.start, p.end]);
+          else (isFullBogon ? v4Bogon : v4Public).push([p.start, p.end]);
+        } else {
+          (p.isV6 ? v6Public : v4Public).push([p.start, p.end]);
+        }
         continue;
       }
 
@@ -6289,28 +6318,38 @@ function cleanAndConsolidateBulkInput(rawText) {
   }
 
   const collapseBucket = (bucket, isV6) => {
-    if (!bucket.length) return [];
+    if (!bucket.length) return { cidrs: [], totalIps: 0n };
     const merged = collapseBigIntIntervals(bucket);
-    const out = [];
+    const cidrs = [];
+    let totalIps = 0n;
     for (const [s, e] of merged) {
-      for (const c of summarizeRange(s, e, isV6, true)) out.push(c);
+      totalIps += (e - s + 1n);
+      for (const c of summarizeRange(s, e, isV6, bareSingle)) cidrs.push(c);
     }
-    return out;
+    return { cidrs, totalIps };
   };
 
   const preCollapseCount = v4Public.length + v4Bogon.length + v6Public.length + v6Bogon.length;
-  const v4PubCidrs = collapseBucket(v4Public, false);
-  const v4BogCidrs = collapseBucket(v4Bogon, false);
-  const v6PubCidrs = collapseBucket(v6Public, true);
-  const v6BogCidrs = collapseBucket(v6Bogon, true);
-  const postCollapseCount = v4PubCidrs.length + v4BogCidrs.length + v6PubCidrs.length + v6BogCidrs.length;
-  const consolidatedSaved = preCollapseCount - postCollapseCount;
+  const v4Pub = collapseBucket(v4Public, false);
+  const v4Bog = collapseBucket(v4Bogon, false);
+  const v6Pub = collapseBucket(v6Public, true);
+  const v6Bog = collapseBucket(v6Bogon, true);
+  const ipTokens = [...v4Pub.cidrs, ...v6Pub.cidrs, ...v4Bog.cidrs, ...v6Bog.cidrs];
+  const consolidatedSaved = preCollapseCount - ipTokens.length;
 
-  const cleanedTokens = [...v4PubCidrs, ...v6PubCidrs, ...v4BogCidrs, ...v6BogCidrs, ...domains, ...invalid];
+  const cleanedTokens = [...ipTokens, ...domains, ...invalid];
   const anyChanged = commentsStripped > 0 || refangedCount > 0 || dupesRemoved > 0 || consolidatedSaved !== 0;
 
   return {
     cleanedTokens,
+    ipTokens,
+    v4Cidrs: [...v4Pub.cidrs, ...v4Bog.cidrs],
+    v6Cidrs: [...v6Pub.cidrs, ...v6Bog.cidrs],
+    v4TotalIps: v4Pub.totalIps + v4Bog.totalIps,
+    v6TotalIps: v6Pub.totalIps + v6Bog.totalIps,
+    domains,
+    invalid,
+    preCollapseCount,
     rawTokenCount,
     commentsStripped,
     refangedCount,
@@ -6760,6 +6799,118 @@ function runCidrOverlap() {
     <div style="margin-top:6px;">Overlap range: <code class="mono">${escHtml(fmt(ovStart))} – ${escHtml(fmt(ovEnd))}</code> (<b>${sizeStr}</b>)</div>
   </div>`;
   if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
+}
+
+let LAST_COLLAPSED_CIDRS = [];
+
+function runCidrCollapse() {
+  const inputEl = document.getElementById("cidr-collapse-input");
+  const out = document.getElementById("cidr-collapse-out");
+  if (!inputEl || !out) return;
+  const raw = inputEl.value || "";
+  if (!raw.trim()) {
+    LAST_COLLAPSED_CIDRS = [];
+    out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste at least one IPv4 or IPv6 address or CIDR to collapse.</div>`;
+    return;
+  }
+  const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
+  const res = cleanAndConsolidateBulkInput(raw, { bareSingle: !forceMask, splitBogons: false });
+  if (res.overRawCap) {
+    LAST_COLLAPSED_CIDRS = [];
+    out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Input exceeds ${BULK_RAW_TOKEN_CAP.toLocaleString()} tokens. Split the batch and try again.</div>`;
+    return;
+  }
+  LAST_COLLAPSED_CIDRS = res.ipTokens;
+  if (!res.ipTokens.length) {
+    const extra = res.invalid.length
+      ? ` Unrecognized: <code>${escHtml(res.invalid.slice(0, 8).join(", "))}</code>.`
+      : "";
+    out.innerHTML = `<div class="muted-sm" style="color:var(--warn);">No valid IPv4/IPv6 addresses or CIDRs found.${extra}</div>`;
+    return;
+  }
+
+  const savedPct = res.preCollapseCount > 0 ? ((1 - res.ipTokens.length / res.preCollapseCount) * 100).toFixed(1) : "0.0";
+  const parts = [];
+  if (res.v4Cidrs.length) parts.push(`<b>${res.v4Cidrs.length.toLocaleString()}</b> IPv4 (${Number(res.v4TotalIps).toLocaleString()} IPs)`);
+  if (res.v6Cidrs.length) {
+    const s64 = res.v6TotalIps >> 64n;
+    const v6Space = s64 > 0n ? `${s64.toLocaleString()} /64s` : `${res.v6TotalIps.toLocaleString()} IPs`;
+    parts.push(`<b>${res.v6Cidrs.length.toLocaleString()}</b> IPv6 (${v6Space})`);
+  }
+  const cleanTags = [];
+  if (res.refangedCount) cleanTags.push(`refanged ${res.refangedCount}`);
+  if (res.commentsStripped) cleanTags.push(`${res.commentsStripped} comment${res.commentsStripped === 1 ? "" : "s"} stripped`);
+  if (res.dupesRemoved) cleanTags.push(`${res.dupesRemoved} dupe${res.dupesRemoved === 1 ? "" : "s"} removed`);
+  if (res.consolidatedSaved > 0) cleanTags.push(`${res.consolidatedSaved} CIDR${res.consolidatedSaved === 1 ? "" : "s"} merged`);
+
+  const SHOW_CAP = 500;
+  const shown = res.ipTokens.slice(0, SHOW_CAP);
+  const trunc = res.ipTokens.length > SHOW_CAP
+    ? `<div class="muted-xs" style="padding:5px 8px;border-top:1px solid var(--border);">Showing first ${SHOW_CAP} of ${res.ipTokens.length.toLocaleString()} entries — use Copy or Download for the full list.</div>`
+    : "";
+  const skippedNotes = [];
+  if (res.domains.length) skippedNotes.push(`Ignored ${res.domains.length} domain${res.domains.length === 1 ? "" : "s"}: <code>${escHtml(res.domains.slice(0, 5).join(", "))}${res.domains.length > 5 ? "…" : ""}</code>`);
+  if (res.invalid.length) skippedNotes.push(`Ignored ${res.invalid.length} invalid token${res.invalid.length === 1 ? "" : "s"}: <code>${escHtml(res.invalid.slice(0, 5).join(", "))}${res.invalid.length > 5 ? "…" : ""}</code>`);
+
+  out.innerHTML = `<div style="font-size:12px;margin-bottom:6px;">
+      <b>${res.preCollapseCount.toLocaleString()}</b> → <b>${res.ipTokens.length.toLocaleString()}</b> collapsed (${savedPct}% reduction) · ${parts.join(" · ")}
+      ${cleanTags.length ? `<div class="muted-xs" style="margin-top:2px;">${escHtml(cleanTags.join(" · "))}</div>` : ""}
+    </div>
+    <div style="border:1px solid var(--border);border-radius:6px;background:var(--surface);overflow:hidden;">
+      <pre style="margin:0;border:none;border-radius:0;max-height:145px;overflow-y:auto;">${escHtml(shown.join("\n"))}</pre>${trunc}
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+      <button type="button" class="btn btn-xs" onclick="copyCidrCollapse(this)">Copy CIDRs</button>
+      <button type="button" class="btn btn-xs" onclick="downloadCidrCollapse()">Download .txt</button>
+      <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()">Check in Bulk Lookup ↗</button>
+    </div>
+    ${skippedNotes.length ? `<div class="muted-xs" style="margin-top:6px;color:var(--warn);">${skippedNotes.join("<br>")}</div>` : ""}`;
+}
+
+function loadCidrCollapseSample() {
+  const el = document.getElementById("cidr-collapse-input");
+  if (!el) return;
+  el.value = [
+    "# Mixed firewall / threat report dump",
+    "198.51.100.0/25",
+    "198.51.100.128/25",
+    "198.51.100.42",
+    "hxxps://185[.]220[.]101[.]1/beacon",
+    "185(.)220(.)101(.)0/24",
+    "1.1.1.0",
+    "1.1.1.1",
+    "2001:0db8:0:0::/64",
+    "2001:db8:0:1::/64",
+    "2606[:]4700[:]4700[::]1111",
+    "2606:4700:4700::1111",
+  ].join("\n");
+  runCidrCollapse();
+}
+
+function clearCidrCollapse() {
+  LAST_COLLAPSED_CIDRS = [];
+  const el = document.getElementById("cidr-collapse-input");
+  const out = document.getElementById("cidr-collapse-out");
+  if (el) el.value = "";
+  if (out) out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>`;
+}
+
+function copyCidrCollapse(btn) {
+  if (!LAST_COLLAPSED_CIDRS.length) return;
+  copyText(LAST_COLLAPSED_CIDRS.join("\n"), btn);
+}
+
+function downloadCidrCollapse() {
+  if (!LAST_COLLAPSED_CIDRS.length) return;
+  downloadBlob([LAST_COLLAPSED_CIDRS.join("\n") + "\n"], `collapsed_cidrs_${LAST_COLLAPSED_CIDRS.length}.txt`, "text/plain;charset=utf-8");
+}
+
+function sendCollapsedToBulk() {
+  if (!LAST_COLLAPSED_CIDRS.length) return;
+  setLookupMode("bulk");
+  const bulk = document.getElementById("bulk-input");
+  if (bulk) bulk.value = LAST_COLLAPSED_CIDRS.join("\n");
+  runBulkLookup();
 }
 
 document.getElementById("lookup-input")?.addEventListener("input", () => {
