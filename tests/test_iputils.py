@@ -506,6 +506,42 @@ class TestOverridesAndLiveProbes(unittest.TestCase):
             {("ultimate_vpn_ipv4", "DeadVpn"), ("ultimate_vpn_ipv6", "DeadV6Vpn")},
         )
 
+    def test_extract_hideme_v6_hosts(self) -> None:
+        from build_ipv6_lists import extract_hideme_v6_hosts
+
+        payload = [
+            {
+                "hostname": "US-V4.HideServers.Net.",
+                "children": [
+                    {"hostname": "nl-v6.hideservers.net"},
+                    {"hostname": "de-v4.hideservers.net"},
+                    {"hostname": "evil.example.com"},
+                    {"hostname": None},
+                ],
+            },
+        ]
+        self.assertEqual(
+            extract_hideme_v6_hosts(payload),
+            ["de-v6.hideservers.net", "nl-v6.hideservers.net", "us-v6.hideservers.net"],
+        )
+        self.assertEqual(extract_hideme_v6_hosts({}), [])
+
+    def test_extract_azirevpn_pools(self) -> None:
+        from build_ipv6_lists import extract_azirevpn_pools
+
+        payload = {
+            "status": "success",
+            "locations": [
+                {"pool": "AU-MEL.azirevpn.net."},
+                {"pool": "  us-dal.azirevpn.net  "},
+                {"pool": "au-mel.azirevpn.net"},
+                {"pool": ""},
+                "malformed",
+            ],
+        }
+        self.assertEqual(extract_azirevpn_pools(payload), ["au-mel.azirevpn.net", "us-dal.azirevpn.net"])
+        self.assertEqual(extract_azirevpn_pools([]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,8 +32,10 @@ import io
 import ipaddress
 import json
 import os
+import socket
 import sys
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
@@ -327,6 +329,77 @@ def build_bad_bots_v6(
     )
 
 
+def extract_hideme_v6_hosts(data: object) -> list[str]:
+    """Extract *-v6.hideservers.net hostnames from Hide.me's free network API JSON."""
+    hosts: set[str] = set()
+
+    def _walk(obj: object) -> None:
+        if isinstance(obj, dict):
+            hn = obj.get("hostname")
+            if isinstance(hn, str):
+                h = hn.strip().rstrip(".").lower()
+                if h.endswith("-v4.hideservers.net"):
+                    hosts.add(h[:-len("-v4.hideservers.net")] + "-v6.hideservers.net")
+                elif h.endswith("-v6.hideservers.net"):
+                    hosts.add(h)
+            for v in obj.values():
+                _walk(v)
+        elif isinstance(obj, list):
+            for x in obj:
+                _walk(x)
+
+    _walk(data)
+    return sorted(hosts)
+
+
+def extract_azirevpn_pools(data: object) -> list[str]:
+    """Extract pool hostnames from https://api.azirevpn.com/v3/locations."""
+    pools: set[str] = set()
+    if isinstance(data, dict):
+        for loc in data.get("locations", []):
+            if isinstance(loc, dict):
+                pool = loc.get("pool")
+                if isinstance(pool, str) and pool.strip():
+                    pools.add(pool.strip().rstrip(".").lower())
+    return sorted(pools)
+
+
+def _resolve_aaaa_nets(hosts: list[str], *, passes: int = 1, workers: int = 16) -> list[ipaddress.IPv6Network]:
+    """Resolve AAAA records for hostnames into global IPv6 /128 networks."""
+    if not hosts:
+        return []
+
+    def _lookup(h: str) -> list[str]:
+        try:
+            return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET6)]
+        except Exception:
+            return []
+
+    found: set[ipaddress.IPv6Address] = set()
+    for _ in range(max(1, passes)):
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for addrs in ex.map(_lookup, hosts):
+                for a in addrs:
+                    try:
+                        ip = ipaddress.IPv6Address(a)
+                        if ip.is_global:
+                            found.add(ip)
+                    except ValueError:
+                        pass
+    return [ipaddress.IPv6Network(f"{ip}/128") for ip in sorted(found)]
+
+
+FROOTVPN_V6_HOSTS = [
+    f"{cc}.frootvpn.com"
+    for cc in ("se", "nl", "dk", "ch", "pl", "cz", "de", "uk", "fr", "es", "no", "fi", "us", "ca", "ro", "bg", "at")
+]
+
+XEOVO_V6_HOSTS = [
+    f"{cc}.gw.xeovo.com"
+    for cc in ("us", "ca", "uk", "gb", "nl", "de", "se", "no", "fi", "ch", "fr", "es", "it", "pl", "ro", "bg", "at", "be", "cz", "dk", "jp", "sg", "au", "hk", "lu", "lv", "is", "md")
+]
+
+
 def build_vpn_v6(
     tier1_v6: list[ipaddress.IPv6Network],
     tor_v6: list[ipaddress.IPv6Network],
@@ -338,9 +411,10 @@ def build_vpn_v6(
     """Returns (final VPN v6 nets, per-provider provenance nets).
 
     The X4BNet feed is an aggregate, not a provider, and is not attributed;
-    the live per-provider sources (Mullvad, IVPN, AirVPN) are tracked
-    separately so main() can persist provider provenance before the merge
-    discards the labels (same pattern as build_ultimate_vpn_list.py).
+    the live per-provider sources (Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me,
+    FrootVPN, AzireVPN, Xeovo) are tracked separately so main() can persist
+    provider provenance before the merge discards the labels (same pattern as
+    build_ultimate_vpn_list.py).
     """
     nets: list[ipaddress.IPv6Network] = []
     per_provider: dict[str, list[ipaddress.IPv6Network]] = {}
@@ -372,7 +446,7 @@ def build_vpn_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=False, error=str(e)))
 
-    # Live IVPN IPv6
+    # Live IVPN IPv6 (public host_v6 only; skip ULA tunnel local_ip fd00::)
     url = "https://api.ivpn.net/v5/servers.json"
     try:
         d = json.loads(curl_get(url))
@@ -380,14 +454,17 @@ def build_vpn_v6(
         for proto in ("wireguard", "openvpn"):
             for s in d.get(proto, []):
                 for h in s.get("hosts", []):
-                    ip6 = (h.get("ipv6") or {}).get("local_ip") or h.get("host_v6")
+                    ip6 = h.get("host_v6") or (h.get("ipv6") or {}).get("local_ip")
                     if isinstance(ip6, str) and ":" in ip6:
                         try:
-                            s_nets.append(ipaddress.IPv6Network(ip6, strict=False))
+                            net = ipaddress.IPv6Network(ip6, strict=False)
+                            if net.is_global:
+                                s_nets.append(net)
                         except ValueError:
                             pass
         nets.extend(s_nets)
-        per_provider["IVPN"] = s_nets
+        if s_nets:
+            per_provider["IVPN"] = s_nets
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=False, error=str(e)))
@@ -409,6 +486,63 @@ def build_vpn_v6(
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=False, error=str(e)))
+
+    # Live ProtonVPN IPv6 (tn3w/ProtonVPN-IPs entry IPv6 feed)
+    url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_entry_ips.txt"
+    try:
+        s_nets = [n for n in parse_v6(curl_get(url)) if n.is_global]
+        nets.extend(s_nets)
+        per_provider["ProtonVPN"] = s_nets
+        statuses.append(SourceStatus(name="Live_ProtonVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 entries"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_ProtonVPN_v6", url=url, ok=False, error=str(e)))
+
+    # Live Hide.me IPv6 (multi-pass AAAA resolution across *-v6.hideservers.net)
+    url = "https://api.hide.me/v1/network/free/en"
+    try:
+        hm_data = json.loads(curl_get(url))
+        hm_hosts = extract_hideme_v6_hosts(hm_data)
+        s_nets = _resolve_aaaa_nets(hm_hosts, passes=3, workers=20)
+        nets.extend(s_nets)
+        per_provider["Hide.me"] = s_nets
+        statuses.append(SourceStatus(name="Live_HideMe_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_HideMe_v6", url=url, ok=False, error=str(e)))
+
+    # Live AzireVPN IPv6 (pool hostnames from public v3/locations API)
+    url = "https://api.azirevpn.com/v3/locations"
+    try:
+        az_data = json.loads(curl_get(url))
+        az_pools = extract_azirevpn_pools(az_data)
+        s_nets = _resolve_aaaa_nets(az_pools, passes=1, workers=16)
+        nets.extend(s_nets)
+        if s_nets:
+            per_provider["AzireVPN"] = s_nets
+        statuses.append(SourceStatus(name="Live_AzireVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_AzireVPN_v6", url=url, ok=False, error=str(e)))
+
+    # Live FrootVPN IPv6 (<cc>.frootvpn.com AAAA gateways)
+    url = "https://frootvpn.com"
+    try:
+        s_nets = _resolve_aaaa_nets(FROOTVPN_V6_HOSTS, passes=2, workers=12)
+        nets.extend(s_nets)
+        if s_nets:
+            per_provider["FrootVPN"] = s_nets
+        statuses.append(SourceStatus(name="Live_FrootVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_FrootVPN_v6", url=url, ok=False, error=str(e)))
+
+    # Live Xeovo IPv6 (<cc>.gw.xeovo.com AAAA gateways)
+    url = "https://xeovo.com"
+    try:
+        s_nets = _resolve_aaaa_nets(XEOVO_V6_HOSTS, passes=2, workers=16)
+        nets.extend(s_nets)
+        if s_nets:
+            per_provider["Xeovo"] = s_nets
+        statuses.append(SourceStatus(name="Live_Xeovo_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_Xeovo_v6", url=url, ok=False, error=str(e)))
 
     hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
     final = subtract_intervals_v6(nets, hard_excl)
