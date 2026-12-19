@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-19T02:16:00Z</updated>
+  <updated>2026-12-19T02:38:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-19 02:38 UTC — 19 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261219T023800Z</id>
+    <updated>2026-12-19T02:38:00Z</updated>
+    <published>2026-12-19T02:38:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 19,783 entries (+1 / -1)</div><div>block_high_confidence_ipv4: 33,127 entries (+57 / -46)</div><div>block_perimeter_plus_scanners_ipv4: 68,244 entries (+51 / -44)</div><div>block_perimeter_plus_vpn_ipv4: 77,064 entries (+260 / -236)</div><div>block_strict_perimeter_ipv4: 52,100 entries (+56 / -45)</div><div>challenge_tag_all_ipv4: 66,300 entries (+13 / -14)</div><div>dc_tier2_medium_questionable: 90,465 entries (+628 / -588)</div><div>malware_threats_ipv4: 32,252 entries (+59 / -49)</div><div>ultimate_vpn_ipv4: 27,502 entries (+200 / -190)</div><div>allow_trusted_all_ipv6: 3,959 entries (+0 / -336)</div><div>bad_bots_ipv6: 1,143 entries (+1 / -0)</div><div>block_high_confidence_ipv6: 1,017 entries (+6 / -0)</div><div>block_perimeter_plus_scanners_ipv6: 6,365 entries (+3 / -0)</div><div>block_perimeter_plus_vpn_ipv6: 2,831 entries (+6 / -0)</div><div>block_strict_perimeter_ipv6: 2,154 entries (+7 / -0)</div><div>challenge_tag_all_ipv6: 24,188 entries (+322 / -41)</div><div>dc_tier1_high_credibility_ipv6: 3,881 entries (+0 / -336)</div><div>dc_tier2_medium_questionable_ipv6: 148,023 entries (+68,070 / -2)</div><div>malware_threats_ipv6: 384 entries (+6 / -0)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-19 02:16 UTC — 15 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>

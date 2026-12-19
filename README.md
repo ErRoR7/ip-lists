@@ -8,7 +8,7 @@
 Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds—refreshed every 6 hours via GitHub Actions and protected by anti-poisoning circuit breakers.
 
 <!-- AUTOGEN:START -->
-> **Last Updated:** `2026-12-19 02:16 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `19 IPv4 + 16 IPv6` · **Sources:** `88/88` · **Overblock FPs:** `0/254` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `28/28`
+> **Last Updated:** `2026-12-19 02:38 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `19 IPv4 + 16 IPv6` · **Sources:** `86/88` · **Overblock FPs:** `0/254` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `28/28`
 
 ## Quick-Start Auto-Updating Bundles
 
@@ -16,18 +16,18 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 
 | Bundle | CIDRs | EDL Cap | Auto-Updating URL | Contents |
 | :--- | ---: | :---: | :--- | :--- |
-| **High-Confidence Block (IPv4)** | `33,116` | ✅ ≤50k | [`block_high_confidence_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt) | Tier 3 + Malware + Tor — block on sight (`≤50k` EDL) |
-| **Strict Perimeter (IPv4)** | `52,089` | ✅ ≤100k | [`block_strict_perimeter_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt) | Tier 3 + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL) |
-| **Perimeter + VPNs (IPv4)** | `77,040` | ✅ ≤100k | [`block_perimeter_plus_vpn_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt) | Strict Perimeter + VPNs (`≤100k`) |
-| **Perimeter + Scanners (IPv4)** | `68,237` | ✅ ≤100k | [`block_perimeter_plus_scanners_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_scanners_ipv4.txt) | Strict Perimeter + Shodan/Censys/Scanners (`≤100k`) |
-| **Challenge / Tag Tier (IPv4)** | `66,301` | ✅ ≤100k | [`challenge_tag_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/challenge_tag_all_ipv4.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (WAF/SIEM) |
+| **High-Confidence Block (IPv4)** | `33,127` | ✅ ≤50k | [`block_high_confidence_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt) | Tier 3 + Malware + Tor — block on sight (`≤50k` EDL) |
+| **Strict Perimeter (IPv4)** | `52,100` | ✅ ≤100k | [`block_strict_perimeter_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt) | Tier 3 + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL) |
+| **Perimeter + VPNs (IPv4)** | `77,064` | ✅ ≤100k | [`block_perimeter_plus_vpn_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt) | Strict Perimeter + VPNs (`≤100k`) |
+| **Perimeter + Scanners (IPv4)** | `68,244` | ✅ ≤100k | [`block_perimeter_plus_scanners_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_scanners_ipv4.txt) | Strict Perimeter + Shodan/Censys/Scanners (`≤100k`) |
+| **Challenge / Tag Tier (IPv4)** | `66,300` | ✅ ≤100k | [`challenge_tag_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/challenge_tag_all_ipv4.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (WAF/SIEM) |
 | **Trusted Allowlist (IPv4)** | `3,904` | ✅ ≤50k | [`allow_trusted_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/allow_trusted_all_ipv4.txt) | Tier 1 Hyperscalers/CDNs + Good Bots (do not block) |
-| **High-Confidence Block (IPv6)** | `1,011` | ✅ ≤50k | [`block_high_confidence_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt) | Tier 3 + Malware + Tor (IPv6) |
-| **Strict Perimeter (IPv6)** | `2,147` | ✅ ≤50k | [`block_strict_perimeter_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_strict_perimeter_ipv6.txt) | High-Confidence + Bad Bots (IPv6) |
-| **Perimeter + VPNs (IPv6)** | `2,825` | ✅ ≤50k | [`block_perimeter_plus_vpn_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_vpn_ipv6.txt) | High-Confidence + VPNs (IPv6) |
-| **Perimeter + Scanners (IPv6)** | `6,362` | ✅ ≤50k | [`block_perimeter_plus_scanners_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_scanners_ipv6.txt) | High-Confidence + Internet Scanners (IPv6) |
-| **Challenge / Tag Tier (IPv6)** | `23,907` | ✅ ≤50k | [`challenge_tag_all_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/challenge_tag_all_ipv6.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6) |
-| **Trusted Allowlist (IPv6)** | `4,295` | ✅ ≤50k | [`allow_trusted_all_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/allow_trusted_all_ipv6.txt) | Tier 1 Hyperscalers/CDNs + Good Bots (IPv6) |
+| **High-Confidence Block (IPv6)** | `1,017` | ✅ ≤50k | [`block_high_confidence_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt) | Tier 3 + Malware + Tor (IPv6) |
+| **Strict Perimeter (IPv6)** | `2,154` | ✅ ≤50k | [`block_strict_perimeter_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_strict_perimeter_ipv6.txt) | High-Confidence + Bad Bots (IPv6) |
+| **Perimeter + VPNs (IPv6)** | `2,831` | ✅ ≤50k | [`block_perimeter_plus_vpn_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_vpn_ipv6.txt) | High-Confidence + VPNs (IPv6) |
+| **Perimeter + Scanners (IPv6)** | `6,365` | ✅ ≤50k | [`block_perimeter_plus_scanners_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_scanners_ipv6.txt) | High-Confidence + Internet Scanners (IPv6) |
+| **Challenge / Tag Tier (IPv6)** | `24,188` | ✅ ≤50k | [`challenge_tag_all_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/challenge_tag_all_ipv6.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6) |
+| **Trusted Allowlist (IPv6)** | `3,959` | ✅ ≤50k | [`allow_trusted_all_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/allow_trusted_all_ipv6.txt) | Tier 1 Hyperscalers/CDNs + Good Bots (IPv6) |
 
 **SIEM & Integrity Feeds:** [`siem_enrichment_ipv4.csv`](https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv) · [`siem_enrichment_ipv6.csv`](https://error7.github.io/ip-lists/lists/siem_enrichment_ipv6.csv) · [`SHA256SUMS.txt`](https://error7.github.io/ip-lists/lists/SHA256SUMS.txt) · [`manifest.json`](https://error7.github.io/ip-lists/lists/manifest.json)
 <!-- AUTOGEN:END -->
