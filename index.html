@@ -842,6 +842,10 @@
           <h3 class="subhead" style="margin-bottom:4px;">Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)</h3>
           <div class="muted-sm">Verifies well-known cloud, VPS, and high-risk providers land in their expected tier with 0 cross-tier leaks.</div>
           <div class="dc-tier-grid" id="dc-tier-grid"></div>
+          <div id="dc-tier-v6-wrap" style="display:none;margin-top:12px;">
+            <div class="group-label" style="margin-bottom:6px;">IPv6 Datacenter Tiers</div>
+            <div class="dc-tier-grid" id="dc-tier-grid-v6" style="margin-top:0;"></div>
+          </div>
         </div>
         <details id="sources-details" style="margin-top:16px;">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
@@ -952,7 +956,7 @@ const META_INFO = {
   dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
   icloud_private_relay_ipv6:        { label: "Apple iCloud Private Relay (v6)",posture: "warn",tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple CSV)" },
-  dc_tier1_high_credibility_ipv6:   { label: "Datacenter Tier 1 (v6)",        posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS" },
+  dc_tier1_high_credibility_ipv6:   { label: "Datacenter Tier 1 (v6)",        posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS" },
   good_bots_ipv6:                   { label: "Good Bots (v6)",                posture: "good", tag: "ALLOW",     kind: "base", action: "Allowlist / WAF bypass (Googlebot, UptimeRobot IPv6)" },
 };
 
@@ -990,7 +994,7 @@ const LIST_SOURCE_MAP = {
   ],
   ultimate_vpn_ipv4: [
     "X4BNet_vpn", "az0_vpn_ip", "Gluetun_23_VPNs",
-    "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe",
+    "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
   ],
   tor_exit_nodes_ipv4: [
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
@@ -1025,7 +1029,7 @@ const LIST_SOURCE_MAP = {
   ],
   // IPv6 base lists
   dc_tier1_high_credibility_ipv6: [
-    "AWS_official_v6", "Google_services_v6", "Google_GCP_v6", "Oracle_OCI_v6",
+    "AWS_official_v6", "Google_services_v6", "Google_GCP_v6", "Oracle_OCI_v6", "Akamai_v6",
     "Cloudflare_CDN_v6", "Fastly_CDN_v6", "GitHub_official_v6",
   ],
   dc_tier2_medium_questionable_ipv6: ["X4BNet_datacenter_v6"],
@@ -1182,7 +1186,7 @@ const LIST_DESCRIPTIONS = {
   dc_tier3_low_reputability: "High-risk / bulletproof hosting and hijacked or non-responsive netblocks sourced from Spamhaus DROP v4, SANS DShield Top 20, and Emerging Threats Firewall Block IPs. Safe to block on sight.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
   bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
-  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
+  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
@@ -3292,7 +3296,7 @@ function showVpnProviderModal(prov) {
 }
 
 function showDcTierModal(tierKey, focusProvider = "") {
-  const dcTiers = MANIFEST.scorecard?.datacenter_tiers || {};
+  const dcTiers = { ...(MANIFEST.scorecard?.datacenter_tiers || {}), ...(MANIFEST.scorecard?.datacenter_tiers_v6 || {}) };
   const data = dcTiers[tierKey];
   if (!data) return;
   const info = META_INFO[tierKey] || { label: tierKey, posture: "warn" };
@@ -3485,6 +3489,35 @@ function renderScorecard() {
     }).join("");
   } else if (dcSec) {
     dcSec.style.display = "none";
+  }
+
+  const dcTiersV6 = sc.datacenter_tiers_v6 || {};
+  const dcV6Wrap = document.getElementById("dc-tier-v6-wrap");
+  const dcV6Grid = document.getElementById("dc-tier-grid-v6");
+  const tierMetaV6 = [
+    { key: "dc_tier1_high_credibility_ipv6", title: "Tier 1 v6 — Cloud/CDN", posture: "good" },
+    { key: "dc_tier2_medium_questionable_ipv6", title: "Tier 2 v6 — VPS & Hosting", posture: "warn" },
+    { key: "dc_tier3_low_reputability_ipv6", title: "Tier 3 v6 — Spamhaus DROPv6", posture: "bad" },
+  ];
+  if (Object.keys(dcTiersV6).length > 0 && dcV6Wrap && dcV6Grid) {
+    if (dcSec) dcSec.style.display = "block";
+    dcV6Wrap.style.display = "block";
+    dcV6Grid.innerHTML = tierMetaV6.map(tm => {
+      const data = dcTiersV6[tm.key];
+      if (!data) return "";
+      const chips = (data.providers || []).map(p =>
+        `<button type="button" class="src-chip" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" data-provider="${escHtml(p.provider)}" title="Click to inspect ${escHtml(p.provider)} (${escHtml(p.ip)})"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</button>`
+      ).join("");
+      return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" tabindex="0" role="button" title="Click to inspect all tested IPv6 addresses for ${escHtml(tm.title)}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+          <b style="font-size:12px;">${escHtml(tm.title)} <span class="muted" style="font-weight:400;">↗</span></b>
+          <span class="tag ${data.passed === data.total ? "tag-good" : "tag-warn"}">${data.passed}/${data.total} (${data.accuracy_pct}%)</span>
+        </div>
+        <div class="src-chip-list" style="margin-top:4px;">${chips}</div>
+      </div>`;
+    }).join("");
+  } else if (dcV6Wrap) {
+    dcV6Wrap.style.display = "none";
   }
 
   const srcs = MANIFEST.sources || [];

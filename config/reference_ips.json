@@ -451,5 +451,34 @@
       { "provider": "Spamhaus DROP (19.200/16)", "ip": "19.200.0.1" },
       { "provider": "Spamhaus DROP (27.124/18)", "ip": "27.124.0.1" }
     ]
+  },
+  "datacenter_tier_checks_v6": {
+    "dc_tier1_high_credibility_ipv6": [
+      { "provider": "AWS", "ip": "2600:1f18:22:ce01::1" },
+      { "provider": "Google Cloud (GCP)", "ip": "2001:4860:4860::8888" },
+      { "provider": "Microsoft Azure", "ip": "2603:1030:20e::1" },
+      { "provider": "Oracle Cloud (OCI)", "ip": "2603:c020:1::1" },
+      { "provider": "Cloudflare", "ip": "2606:4700:4700::1111" },
+      { "provider": "Fastly", "ip": "2a04:4e42::64" },
+      { "provider": "Akamai", "ip": "2600:1400::1" },
+      { "provider": "GitHub", "ip": "2606:50c0:8000::154" }
+    ],
+    "dc_tier2_medium_questionable_ipv6": [
+      { "provider": "DigitalOcean", "ip": "2604:a880:1:20::1" },
+      { "provider": "Hetzner", "ip": "2a01:4f8:1c1c::1" },
+      { "provider": "OVHcloud", "ip": "2001:41d0:2:a000::1" },
+      { "provider": "Vultr", "ip": "2001:19f0:5:1::1" },
+      { "provider": "Linode", "ip": "2600:3c00::1" },
+      { "provider": "Scaleway", "ip": "2001:bc8:1200::1" },
+      { "provider": "Contabo", "ip": "2a02:c207:2000::1" },
+      { "provider": "LeaseWeb", "ip": "2001:1af8:4000::1" },
+      { "provider": "IONOS / 1&1", "ip": "2607:f1c0:1000::1" }
+    ],
+    "dc_tier3_low_reputability_ipv6": [
+      { "provider": "Spamhaus DROPv6 (2001:678:254::/48)", "ip": "2001:678:254::1" },
+      { "provider": "Spamhaus DROPv6 (2001:678:6c0::/48)", "ip": "2001:678:6c0::1" },
+      { "provider": "Spamhaus DROPv6 (2001:678:6c4::/48)", "ip": "2001:678:6c4::1" },
+      { "provider": "Spamhaus DROPv6 (2001:678:724::/48)", "ip": "2001:678:724::1" }
+    ]
   }
 }

@@ -375,5 +375,76 @@ class TestTier3Audit(unittest.TestCase):
         self.assertEqual(ba["leaked_providers"][0]["provider"], "AWS")
 
 
+class TestVpnApiParsers(unittest.TestCase):
+    def test_extract_hideme_hosts(self) -> None:
+        from build_ultimate_vpn_list import extract_hideme_hosts
+
+        payload = [
+            {
+                "hostname": "US-V4.HideServers.Net.",
+                "children": [
+                    {"hostname": "newyorkcity-v4.hideservers.net"},
+                    {"hostname": "us-v4.hideservers.net"},
+                    {"hostname": "evil.example.com"},
+                    {"hostname": "not-hideservers.net"},
+                    {"hostname": None},
+                ],
+            },
+            {"nested": {"servers": [{"hostname": "  de-v4.hideservers.net  "}]}},
+        ]
+        self.assertEqual(
+            extract_hideme_hosts(payload),
+            ["de-v4.hideservers.net", "newyorkcity-v4.hideservers.net", "us-v4.hideservers.net"],
+        )
+        self.assertEqual(extract_hideme_hosts({}), [])
+
+    def test_extract_ovpn_ips(self) -> None:
+        from build_ultimate_vpn_list import extract_ovpn_ips
+
+        payload = {
+            "datacenters": [
+                {
+                    "servers": [
+                        {"ip": "45.134.140.67"},
+                        {"ip": "45.134.140.67"},
+                        {"ip": " 89.238.176.3 "},
+                        {"ip": "2001:db8::1"},
+                        {"ip": "not-an-ip"},
+                        {"ip": None},
+                    ]
+                },
+                "malformed",
+            ]
+        }
+        self.assertEqual(extract_ovpn_ips(payload), ["45.134.140.67", "89.238.176.3"])
+        self.assertEqual(extract_ovpn_ips([]), [])
+
+
+class TestDatacenterTierScorecardV6(unittest.TestCase):
+    def test_ipv6_tier_scoring_and_leak_detection(self) -> None:
+        from validate_and_score import run_scorecard
+
+        loaded_v6 = {
+            "dc_tier1_high_credibility_ipv6": [ipaddress.IPv6Network("2606:4700:4700::/48")],
+            # Akamai intentionally placed in Tier 2 to verify leak detection
+            "dc_tier2_medium_questionable_ipv6": [
+                ipaddress.IPv6Network("2a01:4f8:1c1c::/48"),
+                ipaddress.IPv6Network("2600:1400::/24"),
+            ],
+            "dc_tier3_low_reputability_ipv6": [ipaddress.IPv6Network("2001:678:254::/48")],
+        }
+        sc = run_scorecard({}, loaded_v6, live_probes=False)
+
+        t6 = sc["datacenter_tiers_v6"]
+        self.assertEqual(t6["dc_tier1_high_credibility_ipv6"]["total"], 8)
+        self.assertEqual(t6["dc_tier1_high_credibility_ipv6"]["passed"], 1)
+        akamai = next(p for p in t6["dc_tier1_high_credibility_ipv6"]["providers"] if p["provider"] == "Akamai")
+        self.assertFalse(akamai["passed"])
+        self.assertFalse(akamai["in_expected"])
+        self.assertEqual(akamai["leaked_into"], ["dc_tier2_medium_questionable_ipv6"])
+        self.assertEqual(t6["dc_tier2_medium_questionable_ipv6"]["passed"], 1)
+        self.assertEqual(t6["dc_tier3_low_reputability_ipv6"]["passed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

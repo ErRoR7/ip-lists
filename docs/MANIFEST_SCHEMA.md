@@ -61,7 +61,8 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `overblock_checks` / `overblock_fps` / `overblock_fp_pct` | False-positive checks: trusted IPs must **not** appear in block lists. `overblock_fps` is expected to be `0`. |
 | `anchors` | Per-anchor detail: `{name, ip, category, must_be_in, checked_not_in, passed, missed, overblocked}`. |
 | `live_dns_probes` | Per-provider live DNS recall probes for `ultimate_vpn_ipv4` (populated on scheduled runs). |
-| `datacenter_tiers` | Per-tier provider placement accuracy spot-checks. `dc_tier3_low_reputability` additionally includes `upstream_feeds` (Spamhaus DROP, SANS DShield Top 20, and ET Firewall Block coverage) and `bleed_audit` (zero-overlap checks vs Tier 1, Tier 2, Good Bots, bogons, `never_block.txt`, and protected Tier 1/2 anchors). |
+| `datacenter_tiers` | Per-tier IPv4 provider placement accuracy spot-checks. `dc_tier3_low_reputability` additionally includes `upstream_feeds` (Spamhaus DROP, SANS DShield Top 20, and ET Firewall Block coverage) and `bleed_audit` (zero-overlap checks vs Tier 1, Tier 2, Good Bots, bogons, `never_block.txt`, and protected Tier 1/2 anchors). |
+| `datacenter_tiers_v6` | Per-tier IPv6 provider placement accuracy spot-checks (`dc_tier1_high_credibility_ipv6`, `dc_tier2_medium_questionable_ipv6`, `dc_tier3_low_reputability_ipv6`). |
 
 ## `recent_changes`
 

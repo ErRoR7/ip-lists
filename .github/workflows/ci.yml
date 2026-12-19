@@ -31,8 +31,14 @@ jobs:
       - name: Compile-check Python scripts
         run: python3 -m py_compile scripts/*.py scripts/lib/*.py tests/*.py
 
+      - name: Validate workflow YAML syntax
+        run: ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
+
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
       - name: Validate committed IP lists and run static scorecard
         run: python3 scripts/validate_and_score.py --target lists --no-delta --strict-ci
+
+      - name: Run dashboard JS and source-map checks
+        run: node tests/check_dashboard.js

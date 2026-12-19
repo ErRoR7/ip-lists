@@ -8,7 +8,7 @@ Sources (strictly VPNs):
   1. X4BNet/lists_vpn (output/vpn/ipv4.txt)
   2. az0/vpn_ip (ip.txt)
   3. qdm12/gluetun-servers (all 23 commercial VPN provider JSONs)
-  4. Live provider API scrapes: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me
+  4. Live provider API scrapes: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN
 
 Safety guardrails:
   - Explicit IANA bogon / RFC1918 / CGNAT / multicast / reserved strip.
@@ -27,6 +27,7 @@ import json
 import os
 import socket
 import sys
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
@@ -111,6 +112,50 @@ def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int]:
         except ValueError:
             pass
     return nets, len(all_ips)
+
+
+def extract_hideme_hosts(data: object) -> list[str]:
+    """Recursively extracts unique *.hideservers.net hostnames from Hide.me API JSON."""
+    hosts: set[str] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            h = node.get("hostname")
+            if isinstance(h, str):
+                h_clean = h.strip().lower().rstrip(".")
+                if h_clean.endswith(".hideservers.net"):
+                    hosts.add(h_clean)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(data)
+    return sorted(hosts)
+
+
+def extract_ovpn_ips(data: object) -> list[str]:
+    """Extracts unique valid IPv4 server endpoints from OVPN entry API JSON."""
+    if not isinstance(data, dict):
+        return []
+    ips: set[str] = set()
+    for dc in data.get("datacenters", []) or []:
+        if not isinstance(dc, dict):
+            continue
+        for srv in dc.get("servers", []) or []:
+            if not isinstance(srv, dict):
+                continue
+            raw_ip = srv.get("ip")
+            if not isinstance(raw_ip, str):
+                continue
+            cand = raw_ip.strip()
+            try:
+                ipaddress.IPv4Address(cand)
+                ips.add(cand)
+            except ValueError:
+                continue
+    return sorted(ips)
 
 
 def build_exclusions(
@@ -296,24 +341,11 @@ def main() -> None:
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=False, error=str(e)))
         print(f"[WARN] Live_Surfshark failed: {e}", file=sys.stderr)
 
-    # Hide.me (DNS resolution of country & city hostnames from public network API)
+    # Hide.me (multi-pass DNS resolution of rotating TTL=0 hostnames from public network API)
     hm_url = "https://api.hide.me/v1/network/free/en"
     try:
         hm_data = json.loads(curl_get(hm_url, timeout=30))
-        hm_hosts: set[str] = set()
-
-        def walk_hm(node: object) -> None:
-            if isinstance(node, dict):
-                h = node.get("hostname")
-                if isinstance(h, str) and h.endswith(".hideservers.net"):
-                    hm_hosts.add(h.strip())
-                for v in node.values():
-                    walk_hm(v)
-            elif isinstance(node, list):
-                for v in node:
-                    walk_hm(v)
-
-        walk_hm(hm_data)
+        hm_hosts = extract_hideme_hosts(hm_data)
 
         def resolve_hm(h: str) -> list[str]:
             try:
@@ -322,9 +354,14 @@ def main() -> None:
                 return []
 
         hm_ips: set[str] = set()
+        # Hide.me serves TTL=0 round-robin A records; multiple passes capture
+        # more of each rotating pool per run.
         with ThreadPoolExecutor(max_workers=24) as ex:
-            for res in ex.map(resolve_hm, sorted(hm_hosts)):
-                hm_ips.update(res)
+            for p_idx in range(5):
+                if p_idx > 0:
+                    time.sleep(0.15)
+                for res in ex.map(resolve_hm, hm_hosts):
+                    hm_ips.update(res)
         hm_nets = []
         for ip in sorted(hm_ips):
             try:
@@ -338,6 +375,20 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_HideMe", url=hm_url, ok=False, error=str(e)))
         print(f"[WARN] Live_HideMe failed: {e}", file=sys.stderr)
+
+    # OVPN (direct live entry API in addition to Gluetun JSON)
+    ov_url = "https://www.ovpn.com/v2/api/client/entry"
+    try:
+        ov_data = json.loads(curl_get(ov_url, timeout=30))
+        ov_ips = extract_ovpn_ips(ov_data)
+        if not ov_ips:
+            raise RuntimeError("0 IPv4 endpoints parsed from OVPN API")
+        ov_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in ov_ips]
+        live_feeds["Live_OVPN"] = ov_nets
+        statuses.append(SourceStatus(name="Live_OVPN", url=ov_url, ok=True, raw_entries=len(ov_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_OVPN", url=ov_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_OVPN failed: {e}", file=sys.stderr)
 
     # --- Layer 4: Strict Cloud / CDN / DNS / Tor / Good-Bot Guardrails ---
     hard_exclusions, hyperscalers = build_exclusions(list_dir)

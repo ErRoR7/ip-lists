@@ -764,41 +764,65 @@ def run_scorecard(
                 }
             live_results[list_name] = prov_scores
 
-    dc_tier_results: dict[str, dict] = {}
-    dc_tier_names = [
-        "dc_tier1_high_credibility",
-        "dc_tier2_medium_questionable",
-        "dc_tier3_low_reputability",
-    ]
-    for tier_list, checks in ref.get("datacenter_tier_checks", {}).items():
-        if tier_list not in indices:
-            continue
-        other_tiers = [t for t in dc_tier_names if t != tier_list and t in indices]
-        items = []
-        passed_cnt = 0
-        for item in checks:
-            ip = item["ip"]
-            in_expected = indices[tier_list].contains(ip)
-            leaked_into = [t for t in other_tiers if indices[t].contains(ip)]
-            ok = in_expected and len(leaked_into) == 0
-            if ok:
-                passed_cnt += 1
-            items.append(
-                {
-                    "provider": item["provider"],
-                    "ip": ip,
-                    "passed": ok,
-                    "in_expected": in_expected,
-                    "leaked_into": leaked_into,
-                }
-            )
-        total_cnt = len(items)
-        dc_tier_results[tier_list] = {
-            "passed": passed_cnt,
-            "total": total_cnt,
-            "accuracy_pct": round(passed_cnt / total_cnt * 100, 1) if total_cnt else 100.0,
-            "providers": items,
-        }
+    def _score_dc_tiers(
+        tier_checks: dict[str, list[dict]],
+        tier_names: list[str],
+        idx_map: dict,
+    ) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        for tier_list, checks in tier_checks.items():
+            if tier_list not in idx_map:
+                continue
+            other_tiers = [t for t in tier_names if t != tier_list and t in idx_map]
+            items = []
+            passed_cnt = 0
+            for item in checks:
+                ip = item["ip"]
+                in_expected = idx_map[tier_list].contains(ip)
+                leaked_into = [t for t in other_tiers if idx_map[t].contains(ip)]
+                ok = in_expected and len(leaked_into) == 0
+                if ok:
+                    passed_cnt += 1
+                items.append(
+                    {
+                        "provider": item["provider"],
+                        "ip": ip,
+                        "passed": ok,
+                        "in_expected": in_expected,
+                        "leaked_into": leaked_into,
+                    }
+                )
+            total_cnt = len(items)
+            out[tier_list] = {
+                "passed": passed_cnt,
+                "total": total_cnt,
+                "accuracy_pct": round(passed_cnt / total_cnt * 100, 1) if total_cnt else 100.0,
+                "providers": items,
+            }
+        return out
+
+    dc_tier_results = _score_dc_tiers(
+        ref.get("datacenter_tier_checks", {}),
+        [
+            "dc_tier1_high_credibility",
+            "dc_tier2_medium_questionable",
+            "dc_tier3_low_reputability",
+        ],
+        indices,
+    )
+    dc_tier_results_v6 = (
+        _score_dc_tiers(
+            ref.get("datacenter_tier_checks_v6", {}),
+            [
+                "dc_tier1_high_credibility_ipv6",
+                "dc_tier2_medium_questionable_ipv6",
+                "dc_tier3_low_reputability_ipv6",
+            ],
+            indices_v6,
+        )
+        if indices_v6
+        else {}
+    )
 
     return {
         "static_anchors_total": len(anchor_results),
@@ -812,6 +836,7 @@ def run_scorecard(
         "anchors": anchor_results,
         "live_dns_probes": live_results,
         "datacenter_tiers": dc_tier_results,
+        "datacenter_tiers_v6": dc_tier_results_v6,
     }
 
 

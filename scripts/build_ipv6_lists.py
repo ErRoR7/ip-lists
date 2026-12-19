@@ -9,7 +9,7 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad + IVPN + AirVPN)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
-  8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, GitHub, Apple, DNS)
+  8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS)
   9. good_bots_ipv6.txt              (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
  10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral — emitted when upstream publishes v6;
                                       as of Dec 2026 every upstream publishes IPv4-only ranges, so this
@@ -106,20 +106,30 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
-    # Oracle Cloud OCI IPv6 (if present)
-    url = "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json"
-    try:
-        oci = json.loads(curl_get(url))
-        s_nets = []
-        for reg in oci.get("regions", []):
-            for c in reg.get("cidrs", []):
-                cidr = c.get("cidr", "")
-                if ":" in cidr:
-                    s_nets.append(ipaddress.IPv6Network(cidr, strict=False))
-        nets.extend(s_nets)
-        statuses.append(SourceStatus(name="Oracle_OCI_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Oracle_OCI_v6", url=url, ok=False, error=str(e)))
+    # Oracle Cloud OCI IPv6 (AS31898) & Akamai IPv6 (AS20940) via RIPEstat
+    # (Oracle's public_ip_ranges.json currently publishes IPv4-only CIDRs.)
+    for name, asn, add_to_cdn in [
+        ("Oracle_OCI_v6", "AS31898", False),
+        ("Akamai_v6", "AS20940", True),
+    ]:
+        url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
+        try:
+            data = json.loads(curl_get(url, timeout=30))
+            s_nets = []
+            for p in data.get("data", {}).get("prefixes", []):
+                pref = p.get("prefix", "")
+                if ":" not in pref:
+                    continue
+                net = ipaddress.IPv6Network(pref, strict=False)
+                if net.prefixlen >= 24:
+                    s_nets.append(net)
+            nets.extend(s_nets)
+            if add_to_cdn:
+                cdn_guard.extend(s_nets)
+            statuses.append(SourceStatus(name=name, url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 prefixes"))
+        except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
     # Cloudflare IPv6
     url = "https://www.cloudflare.com/ips-v6"
