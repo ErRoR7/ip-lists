@@ -373,7 +373,7 @@
 
     /* Sources Modal */
     .modal-backdrop {
-      position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.55);
+      position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, 0.65);
       display: none; align-items: center; justify-content: center; padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
@@ -656,16 +656,23 @@
       .diff-kpis { grid-template-columns: repeat(2, 1fr); }
     }
     @media (max-width: 640px) {
-      /* Non-sticky header on phones so it never hides anchor jumps or eats 14% of the viewport */
+      /* Compact sticky menu: brand row scrolls away, keeping only the slim 1-row nav pinned */
       .topbar {
-        position: static;
-        padding-top: env(safe-area-inset-top);
+        position: sticky;
+        top: calc(-1 * var(--mobile-nav-offset, 38px));
+        z-index: 50;
       }
       .topbar-inner {
-        padding: 10px 14px;
-        gap: 8px;
+        padding: 6px 12px 2px;
+        gap: 2px;
       }
-      .repo-title { width: 100%; justify-content: space-between; align-items: center; }
+      .repo-title {
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+        min-height: 28px;
+        padding-top: env(safe-area-inset-top);
+      }
       .top-nav {
         width: 100%;
         flex-wrap: nowrap;
@@ -673,18 +680,23 @@
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
         gap: 12px;
-        padding: 2px 0;
+        padding: env(safe-area-inset-top) 0 2px;
+        font-size: 12.5px;
       }
       .top-nav::-webkit-scrollbar { display: none; }
       .top-nav > * { flex-shrink: 0; }
       .top-nav a {
         display: inline-flex;
         align-items: center;
-        min-height: 36px;
+        min-height: 34px;
         padding: 0 2px;
         white-space: nowrap;
       }
-      .panel { scroll-margin-top: 12px; }
+      .top-nav .btn-xs {
+        min-height: 30px;
+        padding: 3px 9px;
+      }
+      .panel { scroll-margin-top: calc(46px + env(safe-area-inset-top)); }
       .wrap {
         padding-left: max(12px, env(safe-area-inset-left));
         padding-right: max(12px, env(safe-area-inset-right));
@@ -799,8 +811,7 @@
 
       /* Mobile bottom-sheet style modals with clean header stacking */
       .modal-backdrop {
-        padding: 8px;
-        padding-bottom: max(8px, env(safe-area-inset-bottom));
+        padding: max(12px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
         align-items: flex-end;
       }
       .modal-card {
@@ -8024,6 +8035,27 @@ async function loadDiffCommitHistory() {
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+
+function syncMobileTopbarOffset() {
+  if (typeof document.querySelector !== "function") return;
+  const nav = document.querySelector(".top-nav");
+  if (!nav || !document.documentElement?.style) return;
+  if (window.innerWidth <= 640) {
+    const offset = Math.max(0, nav.offsetTop || 0);
+    document.documentElement.style.setProperty("--mobile-nav-offset", `${offset}px`);
+  } else {
+    document.documentElement.style.removeProperty("--mobile-nav-offset");
+  }
+}
+
+syncMobileTopbarOffset();
+if (typeof window.addEventListener === "function") {
+  window.addEventListener("resize", syncMobileTopbarOffset, { passive: true });
+}
+if (typeof ResizeObserver === "function" && typeof document.querySelector === "function") {
+  const rt = document.querySelector(".repo-title");
+  if (rt) new ResizeObserver(syncMobileTopbarOffset).observe(rt);
 }
 
 initDashboard();
