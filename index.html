@@ -641,7 +641,7 @@
             <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
               <h3 class="subhead" style="margin-bottom:8px;">CIDR Calculator &amp; Subnet Splitter</h3>
               <form onsubmit="event.preventDefault(); runCidrCalc();" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
-                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 192.168.10.0/24 or 2001:db8::/48" value="192.168.10.0/24" aria-label="CIDR to calculate or split" />
+                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 1.1.1.0/24 or 2606:4700:4700::/48" value="1.1.1.0/24" aria-label="CIDR to calculate or split" />
                 <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" aria-label="Subnet split amount" onchange="runCidrCalc()">
                   <option value="0">No split</option>
                   <option value="1">Split +1 bit (2×)</option>
@@ -657,8 +657,8 @@
               <h3 class="subhead" style="margin-bottom:8px;">Subnet Overlap &amp; Containment Checker</h3>
               <form onsubmit="event.preventDefault(); runCidrOverlap();" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 10.0.0.0/22)" value="10.0.0.0/22" aria-label="First CIDR to compare" />
-                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 10.0.2.0/24)" value="10.0.2.0/24" aria-label="Second CIDR to compare" />
+                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 1.1.0.0/22)" value="1.1.0.0/22" aria-label="First CIDR to compare" />
+                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 1.1.1.0/24)" value="1.1.1.0/24" aria-label="Second CIDR to compare" />
                   <button type="submit" class="btn btn-primary btn-xs">Compare</button>
                 </div>
               </form>
@@ -4691,7 +4691,7 @@ function runCidrCalc() {
   if (!out) return;
   const p = validateAndParseQuery(raw);
   if (!p) {
-    out.innerHTML = `<div class="muted" style="font-size:12px;">Enter a valid IPv4 or IPv6 CIDR (e.g. <code>192.168.10.0/24</code> or <code>2001:db8::/48</code>).</div>`;
+    out.innerHTML = `<div class="muted" style="font-size:12px;">Enter a valid IPv4 or IPv6 CIDR (e.g. <code>1.1.1.0/24</code> or <code>2606:4700:4700::/48</code>).</div>`;
     return;
   }
   const bits = p.isV6 ? 128 : 32;
