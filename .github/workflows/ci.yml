@@ -32,7 +32,8 @@ jobs:
         run: python3 -m py_compile scripts/*.py scripts/lib/*.py tests/*.py
 
       - name: Validate workflow YAML syntax
-        run: ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
+        run: |
+          ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
 
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
