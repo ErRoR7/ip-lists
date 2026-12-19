@@ -1759,6 +1759,37 @@
             "in_expected": true,
             "leaked_into": []
           }
+        ],
+        "bleed_audit": {
+          "tier1_overlap_ips": 0,
+          "tier2_overlap_ips": 0,
+          "good_bots_overlap_ips": 0,
+          "bogon_overlap_ips": 0,
+          "never_block_overlap_ips": 0,
+          "protected_checked": 18,
+          "protected_leaked": 0,
+          "leaked_providers": [],
+          "passed": true
+        },
+        "upstream_feeds": [
+          {
+            "name": "Spamhaus_DROP_v4",
+            "url": "https://www.spamhaus.org/drop/drop_v4.json",
+            "ok": true,
+            "raw_entries": 1763
+          },
+          {
+            "name": "SANS_DShield_Top20",
+            "url": "https://feeds.dshield.org/block.txt",
+            "ok": true,
+            "raw_entries": 20
+          },
+          {
+            "name": "ET_Firewall_Block_IPs",
+            "url": "https://rules.emergingthreats.net/fwrules/emerging-Block-IPs.txt",
+            "ok": true,
+            "raw_entries": 1777
+          }
         ]
       }
     }

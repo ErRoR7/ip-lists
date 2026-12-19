@@ -44,10 +44,13 @@ from lib.iputils import (
     config_path,
     count_overlapping_entries,
     count_overlapping_entries_v6,
+    curl_get,
+    filter_max_prefix,
     load_overrides,
     load_overrides_v6,
     overlap_count,
     overlap_count_v6,
+    parse_v4,
     sha256_file,
 )
 
@@ -812,6 +815,142 @@ def run_scorecard(
     }
 
 
+TIER3_FEED_SPECS = [
+    ("Spamhaus_DROP_v4", "https://www.spamhaus.org/drop/drop_v4.json", "spamhaus_json"),
+    ("SANS_DShield_Top20", "https://feeds.dshield.org/block.txt", "dshield_txt"),
+    ("ET_Firewall_Block_IPs", "https://rules.emergingthreats.net/fwrules/emerging-Block-IPs.txt", "cidr_txt"),
+]
+
+
+def _parse_dshield_block_txt(text: str) -> list[ipaddress.IPv4Network]:
+    nets: list[ipaddress.IPv4Network] = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.lower().startswith("start"):
+            continue
+        parts = s.split()
+        if len(parts) >= 3:
+            try:
+                nets.append(ipaddress.IPv4Network(f"{parts[0]}/{parts[2]}", strict=False))
+            except ValueError:
+                pass
+    return nets
+
+
+def compute_tier3_audit(
+    loaded_lists: dict[str, list[ipaddress.IPv4Network]],
+    ref: dict,
+    never_block: list[ipaddress.IPv4Network],
+    sources: list[dict],
+    live_probes: bool = False,
+    prev_tier3: dict | None = None,
+) -> dict:
+    """Audit dc_tier3_low_reputability for cross-tier bleed and upstream feed coverage."""
+    tier3 = loaded_lists.get("dc_tier3_low_reputability", [])
+    tier1 = loaded_lists.get("dc_tier1_high_credibility", [])
+    tier2 = loaded_lists.get("dc_tier2_medium_questionable", [])
+    good_bots = loaded_lists.get("good_bots_ipv4", [])
+
+    tier1_ov = overlap_count(tier3, tier1) if tier3 and tier1 else 0
+    tier2_ov = overlap_count(tier3, tier2) if tier3 and tier2 else 0
+    good_bots_ov = overlap_count(tier3, good_bots) if tier3 and good_bots else 0
+    bogon_ov = overlap_count(tier3, BOGONS) if tier3 else 0
+    nb_ov = overlap_count(tier3, never_block) if tier3 and never_block else 0
+
+    tier3_idx = IntervalIndex(tier3)
+    dc_checks = ref.get("datacenter_tier_checks", {})
+    protected_providers = []
+    for src_tier in ("dc_tier1_high_credibility", "dc_tier2_medium_questionable"):
+        for item in dc_checks.get(src_tier, []):
+            protected_providers.append((src_tier, item["provider"], item["ip"]))
+
+    leaked_providers = []
+    for src_tier, prov, ip in protected_providers:
+        if tier3_idx.contains(ip):
+            leaked_providers.append({"provider": prov, "ip": ip, "tier": src_tier})
+
+    bleed_audit = {
+        "tier1_overlap_ips": tier1_ov,
+        "tier2_overlap_ips": tier2_ov,
+        "good_bots_overlap_ips": good_bots_ov,
+        "bogon_overlap_ips": bogon_ov,
+        "never_block_overlap_ips": nb_ov,
+        "protected_checked": len(protected_providers),
+        "protected_leaked": len(leaked_providers),
+        "leaked_providers": leaked_providers,
+        "passed": (
+            tier1_ov == 0
+            and tier2_ov == 0
+            and good_bots_ov == 0
+            and bogon_ov == 0
+            and nb_ov == 0
+            and len(leaked_providers) == 0
+        ),
+    }
+
+    src_by_name = {s["name"]: s for s in sources if isinstance(s, dict) and s.get("name")}
+    prev_feeds_by_name = {
+        f["name"]: f
+        for f in (prev_tier3 or {}).get("upstream_feeds", [])
+        if isinstance(f, dict) and f.get("name")
+    }
+    excl_guard = collapse_nets(BOGONS + tier1 + never_block)
+    upstream_feeds = []
+
+    for name, default_url, fmt in TIER3_FEED_SPECS:
+        src = src_by_name.get(name, {})
+        url = src.get("url") or default_url
+        entry: dict = {
+            "name": name,
+            "url": url,
+            "ok": bool(src.get("ok", True)) if src else None,
+            "raw_entries": int(src.get("raw_entries", 0)) if src else 0,
+        }
+        prev_feed = prev_feeds_by_name.get(name, {})
+        if live_probes and tier3:
+            try:
+                raw_text = curl_get(url)
+                if fmt == "spamhaus_json":
+                    s_nets = []
+                    for line in raw_text.splitlines():
+                        if not line.strip():
+                            continue
+                        obj = json.loads(line)
+                        if "cidr" in obj:
+                            s_nets.append(ipaddress.IPv4Network(obj["cidr"], strict=False))
+                elif fmt == "dshield_txt":
+                    s_nets = _parse_dshield_block_txt(raw_text)
+                else:
+                    s_nets = parse_v4(raw_text)
+                kept, _ = filter_max_prefix(s_nets, min_prefixlen=16)
+                eligible_cnt = 0
+                covered = 0
+                for n in kept:
+                    guard_ov = overlap_count([n], excl_guard)
+                    if guard_ov >= n.num_addresses:
+                        continue
+                    eligible_cnt += 1
+                    if overlap_count([n], tier3) >= n.num_addresses - guard_ov:
+                        covered += 1
+                entry["eligible_cidrs"] = eligible_cnt
+                entry["covered_cidrs"] = covered
+                entry["recall_pct"] = round(covered / eligible_cnt * 100, 1) if eligible_cnt else 100.0
+                entry["raw_entries"] = len(s_nets)
+                entry["ok"] = True
+            except Exception as e:
+                print(f"[WARN] Tier 3 coverage probe failed for {name}: {e}", file=sys.stderr)
+                for k in ("eligible_cidrs", "covered_cidrs", "recall_pct"):
+                    if k in prev_feed:
+                        entry[k] = prev_feed[k]
+        else:
+            for k in ("eligible_cidrs", "covered_cidrs", "recall_pct"):
+                if k in prev_feed:
+                    entry[k] = prev_feed[k]
+        upstream_feeds.append(entry)
+
+    return {"bleed_audit": bleed_audit, "upstream_feeds": upstream_feeds}
+
+
 def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[dict], list[dict]]:
     prev_sources: list[dict] = []
     prev_streaks: dict[str, int] = {}
@@ -1071,6 +1210,26 @@ def main() -> None:
         prev_probes = prev_manifest.get("scorecard", {}).get("live_dns_probes")
         if prev_probes:
             scorecard["live_dns_probes"] = prev_probes
+
+    if "dc_tier3_low_reputability" in scorecard.get("datacenter_tiers", {}):
+        ref_path = config_path("reference_ips.json")
+        with open(ref_path, encoding="utf-8") as rf:
+            ref_cfg = json.load(rf)
+        prev_t3 = prev_manifest.get("scorecard", {}).get("datacenter_tiers", {}).get("dc_tier3_low_reputability")
+        t3_audit = compute_tier3_audit(
+            loaded_final,
+            ref_cfg,
+            never_block,
+            sources,
+            live_probes=args.live_probes,
+            prev_tier3=prev_t3,
+        )
+        scorecard["datacenter_tiers"]["dc_tier3_low_reputability"].update(t3_audit)
+        ba = t3_audit["bleed_audit"]
+        print(
+            f"  Tier 3 bleed:     {'PASS' if ba['passed'] else 'FAIL'} "
+            f"({ba['protected_checked'] - ba['protected_leaked']}/{ba['protected_checked']} protected anchors clean)"
+        )
 
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     prev_global_utc = prev_manifest.get("updated_utc")

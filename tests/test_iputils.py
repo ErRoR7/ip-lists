@@ -308,5 +308,72 @@ class TestValidatorChangeLog(unittest.TestCase):
         self.assertEqual(_counted(35, "list"), "35 lists")
 
 
+class TestTier3Audit(unittest.TestCase):
+    """Tier 3 cross-tier bleed audit and upstream feed coverage reporting."""
+
+    def _ref(self) -> dict:
+        return {
+            "datacenter_tier_checks": {
+                "dc_tier1_high_credibility": [
+                    {"provider": "AWS", "ip": "52.95.245.1"},
+                    {"provider": "Cloudflare", "ip": "104.16.132.229"},
+                ],
+                "dc_tier2_medium_questionable": [
+                    {"provider": "DigitalOcean", "ip": "104.248.1.1"},
+                ],
+            }
+        }
+
+    def test_clean_tier3_passes_bleed_audit(self) -> None:
+        from validate_and_score import compute_tier3_audit
+
+        loaded = {
+            "dc_tier1_high_credibility": [ipaddress.IPv4Network("52.95.245.0/24"), ipaddress.IPv4Network("104.16.132.0/24")],
+            "dc_tier2_medium_questionable": [ipaddress.IPv4Network("104.248.1.0/24")],
+            "dc_tier3_low_reputability": [ipaddress.IPv4Network("1.19.0.0/16")],
+            "good_bots_ipv4": [ipaddress.IPv4Network("66.249.66.0/24")],
+        }
+        sources = [
+            {"name": "Spamhaus_DROP_v4", "url": "https://www.spamhaus.org/drop/drop_v4.json", "ok": True, "raw_entries": 1700},
+            {"name": "SANS_DShield_Top20", "url": "https://feeds.dshield.org/block.txt", "ok": True, "raw_entries": 20},
+            {"name": "ET_Firewall_Block_IPs", "url": "https://rules.emergingthreats.net/fwrules/emerging-Block-IPs.txt", "ok": True, "raw_entries": 1800},
+        ]
+        prev = {
+            "upstream_feeds": [
+                {"name": "SANS_DShield_Top20", "eligible_cidrs": 20, "covered_cidrs": 20, "recall_pct": 100.0}
+            ]
+        }
+        res = compute_tier3_audit(loaded, self._ref(), [], sources, live_probes=False, prev_tier3=prev)
+        ba = res["bleed_audit"]
+        self.assertTrue(ba["passed"])
+        self.assertEqual(ba["tier1_overlap_ips"], 0)
+        self.assertEqual(ba["tier2_overlap_ips"], 0)
+        self.assertEqual(ba["good_bots_overlap_ips"], 0)
+        self.assertEqual(ba["bogon_overlap_ips"], 0)
+        self.assertEqual(ba["never_block_overlap_ips"], 0)
+        self.assertEqual(ba["protected_checked"], 3)
+        self.assertEqual(ba["protected_leaked"], 0)
+        feeds = {f["name"]: f for f in res["upstream_feeds"]}
+        self.assertEqual(set(feeds.keys()), {"Spamhaus_DROP_v4", "SANS_DShield_Top20", "ET_Firewall_Block_IPs"})
+        self.assertEqual(feeds["SANS_DShield_Top20"]["recall_pct"], 100.0)
+        self.assertEqual(feeds["Spamhaus_DROP_v4"]["raw_entries"], 1700)
+
+    def test_tier3_bleed_detected(self) -> None:
+        from validate_and_score import compute_tier3_audit
+
+        loaded = {
+            "dc_tier1_high_credibility": [ipaddress.IPv4Network("52.95.245.0/24")],
+            "dc_tier2_medium_questionable": [ipaddress.IPv4Network("104.248.1.0/24")],
+            "dc_tier3_low_reputability": [ipaddress.IPv4Network("52.95.245.1/32")],
+            "good_bots_ipv4": [],
+        }
+        res = compute_tier3_audit(loaded, self._ref(), [], [], live_probes=False)
+        ba = res["bleed_audit"]
+        self.assertFalse(ba["passed"])
+        self.assertEqual(ba["tier1_overlap_ips"], 1)
+        self.assertEqual(ba["protected_leaked"], 1)
+        self.assertEqual(ba["leaked_providers"][0]["provider"], "AWS")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -450,6 +450,59 @@
     }
     .notice-banner.show { display: block; }
     .notice-banner.error { border-color: var(--bad-border); background: var(--bad-soft); }
+    .ver-link {
+      background: none; border: none; padding: 0; font: inherit; color: var(--muted);
+      cursor: pointer; text-align: left;
+    }
+    .ver-link:hover { color: var(--link); text-decoration: underline; }
+    .ext-api-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ext-api-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border);
+      background: var(--bg); font-size: 10.5px; font-family: var(--mono); color: var(--muted);
+    }
+    .ext-api-chip.ok { color: var(--text); }
+    .ext-api-chip .dot { width: 6px; height: 6px; }
+    .dot-neutral { background: var(--muted); }
+    .ext-api-notice {
+      padding: 8px 12px; border-top: 1px solid var(--warn-border);
+      background: var(--warn-soft); font-size: 11.5px; color: var(--text); line-height: 1.45;
+    }
+    .profile-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--surface); margin-bottom: 5px; font-size: 12px;
+    }
+    .profile-row-main { min-width: 0; flex: 1; }
+    .changes-run {
+      border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
+      margin-bottom: 10px; overflow: hidden;
+    }
+    .changes-run summary {
+      cursor: pointer; padding: 10px 12px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; font-weight: 600; list-style: none;
+    }
+    .changes-run summary::-webkit-details-marker { display: none; }
+    .changes-run-body { border-top: 1px solid var(--border); background: var(--surface); }
+    .changes-hdr {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg);
+      font-size: 12px; color: var(--muted);
+    }
+    .kbd {
+      display: inline-block; padding: 1px 6px; border-radius: 4px;
+      border: 1px solid var(--border-strong); background: var(--bg);
+      font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--text);
+    }
+    .modal-cidr-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      justify-content: space-between; margin-bottom: 10px;
+    }
+    .modal-cidr-pager {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted);
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -483,7 +536,7 @@
     <div class="topbar-inner">
       <div class="repo-title">
         <h1><a href="#" onclick="window.scrollTo({top:0,behavior:scrollBehavior()});return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Back to top">ip-lists</a></h1>
-        <span class="ver" id="hdr-updated">loading…</span>
+        <button type="button" class="ver ver-link" id="hdr-updated" data-action="jump-changes" title="View recent 6h list changes">loading…</button>
       </div>
       <div class="top-nav">
         <a href="#lookup">IP Lookup</a>
@@ -492,6 +545,7 @@
         <a href="#scorecard">Scorecard</a>
         <a href="#integrations">Integrations</a>
         <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <button class="btn btn-xs" id="shortcuts-btn" onclick="showShortcutsModal()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
         <button class="btn btn-xs" id="theme-toggle" onclick="toggleTheme()">Light mode</button>
       </div>
     </div>
@@ -680,9 +734,25 @@
 
             <div id="custom-merge-section">
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
-              <details style="margin-bottom:10px;">
+              <details id="custom-exclude-details" style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs or CIDRs (optional)</summary>
                 <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated, # comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
+              </details>
+              <details id="saved-profiles-details" style="margin-bottom:10px;">
+                <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);" id="saved-profiles-summary">Saved Profiles (0)</summary>
+                <div style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                    <input id="profile-name-input" class="search-box" maxlength="60" style="flex:1;min-width:min(140px,100%);font-size:12px;" placeholder="Profile name (e.g. Office Edge)…" aria-label="Profile name" />
+                    <button type="button" class="btn btn-xs btn-primary" onclick="saveBuilderProfile()">Save Current</button>
+                  </div>
+                  <div id="saved-profiles-list" style="margin-top:8px;"></div>
+                  <div class="btn-row" style="margin-top:8px;">
+                    <button type="button" class="btn btn-xs" onclick="exportProfilesJson()">Export JSON</button>
+                    <button type="button" class="btn btn-xs" onclick="document.getElementById('profile-import-file').click()">Import JSON</button>
+                    <input type="file" id="profile-import-file" accept=".json,application/json" style="display:none;" onchange="importProfilesJson(this)" />
+                  </div>
+                  <div id="profile-status" class="muted-xs" style="margin-top:6px;"></div>
+                </div>
               </details>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
                 <label for="opt-export-format" style="font-size:12px;color:var(--muted);">Export format:</label>
@@ -695,6 +765,11 @@
                   <option value="htaccess">Apache .htaccess</option>
                   <option value="cisco">Cisco IOS prefix-list (.txt)</option>
                   <option value="juniper">Juniper JunOS prefix-list (.conf)</option>
+                  <option value="cloudflare">Cloudflare WAF expression (.txt)</option>
+                  <option value="paloalto">Palo Alto PAN-OS CLI (.txt)</option>
+                  <option value="pfsense">pfSense / OPNsense Alias (.xml)</option>
+                  <option value="stix">STIX 2.1 Bundle (.json)</option>
+                  <option value="misp">MISP Attributes (.csv)</option>
                 </select>
               </div>
               <label id="opt-bare-ip-label" style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
@@ -709,6 +784,7 @@
               <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
               <div class="divider"></div>
               <div class="btn-row">
+                <button class="btn btn-xs" id="btn-share-builder" onclick="copyBuilderShareLink(this)">Copy Share Link</button>
                 <button class="btn btn-xs" id="btn-curl-unix" onclick="copyCurlCmd(this, 'unix')">Copy curl (Linux/macOS)</button>
                 <button class="btn btn-xs" id="btn-curl-win" onclick="copyCurlCmd(this, 'win')">Copy Windows (PowerShell)</button>
                 <button class="btn btn-xs" id="btn-clear-sel" onclick="clearSelection()">Clear Selection</button>
@@ -733,6 +809,7 @@
             <button class="active" data-tab="ipv4" aria-pressed="true">IPv4</button>
             <button data-tab="ipv6" aria-pressed="false">IPv6</button>
             <button data-tab="siem" aria-pressed="false">SIEM &amp; Checksums</button>
+            <button data-tab="changes" aria-pressed="false">Recent Changes</button>
           </div>
         </div>
       </div>
@@ -1159,9 +1236,13 @@ function showModal() {
   const card = m.querySelector(".modal-card");
   if (card) card.focus({ preventScroll: true });
 }
+let MODAL_CIDR_STATE = null;
+let MODAL_CIDR_TIMER = null;
 function hideModal() {
   document.getElementById("sources-modal").classList.remove("open");
   document.body.style.overflow = "";
+  MODAL_CIDR_STATE = null;
+  clearTimeout(MODAL_CIDR_TIMER);
   if (lastModalInvoker && document.contains(lastModalInvoker) && typeof lastModalInvoker.focus === "function") {
     lastModalInvoker.focus({ preventScroll: true });
   }
@@ -1180,8 +1261,75 @@ function closeSourcesModal() {
   hideModal();
 }
 
+function showShortcutsModal() {
+  const rows = [
+    ["/", "Focus IP / Domain Lookup input (switches to Single if on CIDR Tool)"],
+    ["1", "Switch Lookup panel to Single IP / Domain mode"],
+    ["2", "Switch Lookup panel to Bulk Lookup mode"],
+    ["3", "Switch Lookup panel to CIDR Tool mode"],
+    ["Ctrl / ⌘ + Enter", "Run Bulk Lookup (while focused in the Bulk textarea)"],
+    ["?", "Open this Keyboard Shortcuts dialog"],
+    ["Esc", "Close active modal dialog"],
+  ].map(([k, desc]) => `<tr><td><span class="kbd">${escHtml(k)}</span></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
+  openDetailModal(
+    "Keyboard Shortcuts",
+    "Quick navigation when not typing in an input field",
+    `<span class="tag tag-neutral">HOTKEYS</span>`,
+    `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  );
+}
+
+function jumpToRecentChanges() {
+  catalogTab = "changes";
+  document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === "changes"));
+  syncSegPressed("#catalog-tabs");
+  renderCatalog();
+  document.getElementById("catalog")?.scrollIntoView({ behavior: scrollBehavior() });
+}
+
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeSourcesModal();
+});
+
+// Global keyboard shortcuts (ignored while typing or while a modal is open).
+document.addEventListener("keydown", e => {
+  const m = document.getElementById("sources-modal");
+  if (m && m.classList.contains("open")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (document.activeElement?.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+
+  if (e.key === "/") {
+    e.preventDefault();
+    const bulkWrap = document.getElementById("lookup-bulk-wrap");
+    document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+    if (bulkWrap && bulkWrap.style.display !== "none") {
+      document.getElementById("bulk-input")?.focus();
+    } else {
+      setLookupMode("single", true);
+      const inp = document.getElementById("lookup-input");
+      inp?.focus();
+      inp?.select();
+    }
+  } else if (e.key === "1") {
+    e.preventDefault();
+    setLookupMode("single");
+    document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+    document.getElementById("lookup-input")?.focus();
+  } else if (e.key === "2") {
+    e.preventDefault();
+    setLookupMode("bulk");
+    document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+    document.getElementById("bulk-input")?.focus();
+  } else if (e.key === "3") {
+    e.preventDefault();
+    setLookupMode("cidr");
+    document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+    document.getElementById("cidr-calc-input")?.focus();
+  } else if (e.key === "?") {
+    e.preventDefault();
+    showShortcutsModal();
+  }
 });
 
 // Focus trap: keep Tab cycling cleanly inside the open modal dialog.
@@ -1237,6 +1385,14 @@ document.addEventListener("click", e => {
   else if (a === "inspect-bulk") inspectFromBulk(el.getAttribute("data-query"));
   else if (a === "jump-scorecard") jumpToScorecard();
   else if (a === "jump-sources") jumpToSources();
+  else if (a === "jump-changes") jumpToRecentChanges();
+  else if (a === "modal-tab-sources") switchModalListTab("sources");
+  else if (a === "modal-browse-cidrs") openModalCidrBrowser(el.getAttribute("data-key"));
+  else if (a === "modal-cidr-prev") stepModalCidrPage(-1);
+  else if (a === "modal-cidr-next") stepModalCidrPage(1);
+  else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
+  else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
+  else if (a === "profile-delete") deleteSavedProfile(Number(el.getAttribute("data-idx")));
 });
 
 // Builder checkboxes carry their list key in data-toggle-key; this
@@ -1259,7 +1415,152 @@ document.addEventListener("keydown", e => {
   }
 });
 
+// Debounced search inside the list-modal CIDR browser.
+document.addEventListener("input", e => {
+  if (!(e.target instanceof Element) || e.target.id !== "modal-cidr-search") return;
+  clearTimeout(MODAL_CIDR_TIMER);
+  MODAL_CIDR_TIMER = setTimeout(() => filterModalCidrs(e.target.value), 150);
+});
+
+function switchModalListTab(tab) {
+  const srcPane = document.getElementById("modal-tab-sources");
+  const cidrPane = document.getElementById("modal-tab-cidrs");
+  const srcBtn = document.getElementById("modal-btn-sources");
+  const cidrBtn = document.getElementById("modal-btn-cidrs");
+  if (!srcPane || !cidrPane) return;
+  const isCidrs = tab === "cidrs";
+  srcPane.style.display = isCidrs ? "none" : "block";
+  cidrPane.style.display = isCidrs ? "block" : "none";
+  if (srcBtn) { srcBtn.classList.toggle("active", !isCidrs); srcBtn.setAttribute("aria-pressed", String(!isCidrs)); }
+  if (cidrBtn) { cidrBtn.classList.toggle("active", isCidrs); cidrBtn.setAttribute("aria-pressed", String(isCidrs)); }
+}
+
+async function openModalCidrBrowser(listKey) {
+  switchModalListTab("cidrs");
+  const pane = document.getElementById("modal-tab-cidrs");
+  if (!pane) return;
+  const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
+  if (!meta) {
+    pane.innerHTML = `<div class="muted">List metadata unavailable.</div>`;
+    return;
+  }
+  const isV6 = Boolean((MANIFEST?.ipv6_lists || {})[listKey]);
+  if (MODAL_CIDR_STATE && MODAL_CIDR_STATE.key === listKey && MODAL_CIDR_STATE.ranges) {
+    document.getElementById("modal-cidr-search")?.focus();
+    return;
+  }
+  MODAL_CIDR_STATE = { key: listKey, isV6, ranges: null, filtered: [], page: 0, pageSize: 200 };
+  pane.innerHTML = `<div class="muted mono" style="padding:10px 0;">Loading ${meta.entries.toLocaleString()} CIDRs from ${escHtml(meta.file)}…</div>`;
+  try {
+    const ranges = await getIndexedList(meta.file, isV6);
+    if (!MODAL_CIDR_STATE || MODAL_CIDR_STATE.key !== listKey) return;
+    MODAL_CIDR_STATE.ranges = ranges;
+    MODAL_CIDR_STATE.filtered = ranges;
+    MODAL_CIDR_STATE.page = 0;
+    pane.innerHTML = `<div class="modal-cidr-toolbar">
+      <input id="modal-cidr-search" class="search-box mono" style="flex:1;min-width:min(220px,100%);" placeholder="Filter CIDRs (e.g. 185.220., /24) or check an IP inside this list…" aria-label="Filter CIDRs in this list" />
+      <button type="button" class="btn btn-xs" id="modal-cidr-copy-vis" data-copy="">Copy Visible</button>
+    </div>
+    <div id="modal-cidr-table-wrap"></div>
+    <div id="modal-cidr-pager" class="modal-cidr-pager"></div>`;
+    renderModalCidrPage();
+  } catch (err) {
+    if (!MODAL_CIDR_STATE || MODAL_CIDR_STATE.key !== listKey) return;
+    pane.innerHTML = `<div class="muted" style="color:var(--bad);">Failed to load ${escHtml(meta.file)}: ${escHtml(err.message)}</div>`;
+  }
+}
+
+function filterModalCidrs(rawQuery) {
+  if (!MODAL_CIDR_STATE || !MODAL_CIDR_STATE.ranges) return;
+  const q = (rawQuery || "").trim();
+  const qLow = q.toLowerCase();
+  const { ranges, isV6 } = MODAL_CIDR_STATE;
+  if (!q) {
+    MODAL_CIDR_STATE.filtered = ranges;
+  } else {
+    const parsed = validateAndParseQuery(q);
+    if (parsed && parsed.isV6 === isV6) {
+      const overlap = findOverlappingRanges(ranges, parsed.start, parsed.end, 200);
+      const seen = new Set(overlap.map(r => r[2]));
+      const out = [...overlap];
+      for (const r of ranges) {
+        if (!seen.has(r[2]) && r[2].toLowerCase().includes(qLow)) {
+          out.push(r);
+          if (out.length >= 2000) break;
+        }
+      }
+      MODAL_CIDR_STATE.filtered = out;
+    } else {
+      const out = [];
+      for (const r of ranges) {
+        if (r[2].toLowerCase().includes(qLow)) out.push(r);
+      }
+      MODAL_CIDR_STATE.filtered = out;
+    }
+  }
+  MODAL_CIDR_STATE.page = 0;
+  renderModalCidrPage();
+}
+
+function stepModalCidrPage(delta) {
+  if (!MODAL_CIDR_STATE || !MODAL_CIDR_STATE.ranges) return;
+  const totalPages = Math.max(1, Math.ceil(MODAL_CIDR_STATE.filtered.length / MODAL_CIDR_STATE.pageSize));
+  MODAL_CIDR_STATE.page = Math.min(totalPages - 1, Math.max(0, MODAL_CIDR_STATE.page + delta));
+  renderModalCidrPage();
+}
+
+function renderModalCidrPage() {
+  const wrap = document.getElementById("modal-cidr-table-wrap");
+  const pager = document.getElementById("modal-cidr-pager");
+  const copyBtn = document.getElementById("modal-cidr-copy-vis");
+  if (!wrap || !pager || !MODAL_CIDR_STATE) return;
+  const { filtered, page, pageSize, isV6 } = MODAL_CIDR_STATE;
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const startIdx = page * pageSize;
+  const slice = filtered.slice(startIdx, startIdx + pageSize);
+  if (copyBtn) {
+    copyBtn.setAttribute("data-copy", slice.map(r => r[2]).join("\n"));
+    copyBtn.disabled = slice.length === 0;
+  }
+
+  const rows = slice.map(([s, e, cidr]) => {
+    const startStr = isV6 ? fmtIPv6(s) : fmtIPv4(s);
+    const endStr = isV6 ? fmtIPv6(e) : fmtIPv4(e);
+    const count = e - s + 1n;
+    const sizeStr = !isV6
+      ? Number(count).toLocaleString()
+      : (count >> 64n > 0n ? `${(count >> 64n).toLocaleString()} /64s` : count.toLocaleString());
+    return `<tr>
+      <td class="mono"><b>${escHtml(cidr)}</b></td>
+      <td class="mono muted-xs">${s === e ? "Single host" : `${escHtml(startStr)} – ${escHtml(endStr)}`}</td>
+      <td class="mono muted-xs">${escHtml(sizeStr)}</td>
+      <td>
+        <button type="button" class="btn btn-xs" data-copy="${escHtml(cidr)}">Copy</button>
+        <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(startStr)}">Check IP</button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  wrap.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:360px;overflow-y:auto;">
+    <table>
+      <thead><tr><th>CIDR</th><th>IP Range</th><th>${isV6 ? "Space" : "IPs"}</th><th>Actions</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:16px;">No CIDRs match your filter.</td></tr>`}</tbody>
+    </table>
+  </div>`;
+
+  const rangeLabel = total === 0
+    ? "0 matching CIDRs"
+    : `Showing ${(startIdx + 1).toLocaleString()}–${Math.min(startIdx + pageSize, total).toLocaleString()} of ${total.toLocaleString()} CIDRs (page ${page + 1} / ${totalPages})`;
+  pager.innerHTML = `<span class="mono">${rangeLabel}</span>
+    <div style="display:flex;gap:6px;">
+      <button type="button" class="btn btn-xs" data-action="modal-cidr-prev" ${page <= 0 ? "disabled" : ""}>← Prev</button>
+      <button type="button" class="btn btn-xs" data-action="modal-cidr-next" ${page >= totalPages - 1 ? "disabled" : ""}>Next →</button>
+    </div>`;
+}
+
 function showListSources(listKey) {
+  MODAL_CIDR_STATE = null;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn", action: "" };
   const sources = getSourcesForKeys([listKey]);
   const members = getBundleMembers(listKey);
@@ -1307,7 +1608,21 @@ function showListSources(listKey) {
   const sub = members
     ? `Auto-updating bundle · ${members.length} member lists · ${sources.length} upstream source${sources.length === 1 ? "" : "s"}`
     : `${info.action || listKey} · ${sources.length} upstream source${sources.length === 1 ? "" : "s"}`;
-  openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
+
+  if (meta) {
+    const bodyHtml = `${explainHtml}
+    <div style="margin-bottom:10px;">
+      <div class="seg" role="group" aria-label="List detail view">
+        <button type="button" id="modal-btn-sources" class="active" aria-pressed="true" data-action="modal-tab-sources">Upstream Sources (${sources.length})</button>
+        <button type="button" id="modal-btn-cidrs" aria-pressed="false" data-action="modal-browse-cidrs" data-key="${escHtml(listKey)}">Browse CIDRs (${meta.entries.toLocaleString()})</button>
+      </div>
+    </div>
+    <div id="modal-tab-sources">${renderSourcesModalTable(sources)}</div>
+    <div id="modal-tab-cidrs" style="display:none;"></div>`;
+    openDetailModal(info.label, sub, postureTag(listKey), bodyHtml);
+  } else {
+    openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
+  }
 }
 
 function showSelectedSourcesModal() {
@@ -1635,7 +1950,7 @@ function updateOutputPanel() {
   lastMergedPosture = "block";
 
   const hasSelection = selectedKeys.size > 0;
-  for (const id of ["btn-merge-now", "btn-curl-unix", "btn-curl-win", "btn-clear-sel"]) {
+  for (const id of ["btn-merge-now", "btn-share-builder", "btn-curl-unix", "btn-curl-win", "btn-clear-sel"]) {
     const b = document.getElementById(id);
     if (b) b.disabled = !hasSelection;
   }
@@ -1785,6 +2100,23 @@ function summarizeRange(start, end, isV6, bareSingle) {
 let lastMergedCidrs = [];
 let lastMergedIsV6 = false;
 let lastMergedPosture = "block";
+let lastMergedMime = "text/plain;charset=utf-8";
+
+function genUuidV4() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, ch => {
+    const r = Math.random() * 16 | 0;
+    return (ch === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+function escXml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"
+  }[ch]));
+}
 
 function subtractIntervalsBigInt(src, excl) {
   if (!excl.length) return src;
@@ -1809,11 +2141,13 @@ function subtractIntervalsBigInt(src, excl) {
 function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
   const listName = `ip_lists_${isV6 ? "v6" : "v4"}`;
   const isAllow = postureMode === "allow";
+  const fam = isV6 ? "v6" : "v4";
   if (fmt === "mikrotik") {
     const prefix = isV6 ? "/ipv6 firewall address-list" : "/ip firewall address-list";
     const lines = cidrs.map(c => `add list=${listName} address=${c}`);
     return {
       ext: "rsc",
+      mime: "text/plain;charset=utf-8",
       text: `${prefix}\n` + (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
@@ -1822,15 +2156,17 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
     const body = cidrs.length ? `\n  ${cidrs.join(",\n  ")}\n` : "";
     return {
       ext: "nft",
+      mime: "text/plain;charset=utf-8",
       text: `define ${listName} = {${body}}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
     };
   }
   if (fmt === "ipset") {
-    const fam = isV6 ? "inet6" : "inet";
+    const inetFam = isV6 ? "inet6" : "inet";
     const lines = cidrs.map(c => `add ${listName} ${c} -exist`);
     return {
       ext: "ipset",
-      text: `create ${listName} hash:net family ${fam} maxelem ${Math.max(65536, cidrs.length + 1024)} -exist\n` +
+      mime: "text/plain;charset=utf-8",
+      text: `create ${listName} hash:net family ${inetFam} maxelem ${Math.max(65536, cidrs.length + 1024)} -exist\n` +
         (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
@@ -1842,6 +2178,7 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
     const lines = cidrs.map(c => `${directive} ${c};`);
     return {
       ext: "conf",
+      mime: "text/plain;charset=utf-8",
       text: hdr + (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
@@ -1850,12 +2187,14 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
       const lines = cidrs.map(c => `  Require ip ${c}`);
       return {
         ext: "htaccess",
+        mime: "text/plain;charset=utf-8",
         text: `# Posture: ALLOWLIST\n<RequireAny>\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAny>\n`,
       };
     }
     const lines = cidrs.map(c => `  Require not ip ${c}`);
     return {
       ext: "htaccess",
+      mime: "text/plain;charset=utf-8",
       text: `# Posture: BLOCKLIST\n<RequireAll>\n  Require all granted\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAll>\n`,
     };
   }
@@ -1863,16 +2202,112 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
     const cmd = isV6 ? "ipv6 prefix-list" : "ip prefix-list";
     return {
       ext: "txt",
+      mime: "text/plain;charset=utf-8",
       text: cidrs.length ? cidrs.map((c, i) => `${cmd} ${listName} seq ${(i + 1) * 5} permit ${c}`).join("\n") + "\n" : "",
     };
   }
   if (fmt === "juniper") {
     return {
       ext: "conf",
+      mime: "text/plain;charset=utf-8",
       text: cidrs.length ? cidrs.map(c => `set policy-options prefix-list ${listName} ${c}`).join("\n") + "\n" : "",
     };
   }
-  return { ext: "txt", text: cidrs.length ? cidrs.join("\n") + "\n" : "" };
+  if (fmt === "cloudflare") {
+    const postureNote = isAllow ? "ALLOWLIST (use action: Skip)" : "BLOCKLIST (use action: Block or Managed Challenge)";
+    const hdr = [
+      `# Cloudflare WAF Custom Rule expression — Posture: ${postureNote}`,
+      ...(cidrs.length > 1000 ? ["# Tip: >1,000 entries — prefer Cloudflare Custom IP Lists with Plain CIDRs (.txt) over an inline rule expression."] : []),
+    ].join("\n");
+    return {
+      ext: "txt",
+      mime: "text/plain;charset=utf-8",
+      text: cidrs.length ? `${hdr}\nip.src in { ${cidrs.join(" ")} }\n` : `${hdr}\n# Empty list\n`,
+    };
+  }
+  if (fmt === "paloalto") {
+    const hdr = `# Palo Alto PAN-OS CLI address objects (${cidrs.length} entries)\n# Tip: for dynamic 6h updates, prefer External Dynamic Lists (EDL) pointing at a plain .txt URL.\n`;
+    if (!cidrs.length) return { ext: "txt", mime: "text/plain;charset=utf-8", text: hdr };
+    const names = cidrs.map((_, i) => `ipl_${fam}_${i + 1}`);
+    const lines = cidrs.map((c, i) => `set address ${names[i]} ip-netmask ${c}`);
+    const chunkSize = 250;
+    for (let i = 0; i < names.length; i += chunkSize) {
+      lines.push(`set address-group ${listName} static [ ${names.slice(i, i + chunkSize).join(" ")} ]`);
+    }
+    return {
+      ext: "txt",
+      mime: "text/plain;charset=utf-8",
+      text: hdr + lines.join("\n") + "\n",
+    };
+  }
+  if (fmt === "pfsense") {
+    const xml = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<alias>`,
+      `  <name>${escXml(listName)}</name>`,
+      `  <type>network</type>`,
+      `  <address>${escXml(cidrs.join(" "))}</address>`,
+      `  <descr>${escXml(`ErRoR7/ip-lists (${postureMode}, ${cidrs.length} entries)`)}</descr>`,
+      `  <detail></detail>`,
+      `</alias>`,
+      "",
+    ].join("\n");
+    return { ext: "xml", mime: "application/xml;charset=utf-8", text: xml };
+  }
+  if (fmt === "stix") {
+    const nowIso = new Date().toISOString();
+    const identityId = `identity--${genUuidV4()}`;
+    const bundleId = `bundle--${genUuidV4()}`;
+    const obsKey = isV6 ? "ipv6-addr" : "ipv4-addr";
+    const indType = isAllow ? "benign" : "malicious-activity";
+    const famLabel = isV6 ? "ipv6" : "ipv4";
+    const objs = [
+      JSON.stringify({
+        type: "identity",
+        spec_version: "2.1",
+        id: identityId,
+        created: nowIso,
+        modified: nowIso,
+        name: "ErRoR7/ip-lists",
+        identity_class: "organization",
+      }),
+    ];
+    for (const c of cidrs) {
+      objs.push(JSON.stringify({
+        type: "indicator",
+        spec_version: "2.1",
+        id: `indicator--${genUuidV4()}`,
+        created: nowIso,
+        modified: nowIso,
+        created_by_ref: identityId,
+        name: `${famLabel.toUpperCase()} ${postureMode}: ${c}`,
+        pattern: `[${obsKey}:value = '${c}']`,
+        pattern_type: "stix",
+        valid_from: nowIso,
+        indicator_types: [indType],
+        labels: [postureMode, famLabel],
+      }));
+    }
+    return {
+      ext: "json",
+      mime: "application/json;charset=utf-8",
+      text: `{"type":"bundle","id":"${bundleId}","objects":[${objs.join(",")}]}\n`,
+    };
+  }
+  if (fmt === "misp") {
+    const toIds = isAllow ? "false" : "true";
+    const comment = `ErRoR7/ip-lists (${postureMode})`;
+    const lines = ["type,category,value,to_ids,comment"];
+    for (const c of cidrs) {
+      lines.push(`ip-dst,Network activity,"${c}",${toIds},"${comment}"`);
+    }
+    return {
+      ext: "csv",
+      mime: "text/csv;charset=utf-8",
+      text: lines.join("\n") + "\n",
+    };
+  }
+  return { ext: "txt", mime: "text/plain;charset=utf-8", text: cidrs.length ? cidrs.join("\n") + "\n" : "" };
 }
 
 function syncBareIpControl() {
@@ -1906,6 +2341,7 @@ function refreshMergedFormat() {
     : lastMergedCidrs;
   const res = formatExportedList(src, lastMergedIsV6, fmt, lastMergedPosture);
   lastMergedText = res.text;
+  lastMergedMime = res.mime || "text/plain;charset=utf-8";
   lastMergedFilename = `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}.${res.ext}`;
   const dlBtn = document.getElementById("btn-download");
   if (dlBtn) dlBtn.textContent = `Download .${res.ext}`;
@@ -2062,7 +2498,7 @@ async function downloadAllLists(btn) {
 
 function downloadMerged() {
   if (!lastMergedText) return;
-  downloadBlob([lastMergedText], lastMergedFilename, "text/plain;charset=utf-8");
+  downloadBlob([lastMergedText], lastMergedFilename, lastMergedMime || "text/plain;charset=utf-8");
 }
 function copyMerged(btn) { copyText(lastMergedText, btn); }
 function copyCurlCmd(btn, osMode = "unix") {
@@ -2089,6 +2525,346 @@ function copyCurlCmd(btn, osMode = "unix") {
     ? `curl -fsSL ${urls[0]} -o ${out}`
     : `curl -fsSL ${urls.join(" ")} | sort -u > ${out}`;
   copyText(cmd, btn);
+}
+
+// --- Shareable Builder URLs & Saved Custom Profiles ---
+const PROFILES_STORAGE_KEY = "iplists-profiles-v1";
+const PROFILES_MAX = 50;
+
+function getValidExportFormats() {
+  const sel = document.getElementById("opt-export-format");
+  if (!sel) return new Set(["txt"]);
+  return new Set([...sel.options].map(o => o.value));
+}
+
+function cleanExclForUrl(rawExcl) {
+  const tokens = [];
+  for (const line of String(rawExcl || "").split(/\r?\n/)) {
+    const stripped = line.replace(/#.*$/, "").trim();
+    if (!stripped) continue;
+    for (const tok of stripped.split(/[\s,;]+/)) {
+      const t = tok.trim();
+      if (t) tokens.push(t);
+    }
+  }
+  return [...new Set(tokens)].join(",");
+}
+
+function getCurrentBuilderConfig() {
+  return {
+    family: builderFamily === "ipv6" ? "ipv6" : "ipv4",
+    lists: [...selectedKeys],
+    fmt: document.getElementById("opt-export-format")?.value || "txt",
+    bare: Boolean(document.getElementById("opt-bare-ip")?.checked),
+    excl: document.getElementById("custom-exclude-input")?.value || "",
+  };
+}
+
+function applyBuilderConfig(cfg) {
+  if (!cfg || !MANIFEST) return false;
+  const fam = cfg.family === "ipv6" ? "ipv6" : "ipv4";
+  const map = getFamilyMap(fam);
+  const bundles = PRESET_BUNDLES[fam] || [];
+  const nextSel = new Set();
+  for (const rawKey of (Array.isArray(cfg.lists) ? cfg.lists : [])) {
+    const k = String(rawKey || "").trim();
+    if (!k) continue;
+    const bundle = bundles.find(b => b.key === k);
+    if (bundle) {
+      bundle.members.forEach(m => { if (map[m]) nextSel.add(m); });
+    } else if (map[k] && (META_INFO[k]?.kind || "base") !== "bundle") {
+      nextSel.add(k);
+    }
+  }
+  if (nextSel.size === 0) return false;
+
+  builderFamily = fam;
+  document.querySelectorAll("#builder-family-tabs button").forEach(b => {
+    b.classList.toggle("active", b.dataset.family === fam);
+  });
+  syncSegPressed("#builder-family-tabs");
+  selectedKeys = nextSel;
+
+  const fmtEl = document.getElementById("opt-export-format");
+  const validFmts = getValidExportFormats();
+  if (fmtEl && cfg.fmt && validFmts.has(cfg.fmt)) fmtEl.value = cfg.fmt;
+
+  const bareEl = document.getElementById("opt-bare-ip");
+  if (bareEl) bareEl.checked = Boolean(cfg.bare);
+
+  const exclEl = document.getElementById("custom-exclude-input");
+  const exclDet = document.getElementById("custom-exclude-details");
+  if (exclEl) {
+    exclEl.value = typeof cfg.excl === "string" ? cfg.excl : "";
+    if (exclDet && exclEl.value.trim()) exclDet.open = true;
+  }
+
+  syncBareIpControl();
+  renderBuilder();
+  return nextSel.size > 0;
+}
+
+function buildBuilderShareUrl(cfg = getCurrentBuilderConfig()) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("family", cfg.family === "ipv6" ? "ipv6" : "ipv4");
+  const listArr = Array.isArray(cfg.lists) ? cfg.lists.filter(Boolean) : [];
+  if (listArr.length) url.searchParams.set("lists", listArr.join(","));
+  const fmt = cfg.fmt || "txt";
+  if (fmt !== "txt" && getValidExportFormats().has(fmt)) {
+    url.searchParams.set("fmt", fmt);
+  }
+  if (fmt === "txt" && cfg.bare) url.searchParams.set("bare", "1");
+  const exclClean = cleanExclForUrl(cfg.excl);
+  let exclTruncated = false;
+  if (exclClean) {
+    if (exclClean.length <= 600) url.searchParams.set("excl", exclClean);
+    else exclTruncated = true;
+  }
+  url.hash = "builder";
+  return { url: url.toString(), exclTruncated };
+}
+
+function copyBuilderShareLink(btn) {
+  if (selectedKeys.size === 0) return;
+  const { url, exclTruncated } = buildBuilderShareUrl();
+  try { history.replaceState(null, "", url); } catch (_) {}
+  copyText(url, btn);
+  if (exclTruncated) {
+    const st = document.getElementById("merge-stats");
+    if (st) {
+      const note = "Share link copied without exclusions (exceeded 600-character URL limit).";
+      st.textContent = st.textContent ? `${st.textContent} · ${note}` : note;
+    }
+  }
+}
+
+function setProfileStatus(msg, isErr = false) {
+  const el = document.getElementById("profile-status");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.color = isErr ? "var(--bad)" : "var(--muted)";
+}
+
+function validateProfileObj(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const name = typeof p.name === "string" ? p.name.trim() : "";
+  if (!name || name.length > 60) return null;
+  if (p.family !== "ipv4" && p.family !== "ipv6") return null;
+  if (!Array.isArray(p.lists)) return null;
+  const lists = [...new Set(p.lists.map(x => typeof x === "string" ? x.trim() : "").filter(x => x && x.length <= 80))];
+  if (!lists.length || lists.length > 50) return null;
+  const validFmts = getValidExportFormats();
+  const fmt = p.fmt === undefined ? "txt" : (typeof p.fmt === "string" && validFmts.has(p.fmt) ? p.fmt : null);
+  if (!fmt) return null;
+  const bare = typeof p.bare === "boolean" ? p.bare : Boolean(p.bare === undefined ? false : null);
+  if (p.bare !== undefined && typeof p.bare !== "boolean") return null;
+  if (p.excl !== undefined && (typeof p.excl !== "string" || p.excl.length > 4000)) return null;
+  return {
+    name,
+    family: p.family,
+    lists,
+    fmt,
+    bare,
+    excl: typeof p.excl === "string" ? p.excl : "",
+    savedAt: typeof p.savedAt === "string" ? p.savedAt.slice(0, 40) : "",
+  };
+}
+
+function loadSavedProfiles() {
+  try {
+    const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(validateProfileObj).filter(Boolean).slice(0, PROFILES_MAX);
+  } catch (_) {
+    return [];
+  }
+}
+
+function persistSavedProfiles(arr) {
+  try {
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(arr.slice(0, PROFILES_MAX)));
+    return true;
+  } catch (err) {
+    setProfileStatus(`Could not save to localStorage: ${err.message}`, true);
+    return false;
+  }
+}
+
+function renderSavedProfiles() {
+  const profiles = loadSavedProfiles();
+  const sum = document.getElementById("saved-profiles-summary");
+  const listEl = document.getElementById("saved-profiles-list");
+  if (sum) sum.textContent = `Saved Profiles (${profiles.length})`;
+  if (!listEl) return;
+  if (!profiles.length) {
+    listEl.innerHTML = `<div class="muted-xs">No saved profiles yet. Select lists, exclusions, and export format above, then click Save Current.</div>`;
+    return;
+  }
+  listEl.innerHTML = profiles.map((p, i) => {
+    const famLabel = p.family === "ipv6" ? "IPv6" : "IPv4";
+    const exclNote = p.excl && p.excl.trim() ? " · excl" : "";
+    const meta = `${famLabel} · ${p.lists.length} list${p.lists.length === 1 ? "" : "s"} · ${p.fmt}${p.fmt === "txt" && p.bare ? " (bare)" : ""}${exclNote}`;
+    return `<div class="profile-row">
+      <div class="profile-row-main">
+        <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(p.name)}</div>
+        <div class="mono muted-xs">${escHtml(meta)}</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-shrink:0;">
+        <button type="button" class="btn btn-xs btn-primary" data-action="profile-load" data-idx="${i}">Load</button>
+        <button type="button" class="btn btn-xs" data-action="profile-share" data-idx="${i}">Share</button>
+        <button type="button" class="btn btn-xs" data-action="profile-delete" data-idx="${i}" aria-label="Delete profile ${escHtml(p.name)}">Delete</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function saveBuilderProfile() {
+  if (selectedKeys.size === 0) {
+    setProfileStatus("Select at least one list before saving a profile.", true);
+    return;
+  }
+  const input = document.getElementById("profile-name-input");
+  const name = (input?.value || "").trim();
+  if (!name) {
+    setProfileStatus("Enter a profile name (up to 60 characters).", true);
+    input?.focus();
+    return;
+  }
+  const cfg = getCurrentBuilderConfig();
+  if (cfg.excl.length > 4000) {
+    setProfileStatus("Exclusions exceed 4,000 characters; trim them before saving.", true);
+    return;
+  }
+  const entry = validateProfileObj({
+    name,
+    family: cfg.family,
+    lists: cfg.lists,
+    fmt: cfg.fmt,
+    bare: cfg.bare,
+    excl: cfg.excl,
+    savedAt: new Date().toISOString(),
+  });
+  if (!entry) {
+    setProfileStatus("Could not validate current builder configuration.", true);
+    return;
+  }
+  const profiles = loadSavedProfiles();
+  const existingIdx = profiles.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  if (existingIdx >= 0) {
+    profiles[existingIdx] = entry;
+  } else {
+    if (profiles.length >= PROFILES_MAX) {
+      setProfileStatus(`Maximum of ${PROFILES_MAX} saved profiles reached. Delete one first.`, true);
+      return;
+    }
+    profiles.unshift(entry);
+  }
+  if (!persistSavedProfiles(profiles)) return;
+  if (input) input.value = "";
+  renderSavedProfiles();
+  setProfileStatus(`${existingIdx >= 0 ? "Updated" : "Saved"} profile "${entry.name}".`);
+}
+
+function applySavedProfile(idx) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  const ok = applyBuilderConfig(p);
+  if (ok) {
+    setProfileStatus(`Loaded "${p.name}". Click Merge & Export to rebuild output.`);
+  } else {
+    setProfileStatus(`Profile "${p.name}" has no lists matching the current manifest.`, true);
+  }
+}
+
+function shareSavedProfile(idx, btn) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  const { url, exclTruncated } = buildBuilderShareUrl(p);
+  copyText(url, btn);
+  if (exclTruncated) {
+    setProfileStatus(`Copied share link for "${p.name}" without exclusions (>600 chars).`);
+  } else {
+    setProfileStatus(`Copied share link for "${p.name}".`);
+  }
+}
+
+function deleteSavedProfile(idx) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  profiles.splice(idx, 1);
+  if (!persistSavedProfiles(profiles)) return;
+  renderSavedProfiles();
+  setProfileStatus(`Deleted "${p.name}".`);
+}
+
+function exportProfilesJson() {
+  const profiles = loadSavedProfiles();
+  if (!profiles.length) {
+    setProfileStatus("No saved profiles to export.", true);
+    return;
+  }
+  const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), profiles }, null, 2);
+  downloadBlob([payload], "ip-lists-profiles.json", "application/json;charset=utf-8");
+  setProfileStatus(`Exported ${profiles.length} profile${profiles.length === 1 ? "" : "s"} to ip-lists-profiles.json.`);
+}
+
+function importProfilesJson(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  if (file.size > 512 * 1024) {
+    setProfileStatus("Profile file too large (max 512 KB).", true);
+    input.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ""));
+      const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.profiles) ? parsed.profiles : null);
+      if (!rawList) {
+        setProfileStatus("Invalid JSON: expected an array or { profiles: [...] }.", true);
+        return;
+      }
+      const existing = loadSavedProfiles();
+      let added = 0, updated = 0, rejected = 0;
+      for (const item of rawList) {
+        const valid = validateProfileObj(item);
+        if (!valid) { rejected++; continue; }
+        const idx = existing.findIndex(p => p.name.toLowerCase() === valid.name.toLowerCase());
+        if (idx >= 0) {
+          existing[idx] = valid;
+          updated++;
+        } else if (existing.length < PROFILES_MAX) {
+          existing.push(valid);
+          added++;
+        } else {
+          rejected++;
+        }
+      }
+      if (!persistSavedProfiles(existing)) return;
+      renderSavedProfiles();
+      const parts = [];
+      if (added) parts.push(`${added} added`);
+      if (updated) parts.push(`${updated} updated`);
+      if (rejected) parts.push(`${rejected} skipped/invalid`);
+      setProfileStatus(parts.length ? `Imported profiles: ${parts.join(", ")}.` : "No profiles found in file.", added === 0 && updated === 0);
+    } catch (err) {
+      setProfileStatus(`Failed to parse JSON: ${err.message}`, true);
+    } finally {
+      input.value = "";
+    }
+  };
+  reader.onerror = () => {
+    setProfileStatus("Failed to read profile file.", true);
+    input.value = "";
+  };
+  reader.readAsText(file);
 }
 
 function renderDeltaSparkline(m) {
@@ -2142,6 +2918,80 @@ function renderCatalog() {
     c.innerHTML = `<table>
       <thead><tr><th>Feed</th><th>Format</th><th>File</th><th>Actions</th></tr></thead>
       <tbody>${siemRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No SIEM or metadata feeds match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>`;
+    return;
+  }
+
+  if (catalogTab === "changes") {
+    const runs = Array.isArray(MANIFEST?.recent_changes) ? MANIFEST.recent_changes : [];
+    const filteredRuns = [];
+    for (const run of runs) {
+      const runTime = String(run.run_utc || "");
+      const runMatch = !q || runTime.toLowerCase().includes(q);
+      const changed = Array.isArray(run.changed_lists) ? run.changed_lists : [];
+      const rows = runMatch ? changed : changed.filter(cl => {
+        const info = META_INFO[cl.name] || {};
+        return `${cl.name} ${cl.family || ""} ${info.label || ""} ${info.tag || ""}`.toLowerCase().includes(q);
+      });
+      if (runMatch || rows.length > 0) {
+        filteredRuns.push({ run, rows });
+      }
+    }
+    const hdrHtml = `<div class="changes-hdr">
+      <div class="muted-sm">Showing <b>${filteredRuns.length}</b> of ${runs.length} recorded refresh run${runs.length === 1 ? "" : "s"}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <a class="btn btn-xs" href="./lists/feed.xml" target="_blank" rel="noopener noreferrer">Atom Feed (feed.xml) ↗</a>
+        <a class="btn btn-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG.md ↗</a>
+      </div>
+    </div>`;
+
+    if (!filteredRuns.length) {
+      const msg = runs.length === 0
+        ? "No refresh history recorded yet in manifest.json."
+        : `No refresh runs or lists match &ldquo;${escHtml(rawQ)}&rdquo;.`;
+      c.innerHTML = `${hdrHtml}<div class="muted" style="text-align:center;padding:24px;">${msg}</div>`;
+      return;
+    }
+
+    const runsHtml = filteredRuns.map(({ run, rows }, idx) => {
+      const age = run.run_utc ? fmtAge(run.run_utc) : "";
+      const totAdded = rows.reduce((a, r) => a + (Number(r.added_entries) || 0), 0);
+      const totRemoved = rows.reduce((a, r) => a + (Number(r.removed_entries) || 0), 0);
+      const snapBadge = run.initial_snapshot
+        ? ` <span class="tag tag-neutral" style="margin-left:4px;">INITIAL SNAPSHOT</span>`
+        : "";
+      const tblRows = rows.map(cl => {
+        const info = META_INFO[cl.name] || { label: cl.name, posture: "warn" };
+        const added = Number(cl.added_entries) || 0;
+        const removed = Number(cl.removed_entries) || 0;
+        const net = added - removed;
+        const netCls = net > 0 ? "delta-up" : net < 0 ? "delta-down" : "delta-flat";
+        const netStr = net === 0 ? "0" : `${net > 0 ? "+" : ""}${net.toLocaleString()}`;
+        const famLabel = cl.family === "ipv6" ? "IPv6" : "IPv4";
+        return `<tr>
+          <td>${postureTag(cl.name)}</td>
+          <td><button type="button" class="btn btn-xs" style="border:none;background:none;padding:0;color:var(--link);font-weight:600;text-align:left;" data-action="show-list" data-key="${escHtml(cl.name)}">${escHtml(info.label)} ↗</button><div class="mono muted-xs">${escHtml(cl.name)}</div></td>
+          <td class="mono muted">${famLabel}</td>
+          <td class="mono">${(Number(cl.entries) || 0).toLocaleString()}</td>
+          <td class="mono delta-up">+${added.toLocaleString()}</td>
+          <td class="mono delta-down">-${removed.toLocaleString()}</td>
+          <td class="mono ${netCls}">${netStr}</td>
+        </tr>`;
+      }).join("");
+      return `<details class="changes-run"${idx < 3 ? " open" : ""}>
+        <summary>
+          <span><b>${escHtml(run.run_utc || "Unknown run")}</b>${age ? ` <span class="muted-xs">(${escHtml(age)})</span>` : ""}${snapBadge}</span>
+          <span class="mono muted-xs">${rows.length} list${rows.length === 1 ? "" : "s"} · <span class="delta-up">+${totAdded.toLocaleString()}</span> / <span class="delta-down">-${totRemoved.toLocaleString()}</span></span>
+        </summary>
+        <div class="changes-run-body">
+          ${rows.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Posture</th><th>List</th><th>Family</th><th>Entries</th><th>+Added</th><th>-Removed</th><th>Net Delta</th></tr></thead>
+            <tbody>${tblRows}</tbody>
+          </table></div>` : `<div class="muted-sm" style="padding:10px 14px;">No entry-count changes recorded in this run.</div>`}
+        </div>
+      </details>`;
+    }).join("");
+
+    c.innerHTML = `${hdrHtml}${runsHtml}`;
     return;
   }
 
@@ -2461,6 +3311,65 @@ function showDcTierModal(tierKey, focusProvider = "") {
     </tr>`;
   }).join("");
 
+  let extraHtml = "";
+  if (Array.isArray(data.upstream_feeds) && data.upstream_feeds.length) {
+    const feedRows = data.upstream_feeds.map(f => {
+      const href = safeUrl(f.url);
+      const nameHtml = href
+        ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(f.name)} ↗</a>`
+        : `<span class="mono">${escHtml(f.name)}</span>`;
+      const recallHtml = (typeof f.eligible_cidrs === "number" && f.eligible_cidrs > 0)
+        ? `<span class="mono">${(Number(f.covered_cidrs) || 0).toLocaleString()}/${f.eligible_cidrs.toLocaleString()} (${f.recall_pct ?? 0}%)</span>`
+        : `<span class="muted">${f.ok ? "Verified in build" : "Run --live-probes"}</span>`;
+      return `<tr>
+        <td>${nameHtml}</td>
+        <td><span class="tag ${f.ok ? "tag-good" : "tag-bad"}">${f.ok ? "OK" : "FAIL"}</span></td>
+        <td class="mono">${(Number(f.raw_entries) || 0).toLocaleString()}</td>
+        <td>${recallHtml}</td>
+      </tr>`;
+    }).join("");
+    extraHtml += `<div style="margin-top:14px;">
+      <div class="group-label" style="margin-bottom:6px;">Tier 3 Upstream Feed Coverage</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table>
+          <thead><tr><th>Upstream Feed</th><th>Status</th><th>Raw Entries</th><th>Live Recall</th></tr></thead>
+          <tbody>${feedRows}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  if (data.bleed_audit) {
+    const ba = data.bleed_audit;
+    const checks = [
+      ["Tier 1 Cloud/CDN Overlap", `${(Number(ba.tier1_overlap_ips) || 0).toLocaleString()} IPs`, (ba.tier1_overlap_ips || 0) === 0],
+      ["Tier 2 VPS Overlap", `${(Number(ba.tier2_overlap_ips) || 0).toLocaleString()} IPs`, (ba.tier2_overlap_ips || 0) === 0],
+      ["Good Bots Overlap", `${(Number(ba.good_bots_overlap_ips) || 0).toLocaleString()} IPs`, (ba.good_bots_overlap_ips || 0) === 0],
+      ["Bogon Overlap", `${(Number(ba.bogon_overlap_ips) || 0).toLocaleString()} IPs`, (ba.bogon_overlap_ips || 0) === 0],
+      ["never_block.txt Overlap", `${(Number(ba.never_block_overlap_ips) || 0).toLocaleString()} IPs`, (ba.never_block_overlap_ips || 0) === 0],
+      [
+        "Protected Tier 1 & Tier 2 Anchors",
+        `${(Number(ba.protected_checked) || 0) - (Number(ba.protected_leaked) || 0)}/${Number(ba.protected_checked) || 0} clean` +
+          (Array.isArray(ba.leaked_providers) && ba.leaked_providers.length ? ` (leaked: ${ba.leaked_providers.join(", ")})` : ""),
+        (ba.protected_leaked || 0) === 0,
+      ],
+    ];
+    const baRows = checks.map(([lbl, val, ok]) => `<tr>
+      <td><b>${escHtml(lbl)}</b></td>
+      <td class="mono muted wrap-cell">${escHtml(val)}</td>
+      <td><span class="tag ${ok ? "tag-good" : "tag-bad"}">${ok ? "PASS" : "FAIL"}</span></td>
+    </tr>`).join("");
+    extraHtml += `<div style="margin-top:14px;">
+      <div class="group-label" style="margin-bottom:6px;">Cross-Tier Bleed Audit</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table>
+          <thead><tr><th>Check</th><th>Measurement</th><th>Result</th></tr></thead>
+          <tbody>${baRows}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
   const body = `<div class="modal-explain">
     <div>${escHtml(desc)}</div>
     <div style="margin-top:6px;"><button class="btn btn-xs" data-action="show-list" data-key="${escHtml(tierKey)}">View Upstream Sources for ${escHtml(info.label)} ↗</button></div>
@@ -2470,7 +3379,7 @@ function showDcTierModal(tierKey, focusProvider = "") {
       <thead><tr><th>Provider / Network</th><th>Tested IP</th><th>In Tier</th><th>Cross-Tier Leaks</th><th>Result</th><th>Lookup</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-  </div>`;
+  </div>${extraHtml}`;
 
   openDetailModal(
     `${info.label} — Tier Accuracy Spot-Check`,
@@ -2534,6 +3443,11 @@ function renderScorecard() {
     { key: "dc_tier2_medium_questionable", title: "Tier 2 — VPS & Unmanaged Hosting", posture: "warn" },
     { key: "dc_tier3_low_reputability", title: "Tier 3 — High-Risk / DROP Hosting", posture: "bad" },
   ];
+  const shortFeedLabel = {
+    Spamhaus_DROP_v4: "Spamhaus DROP",
+    SANS_DShield_Top20: "DShield Top 20",
+    ET_Firewall_Block_IPs: "ET Block",
+  };
   if (Object.keys(dcTiers).length > 0 && dcSec && dcGrid) {
     dcSec.style.display = "block";
     dcGrid.innerHTML = tierMeta.map(tm => {
@@ -2542,12 +3456,31 @@ function renderScorecard() {
       const chips = (data.providers || []).map(p =>
         `<button type="button" class="src-chip" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" data-provider="${escHtml(p.provider)}" title="Click to inspect ${escHtml(p.provider)} (${escHtml(p.ip)})"><i class="dot ${p.passed ? "dot-good" : "dot-bad"}"></i>${escHtml(p.provider)}</button>`
       ).join("");
+      let tier3Extra = "";
+      if (tm.key === "dc_tier3_low_reputability" && (Array.isArray(data.upstream_feeds) || data.bleed_audit)) {
+        const extraChips = [];
+        for (const f of (data.upstream_feeds || [])) {
+          const dotCls = !f.ok ? "dot-bad" : (typeof f.recall_pct === "number" && f.recall_pct < 50 ? "dot-warn" : "dot-good");
+          const lbl = shortFeedLabel[f.name] || String(f.name || "").replace(/_/g, " ");
+          const tip = typeof f.recall_pct === "number" ? `${f.name}: ${f.covered_cidrs}/${f.eligible_cidrs} (${f.recall_pct}%)` : `${f.name}: ${f.ok ? "OK" : "FAIL"} (${(f.raw_entries || 0).toLocaleString()} raw)`;
+          extraChips.push(`<span class="src-chip" title="${escHtml(tip)}"><i class="dot ${dotCls}"></i>${escHtml(lbl)}</span>`);
+        }
+        if (data.bleed_audit) {
+          const ok = Boolean(data.bleed_audit.passed);
+          const lbl = ok ? "0 Bleed" : "Bleed Detected";
+          const tip = `Protected Tier 1 & 2 anchors: ${(data.bleed_audit.protected_checked || 0) - (data.bleed_audit.protected_leaked || 0)}/${data.bleed_audit.protected_checked || 0} clean`;
+          extraChips.push(`<span class="src-chip" title="${escHtml(tip)}"><i class="dot ${ok ? "dot-good" : "dot-bad"}"></i>${escHtml(lbl)}</span>`);
+        }
+        if (extraChips.length) {
+          tier3Extra = `<div class="src-chip-list" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">${extraChips.join("")}</div>`;
+        }
+      }
       return `<div class="dc-tier-card posture-${tm.posture}" style="cursor:pointer;" data-action="dc-tier" data-tier="${tm.key}" tabindex="0" role="button" title="Click to inspect all tested IPs for ${escHtml(tm.title)}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
           <b style="font-size:12px;">${escHtml(tm.title)} <span class="muted" style="font-weight:400;">↗</span></b>
           <span class="tag ${data.passed === data.total ? "tag-good" : "tag-warn"}">${data.passed}/${data.total} (${data.accuracy_pct}%)</span>
         </div>
-        <div class="src-chip-list" style="margin-top:4px;">${chips}</div>
+        <div class="src-chip-list" style="margin-top:4px;">${chips}</div>${tier3Extra}
       </div>`;
     }).join("");
   } else if (dcSec) {
@@ -3139,10 +4072,13 @@ function renderPivotLinks(ipStr) {
 
 function renderExternalContextShell(ipStr, isCidr) {
   const note = isCidr ? ` <span class="muted">(base IP <code class="mono">${escHtml(ipStr)}</code>)</span>` : "";
+  const loadingChips = ["RIPEstat", "ipwho.is", "Google DoH", "RDAP"]
+    .map(n => `<span class="ext-api-chip" title="Checking ${n}…"><i class="dot dot-neutral"></i>${n}</span>`)
+    .join("");
   return `<div class="ext-card" id="ext-context-card">
     <div class="ext-head">
       <div><b>External IP Context</b>${note}</div>
-      <div class="muted-xs">RIPEstat · ipwho.is · Google DoH · RDAP</div>
+      <div class="ext-api-bar" id="ext-api-health">${loadingChips}</div>
     </div>
     <div class="ext-grid" id="ext-context-body">
       <div class="ext-cell"><div class="ext-label">ASN &amp; BGP Prefix</div><div class="ext-val muted">Loading…</div></div>
@@ -3150,6 +4086,7 @@ function renderExternalContextShell(ipStr, isCidr) {
       <div class="ext-cell"><div class="ext-label">Location &amp; ISP</div><div class="ext-val muted">Loading…</div></div>
       <div class="ext-cell"><div class="ext-label">RIR / RDAP</div><div class="ext-val muted">Loading…</div></div>
     </div>
+    <div id="ext-api-notice" class="ext-api-notice" style="display:none;"></div>
     ${renderPivotLinks(ipStr)}
   </div>`;
 }
@@ -3178,6 +4115,28 @@ function paintExternalContext(ctx) {
       <div class="ext-val mono">${escHtml(ctx.rdapMain)}</div>
       <div class="ext-sub">${escHtml(ctx.rdapSub)}</div>
     </div>`;
+
+  const healthEl = document.getElementById("ext-api-health");
+  const health = Array.isArray(ctx.apiHealth) ? ctx.apiHealth : [];
+  if (healthEl && health.length) {
+    healthEl.innerHTML = health.map(h => {
+      const dotCls = h.status === "ok" ? "dot-good" : h.status === "timeout" ? "dot-warn" : "dot-bad";
+      const tip = `${h.name}: ${h.detail || h.status}`;
+      return `<span class="ext-api-chip" title="${escHtml(tip)}"><i class="dot ${dotCls}"></i>${escHtml(h.name)}</span>`;
+    }).join("");
+  }
+  const noticeEl = document.getElementById("ext-api-notice");
+  if (noticeEl) {
+    const failed = health.filter(h => h.status !== "ok");
+    if (failed.length >= 2) {
+      const failedNames = failed.map(f => f.name).join(", ");
+      noticeEl.textContent = `External enrichment APIs (${failedNames}) could not be reached — they may be blocked by an ad-blocker, browser privacy shield, or corporate proxy. Local IP list matching is unaffected.`;
+      noticeEl.style.display = "block";
+    } else {
+      noticeEl.style.display = "none";
+      noticeEl.textContent = "";
+    }
+  }
 }
 
 async function loadExternalContext(ipStr, ipInt, isV6) {
@@ -3198,6 +4157,26 @@ async function loadExternalContext(ipStr, ipInt, isV6) {
   ]);
 
   if (reqId !== EXT_LOOKUP_SEQ) return;
+
+  const classify = (res, name, isValid) => {
+    if (res.status === "rejected") {
+      if (res.reason?.name === "AbortError") {
+        return { name, status: "timeout", detail: "Timed out" };
+      }
+      return { name, status: "error", detail: res.reason?.message || "Request failed" };
+    }
+    if (!isValid(res.value)) {
+      return { name, status: "error", detail: "Unexpected or empty response" };
+    }
+    return { name, status: "ok", detail: "OK" };
+  };
+
+  const apiHealth = [
+    classify(ripeRes, "RIPEstat", v => Boolean(v && v.status === "ok" && v.data)),
+    classify(geoRes, "ipwho.is", v => Boolean(v && v.success)),
+    classify(ptrRes, "Google DoH", v => Boolean(v && typeof v.Status === "number")),
+    classify(rdapRes, "RDAP", v => Boolean(v && (v.handle || v.name || v.objectClassName))),
+  ];
 
   const ripe = ripeRes.status === "fulfilled" && ripeRes.value?.status === "ok" ? ripeRes.value.data : null;
   const geo = geoRes.status === "fulfilled" && geoRes.value?.success ? geoRes.value : null;
@@ -3257,7 +4236,7 @@ async function loadExternalContext(ipStr, ipInt, isV6) {
     rdapSub = abuse ? `Abuse: ${abuse}` : (rangeStr || "RIR allocation");
   }
 
-  const ctx = { asnMain, asnSub, ptrMain, ptrSub, geoMain, geoSub, rdapMain, rdapSub };
+  const ctx = { asnMain, asnSub, ptrMain, ptrSub, geoMain, geoSub, rdapMain, rdapSub, apiHealth };
   EXT_CONTEXT_CACHE.set(ipStr, ctx);
   paintExternalContext(ctx);
 }
@@ -3301,6 +4280,7 @@ function clearBulkLookup() {
   LOOKUP_SEQ++;
   EXT_LOOKUP_SEQ++;
   LAST_BULK_ROWS = [];
+  LAST_BULK_TOKENS = [];
   BULK_ENRICHED = false;
   BULK_FILTER = "all";
   const btn = document.getElementById("bulk-btn");
@@ -3314,12 +4294,34 @@ function clearBulkLookup() {
 
 // --- Bulk IP Lookup + Domain DoH + Opt-In Enrichment + CIDR Tool ---
 let LAST_BULK_ROWS = [];
+let LAST_BULK_TOKENS = [];
 let BULK_FILTER = "all";
 let BULK_ENRICHED = false;
 const BULK_ENRICH_CAP = 100;
 const BULK_LOOKUP_CAP = 500;
 const BULK_DOMAIN_CAP = 30;
 let LAST_RANDOM_IPS = [];
+
+function copyBulkShareLink(btn) {
+  if (!LAST_BULK_TOKENS.length) return;
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("ips", LAST_BULK_TOKENS.join(","));
+  const incRes = document.getElementById("bulk-include-res")?.checked;
+  if (incRes) url.searchParams.set("res", "1");
+  url.hash = "lookup";
+  const full = url.toString();
+  if (full.length > 2000) {
+    const statusEl = document.getElementById("lookup-status");
+    if (statusEl) {
+      statusEl.style.display = "block";
+      statusEl.textContent = `Share link too long (${full.length.toLocaleString()} chars, max 2,000). Narrow the batch or export CSV instead.`;
+    }
+    return;
+  }
+  try { history.replaceState(null, "", full); } catch (_) {}
+  copyText(full, btn);
+}
 
 // Segmented controls signal selection via .active; mirror it into
 // aria-pressed so assistive tech can perceive the selected state.
@@ -3511,6 +4513,7 @@ async function runBulkLookup() {
     rows.sort((a, b) => (sortRank[a.verdict] ?? 9) - (sortRank[b.verdict] ?? 9));
 
     LAST_BULK_ROWS = rows;
+    LAST_BULK_TOKENS = tokens;
     BULK_FILTER = "all";
     const ms = Math.round(performance.now() - t0);
     const domNote = domainQueue.length ? ` (including ${domainQueue.length} DoH-resolved domain${domainQueue.length === 1 ? "" : "s"})` : "";
@@ -3633,6 +4636,7 @@ function renderBulkResults() {
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;">
       ${enrichBtn}
+      <button class="btn btn-xs" id="btn-share-bulk" onclick="copyBulkShareLink(this)">Copy Share Link</button>
       <button class="btn btn-xs" onclick="exportBulkCsv()">Export CSV</button>
       <button class="btn btn-xs" onclick="copyBulkCsv(this)">Copy CSV</button>
     </div>
@@ -3906,14 +4910,19 @@ function initDashboard() {
       if (resMeta) document.querySelectorAll("[data-res-size]").forEach(el => { el.textContent = fmtSize(resMeta.size_bytes); });
       renderKPIs();
       renderBuilder();
+      renderSavedProfiles();
       renderCatalog();
       renderScorecard();
       renderSetup(activeSetupTab);
       loadRandomExamples();
 
-      // Auto-run IP lookup when opened via ?ip=... deep-link; otherwise prefill visitor's own IP
+      // Hydrate deep links (?ip=, ?ips=, ?lists=, ?tab=changes); otherwise prefill visitor's own IP
       const params = new URLSearchParams(window.location.search);
       const qIp = params.get("ip");
+      const qIps = params.get("ips");
+      const qIpsToks = qIps ? qIps.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean) : [];
+      const qLists = params.get("lists");
+      const qTab = params.get("tab");
       if (qIp) {
         visitorPrefillCancelled = true;
         document.getElementById("lookup-input").value = qIp;
@@ -3922,6 +4931,30 @@ function initDashboard() {
         }
         document.getElementById("lookup").scrollIntoView({ behavior: scrollBehavior() });
         runIpLookup();
+      } else if (qIpsToks.length > 0) {
+        visitorPrefillCancelled = true;
+        setLookupMode("bulk");
+        document.getElementById("bulk-input").value = qIpsToks.join("\n");
+        if (params.get("res") === "1" || params.get("res") === "true") {
+          document.getElementById("bulk-include-res").checked = true;
+        }
+        document.getElementById("lookup").scrollIntoView({ behavior: scrollBehavior() });
+        runBulkLookup();
+      } else if (qLists) {
+        const applied = applyBuilderConfig({
+          family: params.get("family") === "ipv6" ? "ipv6" : "ipv4",
+          lists: qLists.split(",").map(s => s.trim()).filter(Boolean),
+          fmt: params.get("fmt") || "txt",
+          bare: params.get("bare") === "1" || params.get("bare") === "true",
+          excl: (params.get("excl") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n"),
+        });
+        if (applied) {
+          document.getElementById("builder")?.scrollIntoView({ behavior: scrollBehavior() });
+        }
+        prefillVisitorIp();
+      } else if (qTab === "changes") {
+        jumpToRecentChanges();
+        prefillVisitorIp();
       } else {
         prefillVisitorIp();
       }
