@@ -802,7 +802,7 @@
         <a href="#scorecard">Scorecard</a>
         <a href="#integrations">Integrations</a>
         <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        <button class="btn btn-xs" id="shortcuts-btn" onclick="showShortcutsModal()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+        <button class="btn btn-xs" id="shortcuts-btn" onclick="showShortcutsModal()" title="Keyboard shortcuts &amp; deep links (?)" aria-label="Keyboard shortcuts and deep links">?</button>
         <button class="btn btn-xs" id="theme-toggle" onclick="toggleTheme()">Light mode</button>
       </div>
     </div>
@@ -1861,14 +1861,38 @@ function showShortcutsModal() {
     ["3", "Switch Lookup panel to CIDR Tool mode"],
     ["4", "Switch Lookup panel to Diff Tool mode"],
     ["Ctrl / ⌘ + Enter", "Run Bulk Lookup (while focused in the Bulk textarea)"],
-    ["?", "Open this Keyboard Shortcuts dialog"],
+    ["?", "Open this Shortcuts & Deep Links dialog"],
     ["Esc", "Close active modal dialog"],
   ].map(([k, desc]) => `<tr><td><span class="kbd">${escHtml(k)}</span></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
+
+  const linkRows = [
+    ["?ip=<VALUE>#lookup", "Single IP, CIDR, domain, or ASN (add &res=1 for full 24h Residential Proxies)"],
+    ["?ips=1.1.1.1,8.8.8.8#lookup", "Pre-loaded Bulk Lookup batch (or ?mode=bulk#lookup)"],
+    ["?list=<KEY>", "List Details modal (add &mtab=cidrs&mq=<FILTER> to browse CIDRs)"],
+    ["?history=<KEY>", "Run History chart & delta table for a list"],
+    ["?mode=cidr#lookup", "CIDR Tool (supports &cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=)"],
+    ["?mode=diff#lookup", "Diff Tool (supports &diff_a=, &diff_b=, &diff_sha=, &diff_tab=)"],
+    ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
+    ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
+    ["#sources", "Jump to and auto-expand Upstream Source Health"],
+  ].map(([pat, desc]) => `<tr><td class="mono wrap-sub"><code>${escHtml(pat)}</code></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
+
+  const body = `<div class="group-label" style="margin-top:0;margin-bottom:6px;">Keyboard Shortcuts</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div class="group-label" style="margin-bottom:6px;">URL Deep Links</div>
+    <div class="muted-sm" style="margin-bottom:8px;">Click <b>Copy Link</b> on any dialog or panel to copy its exact shareable URL. Click <code>ip-lists</code> in the top-left to clear deep links and return home.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:8px;">
+      <table><thead><tr><th>Pattern</th><th>Opens</th></tr></thead><tbody>${linkRows}</tbody></table>
+    </div>
+    <div class="muted-xs">Full 17-row reference (including Scorecard, VPN, DC tier, Enrichment &amp; Builder modal links): <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md#20 ↗</a></div>`;
+
   openDetailModal(
-    "Keyboard Shortcuts",
-    "Quick navigation when not typing in an input field",
-    `<span class="tag tag-neutral">HOTKEYS</span>`,
-    `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    "Shortcuts & Deep Links",
+    "Quick reference for keyboard navigation and shareable URLs",
+    `<span class="tag tag-neutral">HELP</span>`,
+    body
   );
   setModalDeepLink({ modal: "shortcuts" });
 }
