@@ -67,9 +67,24 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add lists/ README.md CHANGELOG.md
-          if [ -n "$(git status --porcelain)" ]; then
+          if [ -n "$(git status --porcelain -- lists/ README.md CHANGELOG.md)" ]; then
             git commit -m "chore: automated IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))"
-            git push
+            for attempt in 1 2 3; do
+              if ! git pull --rebase origin main; then
+                git rebase --abort 2>/dev/null || true
+                echo "::error::Rebase conflict against origin/main (concurrent edit to lists/, README.md, or CHANGELOG.md). Re-run the workflow."
+                exit 1
+              fi
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "::error::Failed to push updated lists after 3 attempts."
+                exit 1
+              fi
+              echo "Push attempt $attempt rejected; retrying rebase + push..."
+              sleep 2
+            done
           else
             echo "No changes to commit."
           fi
