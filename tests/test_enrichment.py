@@ -111,6 +111,55 @@ class TestAggregateNetworks(unittest.TestCase):
         agg = aggregate_networks([], 4, self.tables)
         self.assertEqual(agg["matched_pct"], 0.0)
         self.assertEqual(agg["top_asns"], [])
+        self.assertEqual(agg["coverage"]["top_asns_addresses"], 0.0)
+        self.assertEqual(agg["coverage"]["top_countries_addresses"], 0.0)
+
+    def test_shares_use_address_totals_and_coverage(self) -> None:
+        nets = [
+            ipaddress.IPv4Network("1.0.0.0/24"),  # Cloudflare: 1 entry, 256 addresses
+            ipaddress.IPv4Network("8.8.8.1/32"),  # Google: 3 entries, 3 addresses
+            ipaddress.IPv4Network("8.8.8.2/32"),
+            ipaddress.IPv4Network("8.8.8.3/32"),
+            ipaddress.IPv4Network("203.0.113.0/32"),  # no ASN; country NL, 1 address
+        ]
+        agg = aggregate_networks(nets, 4, self.tables)
+        # List totals: 5 entries, 260 addresses.
+        by_asn = {r["asn"]: r for r in agg["top_asns"]}
+        self.assertEqual(by_asn[15169]["entries_share"], 0.6)  # 3/5 entries
+        self.assertEqual(by_asn[15169]["addresses_share"], 0.0115)  # 3/260 addresses
+        self.assertEqual(by_asn[13335]["entries_share"], 0.2)
+        self.assertEqual(by_asn[13335]["addresses_share"], 0.9846)  # 256/260
+        # Shares are address-based: they must not be entries/total-entries
+        # in disguise — Cloudflare is 20% of entries but 98.46% of space.
+        self.assertNotEqual(by_asn[13335]["addresses_share"], by_asn[13335]["entries_share"])
+        # Coverage = summed addresses_share of the top rows, never above 1.
+        cov = agg["coverage"]["top_asns_addresses"]
+        self.assertAlmostEqual(
+            cov, sum(r["addresses_share"] for r in agg["top_asns"]), places=3
+        )
+        self.assertLessEqual(cov, 1.0)
+        self.assertEqual(cov, 0.9962)  # 259/260
+        # Countries: AU + US + NL cover every entry -> full coverage.
+        self.assertEqual(agg["coverage"]["top_countries_addresses"], 1.0)
+        us = {c["country"]: c for c in agg["top_countries"]}["US"]
+        self.assertEqual(us["addresses_share"], 0.0115)
+        self.assertEqual(us["entries_share"], 0.6)
+
+    def test_slash32_heavy_shares_diverge(self) -> None:
+        # 100 Google /32s vs a single Cloudflare /24: by entries Google
+        # owns the list (99%), by address space Cloudflare does (72%).
+        # The two share fields must show exactly that divergence.
+        nets = [ipaddress.IPv4Network(f"8.8.8.{i}/32") for i in range(100)]
+        nets.append(ipaddress.IPv4Network("1.0.0.0/24"))
+        agg = aggregate_networks(nets, 4, self.tables)
+        by_asn = {r["asn"]: r for r in agg["top_asns"]}
+        google, cloudflare = by_asn[15169], by_asn[13335]
+        self.assertGreater(google["entries_share"], 0.98)  # 100/101
+        self.assertLess(google["addresses_share"], 0.30)  # 100/356
+        self.assertGreater(cloudflare["addresses_share"], 0.70)  # 256/356
+        self.assertLess(cloudflare["entries_share"], 0.02)  # 1/101
+        # Both ASNs together are the whole list.
+        self.assertEqual(agg["coverage"]["top_asns_addresses"], 1.0)
 
 
 class TestEnsureDatasetOffline(unittest.TestCase):
@@ -139,6 +188,22 @@ class TestProviderAggregates(unittest.TestCase):
         self.assertEqual(by_name["Proton VPN"]["addresses"], 4)
         # Ranked by entries first: Mullvad (2) ahead of Proton VPN (1).
         self.assertEqual(agg[0]["provider"], "Mullvad")
+
+    def test_shares_against_list_totals(self) -> None:
+        providers = {
+            "Mullvad": ["192.0.2.0/31", "192.0.2.2/32"],  # 2 entries, 3 addresses
+            "Proton VPN": ["198.51.100.0/30"],  # 1 entry, 4 addresses
+        }
+        # Owning list: 10 entries, 100 addresses total.
+        agg = _provider_aggregates(providers, 4, total_entries=10, total_addresses=100)
+        by_name = {r["provider"]: r for r in agg}
+        self.assertEqual(by_name["Mullvad"]["entries_share"], 0.2)
+        self.assertEqual(by_name["Mullvad"]["addresses_share"], 0.03)
+        self.assertEqual(by_name["Proton VPN"]["entries_share"], 0.1)
+        self.assertEqual(by_name["Proton VPN"]["addresses_share"], 0.04)
+        # Without totals the shares are honestly 0.0, never a guess.
+        agg_no_totals = _provider_aggregates(providers, 4)
+        self.assertTrue(all(r["addresses_share"] == 0.0 for r in agg_no_totals))
 
     def test_provider_lookup_table(self) -> None:
         tables = _provider_lookup_tables({"Mullvad": ["192.0.2.0/30"]})
