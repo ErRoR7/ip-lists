@@ -149,6 +149,14 @@
     .t-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .t-cell-link { cursor: pointer; transition: background 0.12s ease; }
     .t-cell-link:hover { background: var(--surface-2); }
+    .t-sub-link {
+      font: inherit; color: inherit; background: none; border: 0; padding: 0;
+      cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong);
+      text-underline-offset: 2px;
+    }
+    .t-sub-link:hover { color: var(--link); text-decoration-color: var(--link); }
+    .t-sub-link.warn { color: var(--warn); font-weight: 600; text-decoration-color: var(--warn); }
+    .t-sub-link.warn:hover { opacity: 0.85; }
     .dc-tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
     @media (max-width: 860px) { .dc-tier-grid { grid-template-columns: 1fr; } }
     .dc-tier-card {
@@ -1437,12 +1445,16 @@ function showShortcutsModal() {
   );
 }
 
-function jumpToRecentChanges() {
-  catalogTab = "changes";
-  document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === "changes"));
+function jumpToCatalogTab(tab) {
+  catalogTab = tab;
+  document.querySelectorAll("#catalog-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   syncSegPressed("#catalog-tabs");
   renderCatalog();
   document.getElementById("catalog")?.scrollIntoView({ behavior: scrollBehavior() });
+}
+
+function jumpToRecentChanges() {
+  jumpToCatalogTab("changes");
 }
 
 document.addEventListener("keydown", e => {
@@ -1549,6 +1561,7 @@ document.addEventListener("click", e => {
   else if (a === "jump-scorecard") jumpToScorecard();
   else if (a === "jump-sources") jumpToSources();
   else if (a === "jump-changes") jumpToRecentChanges();
+  else if (a === "jump-catalog") jumpToCatalogTab(el.getAttribute("data-tab") || "ipv4");
   else if (a === "modal-tab-sources") switchModalListTab("sources");
   else if (a === "modal-browse-cidrs") openModalCidrBrowser(el.getAttribute("data-key"));
   else if (a === "modal-cidr-prev") stepModalCidrPage(-1);
@@ -2344,7 +2357,14 @@ function renderKPIs() {
   st.textContent = clean ? "PASS" : "WARN";
   st.style.color = clean ? "var(--good)" : "var(--warn)";
   const missing = MANIFEST.missing_lists || [];
-  document.getElementById("kpi-feeds").textContent = `${v4} IPv4 + ${v6} IPv6 lists${missing.length ? ` · ⚠ ${missing.length} expected feed${missing.length === 1 ? "" : "s"} missing` : ""}`;
+  const missingLink = missing.length
+    ? ` · <button type="button" class="t-sub-link warn" data-action="scorecard-detail" data-kind="missing" data-stop title="Click to inspect missing expected feed details">⚠ ${missing.length} expected feed${missing.length === 1 ? "" : "s"} missing</button>`
+    : "";
+  document.getElementById("kpi-feeds").innerHTML =
+    `<button type="button" class="t-sub-link" data-action="jump-catalog" data-tab="ipv4" data-stop title="Jump to IPv4 lists in Feed Catalog">${v4} IPv4</button>` +
+    ` + ` +
+    `<button type="button" class="t-sub-link" data-action="jump-catalog" data-tab="ipv6" data-stop title="Jump to IPv6 lists in Feed Catalog">${v6} IPv6</button>` +
+    ` lists${missingLink}`;
 
   // Staleness banner: the pipeline refreshes every 6h, so a manifest older
   // than ~7h against the viewer's clock means refreshes are failing.
