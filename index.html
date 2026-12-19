@@ -114,7 +114,7 @@
       background: var(--surface);
     }
     .topbar-inner {
-      max-width: 1240px; margin: 0 auto; padding: 14px 20px;
+      max-width: 1380px; margin: 0 auto; padding: 14px 20px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
     }
     .repo-title {
@@ -132,7 +132,7 @@
     .top-nav a { color: var(--muted); font-weight: 500; }
     .top-nav a:hover { color: var(--text); text-decoration: none; }
 
-    .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; }
+    .wrap { max-width: 1380px; margin: 0 auto; padding: 24px 20px 64px; }
 
     /* Telemetry strip */
     .telemetry {
@@ -323,7 +323,7 @@
     }
     .modal-backdrop.open { display: flex; }
     .modal-card {
-      width: 100%; max-width: 720px; max-height: 82vh; overflow: hidden;
+      width: 100%; max-width: 1040px; max-height: 86vh; overflow: hidden;
       display: flex; flex-direction: column;
       background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
     }
@@ -372,23 +372,26 @@
     .divider { height: 1px; background: var(--border); margin: 14px 0; }
 
     /* Tables */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--bg); font-weight: 600; }
-    .sort-btn { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--bg); font-weight: 600; white-space: normal; line-height: 1.25; }
+    .sort-btn { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; text-align: left; }
     .sort-btn:hover { color: var(--text); }
     .sort-ind { display: inline-block; width: 1em; font-size: 9px; line-height: 1; }
     tr:last-child td { border-bottom: none; }
-    td.wrap-cell { white-space: normal; min-width: 240px; }
+    td.wrap-cell { white-space: normal; min-width: 150px; overflow-wrap: break-word; }
+    .wrap-sub { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+    .cell-actions { white-space: nowrap; }
+    .cell-actions .btn { margin-bottom: 2px; }
     .search-box {
       padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-size: 12.5px; min-width: min(200px, 100%);
     }
 
     /* Scorecard */
-    .score-cols { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
-    @media (max-width: 860px) { .score-cols { grid-template-columns: 1fr; } }
+    .score-cols { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 20px; }
+    @media (max-width: 960px) { .score-cols { grid-template-columns: 1fr; } }
 
     /* External IP Context & SOC Pivots */
     .ext-card {
@@ -1638,10 +1641,10 @@ function renderModalCidrPage() {
       ? Number(count).toLocaleString()
       : (count >> 64n > 0n ? `${(count >> 64n).toLocaleString()} /64s` : count.toLocaleString());
     return `<tr>
-      <td class="mono"><b>${escHtml(cidr)}</b></td>
-      <td class="mono muted-xs">${s === e ? "Single host" : `${escHtml(startStr)} – ${escHtml(endStr)}`}</td>
+      <td class="mono wrap-sub"><b>${escHtml(cidr)}</b></td>
+      <td class="mono muted-xs wrap-sub">${s === e ? "Single host" : `${escHtml(startStr)} – ${escHtml(endStr)}`}</td>
       <td class="mono muted-xs">${escHtml(sizeStr)}</td>
-      <td>
+      <td class="cell-actions">
         <button type="button" class="btn btn-xs" data-copy="${escHtml(cidr)}">Copy</button>
         <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(startStr)}">Check IP</button>
       </td>
@@ -1711,9 +1714,9 @@ let ENRICH_TABLES = {};
 let ENRICH_SORT = {};
 
 function enrichRowHtml(id, r) {
-  if (id === "asn") return `<tr><td class="mono">AS${r.asn}</td><td>${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  if (id === "asn") return `<tr><td class="mono">AS${r.asn}</td><td class="wrap-cell">${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
   if (id === "cc") return `<tr><td class="mono">${escHtml(r.country)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
-  return `<tr><td>${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  return `<tr><td class="wrap-cell">${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
 }
 
 function enrichHeadHtml(id) {
@@ -1783,23 +1786,23 @@ function renderEnrichment(meta) {
   const cov = e.coverage || {};
   const covLine = (key, n, label) =>
     typeof cov[key] === "number" && n > 0
-      ? `<div class="muted-xs" style="padding:4px 8px;">Top ${n} ${label} · ${fmtSharePct(cov[key])} of this list's address space</div>`
+      ? `<div class="muted-xs" style="padding:5px 10px;border-top:1px solid var(--border);background:var(--bg);">Top ${n} ${label} · ${fmtSharePct(cov[key])} of this list's address space</div>`
       : "";
   const ds = (typeof MANIFEST !== "undefined" && MANIFEST && MANIFEST.enrichment_dataset) || {};
   const dsLine = ds.source
-    ? `<div class="muted-xs" style="margin-top:6px;">Enrichment data: ${escHtml(ds.source)} · release ${escHtml(ds.release_tag || "")} · vintage ${escHtml(ds.vintage || "")}. Country is the <b>registered</b> (registry) country of the covering range — not a user location.</div>`
+    ? `<div class="muted-xs" style="margin-top:8px;">Enrichment data: ${escHtml(ds.source)} · release ${escHtml(ds.release_tag || "")} · vintage ${escHtml(ds.vintage || "")}. Country is the <b>registered</b> (registry) country of the covering range — not a user location.</div>`
     : "";
   let html = `<div style="margin-top:12px;">
     <div class="muted-sm"><b>IP Enrichment</b> · ASN match <b>${(typeof e.matched_pct === "number" ? e.matched_pct : 0).toFixed(2)}%</b> of entries</div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;">
-      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;flex:1 1 300px;">
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table id="enrich-table-asn">
           <thead><tr>${enrichHeadHtml("asn")}</tr></thead>
           <tbody>${asnRows}</tbody>
         </table>
         ${covLine("top_asns_addresses", (e.top_asns || []).length, "ASNs")}
       </div>
-      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;flex:1 1 220px;">
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table id="enrich-table-cc">
           <thead><tr>${enrichHeadHtml("cc")}</tr></thead>
           <tbody>${ccRows}</tbody>
@@ -3556,14 +3559,14 @@ function renderCatalog() {
       const bundleBadge = info.kind === "bundle" ? ` <span class="tag tag-neutral" style="font-size:9.5px;padding:1px 5px;vertical-align:middle;">BUNDLE</span>` : "";
       return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" tabindex="0" role="button" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
-        <td><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs">${escHtml(m.file)} · ${srcCount} src${age ? ` · ${escHtml(age)}` : ""}</div></td>
+        <td class="wrap-sub"><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs wrap-sub">${escHtml(m.file)} · ${srcCount} src${age ? ` · ${escHtml(age)}` : ""}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
         <td class="mono">${fmtSize(m.size_bytes)}</td>
         <td>${edlTag(m.edl_cap)}</td>
         <td class="wrap-cell muted">${escHtml(info.action)}</td>
-        <td>
+        <td class="cell-actions">
           <button class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button>
           <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank" rel="noopener noreferrer">Raw</a>
         </td>
@@ -3858,13 +3861,13 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
   if (Array.isArray(st.probes) && st.probes.length > 0) {
     const rows = st.probes.flatMap(pr => {
       if (!pr.ips || !pr.ips.length) {
-        return [`<tr><td class="mono">${escHtml(pr.host)}</td><td class="muted">No ${recLabel} record</td><td><span class="tag tag-neutral">UNRESOLVED</span></td><td>—</td></tr>`];
+        return [`<tr><td class="mono wrap-sub">${escHtml(pr.host)}</td><td class="muted">No ${recLabel} record</td><td><span class="tag tag-neutral">UNRESOLVED</span></td><td>—</td></tr>`];
       }
       return pr.ips.map(x => `<tr>
-        <td class="mono">${escHtml(pr.host)}</td>
-        <td class="mono"><b>${escHtml(x.ip)}</b></td>
+        <td class="mono wrap-sub">${escHtml(pr.host)}</td>
+        <td class="mono wrap-sub"><b>${escHtml(x.ip)}</b></td>
         <td><span class="tag ${x.hit ? "tag-good" : "tag-warn"}">${x.hit ? "IN LIST" : "MISSED"}</span></td>
-        <td><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(x.ip)}">Check IP</button></td>
+        <td class="cell-actions"><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(x.ip)}">Check IP</button></td>
       </tr>`);
     }).join("");
     body += `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
@@ -3896,12 +3899,12 @@ function showDcTierModal(tierKey, focusProvider = "") {
     const highlight = focusProvider && p.provider === focusProvider ? ' style="background:var(--surface-2);"' : "";
     const leakText = p.leaked_into?.length ? p.leaked_into.map(k => META_INFO[k]?.label || k).join(", ") : "None (0 leaks)";
     return `<tr${highlight}>
-      <td><b>${escHtml(p.provider)}</b></td>
-      <td class="mono">${escHtml(p.ip)}</td>
+      <td class="wrap-sub"><b>${escHtml(p.provider)}</b></td>
+      <td class="mono wrap-sub">${escHtml(p.ip)}</td>
       <td><span class="tag ${p.in_expected ? "tag-good" : "tag-bad"}">${p.in_expected ? "YES" : "NO"}</span></td>
-      <td class="muted">${escHtml(leakText)}</td>
+      <td class="muted wrap-sub">${escHtml(leakText)}</td>
       <td><span class="tag ${p.passed ? "tag-good" : "tag-bad"}">${p.passed ? "PASS" : "FAIL"}</span></td>
-      <td><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(p.ip)}">Check IP</button></td>
+      <td class="cell-actions"><button class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(p.ip)}">Check IP</button></td>
     </tr>`;
   }).join("");
 
