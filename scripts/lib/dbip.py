@@ -191,23 +191,46 @@ class DbipTables:
         return self.country[version].lookup(ip_int)
 
 
+def compute_shares(
+    entries: int, addresses: int, total_entries: int, total_addresses: int
+) -> dict:
+    """
+    Per-row share fields for the enrichment top tables: fractions (0–1,
+    rounded to 4 decimals) of the list's own totals — `addresses_share`
+    against the list's total address space (sum of CIDR sizes over the
+    list's entries), `entries_share` against its entry count. Numerator
+    and denominator always come from the same per-list computation, so
+    the shares of a disjoint attribution sum to at most 1.
+    """
+    return {
+        "addresses_share": round(addresses / total_addresses, 4) if total_addresses else 0.0,
+        "entries_share": round(entries / total_entries, 4) if total_entries else 0.0,
+    }
+
+
 def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) -> dict:
     """
     Per-list enrichment aggregates over parsed networks: top ASNs and top
     registered countries, ranked by entry count with the covered address
     count carried alongside (the two rankings diverge sharply — a single
     /16 outweighs thousands of /32s — so both numbers are published).
-    matched_pct is the share of entries whose covering range has an origin
-    ASN, as a percentage rounded to 2 decimals.
+    Every row also carries `addresses_share` / `entries_share` (see
+    compute_shares), and the block carries a `coverage` object with the
+    summed addresses_share of each top table — the "top 10 cover X% of
+    this list's address space" figure. matched_pct is the share of
+    entries whose covering range has an origin ASN, as a percentage
+    rounded to 2 decimals.
     """
     asn_stats: dict[tuple[int, str], list[int]] = {}
     country_stats: dict[str, list[int]] = {}
     matched = 0
     total = 0
+    total_addresses = 0
     for net in nets:
         total += 1
         ip_int = int(net.network_address)
         size = net.num_addresses
+        total_addresses += size
         hit = tables.lookup_asn(version, ip_int)
         if hit is not None:
             matched += 1
@@ -222,19 +245,43 @@ def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) 
             stc[1] += size
 
     top_asns = [
-        {"asn": asn, "org": org, "entries": st[0], "addresses": st[1]}
+        {
+            "asn": asn,
+            "org": org,
+            "entries": st[0],
+            "addresses": st[1],
+            **compute_shares(st[0], st[1], total, total_addresses),
+        }
         for (asn, org), st in sorted(
             asn_stats.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0][0])
         )[:top_n]
     ]
     top_countries = [
-        {"country": cc, "entries": st[0], "addresses": st[1]}
+        {
+            "country": cc,
+            "entries": st[0],
+            "addresses": st[1],
+            **compute_shares(st[0], st[1], total, total_addresses),
+        }
         for cc, st in sorted(
             country_stats.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0])
         )[:top_n]
     ]
+    coverage = {
+        "top_asns_addresses": (
+            round(sum(r["addresses"] for r in top_asns) / total_addresses, 4)
+            if total_addresses
+            else 0.0
+        ),
+        "top_countries_addresses": (
+            round(sum(r["addresses"] for r in top_countries) / total_addresses, 4)
+            if total_addresses
+            else 0.0
+        ),
+    }
     return {
         "top_asns": top_asns,
         "top_countries": top_countries,
         "matched_pct": round(100.0 * matched / total, 2) if total else 0.0,
+        "coverage": coverage,
     }
