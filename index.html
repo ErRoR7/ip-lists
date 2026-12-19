@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ErRoR7/ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds</title>
   <meta name="description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
   <meta name="referrer" content="no-referrer" />
@@ -335,6 +335,7 @@
       display: flex; flex-direction: column;
       background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
     }
+    .modal-card:focus, .modal-card:focus-visible { outline: none; }
     .modal-head {
       padding: 12px 16px; border-bottom: 1px solid var(--border);
       display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
@@ -600,6 +601,164 @@
     @media (max-width: 780px) {
       .diff-cols { grid-template-columns: 1fr; }
       .diff-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      /* Non-sticky header on phones so it never hides anchor jumps or eats 14% of the viewport */
+      .topbar {
+        position: static;
+        padding-top: env(safe-area-inset-top);
+      }
+      .topbar-inner {
+        padding: 10px 14px;
+        gap: 8px;
+      }
+      .repo-title { width: 100%; justify-content: space-between; align-items: center; }
+      .top-nav {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 12px;
+        padding: 2px 0;
+      }
+      .top-nav::-webkit-scrollbar { display: none; }
+      .top-nav > * { flex-shrink: 0; }
+      .top-nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 36px;
+        padding: 0 2px;
+        white-space: nowrap;
+      }
+      .panel { scroll-margin-top: 12px; }
+      .wrap {
+        padding-left: max(12px, env(safe-area-inset-left));
+        padding-right: max(12px, env(safe-area-inset-right));
+        padding-bottom: max(48px, env(safe-area-inset-bottom));
+      }
+      footer {
+        padding-bottom: max(20px, env(safe-area-inset-bottom));
+      }
+
+      /* Compact 2x2 telemetry strip so KPIs + Lookup fit above the fold */
+      .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .t-cell { padding: 11px 12px; }
+      .t-val { font-size: 19px; }
+      .t-sub-link { min-height: 28px; display: inline-flex; align-items: center; }
+
+      /* Prevent iOS Safari auto-zoom on form field tap (<16px triggers zoom) */
+      input[type="text"],
+      input[type="search"],
+      input:not([type]),
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+
+      /* Comfortable touch targets on mobile */
+      .btn { min-height: 36px; padding: 7px 12px; }
+      .btn-xs { min-height: 34px; padding: 5px 10px; font-size: 12px; }
+      .btn-sm { min-height: 36px; padding: 6px 12px; }
+      .filter-pill { min-height: 34px; padding: 5px 12px; display: inline-flex; align-items: center; }
+      .ver-link { min-height: 28px; display: inline-flex; align-items: center; }
+
+      /* Clean segmented controls: 2x2 grid for 4-tab sets, scrollable strip for 18 Setup tabs */
+      #lookup-mode-tabs,
+      #catalog-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 100%;
+      }
+      #lookup-mode-tabs button,
+      #catalog-tabs button {
+        min-height: 36px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        padding: 6px 8px;
+        font-size: 12px;
+      }
+      #lookup-mode-tabs button:nth-child(2n),
+      #catalog-tabs button:nth-child(2n) { border-right: none; }
+      #lookup-mode-tabs button:nth-last-child(-n+2),
+      #catalog-tabs button:nth-last-child(-n+2) { border-bottom: none; }
+
+      #builder-family-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+      #builder-family-tabs button { min-height: 36px; }
+
+      #setup-tabs {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        width: 100%;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      #setup-tabs::-webkit-scrollbar { display: none; }
+      #setup-tabs button {
+        flex-shrink: 0;
+        min-height: 36px;
+        white-space: nowrap;
+        padding: 6px 12px;
+      }
+
+      /* Single-row scrollable filter pills */
+      .filter-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .filter-pills::-webkit-scrollbar { display: none; }
+      .filter-pills > * { flex-shrink: 0; }
+
+      /* Prevent Feed Catalog List column from crushing to ~65px; hide wide Recommended Action on phones */
+      #catalog-container td:nth-child(2),
+      #catalog-container th:nth-child(2) {
+        min-width: 210px;
+        max-width: 260px;
+        overflow-wrap: break-word;
+      }
+      #catalog-container th:nth-child(8),
+      #catalog-container td:nth-child(8) {
+        display: none;
+      }
+      #catalog-container .tag { white-space: nowrap; }
+
+      /* Subtle horizontal scroll hint on wide mobile tables */
+      #catalog-container::before,
+      #scorecard .panel-body > .table-wrap::before {
+        content: "Swipe table \2194";
+        display: block;
+        font-size: 10.5px;
+        color: var(--muted);
+        padding: 5px 12px 2px;
+        letter-spacing: 0.02em;
+      }
+      #scorecard .panel-body > .table-wrap::before {
+        padding: 0 0 6px;
+      }
+
+      /* Mobile bottom-sheet style modals with clean header stacking */
+      .modal-backdrop {
+        padding: 8px;
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
+        align-items: flex-end;
+      }
+      .modal-card {
+        max-height: 92dvh;
+        border-radius: 12px 12px 8px 8px;
+      }
+      .modal-head {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 12px 14px;
+      }
+      .modal-head > div:last-child {
+        justify-content: flex-end;
+      }
+      .modal-body { padding: 12px 14px; }
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
