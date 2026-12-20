@@ -2341,7 +2341,7 @@ function renderModalCidrPage() {
       <td class="mono muted-xs">${escHtml(sizeStr)}</td>
       <td class="cell-actions">
         <button type="button" class="btn btn-xs" data-copy="${escHtml(cidr)}">Copy</button>
-        <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(startStr)}">Check IP</button>
+        <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(cidr)}">${s === e ? "Check IP" : "Check CIDR"}</button>
       </td>
     </tr>`;
   }).join("");
@@ -5020,12 +5020,12 @@ function showScorecardDetail(kind) {
     const renderOvTable = (entries, emptyMsg) => {
       if (!entries.length) return `<div class="muted-sm" style="padding:10px 12px;">${escHtml(emptyMsg)}</div>`;
       const rows = entries.map(e => {
-        const checkIp = e.split("/")[0];
+        const isMulti = e.includes("/") && !/\/(32|128)$/.test(e);
         return `<tr>
           <td class="mono"><b>${escHtml(e)}</b></td>
           <td style="text-align:right;white-space:nowrap;">
             <button type="button" class="btn btn-xs" data-copy="${escHtml(e)}">Copy</button>
-            <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(checkIp)}">Check IP</button>
+            <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(e)}">${isMulti ? "Check CIDR" : "Check IP"}</button>
           </td>
         </tr>`;
       }).join("");
@@ -6620,7 +6620,7 @@ function renderAsnModalCidrPage() {
       <td class="wrap-cell"><span class="tag ${r.vCls}" style="margin-right:4px;">${escHtml(r.verdict)}</span>${listTags}</td>
       <td class="cell-actions">
         <button type="button" class="btn btn-xs" data-copy="${escHtml(r.prefix)}">Copy</button>
-        <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(startStr)}">Check IP</button>
+        <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(r.prefix)}">${r.start === r.end ? "Check IP" : "Check CIDR"}</button>
       </td>
     </tr>`;
   }).join("");
