@@ -429,6 +429,7 @@ Every interactive view, modal, tab, filter, and tool on the live dashboard suppo
 | **VPN Provider Probe modal** | `?vpn=<PROVIDER>[&vlist=ultimate_vpn_ipv4\|ultimate_vpn_ipv6]` | `?vpn=Mullvad&vlist=ultimate_vpn_ipv6` |
 | **Datacenter Tier modal** | `?dc=<TIER_KEY>[&provider=<NAME>]` | `?dc=dc_tier3_low_reputability_ipv6` |
 | **Cross-List Enrichment Search** | `?enrich=<QUERY>` | `?enrich=AS9009` |
+| **ASN Lookup modal** | `?asn=<AS_NUMBER>` | `?asn=AS13335` |
 | **Selected Builder Sources modal** | `?family=<FAM>&lists=<KEYS>&modal=sources#builder` | `?family=ipv4&lists=tor_exit_nodes_ipv4,ai_bots_ipv4&modal=sources#builder` |
 | **Keyboard Shortcuts modal** | `?modal=shortcuts` | `?modal=shortcuts` |
 | **Section anchors** | `#lookup`, `#builder`, `#catalog`, `#scorecard`, `#sources` (auto-expands source health), `#integrations` (aliases `#setup`) | `https://error7.github.io/ip-lists/#sources` |

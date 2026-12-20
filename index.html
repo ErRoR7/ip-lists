@@ -625,6 +625,35 @@
       display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
       justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted);
     }
+    .asn-modal-warn {
+      padding: 9px 12px; margin-bottom: 10px; border-radius: 6px;
+      border: 1px solid var(--warn-border); background: var(--warn-soft);
+      font-size: 12px; line-height: 1.45; color: var(--text);
+    }
+    .asn-modal-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      justify-content: space-between; margin-bottom: 10px;
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg);
+    }
+    .asn-modal-actions .asn-btn-group {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+    .asn-pivot-row {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      font-size: 11.5px; color: var(--muted);
+    }
+    .asn-pivot-row a { color: var(--link); text-decoration: none; font-family: var(--mono); }
+    .asn-pivot-row a:hover { text-decoration: underline; }
+    .asn-filter-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      margin-bottom: 10px;
+    }
+    .asn-filter-bar .filter-pill { padding: 4px 8px; font-size: 11.5px; }
+    @media (max-width: 780px) {
+      .asn-modal-kpis { grid-template-columns: repeat(2, 1fr); }
+      .asn-modal-kpis .val { font-size: 14px; }
+    }
     .filter-pills {
       display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
       padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--bg);
@@ -1661,7 +1690,7 @@ const LIST_DESCRIPTIONS = {
   good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
 };
 
-const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "modal"];
+const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
 const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "missing", "overlaps", "overrides", "dead_probes"]);
 const VALID_CATALOG_TABS = new Set(["ipv4", "ipv6", "siem", "changes"]);
 const VALID_CATALOG_FILTERS = new Set(["all", "bad", "warn", "good", "changed", "edl50k", "edl100k"]);
@@ -1670,6 +1699,10 @@ let MODAL_DEEP_LINK = null;
 let IS_HYDRATING_LINK = false;
 let CATALOG_LINK_TIMER = null;
 let ENRICH_LINK_TIMER = null;
+const ASN_RAW_CACHE = new Map();
+let ASN_MODAL_STATE = null;
+let ASN_MODAL_SEQ = 0;
+let ASN_MODAL_TIMER = null;
 
 function replaceUrlState(mutator) {
   try {
@@ -1731,6 +1764,9 @@ function goHome() {
   clearTimeout(CATALOG_LINK_TIMER);
   clearTimeout(ENRICH_LINK_TIMER);
   clearTimeout(MODAL_CIDR_TIMER);
+  clearTimeout(ASN_MODAL_TIMER);
+  ASN_MODAL_SEQ++;
+  ASN_MODAL_STATE = null;
   window.__INIT_DIFF_TAB = null;
 
   const modal = document.getElementById("sources-modal");
@@ -1906,8 +1942,11 @@ function hideModal() {
   document.getElementById("sources-modal").classList.remove("open");
   document.body.style.overflow = "";
   MODAL_CIDR_STATE = null;
+  ASN_MODAL_STATE = null;
+  ASN_MODAL_SEQ++;
   clearTimeout(MODAL_CIDR_TIMER);
   clearTimeout(ENRICH_LINK_TIMER);
+  clearTimeout(ASN_MODAL_TIMER);
   clearModalDeepLink();
   if (lastModalInvoker && document.contains(lastModalInvoker) && typeof lastModalInvoker.focus === "function") {
     lastModalInvoker.focus({ preventScroll: true });
@@ -1943,6 +1982,7 @@ function showShortcutsModal() {
   const linkRows = [
     ["?ip=<VALUE>", "Single IP, CIDR, domain, or ASN (add &res=1 for full 24h Residential Proxies)"],
     ["?ips=1.1.1.1,8.8.8.8", "Pre-loaded Bulk Lookup batch (or ?mode=bulk)"],
+    ["?asn=AS13335", "ASN Lookup modal (all announced/collapsed CIDRs, breakdown & copy)"],
     ["?list=<KEY>", "List Details modal (add &mtab=cidrs&mq=<FILTER> to browse CIDRs)"],
     ["?history=<KEY>", "Run History chart & delta table for a list"],
     ["?mode=cidr", "CIDR Tool (supports &cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=)"],
@@ -2095,7 +2135,20 @@ document.addEventListener("click", e => {
   else if (a === "modal-cidr-prev") stepModalCidrPage(-1);
   else if (a === "modal-cidr-next") stepModalCidrPage(1);
   else if (a === "enrich-sort") sortEnrichTable(el.getAttribute("data-table"), el.getAttribute("data-col"));
-  else if (a === "lookup-asn") lookupAsnFromModal(el.getAttribute("data-asn"));
+  else if (a === "lookup-asn" || a === "asn-open-modal") openAsnModal(el.getAttribute("data-asn"));
+  else if (a === "asn-tab-cidrs") switchAsnModalTab("cidrs");
+  else if (a === "asn-tab-breakdown") switchAsnModalTab("breakdown");
+  else if (a === "asn-fam") setAsnModalFilter("family", el.getAttribute("data-fam") || "all");
+  else if (a === "asn-verdict") setAsnModalFilter("verdict", el.getAttribute("data-verdict") || "all");
+  else if (a === "asn-toggle-collapse") toggleAsnModalCollapsed();
+  else if (a === "asn-copy-all") copyAsnCidrs("all", el);
+  else if (a === "asn-copy-v4") copyAsnCidrs("ipv4", el);
+  else if (a === "asn-copy-v6") copyAsnCidrs("ipv6", el);
+  else if (a === "asn-copy-vis") copyAsnCidrs("filtered", el);
+  else if (a === "asn-dl-txt") downloadAsnTxt();
+  else if (a === "asn-dl-csv") exportAsnModalCsv();
+  else if (a === "asn-prev") stepAsnModalPage(-1);
+  else if (a === "asn-next") stepAsnModalPage(1);
   else if (a === "show-history") showHistoryModal(el.getAttribute("data-key"));
   else if (a === "diff-list") diffListFromModal(el.getAttribute("data-key"));
   else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
@@ -2131,11 +2184,16 @@ document.addEventListener("keydown", e => {
   }
 });
 
-// Debounced search inside the list-modal CIDR browser.
+// Debounced search inside the list-modal CIDR browser and ASN modal.
 document.addEventListener("input", e => {
-  if (!(e.target instanceof Element) || e.target.id !== "modal-cidr-search") return;
-  clearTimeout(MODAL_CIDR_TIMER);
-  MODAL_CIDR_TIMER = setTimeout(() => filterModalCidrs(e.target.value), 150);
+  if (!(e.target instanceof Element)) return;
+  if (e.target.id === "modal-cidr-search") {
+    clearTimeout(MODAL_CIDR_TIMER);
+    MODAL_CIDR_TIMER = setTimeout(() => filterModalCidrs(e.target.value), 150);
+  } else if (e.target.id === "asn-modal-search") {
+    clearTimeout(ASN_MODAL_TIMER);
+    ASN_MODAL_TIMER = setTimeout(() => filterAsnModalCidrs(e.target.value), 150);
+  }
 });
 
 function switchModalListTab(tab) {
@@ -5735,6 +5793,7 @@ async function runDomainLookup(domain) {
 }
 
 let LAST_ASN_ROWS = [];
+let LAST_ASN_BUNDLE = null;
 let LAST_ASN_LABEL = "";
 
 function parseAsnQuery(raw) {
@@ -5744,6 +5803,715 @@ function parseAsnQuery(raw) {
   const num = Number(m[1]);
   if (!Number.isFinite(num) || num <= 0 || num > 4294967294) return null;
   return `AS${num}`;
+}
+
+function asnPrefixLen(prefix, isV6) {
+  const idx = String(prefix || "").indexOf("/");
+  if (idx !== -1) {
+    const n = Number(prefix.slice(idx + 1));
+    if (Number.isFinite(n)) return n;
+  }
+  return isV6 ? 128 : 32;
+}
+
+function fmtAsnSpace(countBig, isV6) {
+  if (!isV6) return Number(countBig).toLocaleString();
+  const s64 = countBig >> 64n;
+  if (s64 > 0n) {
+    if (s64 >= 1000000000000n) return `${Number(s64).toExponential(1)} /64s`;
+    return `${s64.toLocaleString()} /64s`;
+  }
+  if (countBig >= 1000000000000n) return `${Number(countBig).toExponential(1)} IPs`;
+  return countBig.toLocaleString();
+}
+
+function renderAsnPivotLinks(asn) {
+  const norm = parseAsnQuery(asn);
+  if (!norm) return "";
+  const num = norm.slice(2);
+  const links = [
+    ["BGP.he.net", `https://bgp.he.net/${norm}`],
+    ["RIPEstat", `https://stat.ripe.net/app/launchpad/${norm}`],
+    ["PeeringDB", `https://www.peeringdb.com/asn/${num}`],
+  ].map(([lbl, u]) => {
+    const safe = safeUrl(u);
+    return safe ? `<a href="${escHtml(safe)}" target="_blank" rel="noopener noreferrer">${escHtml(lbl)} ↗</a>` : "";
+  }).filter(Boolean).join(`<span class="muted">·</span>`);
+  return `<div class="asn-pivot-row"><span>External:</span>${links}</div>`;
+}
+
+function buildCollapsedAsnRows(rawItems, isV6) {
+  if (!rawItems.length) return [];
+  const intervals = collapseBigIntIntervals(rawItems.map(r => [r.start, r.end]));
+  const sortedRaw = rawItems.slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  const order = { bad: 0, warn: 1, good: 2 };
+  const out = [];
+  let rIdx = 0;
+
+  for (const [isStart, isEnd] of intervals) {
+    const cidrs = summarizeRange(isStart, isEnd, isV6, false);
+    for (const prefix of cidrs) {
+      const [cs, ce] = parseCIDR(prefix, isV6);
+      const pl = asnPrefixLen(prefix, isV6);
+      while (rIdx < sortedRaw.length && sortedRaw[rIdx].end < cs) rIdx++;
+      const matchMap = new Map();
+      let mergedFrom = 0;
+      let checkedCount = 0;
+      let uncheckedCount = 0;
+      for (let j = rIdx; j < sortedRaw.length && sortedRaw[j].start <= ce; j++) {
+        const src = sortedRaw[j];
+        if (src.end < cs) continue;
+        mergedFrom++;
+        if (src.checked) {
+          checkedCount++;
+          for (const m of src.matches) {
+            if (!matchMap.has(m.key)) matchMap.set(m.key, m);
+          }
+        } else {
+          uncheckedCount++;
+        }
+      }
+      const matches = [...matchMap.values()].sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
+      let verdict = "CLEAN", vCls = "tag-good";
+      if (checkedCount === 0 && uncheckedCount > 0) {
+        verdict = "UNCHECKED";
+        vCls = "tag-neutral";
+      } else if (matches.length) {
+        const top = matches[0].info.posture;
+        if (top === "bad") { verdict = "BLOCK"; vCls = "tag-bad"; }
+        else if (top === "warn") { verdict = "CHALLENGE"; vCls = "tag-warn"; }
+        else { verdict = "ALLOW"; vCls = "tag-good"; }
+      }
+      out.push({
+        prefix,
+        pl,
+        isV6,
+        start: cs,
+        end: ce,
+        size: ce - cs + 1n,
+        checked: checkedCount > 0,
+        mergedFrom,
+        uncheckedCount,
+        matches,
+        verdict,
+        vCls,
+      });
+    }
+  }
+  return out;
+}
+
+function asnSizeBuckets(items, isV6) {
+  const defs = isV6
+    ? [
+        { label: "/0 – /23", min: 0, max: 23 },
+        { label: "/24 – /32", min: 24, max: 32 },
+        { label: "/33 – /40", min: 33, max: 40 },
+        { label: "/41 – /48", min: 41, max: 48 },
+        { label: "/49 – /128", min: 49, max: 128 },
+      ]
+    : [
+        { label: "/0 – /15", min: 0, max: 15 },
+        { label: "/16 – /19", min: 16, max: 19 },
+        { label: "/20 – /22", min: 20, max: 22 },
+        { label: "/23 – /24", min: 23, max: 24 },
+        { label: "/25 – /32", min: 25, max: 32 },
+      ];
+  const buckets = defs.map(d => ({ ...d, count: 0, size: 0n }));
+  for (const r of items) {
+    const b = buckets.find(x => r.pl >= x.min && r.pl <= x.max) || buckets[buckets.length - 1];
+    b.count++;
+    b.size += r.size;
+  }
+  return buckets;
+}
+
+async function fetchAsnBundle(asn, includeFullRes, onProgress) {
+  const norm = parseAsnQuery(asn);
+  if (!norm) throw new Error("Invalid ASN");
+
+  let raw = ASN_RAW_CACHE.get(norm);
+  if (!raw) {
+    if (onProgress) onProgress(`Fetching announced prefixes and holder info for ${norm} from RIPEstat…`);
+    const [prefRes, ovRes] = await Promise.all([
+      fetchJsonTimeout(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=${encodeURIComponent(norm)}`, 12000),
+      fetchJsonTimeout(`https://stat.ripe.net/data/as-overview/data.json?resource=${encodeURIComponent(norm)}`, 8000).catch(() => null),
+    ]);
+    const holder = String(ovRes?.data?.holder || "").trim();
+    const rawPrefixes = Array.isArray(prefRes?.data?.prefixes) ? prefRes.data.prefixes : [];
+    const seen = new Set();
+    const parsedV4 = [];
+    const parsedV6 = [];
+    for (const p of rawPrefixes) {
+      const tok = String(p?.prefix || "").trim();
+      if (!tok) continue;
+      const parsed = validateAndParseQuery(tok);
+      if (!parsed) continue;
+      const key = `${parsed.isV6 ? 6 : 4}|${parsed.start}|${parsed.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const prefix = parsed.query.includes("/") ? parsed.query : `${parsed.query}/${parsed.isV6 ? 128 : 32}`;
+      const row = {
+        prefix,
+        pl: asnPrefixLen(prefix, parsed.isV6),
+        isV6: parsed.isV6,
+        start: parsed.start,
+        end: parsed.end,
+        size: parsed.end - parsed.start + 1n,
+      };
+      if (parsed.isV6) parsedV6.push(row);
+      else parsedV4.push(row);
+    }
+    const cmpStart = (a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (a.end > b.end ? -1 : a.end < b.end ? 1 : 0));
+    parsedV4.sort(cmpStart);
+    parsedV6.sort(cmpStart);
+    raw = { asn: norm, holder, parsedV4, parsedV6, fetchedAt: Date.now() };
+    ASN_RAW_CACHE.set(norm, raw);
+  }
+
+  const totalPrefixes = raw.parsedV4.length + raw.parsedV6.length;
+  const CAP = 500;
+  // On very large dual-stack ASNs, reserve up to 150 checks for IPv6 so IPv6 hits remain visible.
+  let v4CheckCount = raw.parsedV4.length;
+  let v6CheckCount = raw.parsedV6.length;
+  if (totalPrefixes > CAP) {
+    v6CheckCount = Math.min(raw.parsedV6.length, Math.max(150, CAP - raw.parsedV4.length));
+    v4CheckCount = Math.min(raw.parsedV4.length, CAP - v6CheckCount);
+    v6CheckCount = Math.min(raw.parsedV6.length, CAP - v4CheckCount);
+  }
+  const toCheckSet = new Set();
+  for (let i = 0; i < v4CheckCount; i++) toCheckSet.add(raw.parsedV4[i].prefix);
+  for (let i = 0; i < v6CheckCount; i++) toCheckSet.add(raw.parsedV6[i].prefix);
+  const truncated = totalPrefixes > CAP;
+
+  const v4Map = MANIFEST ? getFamilyMap("ipv4") : {};
+  const v6Map = MANIFEST ? getFamilyMap("ipv6") : {};
+  const v4Keys = v4CheckCount > 0 ? Object.keys(v4Map).filter(k => includeFullRes || k !== "residential_proxies_ipv4") : [];
+  const v6Keys = v6CheckCount > 0 ? Object.keys(v6Map) : [];
+
+  if (totalPrefixes > 0 && (v4Keys.length + v6Keys.length) > 0) {
+    if (onProgress) onProgress(`Checking ${toCheckSet.size} of ${totalPrefixes} announced prefixes for ${norm} against ${v4Keys.length + v6Keys.length} lists…`);
+  }
+
+  const v4Ranges = {};
+  const v6Ranges = {};
+  await Promise.all([
+    ...v4Keys.map(async k => { v4Ranges[k] = await getIndexedList(v4Map[k].file, false); }),
+    ...v6Keys.map(async k => { v6Ranges[k] = await getIndexedList(v6Map[k].file, true); }),
+  ]);
+
+  const order = { bad: 0, warn: 1, good: 2 };
+  let cntBad = 0, cntWarn = 0, cntGood = 0, cntClean = 0, cntUnchecked = 0;
+  const listHitMap = new Map();
+
+  const annotate = (list, keys, rangeMap) => list.map(item => {
+    const shouldCheck = toCheckSet.has(item.prefix);
+    if (!shouldCheck) {
+      cntUnchecked++;
+      return { ...item, checked: false, matches: [], verdict: "UNCHECKED", vCls: "tag-neutral" };
+    }
+    const matches = [];
+    for (const k of keys) {
+      const hits = findOverlappingRanges(rangeMap[k], item.start, item.end, 1);
+      if (hits.length > 0) {
+        const info = META_INFO[k] || { label: k, posture: "warn", tag: "LIST" };
+        matches.push({ key: k, info });
+        let agg = listHitMap.get(k);
+        if (!agg) {
+          agg = { key: k, info, isV6: item.isV6, count: 0, size: 0n };
+          listHitMap.set(k, agg);
+        }
+        agg.count++;
+        agg.size += item.size;
+      }
+    }
+    matches.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
+    let verdict = "CLEAN", vCls = "tag-good";
+    if (matches.length) {
+      const top = matches[0].info.posture;
+      if (top === "bad") { verdict = "BLOCK"; vCls = "tag-bad"; cntBad++; }
+      else if (top === "warn") { verdict = "CHALLENGE"; vCls = "tag-warn"; cntWarn++; }
+      else { verdict = "ALLOW"; vCls = "tag-good"; cntGood++; }
+    } else {
+      cntClean++;
+    }
+    return { ...item, checked: true, matches, verdict, vCls };
+  });
+
+  const announcedV4 = annotate(raw.parsedV4, v4Keys, v4Ranges);
+  const announcedV6 = annotate(raw.parsedV6, v6Keys, v6Ranges);
+  const collapsedV4 = buildCollapsedAsnRows(announcedV4, false);
+  const collapsedV6 = buildCollapsedAsnRows(announcedV6, true);
+
+  let uniqueV4Ips = 0n;
+  for (const r of collapsedV4) uniqueV4Ips += r.size;
+  let uniqueV6Ips = 0n;
+  for (const r of collapsedV6) uniqueV6Ips += r.size;
+
+  const listSummary = [...listHitMap.values()].sort((a, b) => {
+    const pDiff = (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1);
+    return pDiff !== 0 ? pDiff : b.count - a.count || a.key.localeCompare(b.key);
+  });
+
+  return {
+    asn: norm,
+    holder: raw.holder,
+    totalPrefixes,
+    checkedCount: toCheckSet.size,
+    truncated,
+    cap: CAP,
+    includeFullRes: Boolean(includeFullRes),
+    announcedV4,
+    announcedV6,
+    collapsedV4,
+    collapsedV6,
+    uniqueV4Ips,
+    uniqueV6Ips,
+    counts: { bad: cntBad, warn: cntWarn, good: cntGood, clean: cntClean, unchecked: cntUnchecked },
+    listSummary,
+  };
+}
+
+function getAsnModeRows(state, family = "all") {
+  if (!state?.bundle) return [];
+  const b = state.bundle;
+  const v4 = state.collapsed ? b.collapsedV4 : b.announcedV4;
+  const v6 = state.collapsed ? b.collapsedV6 : b.announcedV6;
+  if (family === "ipv4") return v4;
+  if (family === "ipv6") return v6;
+  return [...v4, ...v6];
+}
+
+function countAsnVerdicts(rows) {
+  const c = { all: rows.length, BLOCK: 0, CHALLENGE: 0, ALLOW: 0, CLEAN: 0, UNCHECKED: 0 };
+  for (const r of rows) {
+    if (r.verdict in c) c[r.verdict]++;
+  }
+  return c;
+}
+
+function exportAsnModalCsv() {
+  const st = ASN_MODAL_STATE;
+  if (!st?.bundle) return;
+  const rows = getAsnModeRows(st, "all");
+  if (!rows.length) return;
+  const lines = ["asn,mode,prefix,family,range_start,range_end,ips_or_space,verdict,matched_count,lists"];
+  const mode = st.collapsed ? "collapsed" : "announced";
+  for (const r of rows) {
+    const startStr = r.isV6 ? fmtIPv6(r.start) : fmtIPv4(r.start);
+    const endStr = r.isV6 ? fmtIPv6(r.end) : fmtIPv4(r.end);
+    lines.push([
+      csvCell(st.bundle.asn),
+      csvCell(mode),
+      csvCell(r.prefix),
+      csvCell(r.isV6 ? "IPv6" : "IPv4"),
+      csvCell(startStr),
+      csvCell(endStr),
+      csvCell(fmtAsnSpace(r.size, r.isV6)),
+      csvCell(r.verdict),
+      r.matches.length,
+      csvCell(r.matches.map(m => m.key).join(";")),
+    ].join(","));
+  }
+  downloadBlob([lines.join("\n") + "\n"], `ip-lists_${st.bundle.asn.toLowerCase()}_${mode}.csv`, "text/csv;charset=utf-8");
+}
+
+function downloadAsnTxt() {
+  const st = ASN_MODAL_STATE;
+  if (!st?.bundle) return;
+  const rows = getAsnModeRows(st, st.family);
+  if (!rows.length) return;
+  const mode = st.collapsed ? "collapsed" : "announced";
+  const famSuffix = st.family === "all" ? "all" : st.family;
+  downloadBlob([rows.map(r => r.prefix).join("\n") + "\n"], `ip-lists_${st.bundle.asn.toLowerCase()}_${famSuffix}_${mode}.txt`, "text/plain;charset=utf-8");
+}
+
+function copyAsnCidrs(scope, btn) {
+  const st = ASN_MODAL_STATE;
+  if (!st?.bundle) return;
+  let rows = [];
+  if (scope === "filtered") rows = st.filtered || [];
+  else if (scope === "ipv4") rows = getAsnModeRows(st, "ipv4");
+  else if (scope === "ipv6") rows = getAsnModeRows(st, "ipv6");
+  else rows = getAsnModeRows(st, "all");
+  if (!rows.length) return;
+  copyText(rows.map(r => r.prefix).join("\n"), btn);
+}
+
+async function openAsnModal(rawAsn) {
+  const norm = parseAsnQuery(rawAsn);
+  if (!norm) return;
+  const mySeq = ++ASN_MODAL_SEQ;
+  clearTimeout(ASN_MODAL_TIMER);
+  const includeFullRes = Boolean(document.getElementById("lookup-include-res")?.checked);
+  const curParams = new URLSearchParams(window.location.search);
+  const preserveSearch = Boolean(curParams.get("ip") || curParams.get("ips"));
+
+  ASN_MODAL_STATE = {
+    asn: norm,
+    bundle: null,
+    tab: "cidrs",
+    collapsed: false,
+    family: "all",
+    verdict: "all",
+    query: "",
+    filtered: [],
+    page: 0,
+    pageSize: 200,
+  };
+
+  openDetailModal(
+    `${norm} — ASN Lookup`,
+    "Fetching announced BGP prefixes and holder info from RIPEstat…",
+    `<span class="tag tag-neutral">ASN</span>`,
+    `<div id="asn-modal-root" class="muted mono" style="padding:14px 0;">Loading announced prefixes for ${escHtml(norm)}…</div>`
+  );
+  setModalDeepLink({ asn: norm }, { preserveSearch });
+
+  try {
+    const bundle = await fetchAsnBundle(norm, includeFullRes, msg => {
+      if (mySeq !== ASN_MODAL_SEQ) return;
+      const root = document.getElementById("asn-modal-root");
+      if (root) root.textContent = msg;
+    });
+    if (mySeq !== ASN_MODAL_SEQ || !ASN_MODAL_STATE || ASN_MODAL_STATE.asn !== norm) return;
+    ASN_MODAL_STATE.bundle = bundle;
+    const subEl = document.getElementById("sources-modal-sub");
+    if (subEl) {
+      subEl.textContent = bundle.holder
+        ? `${bundle.holder} · ${bundle.announcedV4.length.toLocaleString()} IPv4 & ${bundle.announcedV6.length.toLocaleString()} IPv6 announced prefixes (RIPEstat)`
+        : `${bundle.announcedV4.length.toLocaleString()} IPv4 & ${bundle.announcedV6.length.toLocaleString()} IPv6 announced prefixes (RIPEstat)`;
+    }
+    const tagEl = document.getElementById("sources-modal-tag");
+    if (tagEl) {
+      if (bundle.counts.bad > 0) tagEl.innerHTML = `<span class="tag tag-bad">BLOCK HITS</span>`;
+      else if (bundle.counts.warn > 0) tagEl.innerHTML = `<span class="tag tag-warn">CHALLENGE HITS</span>`;
+      else if (bundle.counts.good > 0) tagEl.innerHTML = `<span class="tag tag-good">ALLOW HITS</span>`;
+      else tagEl.innerHTML = `<span class="tag tag-neutral">ASN</span>`;
+    }
+    renderAsnModalBody();
+  } catch (err) {
+    if (mySeq !== ASN_MODAL_SEQ) return;
+    const root = document.getElementById("asn-modal-root");
+    if (root) {
+      root.innerHTML = `<div class="asn-modal-warn" style="border-color:var(--bad-border);background:var(--bad-soft);">
+        <b>Failed to load ${escHtml(norm)} from RIPEstat:</b> ${escHtml(err.message)}. RIPEstat may be rate-limited or blocked by a browser extension.
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-xs" data-action="asn-open-modal" data-asn="${escHtml(norm)}">Retry</button>
+        ${renderAsnPivotLinks(norm)}
+      </div>`;
+    }
+  }
+}
+
+function renderAsnModalBody() {
+  const root = document.getElementById("asn-modal-root");
+  const st = ASN_MODAL_STATE;
+  if (!root || !st?.bundle) return;
+  const b = st.bundle;
+
+  if (b.totalPrefixes === 0) {
+    root.innerHTML = `<div class="modal-explain">
+      <span class="tag tag-neutral">NO PREFIXES</span>
+      <span class="mono" style="margin-left:6px;font-weight:700;">${escHtml(b.asn)}</span>
+      ${b.holder ? `<span style="margin-left:6px;">${escHtml(b.holder)}</span>` : ""}
+      <div class="muted-sm" style="margin-top:6px;">No currently announced IPv4 or IPv6 prefixes were found in RIPEstat routing data.</div>
+    </div>${renderAsnPivotLinks(b.asn)}`;
+    return;
+  }
+
+  const v4Mode = st.collapsed ? b.collapsedV4 : b.announcedV4;
+  const v6Mode = st.collapsed ? b.collapsedV6 : b.announcedV6;
+  const allMode = [...v4Mode, ...v6Mode];
+  const allowLists = b.listSummary.filter(x => x.info.posture === "good");
+  const allowOverlapCount = [...b.announcedV4, ...b.announcedV6].filter(r => r.checked && r.matches.some(m => m.info.posture === "good")).length;
+  const savedPct = b.totalPrefixes > 0 ? Math.round((1 - (b.collapsedV4.length + b.collapsedV6.length) / b.totalPrefixes) * 100) : 0;
+
+  const allowWarnHtml = allowLists.length
+    ? `<div class="asn-modal-warn">
+        <b>Review before blocking:</b> ${allowOverlapCount.toLocaleString()} checked prefix${allowOverlapCount === 1 ? "" : "es"} ${allowOverlapCount === 1 ? "overlaps" : "overlap"} <b>ALLOW</b> lists (${allowLists.slice(0, 4).map(x => escHtml(x.info.label)).join(", ")}${allowLists.length > 4 ? ` +${allowLists.length - 4} more` : ""}). Blocking this entire ASN could disrupt legitimate services.
+      </div>`
+    : "";
+
+  const truncNote = b.truncated
+    ? `<div class="muted-xs" style="margin-bottom:10px;">Checked <b>${b.checkedCount.toLocaleString()}</b> of <b>${b.totalPrefixes.toLocaleString()}</b> announced prefixes against published lists (cap ${b.cap}). Copy, Download, Collapse, and Size Breakdown include <b>all ${b.totalPrefixes.toLocaleString()}</b> prefixes.</div>`
+    : "";
+
+  const kpisHtml = `<div class="diff-kpis asn-modal-kpis">
+    <div class="diff-kpi">
+      <div class="lbl">IPv4 Prefixes</div>
+      <div class="val">${v4Mode.length.toLocaleString()}</div>
+      <div class="sub">${st.collapsed ? `${b.announcedV4.length.toLocaleString()} announced` : `${b.collapsedV4.length.toLocaleString()} collapsed`}</div>
+    </div>
+    <div class="diff-kpi">
+      <div class="lbl">Unique IPv4 IPs</div>
+      <div class="val">${Number(b.uniqueV4Ips).toLocaleString()}</div>
+      <div class="sub">deduplicated</div>
+    </div>
+    <div class="diff-kpi">
+      <div class="lbl">IPv6 Prefixes</div>
+      <div class="val">${v6Mode.length.toLocaleString()}</div>
+      <div class="sub">${st.collapsed ? `${b.announcedV6.length.toLocaleString()} announced` : `${b.collapsedV6.length.toLocaleString()} collapsed`}</div>
+    </div>
+    <div class="diff-kpi">
+      <div class="lbl">IPv6 Space</div>
+      <div class="val">${escHtml(fmtAsnSpace(b.uniqueV6Ips, true))}</div>
+      <div class="sub">deduplicated</div>
+    </div>
+  </div>`;
+
+  const actionsHtml = `<div class="asn-modal-actions">
+    <div class="asn-btn-group">
+      <button type="button" class="btn btn-xs btn-primary" data-action="asn-copy-all">Copy All (${allMode.length.toLocaleString()})</button>
+      <button type="button" class="btn btn-xs" data-action="asn-copy-v4" ${v4Mode.length ? "" : "disabled"}>Copy IPv4 (${v4Mode.length.toLocaleString()})</button>
+      <button type="button" class="btn btn-xs" data-action="asn-copy-v6" ${v6Mode.length ? "" : "disabled"}>Copy IPv6 (${v6Mode.length.toLocaleString()})</button>
+      <button type="button" class="btn btn-xs" data-action="asn-dl-txt">Download .txt</button>
+      <button type="button" class="btn btn-xs" data-action="asn-dl-csv">Export CSV</button>
+    </div>
+    <div class="asn-btn-group">
+      <button type="button" class="filter-pill ${st.collapsed ? "active" : ""}" data-action="asn-toggle-collapse" aria-pressed="${String(st.collapsed)}" title="Merge adjacent and overlapping prefixes into minimal CIDR blocks for firewall rules">${st.collapsed ? "Collapsed ✓" : "Collapse CIDRs"}${savedPct > 0 ? ` (−${savedPct}%)` : ""}</button>
+    </div>
+  </div>`;
+
+  const tabsHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+    <div class="seg" role="group" aria-label="ASN modal view">
+      <button type="button" id="asn-btn-cidrs" class="${st.tab === "cidrs" ? "active" : ""}" aria-pressed="${String(st.tab === "cidrs")}" data-action="asn-tab-cidrs">Browse CIDRs (${allMode.length.toLocaleString()})</button>
+      <button type="button" id="asn-btn-breakdown" class="${st.tab === "breakdown" ? "active" : ""}" aria-pressed="${String(st.tab === "breakdown")}" data-action="asn-tab-breakdown">Breakdown (${b.listSummary.length})</button>
+    </div>
+    ${renderAsnPivotLinks(b.asn)}
+  </div>`;
+
+  const paneHtml = st.tab === "cidrs"
+    ? `<div id="asn-pane-cidrs">
+        <div class="modal-cidr-toolbar">
+          <input id="asn-modal-search" class="search-box mono" style="flex:1;min-width:min(220px,100%);" value="${escHtml(st.query)}" placeholder="Filter CIDRs, check an IP, or match list name…" aria-label="Filter ASN CIDRs" />
+          <button type="button" class="btn btn-xs" id="asn-copy-vis-btn" data-action="asn-copy-vis">Copy Filtered</button>
+        </div>
+        <div class="asn-filter-bar" id="asn-filter-bar"></div>
+        <div id="asn-cidr-table-wrap"></div>
+        <div id="asn-cidr-pager" class="modal-cidr-pager"></div>
+      </div>`
+    : `<div id="asn-pane-breakdown"></div>`;
+
+  root.innerHTML = allowWarnHtml + truncNote + kpisHtml + actionsHtml + tabsHtml + paneHtml;
+
+  if (st.tab === "cidrs") {
+    applyAsnModalFilters();
+  } else {
+    renderAsnModalBreakdown();
+  }
+}
+
+function switchAsnModalTab(tab) {
+  if (!ASN_MODAL_STATE?.bundle) return;
+  ASN_MODAL_STATE.tab = tab === "breakdown" ? "breakdown" : "cidrs";
+  renderAsnModalBody();
+}
+
+function toggleAsnModalCollapsed() {
+  if (!ASN_MODAL_STATE?.bundle) return;
+  ASN_MODAL_STATE.collapsed = !ASN_MODAL_STATE.collapsed;
+  ASN_MODAL_STATE.page = 0;
+  renderAsnModalBody();
+}
+
+function setAsnModalFilter(kind, val) {
+  if (!ASN_MODAL_STATE?.bundle) return;
+  if (kind === "family") ASN_MODAL_STATE.family = val;
+  else if (kind === "verdict") ASN_MODAL_STATE.verdict = val;
+  ASN_MODAL_STATE.page = 0;
+  if (ASN_MODAL_STATE.tab !== "cidrs") {
+    ASN_MODAL_STATE.tab = "cidrs";
+    renderAsnModalBody();
+  } else {
+    applyAsnModalFilters();
+  }
+}
+
+function filterAsnModalCidrs(rawQuery) {
+  if (!ASN_MODAL_STATE?.bundle) return;
+  ASN_MODAL_STATE.query = String(rawQuery || "");
+  ASN_MODAL_STATE.page = 0;
+  applyAsnModalFilters();
+}
+
+function applyAsnModalFilters() {
+  const st = ASN_MODAL_STATE;
+  if (!st?.bundle) return;
+  const famRows = getAsnModeRows(st, st.family);
+  const vCounts = countAsnVerdicts(famRows);
+  const allRows = getAsnModeRows(st, "all");
+  const v4Cnt = getAsnModeRows(st, "ipv4").length;
+  const v6Cnt = getAsnModeRows(st, "ipv6").length;
+
+  const filterBar = document.getElementById("asn-filter-bar");
+  if (filterBar) {
+    const famBtn = (val, lbl, cnt) => `<button type="button" class="filter-pill ${st.family === val ? "active" : ""}" aria-pressed="${String(st.family === val)}" data-action="asn-fam" data-fam="${val}">${lbl} (${cnt.toLocaleString()})</button>`;
+    const verBtn = (val, lbl, cnt) => `<button type="button" class="filter-pill ${st.verdict === val ? "active" : ""}" aria-pressed="${String(st.verdict === val)}" data-action="asn-verdict" data-verdict="${val}">${lbl}: ${cnt.toLocaleString()}</button>`;
+    filterBar.innerHTML = [
+      famBtn("all", "All", allRows.length),
+      famBtn("ipv4", "IPv4", v4Cnt),
+      famBtn("ipv6", "IPv6", v6Cnt),
+      `<span class="muted" style="margin:0 2px;">|</span>`,
+      verBtn("all", "Any", vCounts.all),
+      vCounts.BLOCK ? verBtn("BLOCK", "BLOCK", vCounts.BLOCK) : "",
+      vCounts.CHALLENGE ? verBtn("CHALLENGE", "CHALLENGE", vCounts.CHALLENGE) : "",
+      vCounts.ALLOW ? verBtn("ALLOW", "ALLOW", vCounts.ALLOW) : "",
+      verBtn("CLEAN", "CLEAN", vCounts.CLEAN),
+      vCounts.UNCHECKED ? verBtn("UNCHECKED", "UNCHECKED", vCounts.UNCHECKED) : "",
+    ].join("");
+  }
+
+  let out = st.verdict === "all" ? famRows : famRows.filter(r => r.verdict === st.verdict);
+  const q = (st.query || "").trim();
+  if (q) {
+    const qLow = q.toLowerCase();
+    const parsed = validateAndParseQuery(q);
+    out = out.filter(r => {
+      if (parsed && parsed.isV6 === r.isV6 && r.start <= parsed.end && r.end >= parsed.start) return true;
+      if (r.prefix.toLowerCase().includes(qLow)) return true;
+      if (r.matches.some(m => m.key.toLowerCase().includes(qLow) || (m.info.label || "").toLowerCase().includes(qLow))) return true;
+      return false;
+    });
+  }
+
+  const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3, UNCHECKED: 4 };
+  st.filtered = out.slice().sort((a, b) => {
+    const rDiff = (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9);
+    if (rDiff !== 0) return rDiff;
+    if (a.isV6 !== b.isV6) return a.isV6 ? 1 : -1;
+    return a.start < b.start ? -1 : a.start > b.start ? 1 : 0;
+  });
+  renderAsnModalCidrPage();
+}
+
+function stepAsnModalPage(delta) {
+  const st = ASN_MODAL_STATE;
+  if (!st?.bundle) return;
+  const totalPages = Math.max(1, Math.ceil((st.filtered?.length || 0) / st.pageSize));
+  st.page = Math.min(totalPages - 1, Math.max(0, st.page + delta));
+  renderAsnModalCidrPage();
+}
+
+function renderAsnModalCidrPage() {
+  const wrap = document.getElementById("asn-cidr-table-wrap");
+  const pager = document.getElementById("asn-cidr-pager");
+  const copyVisBtn = document.getElementById("asn-copy-vis-btn");
+  const st = ASN_MODAL_STATE;
+  if (!wrap || !pager || !st) return;
+  const filtered = st.filtered || [];
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / st.pageSize));
+  const startIdx = st.page * st.pageSize;
+  const slice = filtered.slice(startIdx, startIdx + st.pageSize);
+
+  if (copyVisBtn) {
+    copyVisBtn.textContent = `Copy Filtered (${total.toLocaleString()})`;
+    copyVisBtn.disabled = total === 0;
+  }
+
+  const rows = slice.map(r => {
+    const startStr = r.isV6 ? fmtIPv6(r.start) : fmtIPv4(r.start);
+    const endStr = r.isV6 ? fmtIPv6(r.end) : fmtIPv4(r.end);
+    const sizeStr = fmtAsnSpace(r.size, r.isV6);
+    const mergedNote = st.collapsed && r.mergedFrom > 1
+      ? `<div class="muted-xs">merged from ${r.mergedFrom} announced</div>`
+      : "";
+    const listTags = r.matches.length
+      ? r.matches.slice(0, 4).map(m => `<button type="button" class="tag tag-${m.info.posture}" style="cursor:pointer;margin-right:4px;margin-top:2px;" data-action="show-list" data-key="${escHtml(m.key)}">${escHtml(m.info.label)}</button>`).join("")
+        + (r.matches.length > 4 ? `<span class="muted-xs">+${r.matches.length - 4}</span>` : "")
+      : (r.verdict === "UNCHECKED" ? `<span class="muted-xs">Beyond ${st.bundle.cap}-prefix check cap</span>` : `<span class="muted-xs">No list hits</span>`);
+    return `<tr>
+      <td class="mono" style="white-space:nowrap;"><b>${escHtml(r.prefix)}</b>${mergedNote}</td>
+      <td class="mono muted-xs wrap-sub">${r.start === r.end ? "Single host" : `${escHtml(startStr)} – ${escHtml(endStr)}`}</td>
+      <td class="mono muted-xs" style="white-space:nowrap;">${escHtml(sizeStr)}</td>
+      <td class="wrap-cell"><span class="tag ${r.vCls}" style="margin-right:4px;">${escHtml(r.verdict)}</span>${listTags}</td>
+      <td class="cell-actions">
+        <button type="button" class="btn btn-xs" data-copy="${escHtml(r.prefix)}">Copy</button>
+        <button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(startStr)}">Check IP</button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  wrap.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:360px;overflow-y:auto;">
+    <table>
+      <thead><tr><th>CIDR</th><th>IP Range</th><th>IPs / Space</th><th>Verdict &amp; Matched Lists</th><th>Actions</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="5" class="muted" style="text-align:center;padding:16px;">No CIDRs match your current filters.</td></tr>`}</tbody>
+    </table>
+  </div>`;
+
+  const rangeLabel = total === 0
+    ? "0 matching CIDRs"
+    : `Showing ${(startIdx + 1).toLocaleString()}–${Math.min(startIdx + st.pageSize, total).toLocaleString()} of ${total.toLocaleString()} CIDRs (page ${st.page + 1} / ${totalPages})`;
+  pager.innerHTML = `<span class="mono">${rangeLabel}</span>
+    <div style="display:flex;gap:6px;">
+      <button type="button" class="btn btn-xs" data-action="asn-prev" ${st.page <= 0 ? "disabled" : ""}>← Prev</button>
+      <button type="button" class="btn btn-xs" data-action="asn-next" ${st.page >= totalPages - 1 ? "disabled" : ""}>Next →</button>
+    </div>`;
+}
+
+function renderAsnModalBreakdown() {
+  const pane = document.getElementById("asn-pane-breakdown");
+  const st = ASN_MODAL_STATE;
+  if (!pane || !st?.bundle) return;
+  const b = st.bundle;
+  const modeLbl = st.collapsed ? "Collapsed" : "Announced";
+  const v4Items = st.collapsed ? b.collapsedV4 : b.announcedV4;
+  const v6Items = st.collapsed ? b.collapsedV6 : b.announcedV6;
+
+  const listRows = b.listSummary.map(x => `<tr>
+    <td><span class="tag tag-${escHtml(x.info.posture)}">${escHtml((x.info.posture || "warn").toUpperCase())}</span></td>
+    <td class="wrap-sub"><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(x.key)}"><b>${escHtml(x.info.label)}</b></button><div class="mono muted-xs">${x.isV6 ? "IPv6" : "IPv4"} · ${escHtml(x.key)}</div></td>
+    <td class="mono">${x.count.toLocaleString()}</td>
+    <td class="mono muted-xs">${escHtml(fmtAsnSpace(x.size, x.isV6))}</td>
+  </tr>`).join("");
+
+  const renderBuckets = (items, isV6) => {
+    if (!items.length) return `<div class="muted-sm" style="padding:12px;">No ${isV6 ? "IPv6" : "IPv4"} prefixes announced.</div>`;
+    const buckets = asnSizeBuckets(items, isV6);
+    const rows = buckets.map(bk => {
+      const pct = items.length ? (bk.count / items.length) * 100 : 0;
+      const barW = bk.count ? Math.max(2, Math.round(pct)) : 0;
+      return `<tr>
+        <td class="mono"><b>${escHtml(bk.label)}</b></td>
+        <td class="mono">${bk.count.toLocaleString()}</td>
+        <td><div class="bar-track" title="${pct.toFixed(1)}%"><div class="bar-val ${pct < 20 ? "mid" : ""}" style="width:${barW}%;"></div></div></td>
+        <td class="mono muted-xs">${escHtml(fmtAsnSpace(bk.size, isV6))}</td>
+      </tr>`;
+    }).join("");
+    return `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Prefix Size</th><th>Count</th><th>Share</th><th>${isV6 ? "Space" : "IPs"}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  };
+
+  const savedV4 = b.announcedV4.length - b.collapsedV4.length;
+  const savedV6 = b.announcedV6.length - b.collapsedV6.length;
+  const collapseSummary = (savedV4 > 0 || savedV6 > 0)
+    ? `<div class="muted-xs" style="margin-bottom:10px;">Collapsing reduces firewall entries from <b>${b.totalPrefixes.toLocaleString()}</b> announced → <b>${(b.collapsedV4.length + b.collapsedV6.length).toLocaleString()}</b> minimal CIDRs (${savedV4 > 0 ? `−${savedV4} IPv4` : "0 IPv4"}, ${savedV6 > 0 ? `−${savedV6} IPv6` : "0 IPv6"}).</div>`
+    : `<div class="muted-xs" style="margin-bottom:10px;">All announced prefixes are already non-overlapping and minimal.</div>`;
+
+  pane.innerHTML = `${collapseSummary}
+    <div class="group-label" style="margin-top:0;margin-bottom:6px;">Matched Lists Summary (${b.checkedCount.toLocaleString()} checked)</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table>
+        <thead><tr><th>Posture</th><th>List</th><th>Prefix Hits</th><th>Matched Space</th></tr></thead>
+        <tbody>${listRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:14px;">No overlaps with published IP lists.</td></tr>`}</tbody>
+      </table>
+    </div>
+    <div class="diff-cols">
+      <div>
+        <div class="group-label" style="margin-top:0;margin-bottom:6px;">IPv4 Size Distribution (${modeLbl})</div>
+        ${renderBuckets(v4Items, false)}
+      </div>
+      <div>
+        <div class="group-label" style="margin-top:0;margin-bottom:6px;">IPv6 Size Distribution (${modeLbl})</div>
+        ${renderBuckets(v6Items, true)}
+      </div>
+    </div>`;
 }
 
 function exportAsnCsv() {
@@ -5762,6 +6530,17 @@ function exportAsnCsv() {
   downloadBlob([lines.join("\n") + "\n"], `ip-lists_${LAST_ASN_LABEL.toLowerCase()}_prefixes.csv`, "text/csv;charset=utf-8");
 }
 
+function copyInlineAsnCidrs(family, btn) {
+  if (!LAST_ASN_BUNDLE) return;
+  const rows = family === "ipv4"
+    ? LAST_ASN_BUNDLE.announcedV4
+    : family === "ipv6"
+      ? LAST_ASN_BUNDLE.announcedV6
+      : [...LAST_ASN_BUNDLE.announcedV4, ...LAST_ASN_BUNDLE.announcedV6];
+  if (!rows.length) return;
+  copyText(rows.map(r => r.prefix).join("\n"), btn);
+}
+
 async function runAsnLookup(asn) {
   const statusEl = document.getElementById("lookup-status");
   const resEl = document.getElementById("lookup-results");
@@ -5778,94 +6557,33 @@ async function runAsnLookup(asn) {
   const t0 = performance.now();
 
   try {
-    const [prefRes, ovRes] = await Promise.all([
-      fetchJsonTimeout(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=${encodeURIComponent(asn)}`, 10000),
-      fetchJsonTimeout(`https://stat.ripe.net/data/as-overview/data.json?resource=${encodeURIComponent(asn)}`, 8000).catch(() => null),
-    ]);
+    const bundle = await fetchAsnBundle(asn, includeFullRes, msg => {
+      if (mySeq === LOOKUP_SEQ) statusEl.textContent = msg;
+    });
     if (mySeq !== LOOKUP_SEQ) return;
 
-    const holder = String(ovRes?.data?.holder || "").trim();
-    const rawPrefixes = Array.isArray(prefRes?.data?.prefixes) ? prefRes.data.prefixes : [];
-    const uniquePrefixes = [...new Set(rawPrefixes.map(p => String(p?.prefix || "").trim()).filter(Boolean))];
-    if (!uniquePrefixes.length) {
+    if (!bundle.totalPrefixes) {
       statusEl.textContent = `RIPEstat returned 0 announced prefixes for ${asn}.`;
       resEl.style.display = "block";
       resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg);">
         <span class="tag tag-neutral">NO PREFIXES</span>
         <span class="mono" style="margin-left:8px;font-weight:700;">${escHtml(asn)}</span>
-        ${holder ? `<span class="muted" style="margin-left:6px;">${escHtml(holder)}</span>` : ""}
+        ${bundle.holder ? `<span class="muted" style="margin-left:6px;">${escHtml(bundle.holder)}</span>` : ""}
         <div class="muted-sm" style="margin-top:4px;">No currently announced IPv4/IPv6 prefixes found in RIPEstat routing data.</div>
       </div>${renderDeepLinkTip(deepLink)}`;
       return;
     }
 
-    const v4List = [];
-    const v6List = [];
-    for (const p of uniquePrefixes) {
-      const parsed = validateAndParseQuery(p);
-      if (!parsed) continue;
-      if (parsed.isV6) v6List.push(parsed);
-      else v4List.push(parsed);
-    }
-
-    const CAP = 500;
-    const toCheckV4 = v4List.slice(0, CAP);
-    const remCap = Math.max(0, CAP - toCheckV4.length);
-    const toCheckV6 = v6List.slice(0, remCap);
-    const truncated = (v4List.length + v6List.length) > CAP;
-
-    const v4Map = getFamilyMap("ipv4");
-    const v6Map = getFamilyMap("ipv6");
-    const v4Keys = toCheckV4.length ? Object.keys(v4Map).filter(k => includeFullRes || k !== "residential_proxies_ipv4") : [];
-    const v6Keys = toCheckV6.length ? Object.keys(v6Map) : [];
-
-    statusEl.textContent = `Checking ${toCheckV4.length + toCheckV6.length} of ${v4List.length + v6List.length} announced prefixes for ${asn} against ${v4Keys.length + v6Keys.length} lists…`;
-
-    const v4Ranges = {};
-    const v6Ranges = {};
-    await Promise.all([
-      ...v4Keys.map(async k => { v4Ranges[k] = await getIndexedList(v4Map[k].file, false); }),
-      ...v6Keys.map(async k => { v6Ranges[k] = await getIndexedList(v6Map[k].file, true); }),
-    ]);
-    if (mySeq !== LOOKUP_SEQ) return;
-
-    const order = { bad: 0, warn: 1, good: 2 };
-    const rows = [];
-    let cntBad = 0, cntWarn = 0, cntGood = 0, cntClean = 0;
-
-    const checkBatch = (batch, keys, rangeMap) => {
-      for (const item of batch) {
-        const matches = [];
-        for (const k of keys) {
-          const hits = findOverlappingRanges(rangeMap[k], item.start, item.end, 1);
-          if (hits.length > 0) {
-            matches.push({ key: k, info: META_INFO[k] || { label: k, posture: "warn", tag: "LIST" } });
-          }
-        }
-        matches.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
-        let verdict = "CLEAN", vCls = "tag-good";
-        if (matches.length) {
-          const top = matches[0].info.posture;
-          if (top === "bad") { verdict = "BLOCK"; vCls = "tag-bad"; cntBad++; }
-          else if (top === "warn") { verdict = "CHALLENGE"; vCls = "tag-warn"; cntWarn++; }
-          else { verdict = "ALLOW"; vCls = "tag-good"; cntGood++; }
-        } else {
-          cntClean++;
-        }
-        rows.push({ prefix: item.query, isV6: item.isV6, matches, verdict, vCls });
-      }
-    };
-    checkBatch(toCheckV4, v4Keys, v4Ranges);
-    checkBatch(toCheckV6, v6Keys, v6Ranges);
-    rows.sort((a, b) => {
-      const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3 };
-      return (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9) || a.prefix.localeCompare(b.prefix);
-    });
+    const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3, UNCHECKED: 4 };
+    const rows = [...bundle.announcedV4, ...bundle.announcedV6]
+      .filter(r => r.checked)
+      .sort((a, b) => (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9) || a.prefix.localeCompare(b.prefix));
 
     LAST_ASN_ROWS = rows;
+    LAST_ASN_BUNDLE = bundle;
     LAST_ASN_LABEL = asn;
     const ms = Math.round(performance.now() - t0);
-    statusEl.textContent = `Checked ${rows.length} announced prefixes for ${asn} in ${ms} ms${truncated ? ` (capped at ${CAP}; ${v4List.length + v6List.length} total)` : ""}.`;
+    statusEl.textContent = `Checked ${rows.length} announced prefixes for ${asn} in ${ms} ms${bundle.truncated ? ` (capped at ${bundle.cap}; ${bundle.totalPrefixes} total)` : ""}.`;
     resEl.style.display = "block";
 
     const tableRows = rows.map(r => {
@@ -5886,20 +6604,24 @@ async function runAsnLookup(asn) {
       <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
         <div>
           <span class="tag tag-neutral">ASN</span>
-          <span class="mono" style="margin-left:8px;font-weight:700;font-size:14px;">${escHtml(asn)}</span>
-          ${holder ? `<span style="margin-left:8px;font-weight:600;">${escHtml(holder)}</span>` : ""}
-          <div class="muted-xs mono" style="margin-top:4px;">${v4List.length} IPv4 · ${v6List.length} IPv6 announced prefixes (RIPEstat)${truncated ? ` · showing first ${CAP}` : ""}</div>
+          <button type="button" class="asn-link mono" style="margin-left:8px;font-weight:700;font-size:14px;" data-action="asn-open-modal" data-asn="${escHtml(asn)}">${escHtml(asn)}</button>
+          ${bundle.holder ? `<span style="margin-left:8px;font-weight:600;">${escHtml(bundle.holder)}</span>` : ""}
+          <div class="muted-xs mono" style="margin-top:4px;">${bundle.announcedV4.length} IPv4 (${Number(bundle.uniqueV4Ips).toLocaleString()} IPs) · ${bundle.announcedV6.length} IPv6 announced prefixes${bundle.truncated ? ` · showing first ${bundle.cap}` : ""}</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <button type="button" class="btn btn-xs btn-primary" data-action="asn-open-modal" data-asn="${escHtml(asn)}">Open in Window ↗</button>
+          <button type="button" class="btn btn-xs" onclick="copyInlineAsnCidrs('all', this)">Copy All</button>
+          <button type="button" class="btn btn-xs" onclick="copyInlineAsnCidrs('ipv4', this)" ${bundle.announcedV4.length ? "" : "disabled"}>Copy IPv4</button>
+          <button type="button" class="btn btn-xs" onclick="copyInlineAsnCidrs('ipv6', this)" ${bundle.announcedV6.length ? "" : "disabled"}>Copy IPv6</button>
           <button type="button" class="btn btn-xs" onclick="exportAsnCsv()">Export CSV</button>
           <button type="button" class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button>
         </div>
       </div>
       <div style="padding:8px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;">
-        <span class="tag tag-bad">BLOCK: ${cntBad}</span>
-        <span class="tag tag-warn">CHALLENGE: ${cntWarn}</span>
-        <span class="tag tag-good">ALLOW: ${cntGood}</span>
-        <span class="tag tag-neutral">CLEAN: ${cntClean}</span>
+        <span class="tag tag-bad">BLOCK: ${bundle.counts.bad}</span>
+        <span class="tag tag-warn">CHALLENGE: ${bundle.counts.warn}</span>
+        <span class="tag tag-good">ALLOW: ${bundle.counts.good}</span>
+        <span class="tag tag-neutral">CLEAN: ${bundle.counts.clean}</span>
       </div>
       <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
         <table>
@@ -6212,10 +6934,14 @@ function renderExternalContextShell(ipStr, isCidr) {
 function paintExternalContext(ctx) {
   const body = document.getElementById("ext-context-body");
   if (!body) return;
+  const asnMatch = String(ctx.asnMain || "").match(/^(AS\d+)([\s\S]*)$/);
+  const asnHtml = asnMatch
+    ? `<button type="button" class="asn-link" data-action="lookup-asn" data-asn="${escHtml(asnMatch[1])}" title="Inspect all CIDRs for ${escHtml(asnMatch[1])}">${escHtml(asnMatch[1])}</button>${escHtml(asnMatch[2])}`
+    : escHtml(ctx.asnMain);
   body.innerHTML = `
     <div class="ext-cell">
       <div class="ext-label">ASN &amp; BGP Prefix</div>
-      <div class="ext-val mono">${escHtml(ctx.asnMain)}</div>
+      <div class="ext-val mono">${asnHtml}</div>
       <div class="ext-sub">${escHtml(ctx.asnSub)}</div>
     </div>
     <div class="ext-cell">
@@ -6961,8 +7687,13 @@ function renderBulkResults() {
     const actionBtn = r.verdict !== "invalid"
       ? `<button class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(r.query)}">Details</button>`
       : "";
+    const extAsnHtml = r.ext
+      ? (parseAsnQuery(r.ext.asn)
+          ? `<button type="button" class="asn-link" data-action="lookup-asn" data-asn="${escHtml(parseAsnQuery(r.ext.asn))}" title="Inspect all CIDRs for ${escHtml(parseAsnQuery(r.ext.asn))}"><b>${escHtml(parseAsnQuery(r.ext.asn))}</b></button>`
+          : `<b>${escHtml(r.ext.asn)}</b>`)
+      : "";
     const extCells = BULK_ENRICHED
-      ? `<td class="mono muted">${r.ext ? `<b>${escHtml(r.ext.asn)}</b><div class="muted-xs">${escHtml(r.ext.org)}</div>` : "—"}</td>
+      ? `<td class="mono muted">${r.ext ? `${extAsnHtml}<div class="muted-xs">${escHtml(r.ext.org)}</div>` : "—"}</td>
          <td class="muted">${r.ext ? escHtml(r.ext.country) : "—"}</td>`
       : "";
     return `<tr>
@@ -7793,6 +8524,7 @@ function hydrateDeepLinks() {
   const mProvider = params.get("provider") || "";
   const hasEnrich = params.has("enrich");
   const mEnrich = params.get("enrich") || "";
+  const mAsn = params.get("asn") || "";
   const mModal = (params.get("modal") || "").toLowerCase();
 
   let scrolled = false;
@@ -7974,6 +8706,8 @@ function hydrateDeepLinks() {
       showDcTierModal(mDc, mProvider);
     } else if (hasEnrich) {
       openEnrichSearchModal(mEnrich);
+    } else if (mAsn && parseAsnQuery(mAsn)) {
+      openAsnModal(parseAsnQuery(mAsn));
     } else if (mModal === "shortcuts") {
       showShortcutsModal();
     } else if (mModal === "sources" && qLists && selectedKeys.size > 0) {
