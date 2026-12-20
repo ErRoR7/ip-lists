@@ -127,6 +127,113 @@ def _provider_lookup_tables(providers: dict[str, list]) -> dict[str, RangeTable]
     return tables
 
 
+def _build_asn_breakdown(
+    union: dict[int, dict[tuple[int, int], object]],
+    joined: dict[tuple[int, int, int], tuple[int | None, str, str | None]],
+    membership: dict[tuple[int, int, int], set[str]],
+    prov_tables: dict[str, dict[str, RangeTable]],
+    top_asn_ids: set[int],
+    dataset: dict,
+    min_entries: int = 20,
+    top_countries: int = 12,
+    top_providers: int = 12,
+) -> dict:
+    """
+    Build a compact per-ASN breakdown keyed by ASN number string for the
+    dashboard's ASN Lookup modal. Covers every ASN with at least
+    `min_entries` unique CIDRs across published lists PLUS every ASN present
+    in any list's top_asns aggregate.
+    """
+    asn_orgs: dict[int, dict[str, int]] = {}
+    asn_e4: dict[int, int] = {}
+    asn_e6: dict[int, int] = {}
+    asn_a4: dict[int, int] = {}
+    asn_countries: dict[int, dict[str, list[int]]] = {}
+    asn_lists: dict[int, dict[str, list[int]]] = {}
+    asn_provs: dict[int, dict[str, list[int]]] = {}
+
+    for version in (4, 6):
+        for (net_int, plen), net in union[version].items():
+            asn, org, cc = joined[(version, net_int, plen)]
+            if asn is None:
+                continue
+            size4 = net.num_addresses if version == 4 else 0
+            if version == 4:
+                asn_e4[asn] = asn_e4.get(asn, 0) + 1
+                asn_a4[asn] = asn_a4.get(asn, 0) + size4
+            else:
+                asn_e6[asn] = asn_e6.get(asn, 0) + 1
+            if org:
+                om = asn_orgs.setdefault(asn, {})
+                om[org] = om.get(org, 0) + 1
+            if cc:
+                cm = asn_countries.setdefault(asn, {})
+                cst = cm.setdefault(cc, [0, 0, 0])  # [total_entries, ipv4_addrs, ipv6_entries]
+                cst[0] += 1
+                cst[1] += size4
+                if version == 6:
+                    cst[2] += 1
+            names = membership[(version, net_int, plen)]
+            lm = asn_lists.setdefault(asn, {})
+            for lst in names:
+                lst_st = lm.setdefault(lst, [0, 0])  # [entries, ipv4_addrs]
+                lst_st[0] += 1
+                lst_st[1] += size4
+            for list_name, ptables in prov_tables.items():
+                if list_name in names:
+                    for pname, tbl in ptables.items():
+                        if tbl.lookup(net_int) is not None:
+                            pm = asn_provs.setdefault(asn, {})
+                            pst = pm.setdefault(pname, [0, 0])
+                            pst[0] += 1
+                            pst[1] += size4
+
+    all_asns = set(asn_e4) | set(asn_e6)
+    selected = sorted(
+        a for a in all_asns if (asn_e4.get(a, 0) + asn_e6.get(a, 0)) >= min_entries or a in top_asn_ids
+    )
+    asns_out: dict[str, dict] = {}
+    for asn in selected:
+        org_counts = sorted(asn_orgs.get(asn, {}).items(), key=lambda kv: (-kv[1], kv[0]))
+        primary_org = org_counts[0][0] if org_counts else ""
+        entry: dict = {
+            "o": primary_org,
+            "e4": asn_e4.get(asn, 0),
+            "e6": asn_e6.get(asn, 0),
+            "a4": asn_a4.get(asn, 0),
+        }
+        if len(org_counts) > 1:
+            entry["os"] = [name for name, _ in org_counts[1:4]]
+        c_rows = sorted(
+            asn_countries.get(asn, {}).items(),
+            key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]),
+        )[:top_countries]
+        entry["c"] = [[cc, st[0], st[1], st[2]] for cc, st in c_rows]
+        l_rows = sorted(
+            asn_lists.get(asn, {}).items(),
+            key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]),
+        )
+        entry["l"] = [[lst, st[0], st[1]] for lst, st in l_rows]
+        if asn in asn_provs:
+            p_rows = sorted(
+                asn_provs[asn].items(),
+                key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]),
+            )[:top_providers]
+            entry["p"] = [[pname, st[0], st[1]] for pname, st in p_rows]
+        asns_out[str(asn)] = entry
+
+    return {
+        "schema_version": 1,
+        "source": dataset.get("source", "DB-IP Lite via sapics/ip-location-db"),
+        "vintage": dataset.get("vintage", "unknown"),
+        "downloaded_utc": dataset.get("downloaded_utc", ""),
+        "min_entries": min_entries,
+        "asn_count": len(asns_out),
+        "total_asns_seen": len(all_asns),
+        "asns": asns_out,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build ASN/org/country enrichment aggregates + optional sidecar.")
     parser.add_argument("--lists-dir", required=True, help="Directory of list .txt files (with ipv6/ subdir)")
@@ -217,13 +324,18 @@ def main() -> None:
         section = "ipv6_lists" if version == 6 else "lists"
         report[section][name] = {"sha256": sha256_file(path), "enrichment": agg}
 
-    # ---- Optional union sidecar --------------------------------------------
-    sidecar_stats = None
-    if args.sidecar_out or args.sidecar_gz_out:
+    # Build VPN provider lookup tables once when needed for sidecar or ASN breakdown.
+    prov_tables = None
+    if args.sidecar_out or args.sidecar_gz_out or args.report_dir:
         prov_tables = {
             "ultimate_vpn_ipv4": _provider_lookup_tables(provenance["ultimate_vpn_ipv4"]),
             "ultimate_vpn_ipv6": _provider_lookup_tables(provenance["ultimate_vpn_ipv6"]),
         }
+
+    # ---- Optional union sidecar --------------------------------------------
+    sidecar_stats = None
+    if args.sidecar_out or args.sidecar_gz_out:
+        assert prov_tables is not None
         rows: list[tuple] = []
         for version in (4, 6):
             for (net_int, plen), net in union[version].items():
@@ -286,11 +398,27 @@ def main() -> None:
         report["sidecar"] = sidecar_stats
 
     if args.report_dir:
+        assert prov_tables is not None
         os.makedirs(args.report_dir, exist_ok=True)
         out_path = os.path.join(args.report_dir, "enrichment.json")
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2)
         print(f"[ENRICH] Wrote {out_path} ({len(report['lists']) + len(report['ipv6_lists'])} lists)")
+
+        top_asn_ids: set[int] = set()
+        for sec in ("lists", "ipv6_lists"):
+            for entry in report[sec].values():
+                for row in entry.get("enrichment", {}).get("top_asns", []):
+                    if isinstance(row.get("asn"), int):
+                        top_asn_ids.add(row["asn"])
+        asn_doc = _build_asn_breakdown(union, joined, membership, prov_tables, top_asn_ids, dataset)
+        asn_path = os.path.join(args.report_dir, "asn_breakdown.json")
+        with open(asn_path, "w", encoding="utf-8") as f:
+            json.dump(asn_doc, f, separators=(",", ":"))
+        print(
+            f"[ENRICH] Wrote {asn_path} ({asn_doc['asn_count']:,} ASNs, "
+            f"{os.path.getsize(asn_path) / 1024:,.1f} KB)"
+        )
 
     print(f"[ENRICH] Done in {time.perf_counter() - t0:.1f}s (dataset vintage: {dataset['vintage']})")
 

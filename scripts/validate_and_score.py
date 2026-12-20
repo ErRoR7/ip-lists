@@ -1695,6 +1695,14 @@ def main() -> None:
     with open(history_path, "w", encoding="utf-8") as hf:
         json.dump(history_doc, hf, indent=2)
     print(f"\nWrote {manifest_path} and {history_path}")
+    if args.promote and args.report_dir:
+        asn_src = os.path.join(args.report_dir, "asn_breakdown.json")
+        if os.path.exists(asn_src):
+            asn_dst = os.path.join(args.target, "asn_breakdown.json")
+            asn_tmp = f"{asn_dst}.tmp.{os.getpid()}"
+            shutil.copy2(asn_src, asn_tmp)
+            os.replace(asn_tmp, asn_dst)
+            print(f"Promoted {asn_dst} ({os.path.getsize(asn_dst) / 1024:,.1f} KB)")
     enriched_count = sum(
         1
         for section in (manifest_lists, manifest_v6)

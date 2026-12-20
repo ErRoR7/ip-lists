@@ -1700,9 +1700,12 @@ let IS_HYDRATING_LINK = false;
 let CATALOG_LINK_TIMER = null;
 let ENRICH_LINK_TIMER = null;
 const ASN_RAW_CACHE = new Map();
+let ASN_BREAKDOWN_CACHE = null;
+let ASN_BREAKDOWN_PROMISE = null;
 let ASN_MODAL_STATE = null;
 let ASN_MODAL_SEQ = 0;
 let ASN_MODAL_TIMER = null;
+let LAST_INLINE_ASN_SORT = { col: "verdict", dir: "asc" };
 
 function replaceUrlState(mutator) {
   try {
@@ -2149,6 +2152,8 @@ document.addEventListener("click", e => {
   else if (a === "asn-dl-csv") exportAsnModalCsv();
   else if (a === "asn-prev") stepAsnModalPage(-1);
   else if (a === "asn-next") stepAsnModalPage(1);
+  else if (a === "asn-sort") sortAsnModalTable(el.getAttribute("data-table"), el.getAttribute("data-col"));
+  else if (a === "inline-asn-sort") sortInlineAsnTable(el.getAttribute("data-col"));
   else if (a === "show-history") showHistoryModal(el.getAttribute("data-key"));
   else if (a === "diff-list") diffListFromModal(el.getAttribute("data-key"));
   else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
@@ -5933,11 +5938,14 @@ async function fetchAsnBundle(asn, includeFullRes, onProgress) {
   let raw = ASN_RAW_CACHE.get(norm);
   if (!raw) {
     if (onProgress) onProgress(`Fetching announced prefixes and holder info for ${norm} from RIPEstat…`);
-    const [prefRes, ovRes] = await Promise.all([
+    const [prefRes, ovRes, rirRes] = await Promise.all([
       fetchJsonTimeout(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=${encodeURIComponent(norm)}`, 12000),
       fetchJsonTimeout(`https://stat.ripe.net/data/as-overview/data.json?resource=${encodeURIComponent(norm)}`, 8000).catch(() => null),
+      fetchJsonTimeout(`https://stat.ripe.net/data/rir-stats-country/data.json?resource=${encodeURIComponent(norm)}`, 6000).catch(() => null),
     ]);
     const holder = String(ovRes?.data?.holder || "").trim();
+    const rirLoc = rirRes?.data?.located_resources?.[0]?.location;
+    const rirCountry = rirLoc ? String(rirLoc).trim().toUpperCase() : "";
     const rawPrefixes = Array.isArray(prefRes?.data?.prefixes) ? prefRes.data.prefixes : [];
     const seen = new Set();
     const parsedV4 = [];
@@ -5965,7 +5973,7 @@ async function fetchAsnBundle(asn, includeFullRes, onProgress) {
     const cmpStart = (a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (a.end > b.end ? -1 : a.end < b.end ? 1 : 0));
     parsedV4.sort(cmpStart);
     parsedV6.sort(cmpStart);
-    raw = { asn: norm, holder, parsedV4, parsedV6, fetchedAt: Date.now() };
+    raw = { asn: norm, holder, rirCountry, parsedV4, parsedV6, fetchedAt: Date.now() };
     ASN_RAW_CACHE.set(norm, raw);
   }
 
@@ -6056,6 +6064,7 @@ async function fetchAsnBundle(asn, includeFullRes, onProgress) {
   return {
     asn: norm,
     holder: raw.holder,
+    rirCountry: raw.rirCountry || "",
     totalPrefixes,
     checkedCount: toCheckSet.size,
     truncated,
@@ -6138,6 +6147,171 @@ function copyAsnCidrs(scope, btn) {
   copyText(rows.map(r => r.prefix).join("\n"), btn);
 }
 
+const ASN_SORT_DEFAULTS = {
+  cidrs: { col: "verdict", dir: "asc" },
+  live_lists: { col: "posture", dir: "asc" },
+  v4_dist: { col: "bucket", dir: "asc" },
+  v6_dist: { col: "bucket", dir: "asc" },
+  dbip_lists: { col: "entries", dir: "desc" },
+  dbip_countries: { col: "entries", dir: "desc" },
+  dbip_providers: { col: "entries", dir: "desc" },
+};
+let ASN_REGION_NAMES = null;
+
+function fmtCountryName(cc) {
+  const code = String(cc || "").trim().toUpperCase();
+  if (!code) return "Unknown";
+  if (!ASN_REGION_NAMES && typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function") {
+    try { ASN_REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" }); } catch (_) { ASN_REGION_NAMES = false; }
+  }
+  if (ASN_REGION_NAMES) {
+    try {
+      const name = ASN_REGION_NAMES.of(code);
+      if (name && name !== code) return name;
+    } catch (_) {}
+  }
+  return code;
+}
+
+function loadAsnBreakdownData() {
+  if (ASN_BREAKDOWN_CACHE) return Promise.resolve(ASN_BREAKDOWN_CACHE);
+  if (ASN_BREAKDOWN_PROMISE) return ASN_BREAKDOWN_PROMISE;
+  ASN_BREAKDOWN_PROMISE = fetch("./lists/asn_breakdown.json")
+    .then(res => (res.ok ? res.json() : null))
+    .then(doc => {
+      if (doc && typeof doc === "object" && doc.asns) {
+        ASN_BREAKDOWN_CACHE = doc;
+      }
+      return ASN_BREAKDOWN_CACHE;
+    })
+    .catch(() => null)
+    .finally(() => { ASN_BREAKDOWN_PROMISE = null; });
+  return ASN_BREAKDOWN_PROMISE;
+}
+
+function getAsnDbipInfo(rawAsn) {
+  const norm = parseAsnQuery(rawAsn);
+  const empty = {
+    source: null,
+    record: null,
+    vintage: ASN_BREAKDOWN_CACHE?.vintage || MANIFEST?.enrichment_dataset?.vintage || "",
+    minEntries: ASN_BREAKDOWN_CACHE?.min_entries || 20,
+    asnCount: ASN_BREAKDOWN_CACHE?.asn_count || 0,
+    totalAsnsSeen: ASN_BREAKDOWN_CACHE?.total_asns_seen || 0,
+  };
+  if (!norm) return empty;
+  const numStr = norm.slice(2);
+  const sidecarRec = ASN_BREAKDOWN_CACHE?.asns?.[numStr];
+  if (sidecarRec) {
+    return { ...empty, source: "sidecar", record: sidecarRec };
+  }
+  // Fallback: synthesize list footprint from manifest top_asns if present.
+  const num = Number(numStr);
+  const listRows = [];
+  let org = "";
+  let e4 = 0, e6 = 0, a4 = 0;
+  for (const [sec, isV6] of [["lists", false], ["ipv6_lists", true]]) {
+    const map = MANIFEST?.[sec] || {};
+    for (const [key, meta] of Object.entries(map)) {
+      const hit = (meta?.enrichment?.top_asns || []).find(r => r.asn === num);
+      if (!hit) continue;
+      if (!org && hit.org) org = hit.org;
+      if (isV6) e6 += hit.entries || 0;
+      else {
+        e4 += hit.entries || 0;
+        a4 += hit.addresses || 0;
+      }
+      listRows.push([key, hit.entries || 0, isV6 ? 0 : (hit.addresses || 0), hit.entries_share, hit.addresses_share]);
+    }
+  }
+  if (listRows.length) {
+    return {
+      ...empty,
+      source: "manifest",
+      record: { o: org, e4, e6, a4, c: [], l: listRows, p: [] },
+    };
+  }
+  return empty;
+}
+
+function asnCompareBigOrNum(a, b) {
+  if (typeof a === "bigint" || typeof b === "bigint") {
+    const ba = BigInt(a || 0);
+    const bb = BigInt(b || 0);
+    return ba < bb ? -1 : ba > bb ? 1 : 0;
+  }
+  const na = Number(a ?? 0);
+  const nb = Number(b ?? 0);
+  return na < nb ? -1 : na > nb ? 1 : 0;
+}
+
+function asnSortHeadHtml(tableId, cols, sortObj, action = "asn-sort") {
+  return cols.map(c => {
+    if (!c.sortable) return `<th>${escHtml(c.label)}</th>`;
+    const active = sortObj && sortObj.col === c.key;
+    const ariaSort = active ? ` aria-sort="${sortObj.dir === "desc" ? "descending" : "ascending"}"` : "";
+    const ind = active ? (sortObj.dir === "desc" ? "▼" : "▲") : "";
+    const tblAttr = action === "asn-sort" ? ` data-table="${escHtml(tableId)}"` : "";
+    return `<th${ariaSort}><button type="button" class="sort-btn" data-action="${action}"${tblAttr} data-col="${escHtml(c.key)}">${escHtml(c.label)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
+  }).join("");
+}
+
+function asnNextSort(cur, col, firstDir) {
+  if (cur && cur.col === col) return { col, dir: cur.dir === "asc" ? "desc" : "asc" };
+  return { col, dir: firstDir };
+}
+
+function asnColFirstDir(tableId, col) {
+  const ascCols = {
+    cidrs: new Set(["cidr", "range", "verdict"]),
+    live_lists: new Set(["posture", "list"]),
+    v4_dist: new Set(["bucket"]),
+    v6_dist: new Set(["bucket"]),
+    dbip_lists: new Set(["posture", "list", "family"]),
+    dbip_countries: new Set(["country"]),
+    dbip_providers: new Set(["provider"]),
+    inline: new Set(["prefix", "family", "verdict"]),
+  };
+  return ascCols[tableId]?.has(col) ? "asc" : "desc";
+}
+
+function sortAsnModalTable(tableId, col) {
+  const st = ASN_MODAL_STATE;
+  if (!st?.bundle || !tableId || !col) return;
+  if (!st.sort) st.sort = {};
+  const cur = st.sort[tableId] || ASN_SORT_DEFAULTS[tableId];
+  st.sort[tableId] = asnNextSort(cur, col, asnColFirstDir(tableId, col));
+  if (tableId === "cidrs") {
+    st.page = 0;
+    sortAsnFilteredRows();
+    renderAsnModalCidrPage();
+  } else {
+    renderAsnModalBreakdown();
+  }
+}
+
+function sortAsnFilteredRows() {
+  const st = ASN_MODAL_STATE;
+  if (!st?.filtered) return;
+  const sort = st.sort?.cidrs || ASN_SORT_DEFAULTS.cidrs;
+  const mul = sort.dir === "desc" ? -1 : 1;
+  const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3, UNCHECKED: 4 };
+  st.filtered.sort((a, b) => {
+    let d = 0;
+    if (sort.col === "size") {
+      d = asnCompareBigOrNum(a.size, b.size);
+    } else if (sort.col === "cidr" || sort.col === "range") {
+      d = a.isV6 === b.isV6 ? asnCompareBigOrNum(a.start, b.start) : (a.isV6 ? 1 : -1);
+    } else {
+      d = (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9);
+      if (d === 0) d = (b.matches.length - a.matches.length);
+    }
+    if (d !== 0) return d * mul;
+    if (a.isV6 !== b.isV6) return a.isV6 ? 1 : -1;
+    return asnCompareBigOrNum(a.start, b.start);
+  });
+}
+
 async function openAsnModal(rawAsn) {
   const norm = parseAsnQuery(rawAsn);
   if (!norm) return;
@@ -6158,6 +6332,7 @@ async function openAsnModal(rawAsn) {
     filtered: [],
     page: 0,
     pageSize: 200,
+    sort: Object.fromEntries(Object.entries(ASN_SORT_DEFAULTS).map(([k, v]) => [k, { ...v }])),
   };
 
   openDetailModal(
@@ -6169,17 +6344,22 @@ async function openAsnModal(rawAsn) {
   setModalDeepLink({ asn: norm }, { preserveSearch });
 
   try {
-    const bundle = await fetchAsnBundle(norm, includeFullRes, msg => {
-      if (mySeq !== ASN_MODAL_SEQ) return;
-      const root = document.getElementById("asn-modal-root");
-      if (root) root.textContent = msg;
-    });
+    const [bundle] = await Promise.all([
+      fetchAsnBundle(norm, includeFullRes, msg => {
+        if (mySeq !== ASN_MODAL_SEQ) return;
+        const root = document.getElementById("asn-modal-root");
+        if (root) root.textContent = msg;
+      }),
+      loadAsnBreakdownData(),
+    ]);
     if (mySeq !== ASN_MODAL_SEQ || !ASN_MODAL_STATE || ASN_MODAL_STATE.asn !== norm) return;
     ASN_MODAL_STATE.bundle = bundle;
+    const dbip = getAsnDbipInfo(norm);
+    const displayHolder = bundle.holder || dbip.record?.o || "";
     const subEl = document.getElementById("sources-modal-sub");
     if (subEl) {
-      subEl.textContent = bundle.holder
-        ? `${bundle.holder} · ${bundle.announcedV4.length.toLocaleString()} IPv4 & ${bundle.announcedV6.length.toLocaleString()} IPv6 announced prefixes (RIPEstat)`
+      subEl.textContent = displayHolder
+        ? `${displayHolder} · ${bundle.announcedV4.length.toLocaleString()} IPv4 & ${bundle.announcedV6.length.toLocaleString()} IPv6 announced prefixes (RIPEstat)`
         : `${bundle.announcedV4.length.toLocaleString()} IPv4 & ${bundle.announcedV6.length.toLocaleString()} IPv6 announced prefixes (RIPEstat)`;
     }
     const tagEl = document.getElementById("sources-modal-tag");
@@ -6210,14 +6390,19 @@ function renderAsnModalBody() {
   const st = ASN_MODAL_STATE;
   if (!root || !st?.bundle) return;
   const b = st.bundle;
+  const dbip = getAsnDbipInfo(b.asn);
 
   if (b.totalPrefixes === 0) {
+    const dbipFallback = dbip.record
+      ? `<div class="group-label" style="margin-top:12px;margin-bottom:6px;">DB-IP Lite Data Available</div><div id="asn-pane-breakdown"></div>`
+      : "";
     root.innerHTML = `<div class="modal-explain">
       <span class="tag tag-neutral">NO PREFIXES</span>
       <span class="mono" style="margin-left:6px;font-weight:700;">${escHtml(b.asn)}</span>
       ${b.holder ? `<span style="margin-left:6px;">${escHtml(b.holder)}</span>` : ""}
       <div class="muted-sm" style="margin-top:6px;">No currently announced IPv4 or IPv6 prefixes were found in RIPEstat routing data.</div>
-    </div>${renderAsnPivotLinks(b.asn)}`;
+    </div>${renderAsnPivotLinks(b.asn)}${dbipFallback}`;
+    if (dbip.record) renderAsnModalBreakdown();
     return;
   }
 
@@ -6227,6 +6412,8 @@ function renderAsnModalBody() {
   const allowLists = b.listSummary.filter(x => x.info.posture === "good");
   const allowOverlapCount = [...b.announcedV4, ...b.announcedV6].filter(r => r.checked && r.matches.some(m => m.info.posture === "good")).length;
   const savedPct = b.totalPrefixes > 0 ? Math.round((1 - (b.collapsedV4.length + b.collapsedV6.length) / b.totalPrefixes) * 100) : 0;
+  const dbipListCount = dbip.record?.l?.length || 0;
+  const bdCount = Math.max(b.listSummary.length, dbipListCount);
 
   const allowWarnHtml = allowLists.length
     ? `<div class="asn-modal-warn">
@@ -6277,7 +6464,7 @@ function renderAsnModalBody() {
   const tabsHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
     <div class="seg" role="group" aria-label="ASN modal view">
       <button type="button" id="asn-btn-cidrs" class="${st.tab === "cidrs" ? "active" : ""}" aria-pressed="${String(st.tab === "cidrs")}" data-action="asn-tab-cidrs">Browse CIDRs (${allMode.length.toLocaleString()})</button>
-      <button type="button" id="asn-btn-breakdown" class="${st.tab === "breakdown" ? "active" : ""}" aria-pressed="${String(st.tab === "breakdown")}" data-action="asn-tab-breakdown">Breakdown (${b.listSummary.length})</button>
+      <button type="button" id="asn-btn-breakdown" class="${st.tab === "breakdown" ? "active" : ""}" aria-pressed="${String(st.tab === "breakdown")}" data-action="asn-tab-breakdown">Breakdown &amp; DB-IP (${bdCount})</button>
     </div>
     ${renderAsnPivotLinks(b.asn)}
   </div>`;
@@ -6376,13 +6563,8 @@ function applyAsnModalFilters() {
     });
   }
 
-  const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3, UNCHECKED: 4 };
-  st.filtered = out.slice().sort((a, b) => {
-    const rDiff = (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9);
-    if (rDiff !== 0) return rDiff;
-    if (a.isV6 !== b.isV6) return a.isV6 ? 1 : -1;
-    return a.start < b.start ? -1 : a.start > b.start ? 1 : 0;
-  });
+  st.filtered = out.slice();
+  sortAsnFilteredRows();
   renderAsnModalCidrPage();
 }
 
@@ -6411,6 +6593,14 @@ function renderAsnModalCidrPage() {
     copyVisBtn.disabled = total === 0;
   }
 
+  const headHtml = asnSortHeadHtml("cidrs", [
+    { key: "cidr", label: "CIDR", sortable: true },
+    { key: "range", label: "IP Range", sortable: true },
+    { key: "size", label: "IPs / Space", sortable: true },
+    { key: "verdict", label: "Verdict & Matched Lists", sortable: true },
+    { key: "actions", label: "Actions", sortable: false },
+  ], st.sort?.cidrs || ASN_SORT_DEFAULTS.cidrs);
+
   const rows = slice.map(r => {
     const startStr = r.isV6 ? fmtIPv6(r.start) : fmtIPv4(r.start);
     const endStr = r.isV6 ? fmtIPv6(r.end) : fmtIPv4(r.end);
@@ -6436,7 +6626,7 @@ function renderAsnModalCidrPage() {
 
   wrap.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:360px;overflow-y:auto;">
     <table>
-      <thead><tr><th>CIDR</th><th>IP Range</th><th>IPs / Space</th><th>Verdict &amp; Matched Lists</th><th>Actions</th></tr></thead>
+      <thead><tr>${headHtml}</tr></thead>
       <tbody>${rows || `<tr><td colspan="5" class="muted" style="text-align:center;padding:16px;">No CIDRs match your current filters.</td></tr>`}</tbody>
     </table>
   </div>`;
@@ -6456,62 +6646,282 @@ function renderAsnModalBreakdown() {
   const st = ASN_MODAL_STATE;
   if (!pane || !st?.bundle) return;
   const b = st.bundle;
+  const sortState = st.sort || ASN_SORT_DEFAULTS;
+  const orderRank = { bad: 0, warn: 1, good: 2 };
   const modeLbl = st.collapsed ? "Collapsed" : "Announced";
   const v4Items = st.collapsed ? b.collapsedV4 : b.announcedV4;
   const v6Items = st.collapsed ? b.collapsedV6 : b.announcedV6;
 
-  const listRows = b.listSummary.map(x => `<tr>
+  // --- 1. DB-IP Lite Enrichment Sub-Tables ---
+  const dbip = getAsnDbipInfo(b.asn);
+  const rec = dbip.record;
+  const vintageTag = dbip.vintage ? `DB-IP Lite ${escHtml(dbip.vintage)}` : "DB-IP Lite";
+  const rirLabel = b.rirCountry ? `${fmtCountryName(b.rirCountry)} (${b.rirCountry})` : "—";
+  let dbipHtml = "";
+
+  if (rec) {
+    const totalListed = (rec.e4 || 0) + (rec.e6 || 0);
+    const otherOrgs = Array.isArray(rec.os) && rec.os.length ? `Also seen as: ${rec.os.join("; ")}` : (dbip.source === "manifest" ? "Top-10 manifest aggregate" : "Primary DB-IP org");
+    const countryCnt = Array.isArray(rec.c) ? rec.c.length : 0;
+    const dbipKpis = `<div class="diff-kpis asn-modal-kpis" style="margin-bottom:10px;">
+      <div class="diff-kpi">
+        <div class="lbl">DB-IP Org</div>
+        <div class="val" style="font-size:13px;font-family:var(--sans);line-height:1.25;">${escHtml(rec.o || b.holder || "—")}</div>
+        <div class="sub">${escHtml(otherOrgs)}</div>
+      </div>
+      <div class="diff-kpi">
+        <div class="lbl">Listed Entries</div>
+        <div class="val">${totalListed.toLocaleString()}</div>
+        <div class="sub">${(rec.e4 || 0).toLocaleString()} v4 · ${(rec.e6 || 0).toLocaleString()} v6</div>
+      </div>
+      <div class="diff-kpi">
+        <div class="lbl">Unique IPv4 Listed</div>
+        <div class="val">${(rec.a4 || 0).toLocaleString()}</div>
+        <div class="sub">${dbip.source === "sidecar" ? "deduplicated across lists" : "from top-10 lists"}</div>
+      </div>
+      <div class="diff-kpi">
+        <div class="lbl">${countryCnt ? "DB-IP Countries" : "RIR Country"}</div>
+        <div class="val">${countryCnt ? countryCnt.toLocaleString() : escHtml(b.rirCountry || "—")}</div>
+        <div class="sub">${countryCnt ? (b.rirCountry ? `RIR: ${escHtml(b.rirCountry)}` : "registered ranges") : escHtml(b.rirCountry ? fmtCountryName(b.rirCountry) : "registered")}</div>
+      </div>
+    </div>`;
+
+    // DB-IP List Footprint (sortable)
+    const dListSort = sortState.dbip_lists || ASN_SORT_DEFAULTS.dbip_lists;
+    const dListMul = dListSort.dir === "desc" ? -1 : 1;
+    const dListRows = (rec.l || []).map(([key, entries, a4]) => {
+      const info = META_INFO[key] || { label: key, posture: "warn" };
+      const isV6 = Boolean((MANIFEST?.ipv6_lists || {})[key]);
+      const share = totalListed ? entries / totalListed : 0;
+      return { key, label: info.label || key, posture: info.posture || "warn", family: isV6 ? "IPv6" : "IPv4", entries: entries || 0, a4: a4 || 0, share };
+    }).sort((x, y) => {
+      let d = 0;
+      if (dListSort.col === "posture") d = (orderRank[x.posture] ?? 9) - (orderRank[y.posture] ?? 9);
+      else if (dListSort.col === "list") d = x.label.localeCompare(y.label);
+      else if (dListSort.col === "family") d = x.family.localeCompare(y.family);
+      else if (dListSort.col === "a4") d = x.a4 - y.a4;
+      else if (dListSort.col === "share") d = x.share - y.share;
+      else d = x.entries - y.entries;
+      return d !== 0 ? d * dListMul : y.entries - x.entries || x.key.localeCompare(y.key);
+    });
+    const dListHead = asnSortHeadHtml("dbip_lists", [
+      { key: "posture", label: "Posture", sortable: true },
+      { key: "list", label: "List", sortable: true },
+      { key: "family", label: "Family", sortable: true },
+      { key: "entries", label: "Entries", sortable: true },
+      { key: "a4", label: "IPv4 Addrs", sortable: true },
+      { key: "share", label: "Share", sortable: true },
+    ], dListSort);
+    const dListBody = dListRows.map(r => `<tr>
+      <td><span class="tag tag-${escHtml(r.posture)}">${escHtml(r.posture.toUpperCase())}</span></td>
+      <td class="wrap-sub"><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(r.key)}"><b>${escHtml(r.label)}</b></button><div class="mono muted-xs">${escHtml(r.key)}</div></td>
+      <td class="mono muted">${r.family}</td>
+      <td class="mono">${r.entries.toLocaleString()}</td>
+      <td class="mono muted-xs">${r.family === "IPv6" ? "—" : r.a4.toLocaleString()}</td>
+      <td class="mono muted-xs">${fmtSharePct(r.share)}</td>
+    </tr>`).join("");
+    const dListTable = `<div class="group-label" style="margin-top:0;margin-bottom:6px;">DB-IP List Footprint (${dListRows.length} ${dbip.source === "sidecar" ? "lists across all published CIDRs" : "lists in manifest top-10"})</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:4px;">
+        <table><thead><tr>${dListHead}</tr></thead><tbody>${dListBody}</tbody></table>
+      </div>
+      <div class="muted-xs" style="margin-bottom:12px;">Share is % of this ASN's unique listed entries; preset &amp; top-100k lists overlap, so values can sum above 100%.</div>`;
+
+    // DB-IP Registered Countries (sortable)
+    let countriesHtml = "";
+    if (Array.isArray(rec.c) && rec.c.length) {
+      const cSort = sortState.dbip_countries || ASN_SORT_DEFAULTS.dbip_countries;
+      const cMul = cSort.dir === "desc" ? -1 : 1;
+      const cTotal = totalListed || rec.c.reduce((s, x) => s + (x[1] || 0), 0);
+      const cRows = rec.c.map(([cc, entries, a4, e6]) => ({
+        cc,
+        name: fmtCountryName(cc),
+        entries: entries || 0,
+        a4: a4 || 0,
+        e6: e6 || 0,
+        share: cTotal ? (entries || 0) / cTotal : 0,
+      })).sort((x, y) => {
+        let d = 0;
+        if (cSort.col === "country") d = x.name.localeCompare(y.name);
+        else if (cSort.col === "a4") d = x.a4 - y.a4;
+        else if (cSort.col === "e6") d = x.e6 - y.e6;
+        else if (cSort.col === "share") d = x.share - y.share;
+        else d = x.entries - y.entries;
+        return d !== 0 ? d * cMul : y.entries - x.entries || x.cc.localeCompare(y.cc);
+      });
+      const cHead = asnSortHeadHtml("dbip_countries", [
+        { key: "country", label: "Country (Registered)", sortable: true },
+        { key: "entries", label: "Entries", sortable: true },
+        { key: "share", label: "Share", sortable: true },
+        { key: "a4", label: "IPv4 Addrs", sortable: true },
+        { key: "e6", label: "v6 Entries", sortable: true },
+      ], cSort);
+      const cBody = cRows.map(r => `<tr>
+        <td class="wrap-sub"><b>${escHtml(r.name)}</b> <span class="mono muted-xs">${escHtml(r.cc)}</span></td>
+        <td class="mono">${r.entries.toLocaleString()}</td>
+        <td class="mono muted-xs">${fmtSharePct(r.share)}</td>
+        <td class="mono muted-xs">${r.a4.toLocaleString()}</td>
+        <td class="mono muted-xs">${r.e6.toLocaleString()}</td>
+      </tr>`).join("");
+      countriesHtml = `<div>
+        <div class="group-label" style="margin-top:0;margin-bottom:6px;">DB-IP Registered Countries (Top ${cRows.length})</div>
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+          <table><thead><tr>${cHead}</tr></thead><tbody>${cBody}</tbody></table>
+        </div>
+        <div class="muted-xs" style="margin-top:4px;">Registry country of the covering DB-IP range, not user geolocation.</div>
+      </div>`;
+    }
+
+    // DB-IP VPN Providers (sortable, shown when build provenance exists)
+    let provsHtml = "";
+    if (Array.isArray(rec.p) && rec.p.length) {
+      const pSort = sortState.dbip_providers || ASN_SORT_DEFAULTS.dbip_providers;
+      const pMul = pSort.dir === "desc" ? -1 : 1;
+      const pTotal = rec.p.reduce((s, x) => s + (x[1] || 0), 0);
+      const pRows = rec.p.map(([provider, entries, a4]) => ({
+        provider,
+        entries: entries || 0,
+        a4: a4 || 0,
+        share: pTotal ? (entries || 0) / pTotal : 0,
+      })).sort((x, y) => {
+        let d = 0;
+        if (pSort.col === "provider") d = x.provider.localeCompare(y.provider);
+        else if (pSort.col === "a4") d = x.a4 - y.a4;
+        else if (pSort.col === "share") d = x.share - y.share;
+        else d = x.entries - y.entries;
+        return d !== 0 ? d * pMul : y.entries - x.entries || x.provider.localeCompare(y.provider);
+      });
+      const pHead = asnSortHeadHtml("dbip_providers", [
+        { key: "provider", label: "VPN Provider", sortable: true },
+        { key: "entries", label: "Entries", sortable: true },
+        { key: "share", label: "Share", sortable: true },
+        { key: "a4", label: "IPv4 Addrs", sortable: true },
+      ], pSort);
+      const pBody = pRows.map(r => `<tr>
+        <td class="wrap-sub"><b>${escHtml(r.provider)}</b></td>
+        <td class="mono">${r.entries.toLocaleString()}</td>
+        <td class="mono muted-xs">${fmtSharePct(r.share)}</td>
+        <td class="mono muted-xs">${r.a4.toLocaleString()}</td>
+      </tr>`).join("");
+      provsHtml = `<div>
+        <div class="group-label" style="margin-top:0;margin-bottom:6px;">VPN Provider Attribution (Provenance)</div>
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+          <table><thead><tr>${pHead}</tr></thead><tbody>${pBody}</tbody></table>
+        </div>
+      </div>`;
+    }
+
+    const subGrid = countriesHtml && provsHtml
+      ? `<div class="diff-cols" style="margin-bottom:14px;">${countriesHtml}${provsHtml}</div>`
+      : (countriesHtml || provsHtml ? `<div style="margin-bottom:14px;">${countriesHtml}${provsHtml}</div>` : "");
+
+    const dbipScopeNote = dbip.source === "sidecar"
+      ? `${vintageTag} · ${dbip.asnCount.toLocaleString()} ASNs indexed (≥${dbip.minEntries} entries or manifest top-10)`
+      : `${vintageTag} · manifest top-10 fallback`;
+    dbipHtml = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:6px;">
+        <div class="group-label" style="margin:0;">DB-IP Lite Profile</div>
+        <span class="muted-xs mono">${dbipScopeNote}</span>
+      </div>
+      ${dbipKpis}${dListTable}${subGrid}`;
+  } else {
+    const noteParts = [];
+    if (b.rirCountry) noteParts.push(`RIR registered country: <b>${escHtml(rirLabel)}</b>.`);
+    noteParts.push(dbip.asnCount
+      ? `Not in the ${dbip.asnCount.toLocaleString()} DB-IP Lite ASNs indexed with ≥${dbip.minEntries} entries (low or zero footprint across published lists).`
+      : `DB-IP Lite ASN index unavailable; showing live RIPEstat check below.`);
+    dbipHtml = `<div class="muted-xs" style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);margin-bottom:12px;">
+      <b>${vintageTag}:</b> ${noteParts.join(" ")}
+    </div>`;
+  }
+
+  // --- 2. Live RIPEstat Check Breakdown (Sortable) ---
+  const liveSort = sortState.live_lists || ASN_SORT_DEFAULTS.live_lists;
+  const liveMul = liveSort.dir === "desc" ? -1 : 1;
+  const sortedLiveLists = b.listSummary.slice().sort((x, y) => {
+    let d = 0;
+    if (liveSort.col === "posture") d = (orderRank[x.info.posture] ?? 9) - (orderRank[y.info.posture] ?? 9);
+    else if (liveSort.col === "list") d = (x.info.label || x.key).localeCompare(y.info.label || y.key);
+    else if (liveSort.col === "space") d = asnCompareBigOrNum(x.size, y.size);
+    else d = x.count - y.count;
+    return d !== 0 ? d * liveMul : y.count - x.count || x.key.localeCompare(y.key);
+  });
+  const liveHead = asnSortHeadHtml("live_lists", [
+    { key: "posture", label: "Posture", sortable: true },
+    { key: "list", label: "List", sortable: true },
+    { key: "hits", label: "Prefix Hits", sortable: true },
+    { key: "space", label: "Matched Space", sortable: true },
+  ], liveSort);
+  const listRows = sortedLiveLists.map(x => `<tr>
     <td><span class="tag tag-${escHtml(x.info.posture)}">${escHtml((x.info.posture || "warn").toUpperCase())}</span></td>
     <td class="wrap-sub"><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(x.key)}"><b>${escHtml(x.info.label)}</b></button><div class="mono muted-xs">${x.isV6 ? "IPv6" : "IPv4"} · ${escHtml(x.key)}</div></td>
     <td class="mono">${x.count.toLocaleString()}</td>
-    <td class="mono muted-xs">${escHtml(fmtAsnSpace(x.size, x.isV6))}</td>
+    <td class="mono muted-xs" style="white-space:nowrap;">${escHtml(fmtAsnSpace(x.size, x.isV6))}</td>
   </tr>`).join("");
 
-  const renderBuckets = (items, isV6) => {
+  const renderBuckets = (items, isV6, tableId) => {
     if (!items.length) return `<div class="muted-sm" style="padding:12px;">No ${isV6 ? "IPv6" : "IPv4"} prefixes announced.</div>`;
-    const buckets = asnSizeBuckets(items, isV6);
+    const bkSort = sortState[tableId] || ASN_SORT_DEFAULTS[tableId];
+    const bkMul = bkSort.dir === "desc" ? -1 : 1;
+    const buckets = asnSizeBuckets(items, isV6).map(bk => ({
+      ...bk,
+      pct: items.length ? (bk.count / items.length) * 100 : 0,
+    })).sort((x, y) => {
+      let d = 0;
+      if (bkSort.col === "bucket") d = x.min - y.min;
+      else if (bkSort.col === "share") d = x.pct - y.pct;
+      else if (bkSort.col === "space") d = asnCompareBigOrNum(x.size, y.size);
+      else d = x.count - y.count;
+      return d !== 0 ? d * bkMul : x.min - y.min;
+    });
+    const head = asnSortHeadHtml(tableId, [
+      { key: "bucket", label: "Prefix Size", sortable: true },
+      { key: "count", label: "Count", sortable: true },
+      { key: "share", label: "Share", sortable: true },
+      { key: "space", label: isV6 ? "Space" : "IPs", sortable: true },
+    ], bkSort);
     const rows = buckets.map(bk => {
-      const pct = items.length ? (bk.count / items.length) * 100 : 0;
-      const barW = bk.count ? Math.max(2, Math.round(pct)) : 0;
+      const barW = bk.count ? Math.max(2, Math.round(bk.pct)) : 0;
       return `<tr>
-        <td class="mono"><b>${escHtml(bk.label)}</b></td>
+        <td class="mono" style="white-space:nowrap;"><b>${escHtml(bk.label)}</b></td>
         <td class="mono">${bk.count.toLocaleString()}</td>
-        <td><div class="bar-track" title="${pct.toFixed(1)}%"><div class="bar-val ${pct < 20 ? "mid" : ""}" style="width:${barW}%;"></div></div></td>
-        <td class="mono muted-xs">${escHtml(fmtAsnSpace(bk.size, isV6))}</td>
+        <td><div class="bar-track" title="${bk.pct.toFixed(1)}%"><div class="bar-val ${bk.pct < 20 ? "mid" : ""}" style="width:${barW}%;"></div></div></td>
+        <td class="mono muted-xs" style="white-space:nowrap;">${escHtml(fmtAsnSpace(bk.size, isV6))}</td>
       </tr>`;
     }).join("");
     return `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
-      <table>
-        <thead><tr><th>Prefix Size</th><th>Count</th><th>Share</th><th>${isV6 ? "Space" : "IPs"}</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
+      <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>
     </div>`;
   };
 
   const savedV4 = b.announcedV4.length - b.collapsedV4.length;
   const savedV6 = b.announcedV6.length - b.collapsedV6.length;
-  const collapseSummary = (savedV4 > 0 || savedV6 > 0)
-    ? `<div class="muted-xs" style="margin-bottom:10px;">Collapsing reduces firewall entries from <b>${b.totalPrefixes.toLocaleString()}</b> announced → <b>${(b.collapsedV4.length + b.collapsedV6.length).toLocaleString()}</b> minimal CIDRs (${savedV4 > 0 ? `−${savedV4} IPv4` : "0 IPv4"}, ${savedV6 > 0 ? `−${savedV6} IPv6` : "0 IPv6"}).</div>`
-    : `<div class="muted-xs" style="margin-bottom:10px;">All announced prefixes are already non-overlapping and minimal.</div>`;
+  const collapseSummary = b.totalPrefixes > 0
+    ? ((savedV4 > 0 || savedV6 > 0)
+        ? `<div class="muted-xs" style="margin-bottom:10px;">Collapsing reduces firewall entries from <b>${b.totalPrefixes.toLocaleString()}</b> announced → <b>${(b.collapsedV4.length + b.collapsedV6.length).toLocaleString()}</b> minimal CIDRs (${savedV4 > 0 ? `−${savedV4} IPv4` : "0 IPv4"}, ${savedV6 > 0 ? `−${savedV6} IPv6` : "0 IPv6"}).</div>`
+        : `<div class="muted-xs" style="margin-bottom:10px;">All announced prefixes are already non-overlapping and minimal.</div>`)
+    : "";
 
-  pane.innerHTML = `${collapseSummary}
-    <div class="group-label" style="margin-top:0;margin-bottom:6px;">Matched Lists Summary (${b.checkedCount.toLocaleString()} checked)</div>
-    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
-      <table>
-        <thead><tr><th>Posture</th><th>List</th><th>Prefix Hits</th><th>Matched Space</th></tr></thead>
-        <tbody>${listRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:14px;">No overlaps with published IP lists.</td></tr>`}</tbody>
-      </table>
-    </div>
-    <div class="diff-cols">
-      <div>
-        <div class="group-label" style="margin-top:0;margin-bottom:6px;">IPv4 Size Distribution (${modeLbl})</div>
-        ${renderBuckets(v4Items, false)}
+  const liveHtml = b.totalPrefixes > 0
+    ? `${collapseSummary}
+      <div class="group-label" style="margin-top:0;margin-bottom:6px;">Live Check: Matched Lists Summary (${b.checkedCount.toLocaleString()} checked)</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+        <table>
+          <thead><tr>${liveHead}</tr></thead>
+          <tbody>${listRows || `<tr><td colspan="4" class="muted" style="text-align:center;padding:14px;">No overlaps with published IP lists.</td></tr>`}</tbody>
+        </table>
       </div>
-      <div>
-        <div class="group-label" style="margin-top:0;margin-bottom:6px;">IPv6 Size Distribution (${modeLbl})</div>
-        ${renderBuckets(v6Items, true)}
-      </div>
-    </div>`;
+      <div class="diff-cols">
+        <div>
+          <div class="group-label" style="margin-top:0;margin-bottom:6px;">IPv4 Size Distribution (${modeLbl})</div>
+          ${renderBuckets(v4Items, false, "v4_dist")}
+        </div>
+        <div>
+          <div class="group-label" style="margin-top:0;margin-bottom:6px;">IPv6 Size Distribution (${modeLbl})</div>
+          ${renderBuckets(v6Items, true, "v6_dist")}
+        </div>
+      </div>`
+    : "";
+
+  pane.innerHTML = dbipHtml + liveHtml;
 }
 
 function exportAsnCsv() {
@@ -6539,6 +6949,52 @@ function copyInlineAsnCidrs(family, btn) {
       : [...LAST_ASN_BUNDLE.announcedV4, ...LAST_ASN_BUNDLE.announcedV6];
   if (!rows.length) return;
   copyText(rows.map(r => r.prefix).join("\n"), btn);
+}
+
+function sortInlineAsnTable(col) {
+  if (!LAST_ASN_ROWS.length || !col) return;
+  LAST_INLINE_ASN_SORT = asnNextSort(LAST_INLINE_ASN_SORT, col, asnColFirstDir("inline", col));
+  renderInlineAsnTable();
+}
+
+function renderInlineAsnTable() {
+  const wrap = document.getElementById("inline-asn-table-wrap");
+  if (!wrap || !LAST_ASN_ROWS.length) return;
+  const s = LAST_INLINE_ASN_SORT;
+  const mul = s.dir === "desc" ? -1 : 1;
+  const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3, UNCHECKED: 4 };
+  const sorted = LAST_ASN_ROWS.slice().sort((a, b) => {
+    let d = 0;
+    if (s.col === "prefix") d = a.isV6 === b.isV6 ? asnCompareBigOrNum(a.start, b.start) : (a.isV6 ? 1 : -1);
+    else if (s.col === "family") d = (a.isV6 ? 1 : 0) - (b.isV6 ? 1 : 0);
+    else if (s.col === "lists") d = a.matches.length - b.matches.length;
+    else {
+      d = (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9);
+      if (d === 0) d = b.matches.length - a.matches.length;
+    }
+    return d !== 0 ? d * mul : a.prefix.localeCompare(b.prefix);
+  });
+  const headHtml = asnSortHeadHtml("inline", [
+    { key: "prefix", label: "Prefix", sortable: true },
+    { key: "family", label: "Family", sortable: true },
+    { key: "verdict", label: "Verdict", sortable: true },
+    { key: "lists", label: "Matched Lists", sortable: true },
+    { key: "inspect", label: "Inspect", sortable: false },
+  ], s, "inline-asn-sort");
+  const tableRows = sorted.map(r => {
+    const listTags = r.matches.length
+      ? r.matches.slice(0, 6).map(m => `<button type="button" class="tag tag-${m.info.posture}" style="cursor:pointer;margin-right:4px;margin-top:2px;" data-action="show-list" data-key="${escHtml(m.key)}">${escHtml(m.info.label)}</button>`).join("")
+        + (r.matches.length > 6 ? `<span class="muted-xs">+${r.matches.length - 6} more</span>` : "")
+      : `<span class="muted">No list hits</span>`;
+    return `<tr>
+      <td class="mono" style="white-space:nowrap;"><b>${escHtml(r.prefix)}</b></td>
+      <td class="mono muted">${r.isV6 ? "IPv6" : "IPv4"}</td>
+      <td><span class="tag ${r.vCls}">${escHtml(r.verdict)}</span></td>
+      <td class="wrap-cell">${listTags}</td>
+      <td><button type="button" class="btn btn-xs" data-action="quick-lookup" data-ip="${escHtml(r.prefix)}">Check</button></td>
+    </tr>`;
+  }).join("");
+  wrap.innerHTML = `<table><thead><tr>${headHtml}</tr></thead><tbody>${tableRows}</tbody></table>`;
 }
 
 async function runAsnLookup(asn) {
@@ -6574,31 +7030,13 @@ async function runAsnLookup(asn) {
       return;
     }
 
-    const rank = { BLOCK: 0, CHALLENGE: 1, ALLOW: 2, CLEAN: 3, UNCHECKED: 4 };
-    const rows = [...bundle.announcedV4, ...bundle.announcedV6]
-      .filter(r => r.checked)
-      .sort((a, b) => (rank[a.verdict] ?? 9) - (rank[b.verdict] ?? 9) || a.prefix.localeCompare(b.prefix));
-
-    LAST_ASN_ROWS = rows;
+    LAST_ASN_ROWS = [...bundle.announcedV4, ...bundle.announcedV6].filter(r => r.checked);
     LAST_ASN_BUNDLE = bundle;
     LAST_ASN_LABEL = asn;
+    LAST_INLINE_ASN_SORT = { col: "verdict", dir: "asc" };
     const ms = Math.round(performance.now() - t0);
-    statusEl.textContent = `Checked ${rows.length} announced prefixes for ${asn} in ${ms} ms${bundle.truncated ? ` (capped at ${bundle.cap}; ${bundle.totalPrefixes} total)` : ""}.`;
+    statusEl.textContent = `Checked ${LAST_ASN_ROWS.length} announced prefixes for ${asn} in ${ms} ms${bundle.truncated ? ` (capped at ${bundle.cap}; ${bundle.totalPrefixes} total)` : ""}.`;
     resEl.style.display = "block";
-
-    const tableRows = rows.map(r => {
-      const listTags = r.matches.length
-        ? r.matches.slice(0, 6).map(m => `<button type="button" class="tag tag-${m.info.posture}" style="cursor:pointer;margin-right:4px;margin-top:2px;" data-action="show-list" data-key="${escHtml(m.key)}">${escHtml(m.info.label)}</button>`).join("")
-          + (r.matches.length > 6 ? `<span class="muted-xs">+${r.matches.length - 6} more</span>` : "")
-        : `<span class="muted">No list hits</span>`;
-      return `<tr>
-        <td class="mono"><b>${escHtml(r.prefix)}</b></td>
-        <td class="mono muted">${r.isV6 ? "IPv6" : "IPv4"}</td>
-        <td><span class="tag ${r.vCls}">${escHtml(r.verdict)}</span></td>
-        <td class="wrap-cell">${listTags}</td>
-        <td><button type="button" class="btn btn-xs" data-action="quick-lookup" data-ip="${escHtml(r.prefix)}">Check</button></td>
-      </tr>`;
-    }).join("");
 
     resEl.innerHTML = `<div style="border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--bg);">
       <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
@@ -6623,13 +7061,9 @@ async function runAsnLookup(asn) {
         <span class="tag tag-good">ALLOW: ${bundle.counts.good}</span>
         <span class="tag tag-neutral">CLEAN: ${bundle.counts.clean}</span>
       </div>
-      <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
-        <table>
-          <thead><tr><th>Prefix</th><th>Family</th><th>Verdict</th><th>Matched Lists</th><th>Inspect</th></tr></thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-      </div>
+      <div id="inline-asn-table-wrap" class="table-wrap" style="max-height:420px;overflow-y:auto;"></div>
     </div>${renderDeepLinkTip(deepLink)}`;
+    renderInlineAsnTable();
   } catch (err) {
     if (mySeq !== LOOKUP_SEQ) return;
     statusEl.textContent = `ASN lookup error (${asn}): ${err.message}. RIPEstat may be blocked by a browser extension or rate-limited.`;

@@ -12,7 +12,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-from build_enrichment import _provider_aggregates, _provider_lookup_tables
+from build_enrichment import _build_asn_breakdown, _provider_aggregates, _provider_lookup_tables
 from lib.dbip import DbipTables, RangeTable, aggregate_networks, ensure_dataset
 
 
@@ -210,6 +210,62 @@ class TestProviderAggregates(unittest.TestCase):
         hit = tables["Mullvad"].lookup(int(ipaddress.IPv4Address("192.0.2.2")))
         self.assertEqual(hit, "Mullvad")
         self.assertIsNone(tables["Mullvad"].lookup(int(ipaddress.IPv4Address("192.0.3.1"))))
+
+
+class TestAsnBreakdown(unittest.TestCase):
+    def test_aggregates_orgs_countries_lists_and_providers(self) -> None:
+        n1 = ipaddress.IPv4Network("192.0.2.0/30")  # 4 IPs
+        n2 = ipaddress.IPv4Network("192.0.2.4/32")  # 1 IP
+        n6 = ipaddress.IPv6Network("2001:db8::/48")
+        union = {
+            4: {
+                (int(n1.network_address), n1.prefixlen): n1,
+                (int(n2.network_address), n2.prefixlen): n2,
+            },
+            6: {(int(n6.network_address), n6.prefixlen): n6},
+        }
+        joined = {
+            (4, int(n1.network_address), n1.prefixlen): (9009, "M247 Europe SRL", "DE"),
+            (4, int(n2.network_address), n2.prefixlen): (9009, "M247 Ltd", "NL"),
+            (6, int(n6.network_address), n6.prefixlen): (64500, "Small V6", "US"),
+        }
+        membership = {
+            (4, int(n1.network_address), n1.prefixlen): {"ultimate_vpn_ipv4", "block_perimeter_plus_vpn_ipv4"},
+            (4, int(n2.network_address), n2.prefixlen): {"ultimate_vpn_ipv4"},
+            (6, int(n6.network_address), n6.prefixlen): {"ultimate_vpn_ipv6"},
+        }
+        prov_tables = {
+            "ultimate_vpn_ipv4": _provider_lookup_tables({"Mullvad": ["192.0.2.0/30"]}),
+            "ultimate_vpn_ipv6": {},
+        }
+        doc = _build_asn_breakdown(
+            union,
+            joined,
+            membership,
+            prov_tables,
+            top_asn_ids={9009},
+            dataset={"source": "DB-IP Lite", "vintage": "2026-12"},
+            min_entries=20,
+        )
+        # AS9009 kept because it's in top_asn_ids; AS64500 filtered out (<20 entries).
+        self.assertEqual(doc["asn_count"], 1)
+        self.assertEqual(doc["total_asns_seen"], 2)
+        self.assertIn("9009", doc["asns"])
+        self.assertNotIn("64500", doc["asns"])
+        row = doc["asns"]["9009"]
+        self.assertEqual(row["e4"], 2)
+        self.assertEqual(row["e6"], 0)
+        # a4 deduplicates overlapping list memberships (4 + 1 = 5, not 9).
+        self.assertEqual(row["a4"], 5)
+        self.assertIn("M247 Europe SRL", [row["o"], *row.get("os", [])])
+        self.assertIn("M247 Ltd", [row["o"], *row.get("os", [])])
+        countries = {c[0]: c for c in row["c"]}
+        self.assertEqual(countries["DE"], ["DE", 1, 4, 0])
+        self.assertEqual(countries["NL"], ["NL", 1, 1, 0])
+        lists = {l[0]: l for l in row["l"]}
+        self.assertEqual(lists["ultimate_vpn_ipv4"], ["ultimate_vpn_ipv4", 2, 5])
+        self.assertEqual(lists["block_perimeter_plus_vpn_ipv4"], ["block_perimeter_plus_vpn_ipv4", 1, 4])
+        self.assertEqual(row["p"], [["Mullvad", 1, 4]])
 
 
 if __name__ == "__main__":
