@@ -371,15 +371,28 @@ class IntervalIndex:
             return False
 
 
-def atomic_write_list(path: str, nets: Sequence[ipaddress.IPv4Network]) -> None:
-    """Atomically write collapsed IPv4 CIDRs to path (via temp file + os.replace)."""
+def atomic_write_list(
+    path: str,
+    nets: Sequence[ipaddress.IPv4Network] | Sequence[ipaddress.IPv6Network],
+    *,
+    bare_host: bool = True,
+) -> None:
+    """Atomically write collapsed CIDRs to path (via temp file + os.replace).
+
+    When bare_host=True (default), single-host entries (/32 IPv4, /128 IPv6)
+    are written without the prefix mask so feeds work directly with UniFi
+    Network as well as Palo Alto EDL, OPNsense/pfSense, FortiGate, and nftables.
+    """
     abs_path = os.path.abspath(path)
     os.makedirs(os.path.dirname(abs_path), exist_ok=True)
     tmp_path = f"{abs_path}.tmp.{os.getpid()}"
     try:
         with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
             for n in nets:
-                f.write(f"{n}\n")
+                if bare_host and n.prefixlen == n.max_prefixlen:
+                    f.write(f"{n.network_address}\n")
+                else:
+                    f.write(f"{n}\n")
         os.replace(tmp_path, abs_path)
     except Exception:
         if os.path.exists(tmp_path):

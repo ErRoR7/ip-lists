@@ -649,12 +649,41 @@ class TestNewCoverageAndAudits(unittest.TestCase):
             removed, remaining = reapply_exclusions_file(p, [ipaddress.IPv4Network("185.148.1.88/32")])
             self.assertEqual(removed, 1)
             self.assertEqual(remaining, 1)
-            self.assertEqual(read_entry_set(p), {"198.51.100.10/32"})
+            self.assertEqual(read_entry_set(p), {"198.51.100.10"})
 
             # Second pass with same exclusions is a no-op (0 removed)
             removed2, remaining2 = reapply_exclusions_file(p, [ipaddress.IPv4Network("185.148.1.88/32")])
-            self.assertEqual(removed2, 0)
-            self.assertEqual(remaining2, 1)
+            self.assertEqual((removed2, remaining2), (0, 1))
+
+    def test_atomic_write_list_strips_host_masks(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            p4 = os.path.join(d, "v4.txt")
+            atomic_write_list(
+                p4,
+                [
+                    ipaddress.IPv4Network("198.51.100.1/32"),
+                    ipaddress.IPv4Network("203.0.113.0/24"),
+                ],
+            )
+            self.assertEqual(read_entry_set(p4), {"198.51.100.1", "203.0.113.0/24"})
+
+            p4_canon = os.path.join(d, "v4_canon.txt")
+            atomic_write_list(
+                p4_canon,
+                [ipaddress.IPv4Network("198.51.100.1/32")],
+                bare_host=False,
+            )
+            self.assertEqual(read_entry_set(p4_canon), {"198.51.100.1/32"})
+
+            p6 = os.path.join(d, "v6.txt")
+            atomic_write_list(
+                p6,
+                [
+                    ipaddress.IPv6Network("2001:db8::1/128"),
+                    ipaddress.IPv6Network("2001:db8:1::/48"),
+                ],
+            )
+            self.assertEqual(read_entry_set(p6), {"2001:db8::1", "2001:db8:1::/48"})
 
     def test_next_history_runs_records_ts_and_ipv4_and_caps_at_14(self) -> None:
         from validate_and_score import _next_history_runs

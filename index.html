@@ -1209,8 +1209,8 @@
                 </select>
               </div>
               <label id="opt-bare-ip-label" style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
-                <input type="checkbox" id="opt-bare-ip" onchange="refreshMergedFormat()" />
-                Strip <code>/32</code> or <code>/128</code> on single host IPs (plain .txt)
+                <input type="checkbox" id="opt-bare-ip" checked onchange="refreshMergedFormat()" />
+                Strip <code>/32</code> or <code>/128</code> on single host IPs (plain .txt — UniFi compatible)
               </label>
               <div class="btn-row">
                 <button class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Export</button>
@@ -2734,7 +2734,7 @@ function getSetupSnippet(key) {
   const strictV6 = fmtApproxCount("block_strict_perimeter_ipv6", "~2.3k CIDRs");
   const snippets = {
     unifi: {
-      intro: `UniFi gateways support up to <b>100,000 entries</b> per list. Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):`,
+      intro: `UniFi gateways support up to <b>100,000 entries</b> per list (single host IPs omit <code>/32</code> &amp; <code>/128</code> for direct import). Paste into <b>Settings → Profiles → IP Groups / External IP Lists</b> (refresh: 6 hours):`,
       code: `# Recommended Blocklist (${hcV4}):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt
 
@@ -2841,7 +2841,7 @@ ${PAGES_BASE}/siem_enrichment_ipv4.csv
     aws_waf: {
       intro: `AWS WAFv2 IP sets hold up to <b>10,000 CIDRs</b> per IPSet — sync smaller lists (e.g. <code>dc_tier3_low_reputability</code>, <code>tor_exit_nodes_ipv4</code>) or split larger feeds across multiple IPSets every 6h via AWS CLI:`,
       code: `# Create or update an IPv4 IPSet (max 10k CIDRs per set):
-IPS=$(curl -fsSL ${PAGES_BASE}/tor_exit_nodes_ipv4.txt | jq -R -s 'split("\\n") | map(select(length > 0))')
+IPS=$(curl -fsSL ${PAGES_BASE}/tor_exit_nodes_ipv4.txt | jq -R -s 'split("\\n") | map(select(length > 0) | if contains("/") then . else . + "/32" end)')
 TOKEN=$(aws wafv2 get-ip-set --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> --query LockToken --output text)
 aws wafv2 update-ip-set \\
   --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> \\

@@ -1369,7 +1369,13 @@
         "unique_ipv4": 3279012
       }
     ],
-    "unannounced_ranges_ipv4": []
+    "unannounced_ranges_ipv4": [
+      {
+        "run_utc": "2026-12-21 18:02 UTC",
+        "entries": 719,
+        "unique_ipv4": 8963840
+      }
+    ]
   },
   "ipv6_lists": {
     "ai_bots_ipv6": [
@@ -2368,6 +2374,11 @@
         "entries": 3061
       }
     ],
-    "unannounced_ranges_ipv6": []
+    "unannounced_ranges_ipv6": [
+      {
+        "run_utc": "2026-12-21 18:02 UTC",
+        "entries": 49
+      }
+    ]
   }
 }

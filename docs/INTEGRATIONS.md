@@ -40,7 +40,7 @@ Two related cautions:
 
 ## 1. UniFi Network (Home & SMB Gateways)
 
-UniFi gateways support up to **100,000 entries** per IP list, so `block_high_confidence_ipv4.txt` (~35k), `block_strict_perimeter_ipv4.txt` (~54k), `block_perimeter_plus_vpn_ipv4.txt` (~79k), `ultimate_vpn_ipv4.txt` (~28k), `tor_exit_nodes_ipv4.txt` (~780), and `residential_proxies_top100k_ipv4.txt` (~100k) all fit cleanly.
+UniFi gateways support up to **100,000 entries** per IP list, so `block_high_confidence_ipv4.txt` (~35k), `block_strict_perimeter_ipv4.txt` (~54k), `block_perimeter_plus_vpn_ipv4.txt` (~79k), `ultimate_vpn_ipv4.txt` (~28k), `tor_exit_nodes_ipv4.txt` (~780), and `residential_proxies_top100k_ipv4.txt` (~100k) all fit cleanly. Published `.txt` lists omit `/32` and `/128` on single host IPs so they import directly into UniFi.
 
 1. Open **UniFi Network** → **Settings** → **Profiles** → **IP Groups** (or **Security** → **Traffic & Firewall Rules** → **External / Dynamic IP Lists** depending on UniFi OS version).
 2. Create a new **IP Address / Subnet List** and point it to:
@@ -199,7 +199,7 @@ AWS WAFv2 IPSets hold up to **10,000 CIDRs** per IPSet. Sync smaller lists direc
 
 ```bash
 IPS=$(curl -fsSL https://error7.github.io/ip-lists/lists/tor_exit_nodes_ipv4.txt \
-  | jq -R -s 'split("\n") | map(select(length > 0))')
+  | jq -R -s 'split("\n") | map(select(length > 0) | if contains("/") then . else . + "/32" end)')
 TOKEN=$(aws wafv2 get-ip-set --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> --query LockToken --output text)
 aws wafv2 update-ip-set \
   --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> \

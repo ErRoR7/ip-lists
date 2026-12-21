@@ -797,6 +797,8 @@ def main() -> None:
                 for line in src:
                     cidr = line.strip()
                     if cidr:
+                        if "/" not in cidr:
+                            cidr = f"{cidr}/128"
                         f.write(f"{cidr},{category},{risk},{action},{list_name}\n")
                         rows += 1
     os.replace(siem_tmp, siem_v6_path)
