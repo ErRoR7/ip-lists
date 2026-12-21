@@ -2,7 +2,8 @@ name: Update IP Lists
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    # Off-peak minute (:23 on odd hours) avoids GitHub Actions' top-of-the-hour queue spikes.
+    - cron: "23 1,7,13,19 * * *"
   workflow_dispatch:
     inputs:
       skip_residential:
@@ -71,11 +72,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ARGS=""
-          # On scheduled runs, refresh the 7.7 MB residential proxy list once daily at 00:00 UTC
-          # to keep git history lean while still refreshing all other lists every 6 hours.
+          # On scheduled runs, refresh the large residential proxy list once every >=20h
+          # (instead of checking HOUR == "00", which skips refreshes when cron runs late).
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            HOUR=$(date -u +%H)
-            if [ "$HOUR" != "00" ]; then
+            SHOULD_REFRESH=$(python3 - <<'PY'
+          import json, sys, time
+          from datetime import datetime, timezone
+          try:
+              m = json.load(open("lists/manifest.json", encoding="utf-8"))
+              ts = m.get("residential_refreshed_utc") or m.get("lists", {}).get("residential_proxies_ipv4", {}).get("updated_utc", "")
+              if not ts:
+                  print("yes")
+              else:
+                  dt = datetime.strptime(ts, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
+                  age_h = (time.time() - dt.timestamp()) / 3600.0
+                  print("yes" if age_h >= 20 else "no")
+                  print(f"residential_proxies_ipv4 full-refresh age={age_h:.1f}h (threshold=20h)", file=sys.stderr)
+          except Exception as e:
+              print(f"Could not read residential age ({e}); forcing refresh", file=sys.stderr)
+              print("yes")
+          PY
+            )
+            if [ "$SHOULD_REFRESH" != "yes" ]; then
               ARGS="$ARGS --skip-residential"
             fi
           elif [ "${{ inputs.skip_residential }}" = "true" ]; then

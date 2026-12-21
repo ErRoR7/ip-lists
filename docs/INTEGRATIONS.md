@@ -440,7 +440,7 @@ Base URL: `https://error7.github.io/ip-lists/`. Add `&res=1` on `?ip=` / `?ips=`
 
 ## 21. Consumption Guidance (All Platforms)
 
-- **Refresh cadence:** The pipeline rebuilds every **6 hours** (Residential Proxies upstream feeds refresh daily at 00:00 UTC, with exclusions re-applied on every 6h run so `exclusivity` stays at `0` overlap). Match your polling interval to 6h.
+- **Refresh cadence:** The pipeline rebuilds every **6 hours** (`01:23, 07:23, 13:23, 19:23 UTC` — Residential Proxies upstream feeds refresh once daily whenever ≥20h old, with exclusions re-applied on every 6h run so `exclusivity` stays at `0` overlap). Match your polling interval to 6h.
 - **Which URL to use:** GitHub Pages (`https://error7.github.io/ip-lists/lists/…`) is CDN-backed and preferred for fleets. `raw.githubusercontent.com` serves identical bytes but has a 5-minute cache and per-IP rate limits.
 - **Immutable pinned URLs:** For change-controlled environments, click **Copy Pinned SHA URL** in any list detail modal on the dashboard (or see [`docs/MANIFEST_SCHEMA.md`](MANIFEST_SCHEMA.md#pinning-a-list-version-immutable-urls)).
 - **Caching:** Responses carry standard HTTP cache headers — honor `If-Modified-Since` / `ETag`. A `304` between pipeline runs is expected.

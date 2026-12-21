@@ -1569,17 +1569,17 @@ const FALLBACK_SOURCE_META = {
   Avastel_1day_proxy_bots: {
     url: "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-1day.txt",
     scheduleTag: "DAILY",
-    note: "Refreshed daily 00:00 UTC (1-day live proxy bot IPs)",
+    note: "Refreshed daily (≥20h cadence; 1-day live proxy bot IPs)",
   },
   Monosans_hourly_proxies: {
     url: "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies.json",
     scheduleTag: "DAILY",
-    note: "Refreshed daily 00:00 UTC (verified proxy JSON with ASN)",
+    note: "Refreshed daily (≥20h cadence; verified proxy JSON with ASN)",
   },
   IPLocate_30m_proxies: {
     url: "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt",
     scheduleTag: "DAILY",
-    note: "Refreshed daily 00:00 UTC (verified anonymizing proxies)",
+    note: "Refreshed daily (≥20h cadence; verified anonymizing proxies)",
   },
   StopForumSpam_7d_v6: {
     url: "https://www.stopforumspam.com/downloads/listed_ip_7_ipv6.zip",
@@ -1711,7 +1711,7 @@ const LIST_DESCRIPTIONS = {
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
   ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User, AdsBot), Anthropic (ClaudeBot), Perplexity (PerplexityBot, Perplexity-User), Mistral, and Common Crawl (CCBot). Broad /16 cloud blocks (e.g. OpenAI's Azure 9.129.0.0/16) are filtered out by min_prefixlen=17 to prevent collateral throttling.",
   residential_proxies_top100k_ipv4: "EDL-safe (≤100,000 entries) subset of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies), prioritizing live-verified endpoints first with all datacenter, VPN, Tor, bot, and bogon ranges stripped.",
-  residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies; refreshed daily at 00:00 UTC) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
+  residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies; refreshed daily once ≥20h old) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
   dc_tier1_high_credibility: "Official IP ranges of major hyperscalers, CDNs, and core internet infrastructure (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Public DNS). Guaranteed 0% overlap with Tier 2 and Tier 3.",
   good_bots_ipv4: "Officially published crawler and monitoring IP ranges for Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot. Strictly excluded from all blocklists and safe for WAF bypass/allowlisting.",
   // IPv6 Bundles & Base
@@ -7400,11 +7400,28 @@ function fmtUtcAndLocal(utcStr) {
   return local ? `${base} (${local})` : base;
 }
 
-// Next scheduled refresh boundary matching .github/workflows/update-lists.yml (cron: "0 */6 * * *").
+// Scheduled refresh boundaries matching .github/workflows/update-lists.yml (cron: "23 1,7,13,19 * * *").
+const SCHEDULE_HOURS_UTC = [1, 7, 13, 19];
+const SCHEDULE_MINUTE_UTC = 23;
+
 function getNextScheduledUpdateMs(nowMs = Date.now()) {
   const d = new Date(nowMs);
-  const nextHour = Math.floor(d.getUTCHours() / 6) * 6 + 6;
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), nextHour, 0, 0, 0);
+  const y = d.getUTCFullYear(), mo = d.getUTCMonth(), da = d.getUTCDate();
+  for (const h of SCHEDULE_HOURS_UTC) {
+    const t = Date.UTC(y, mo, da, h, SCHEDULE_MINUTE_UTC, 0, 0);
+    if (t > nowMs) return t;
+  }
+  return Date.UTC(y, mo, da + 1, SCHEDULE_HOURS_UTC[0], SCHEDULE_MINUTE_UTC, 0, 0);
+}
+
+function getPrevScheduledUpdateMs(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const y = d.getUTCFullYear(), mo = d.getUTCMonth(), da = d.getUTCDate();
+  for (let i = SCHEDULE_HOURS_UTC.length - 1; i >= 0; i--) {
+    const t = Date.UTC(y, mo, da, SCHEDULE_HOURS_UTC[i], SCHEDULE_MINUTE_UTC, 0, 0);
+    if (t <= nowMs) return t;
+  }
+  return Date.UTC(y, mo, da - 1, SCHEDULE_HOURS_UTC[SCHEDULE_HOURS_UTC.length - 1], SCHEDULE_MINUTE_UTC, 0, 0);
 }
 
 function fmtCountdown(ms) {
@@ -7418,11 +7435,18 @@ function fmtCountdown(ms) {
 let _nextUpdateTimer = null;
 let _lastCountdownTooltipKey = "";
 let _liveRunState = null;
+let _lastRunPollMs = 0;
 
 function _fmtSlotUtc(ms) {
   const nd = new Date(ms);
   const pad = n => String(n).padStart(2, "0");
-  return `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}-${pad(nd.getUTCDate())} ${pad(nd.getUTCHours())}:00 UTC`;
+  return `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}-${pad(nd.getUTCDate())} ${pad(nd.getUTCHours())}:${pad(nd.getUTCMinutes())} UTC`;
+}
+
+function _isRunActive() {
+  return Boolean(
+    _liveRunState && (_liveRunState.status === "in_progress" || _liveRunState.status === "queued" || _liveRunState.status === "waiting")
+  );
 }
 
 function renderNextUpdateCountdown() {
@@ -7430,17 +7454,15 @@ function renderNextUpdateCountdown() {
   if (!el) return;
   const now = Date.now();
   const nextMs = getNextScheduledUpdateMs(now);
-  const prevSlotMs = nextMs - 6 * 3600 * 1000;
+  const prevSlotMs = getPrevScheduledUpdateMs(now);
   const lastRaw = typeof MANIFEST !== "undefined" && MANIFEST ? MANIFEST.updated_utc : "";
   const lastMs = lastRaw ? Date.parse(String(lastRaw).replace(" UTC", "Z").replace(" ", "T")) : NaN;
 
-  const isRunning = Boolean(
-    _liveRunState && (_liveRunState.status === "in_progress" || _liveRunState.status === "queued" || _liveRunState.status === "waiting")
-  );
+  const isRunning = _isRunActive();
   const isDelayed = !isRunning && !isNaN(lastMs) && lastMs < prevSlotMs;
 
   if (isRunning) {
-    el.textContent = "updating now…";
+    el.textContent = "running…";
   } else if (isDelayed) {
     el.textContent = `delayed +${fmtCountdown(now - prevSlotMs)}`;
   } else {
@@ -7449,23 +7471,29 @@ function renderNextUpdateCountdown() {
   el.classList?.toggle("is-running", isRunning);
   el.classList?.toggle("is-delayed", isDelayed);
 
+  // While running or overdue, gently re-check live workflow status every 60s so transitions happen automatically.
+  if (_nextUpdateTimer !== null && (isRunning || isDelayed) && now - _lastRunPollMs > 60000) {
+    checkLiveUpdateRun();
+  }
+
   const tipKey = `${nextMs}|${isRunning ? "r" : isDelayed ? "d" : "n"}|${lastRaw || ""}`;
   if (tipKey !== _lastCountdownTooltipKey) {
     _lastCountdownTooltipKey = tipKey;
     const nextStr = fmtUtcAndLocal(_fmtSlotUtc(nextMs));
     const prevStr = fmtUtcAndLocal(_fmtSlotUtc(prevSlotMs));
     if (isRunning) {
-      el.title = `Update IP Lists workflow is currently ${_liveRunState.status.replace("_", " ")} on GitHub Actions. Click to view live run.`;
+      el.title = `Update IP Lists workflow is currently running (${_liveRunState.status.replace("_", " ")}) on GitHub Actions. Click to view live run.`;
     } else if (isDelayed) {
-      el.title = `Scheduled ${prevStr} run hasn't finished yet (GitHub Actions often delays cron "0 */6 * * *" runs by 1–5 hours). Following slot: ${nextStr}. Click to view workflow runs.`;
+      el.title = `Scheduled ${prevStr} run hasn't finished yet (GitHub Actions can delay scheduled runs under load). Following slot: ${nextStr}. Click to view workflow runs.`;
     } else {
-      el.title = `Next scheduled refresh: ${nextStr} (cron "0 */6 * * *" — GitHub Actions often starts 1–5h after the hour). Click to view workflow runs.`;
+      el.title = `Next scheduled refresh: ${nextStr} (01:23, 07:23, 13:23, 19:23 UTC). Shows "running…" while updating. Click to view workflow runs.`;
     }
   }
 }
 
-function checkLiveUpdateRunOnce() {
+function checkLiveUpdateRun() {
   if (typeof fetch !== "function") return;
+  _lastRunPollMs = Date.now();
   fetch("https://api.github.com/repos/ErRoR7/ip-lists/actions/workflows/update-lists.yml/runs?per_page=1", {
     headers: { Accept: "application/vnd.github+json" },
   })
@@ -7482,8 +7510,8 @@ function checkLiveUpdateRunOnce() {
 function startNextUpdateCountdown() {
   renderNextUpdateCountdown();
   if (_nextUpdateTimer !== null || typeof setInterval !== "function") return;
-  // In the browser (not the Node VM check where setInterval is absent), peek once at live workflow status.
-  checkLiveUpdateRunOnce();
+  // In the browser (not the Node VM check where setInterval is absent), check live workflow status.
+  checkLiveUpdateRun();
   _nextUpdateTimer = setInterval(() => {
     if (typeof document !== "undefined" && document.hidden) return;
     renderNextUpdateCountdown();

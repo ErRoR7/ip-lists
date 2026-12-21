@@ -1690,6 +1690,18 @@ def main() -> None:
     if args.promote:
         write_sha256sums(args.target)
 
+    res_src_names = {"Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies"}
+    res_built_ok = any(s.get("name") in res_src_names and s.get("ok") for s in sources)
+    res_refreshed_utc = (
+        now_str
+        if (args.promote and res_built_ok)
+        else (
+            prev_manifest.get("residential_refreshed_utc")
+            or manifest_lists.get("residential_proxies_ipv4", {}).get("updated_utc")
+            or ""
+        )
+    )
+
     manifest = {
         "schema_version": 3,
         # One run, one timestamp: updated_utc records when the last refresh
@@ -1697,6 +1709,7 @@ def main() -> None:
         # the manifest, feed, changelog, and README never disagree about
         # which run they describe.
         "updated_utc": now_str if args.promote else (prev_global_utc or now_str),
+        "residential_refreshed_utc": res_refreshed_utc,
         "lists": manifest_lists,
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
