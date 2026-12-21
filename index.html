@@ -6151,18 +6151,29 @@ function countAsnVerdicts(rows) {
   return c;
 }
 
+function getAsnOrgAndCountry(bundle) {
+  const asn = bundle?.asn || LAST_ASN_LABEL || "";
+  const dbip = getAsnDbipInfo(asn);
+  const org = String(dbip.record?.o || bundle?.holder || "").trim();
+  const country = String(bundle?.rirCountry || dbip.record?.c?.[0]?.[0] || "").trim().toUpperCase();
+  return { org, country };
+}
+
 function exportAsnModalCsv() {
   const st = ASN_MODAL_STATE;
   if (!st?.bundle) return;
   const rows = getAsnModeRows(st, "all");
   if (!rows.length) return;
-  const lines = ["asn,mode,prefix,family,range_start,range_end,ips_or_space,verdict,matched_count,lists"];
+  const { org, country } = getAsnOrgAndCountry(st.bundle);
+  const lines = ["asn,org,country,mode,prefix,family,range_start,range_end,ips_or_space,verdict,matched_count,lists"];
   const mode = st.collapsed ? "collapsed" : "announced";
   for (const r of rows) {
     const startStr = r.isV6 ? fmtIPv6(r.start) : fmtIPv4(r.start);
     const endStr = r.isV6 ? fmtIPv6(r.end) : fmtIPv4(r.end);
     lines.push([
       csvCell(st.bundle.asn),
+      csvCell(org),
+      csvCell(country),
       csvCell(mode),
       csvCell(r.prefix),
       csvCell(r.isV6 ? "IPv6" : "IPv4"),
@@ -6978,10 +6989,13 @@ function renderAsnModalBreakdown() {
 
 function exportAsnCsv() {
   if (!LAST_ASN_ROWS.length) return;
-  const lines = ["asn,prefix,family,verdict,matched_count,lists"];
+  const { org, country } = getAsnOrgAndCountry(LAST_ASN_BUNDLE);
+  const lines = ["asn,org,country,prefix,family,verdict,matched_count,lists"];
   for (const r of LAST_ASN_ROWS) {
     lines.push([
       csvCell(LAST_ASN_LABEL),
+      csvCell(org),
+      csvCell(country),
       csvCell(r.prefix),
       csvCell(r.isV6 ? "IPv6" : "IPv4"),
       csvCell(r.verdict),
@@ -7065,9 +7079,12 @@ async function runAsnLookup(asn) {
   const t0 = performance.now();
 
   try {
-    const bundle = await fetchAsnBundle(asn, includeFullRes, msg => {
-      if (mySeq === LOOKUP_SEQ) statusEl.textContent = msg;
-    });
+    const [bundle] = await Promise.all([
+      fetchAsnBundle(asn, includeFullRes, msg => {
+        if (mySeq === LOOKUP_SEQ) statusEl.textContent = msg;
+      }),
+      loadAsnBreakdownData(),
+    ]);
     if (mySeq !== LOOKUP_SEQ) return;
 
     if (!bundle.totalPrefixes) {
