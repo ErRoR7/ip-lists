@@ -28,6 +28,7 @@ from lib.iputils import (
     TOTAL_IPV4,
     IntervalIndex,
     SourceStatus,
+    annotate_int_source_overlap,
     atomic_write_list,
     collapse_int_ips,
     collapse_nets,
@@ -120,12 +121,13 @@ def main() -> None:
 
     raw_counts: dict[str, int] = {}
     kept_counts: dict[str, int] = {}
+    per_source: dict[str, set[int]] = {}
     priority_ips: set[int] = set()  # Monosans + IPLocate (live-verified within 30m-60m)
     avastel_ips: set[int] = set()
     dropped_dc_or_vpn = 0
     dropped_asn_kw = 0
 
-    def try_add(ip_str: str, target: set[int], asn_org: str = "") -> bool:
+    def try_add(ip_str: str, target: set[int], asn_org: str = "", src_set: set[int] | None = None) -> bool:
         nonlocal dropped_dc_or_vpn, dropped_asn_kw
         if ":" in ip_str:
             return False
@@ -140,6 +142,8 @@ def main() -> None:
             dropped_asn_kw += 1
             return False
         target.add(ip_int)
+        if src_set is not None:
+            src_set.add(ip_int)
         return True
 
     # 1. antoinevastel/avastel-bot-ips-lists (1-day live proxy bot IPs)
@@ -159,6 +163,7 @@ def main() -> None:
                 k_cnt += 1
         raw_counts["Avastel_1day_proxy_bots"] = r_cnt
         kept_counts["Avastel_1day_proxy_bots"] = k_cnt
+        per_source["Avastel_1day_proxy_bots"] = avastel_ips
         statuses.append(SourceStatus(name="Avastel_1day_proxy_bots", url=url, ok=True, raw_entries=r_cnt))
     except Exception as e:
         statuses.append(SourceStatus(name="Avastel_1day_proxy_bots", url=url, ok=False, error=str(e)))
@@ -169,16 +174,18 @@ def main() -> None:
     try:
         data = json.loads(curl_get(url, timeout=60))
         r_cnt = k_cnt = 0
+        mono_ips: set[int] = set()
         for row in data:
             org = (row.get("asn") or {}).get("autonomous_system_organization") or ""
             for key in ("exit_ip", "host"):
                 ip_s = row.get(key)
                 if ip_s:
                     r_cnt += 1
-                    if try_add(ip_s, priority_ips, org):
+                    if try_add(ip_s, priority_ips, org, src_set=mono_ips):
                         k_cnt += 1
         raw_counts["Monosans_hourly_proxies"] = r_cnt
         kept_counts["Monosans_hourly_proxies"] = k_cnt
+        per_source["Monosans_hourly_proxies"] = mono_ips
         statuses.append(SourceStatus(name="Monosans_hourly_proxies", url=url, ok=True, raw_entries=r_cnt))
     except Exception as e:
         statuses.append(SourceStatus(name="Monosans_hourly_proxies", url=url, ok=False, error=str(e)))
@@ -189,6 +196,7 @@ def main() -> None:
     try:
         txt = curl_get(url, timeout=60)
         r_cnt = k_cnt = 0
+        ipl_ips: set[int] = set()
         for line in txt.splitlines():
             s = line.strip()
             if not s or s.startswith("#"):
@@ -197,10 +205,11 @@ def main() -> None:
                 s = s.split("://", 1)[1]
             ip_s = s.split(":", 1)[0]
             r_cnt += 1
-            if try_add(ip_s, priority_ips):
+            if try_add(ip_s, priority_ips, src_set=ipl_ips):
                 k_cnt += 1
         raw_counts["IPLocate_30m_proxies"] = r_cnt
         kept_counts["IPLocate_30m_proxies"] = k_cnt
+        per_source["IPLocate_30m_proxies"] = ipl_ips
         statuses.append(SourceStatus(name="IPLocate_30m_proxies", url=url, ok=True, raw_entries=r_cnt))
     except Exception as e:
         statuses.append(SourceStatus(name="IPLocate_30m_proxies", url=url, ok=False, error=str(e)))
@@ -241,6 +250,7 @@ def main() -> None:
     print(f"  EDL-safe top100k entries:   {len(top100k):,} ({sum(n.num_addresses for n in top100k):,} IPs)")
     print(f"  Full file size:             {os.path.getsize(out_full) / (1024 * 1024):.2f} MB")
 
+    annotate_int_source_overlap(statuses, per_source)
     if args.report_dir:
         save_source_report(args.report_dir, "residential_proxies", statuses)
 

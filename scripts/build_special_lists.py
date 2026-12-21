@@ -29,6 +29,7 @@ from lib.iputils import (
     NEVER_BLOCK_STATIC,
     TOTAL_IPV4,
     SourceStatus,
+    annotate_source_overlap,
     atomic_write_list,
     curl_get,
     filter_max_prefix,
@@ -50,6 +51,7 @@ def build_icloud_private_relay(
         nets = parse_v4(raw, sep=",")
         nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="iCloud_Private_Relay")
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"Apple_iCloud_Private_Relay": nets})
         return subtract_intervals(nets, BOGONS + never_block)
     except Exception as e:
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay", url=url, ok=False, error=str(e)))
@@ -68,6 +70,7 @@ def build_internet_scanners(
         nets = parse_v4(raw)
         nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="OpenFilters_internet_scanners")
         statuses.append(SourceStatus(name="OpenFilters_internet_scanners", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"OpenFilters_internet_scanners": nets})
         # Keep scanners clean of bogons, core DNS/CDN, good bots, and user never_block;
         # note we do NOT subtract all of AWS/Azure/GCP since some scanners run on cloud VMs,
         # but we DO subtract NEVER_BLOCK_STATIC (DNS/Apple/Akamai) + good_bots + never_block.

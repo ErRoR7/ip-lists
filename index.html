@@ -1623,9 +1623,20 @@ function renderSourcesModalTable(sources) {
   if (!sources.length) {
     return `<div class="muted">No upstream source metadata available for this selection.</div>`;
   }
+  const hasAnyOverlap = sources.some(s => typeof s.unique_entries === "number" || typeof s.shared_entries === "number");
+  const footNote = hasAnyOverlap
+    ? "Unique / Shared compare each source's distinct entries against all other upstream sources feeding the same list."
+    : "Unique / Shared counts populate on the next scheduled list build (built-in, scheduled, and failed sources show —).";
   return `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
     <table>
-      <thead><tr><th>Upstream Source</th><th>Feeds Into</th><th>Status</th><th>Raw Entries</th></tr></thead>
+      <thead><tr>
+        <th>Upstream Source</th>
+        <th>Feeds Into</th>
+        <th>Status</th>
+        <th style="text-align:right;white-space:nowrap;" title="Raw entries parsed from this upstream source">Raw</th>
+        <th style="text-align:right;white-space:nowrap;" title="Distinct entries unique to this source (do not overlap any other source feeding the same list)">Unique</th>
+        <th style="text-align:right;white-space:nowrap;" title="Distinct entries in this source that also appear in at least one other source feeding the same list">Shared</th>
+      </tr></thead>
       <tbody>${sources.map(s => {
         const href = safeUrl(s.url);
         const nameCell = href
@@ -1640,15 +1651,20 @@ function renderSourcesModalTable(sources) {
             ? `<span class="tag tag-neutral">${escHtml(s.scheduleTag || "SCHEDULED")}</span>`
             : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
         const rawHtml = s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString();
+        const uniqHtml = s.builtin || s.scheduled || typeof s.unique_entries !== "number" ? "—" : s.unique_entries.toLocaleString();
+        const sharedHtml = s.builtin || s.scheduled || typeof s.shared_entries !== "number" ? "—" : s.shared_entries.toLocaleString();
         return `<tr>
           <td>${nameCell}${noteHtml}${errHtml}</td>
           <td><span class="tag tag-${targetInfo.posture}">${escHtml(targetInfo.label)}</span></td>
           <td>${statusHtml}</td>
-          <td class="mono">${rawHtml}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap;">${rawHtml}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap;">${uniqHtml}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap;">${sharedHtml}</td>
         </tr>`;
       }).join("")}</tbody>
     </table>
-  </div>`;
+  </div>
+  <div class="muted-xs" style="margin-top:6px;">${escHtml(footNote)}</div>`;
 }
 
 const LIST_DESCRIPTIONS = {

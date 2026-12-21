@@ -40,6 +40,7 @@ from lib.iputils import (
     CORE_DNS_AND_APPLE,
     TOTAL_IPV4,
     SourceStatus,
+    annotate_source_overlap,
     atomic_write_list,
     curl_get,
     filter_max_prefix,
@@ -70,11 +71,13 @@ def parse_dshield_block(text: str) -> list[ipaddress.IPv4Network]:
 def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
     """Tier 1: Critical Infrastructure, Hyperscalers & Major CDNs."""
     nets: list[ipaddress.IPv4Network] = [*CORE_DNS_AND_APPLE, *AKAMAI_CORE]
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
 
     def record(name: str, url: str, fetched: list[ipaddress.IPv4Network]) -> None:
         nonlocal ok_count
         nets.extend(fetched)
+        per_source[name] = fetched
         statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(fetched)))
         ok_count += 1
 
@@ -181,6 +184,7 @@ def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
     if ok_count < 3:
         raise RuntimeError(f"Tier 1 quorum not met: only {ok_count} upstream sources succeeded")
 
+    annotate_source_overlap(statuses, per_source)
     return subtract_intervals(nets, BOGONS)
 
 
@@ -191,6 +195,7 @@ def build_tier3(
 ) -> list[ipaddress.IPv4Network]:
     """Tier 3: Low Reputability / High-Risk & Bulletproof Netblocks (Block on sight)."""
     nets: list[ipaddress.IPv4Network] = []
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
 
     # 1. Spamhaus DROP v4 (hijacked / cybercrime-controlled netblocks; includes legacy EDROP)
@@ -205,6 +210,7 @@ def build_tier3(
             if "cidr" in obj:
                 s_nets.append(ipaddress.IPv4Network(obj["cidr"], strict=False))
         nets.extend(s_nets)
+        per_source["Spamhaus_DROP_v4"] = s_nets
         statuses.append(SourceStatus(name="Spamhaus_DROP_v4", url=url, ok=True, raw_entries=len(s_nets)))
         ok_count += 1
     except Exception as e:
@@ -216,6 +222,7 @@ def build_tier3(
     try:
         s_nets = parse_dshield_block(curl_get(url))
         nets.extend(s_nets)
+        per_source["SANS_DShield_Top20"] = s_nets
         statuses.append(SourceStatus(name="SANS_DShield_Top20", url=url, ok=True, raw_entries=len(s_nets)))
         ok_count += 1
     except Exception as e:
@@ -227,6 +234,7 @@ def build_tier3(
     try:
         s_nets = parse_v4(curl_get(url))
         nets.extend(s_nets)
+        per_source["ET_Firewall_Block_IPs"] = s_nets
         statuses.append(SourceStatus(name="ET_Firewall_Block_IPs", url=url, ok=True, raw_entries=len(s_nets)))
         ok_count += 1
     except Exception as e:
@@ -236,6 +244,7 @@ def build_tier3(
     if ok_count < 1:
         raise RuntimeError("Tier 3 quorum not met: 0 upstream sources succeeded")
 
+    annotate_source_overlap(statuses, per_source)
     # Guardrail: reject overly broad prefixes (< /16) from Tier 3 block-on-sight list
     nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="dc_tier3_low_reputability")
     return subtract_intervals(nets, BOGONS + tier1 + never_block)
@@ -249,12 +258,14 @@ def build_tier2(
 ) -> list[ipaddress.IPv4Network]:
     """Tier 2: Medium Credibility / General & Questionable Datacenters (VPS/Bare-Metal)."""
     nets: list[ipaddress.IPv4Network] = []
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
 
     url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt"
     try:
         s_nets = parse_v4(curl_get(url))
         nets.extend(s_nets)
+        per_source["X4BNet_datacenter"] = s_nets
         statuses.append(SourceStatus(name="X4BNet_datacenter", url=url, ok=True, raw_entries=len(s_nets)))
         ok_count += 1
     except Exception as e:
@@ -264,6 +275,7 @@ def build_tier2(
     if ok_count < 1:
         raise RuntimeError("Tier 2 quorum not met: X4BNet_datacenter failed")
 
+    annotate_source_overlap(statuses, per_source)
     # Guardrail: reject overly broad prefixes (< /13) to avoid massive ISP/legacy blocks
     nets, _ = filter_max_prefix(nets, min_prefixlen=13, label="dc_tier2_medium_questionable")
     return subtract_intervals(nets, BOGONS + tier1 + tier3 + never_block)

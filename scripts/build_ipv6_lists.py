@@ -41,6 +41,7 @@ from lib.iputils import (
     BOGONS_V6,
     CORE_DNS_V6,
     SourceStatus,
+    annotate_source_overlap,
     atomic_write_list,
     collapse_nets_v6,
     curl_get,
@@ -93,6 +94,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
     """Returns (tier1_v6, cdn_core_v6_guard)."""
     nets: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
     cdn_guard: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
+    per_source: dict[str, list[ipaddress.IPv6Network]] = {}
 
     for name, url in [
         ("AWS_official_v6", "https://ip-ranges.amazonaws.com/ip-ranges.json"),
@@ -102,6 +104,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
             nets.extend(s_nets)
+            per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
@@ -138,6 +141,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
             except OSError:
                 pass
             nets.extend(s_nets)
+            per_source[name] = s_nets
             if add_to_cdn:
                 cdn_guard.extend(s_nets)
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
@@ -156,6 +160,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
                     cached_nets = []
             if cached_nets:
                 nets.extend(cached_nets)
+                per_source[name] = cached_nets
                 if add_to_cdn:
                     cdn_guard.extend(cached_nets)
                 statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(cached_nets), error=f"used cache after: {e}"))
@@ -170,6 +175,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
         s_nets = parse_v6(curl_get(url))
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
+        per_source["Cloudflare_CDN_v6"] = s_nets
         statuses.append(SourceStatus(name="Cloudflare_CDN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Cloudflare_CDN_v6", url=url, ok=False, error=str(e)))
@@ -181,6 +187,7 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
         s_nets = [ipaddress.IPv6Network(c, strict=False) for c in f_json.get("ipv6_addresses", []) if ":" in c]
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
+        per_source["Fastly_CDN_v6"] = s_nets
         statuses.append(SourceStatus(name="Fastly_CDN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Fastly_CDN_v6", url=url, ok=False, error=str(e)))
@@ -199,10 +206,12 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
                         pass
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
+        per_source["GitHub_official_v6"] = s_nets
         statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=False, error=str(e)))
 
+    annotate_source_overlap(statuses, per_source, is_v6=True)
     return subtract_intervals_v6(nets, BOGONS_V6), subtract_intervals_v6(cdn_guard, BOGONS_V6)
 
 
@@ -221,6 +230,7 @@ def build_tier3_v6(
             if "cidr" in obj and ":" in obj["cidr"]:
                 nets.append(ipaddress.IPv6Network(obj["cidr"], strict=False))
         statuses.append(SourceStatus(name="Spamhaus_DROP_v6", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"Spamhaus_DROP_v6": nets}, is_v6=True)
     except Exception as e:
         statuses.append(SourceStatus(name="Spamhaus_DROP_v6", url=url, ok=False, error=str(e)))
         print(f"[WARN] Spamhaus_DROP_v6 failed: {e}", file=sys.stderr)
@@ -230,6 +240,7 @@ def build_tier3_v6(
 
 def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = []
+    per_source: dict[str, list[ipaddress.IPv6Network]] = {}
     for name, url in [
         ("Googlebot_v6", "https://developers.google.com/static/search/apis/ipranges/googlebot.json"),
         ("Google_Special_v6", "https://developers.google.com/static/search/apis/ipranges/special-crawlers.json"),
@@ -241,6 +252,7 @@ def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Netwo
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
             nets.extend(s_nets)
+            per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
@@ -249,10 +261,12 @@ def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Netwo
     try:
         s_nets = parse_v6(curl_get(url))
         nets.extend(s_nets)
+        per_source["UptimeRobot_v6"] = s_nets
         statuses.append(SourceStatus(name="UptimeRobot_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="UptimeRobot_v6", url=url, ok=False, error=str(e)))
 
+    annotate_source_overlap(statuses, per_source, is_v6=True)
     return subtract_intervals_v6(nets, BOGONS_V6)
 
 
@@ -261,6 +275,7 @@ def build_ai_bots_v6(
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = []
+    per_source: dict[str, list[ipaddress.IPv6Network]] = {}
     for name, url in [
         ("OpenAI_GPTBot_v6", "https://openai.com/gptbot.json"),
         ("OpenAI_SearchBot_v6", "https://openai.com/searchbot.json"),
@@ -275,9 +290,11 @@ def build_ai_bots_v6(
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
             nets.extend(s_nets)
+            per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+    annotate_source_overlap(statuses, per_source, is_v6=True)
     return subtract_intervals_v6(nets, BOGONS_V6 + good_bots_v6)
 
 
@@ -289,6 +306,7 @@ def build_private_relay_v6(
     try:
         nets = parse_v6(curl_get(url, timeout=45), sep=",")
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay_v6", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"Apple_iCloud_Private_Relay_v6": nets}, is_v6=True)
         return subtract_intervals_v6(nets, BOGONS_V6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay_v6", url=url, ok=False, error=str(e)))
@@ -303,6 +321,7 @@ def build_tor_v6(
     try:
         nets = parse_v6(curl_get(url, timeout=25))
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"SecOps_tor_exit_nodes_v6": nets}, is_v6=True)
         return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=url, ok=False, error=str(e)))
@@ -324,6 +343,7 @@ def build_malware_v6(
         s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label="Blocklist.de_v6")
         nets.extend(s_nets)
         statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=True, raw_entries=len(s_nets)))
+        annotate_source_overlap(statuses, {"Blocklist.de_v6": s_nets}, is_v6=True)
     except Exception as e:
         statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=False, error=str(e)))
     return subtract_intervals_v6(nets, BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6)
@@ -355,6 +375,7 @@ def build_bad_bots_v6(
         s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=64, label="StopForumSpam_7d_v6")
         nets.extend(s_nets)
         statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=True, raw_entries=len(s_nets)))
+        annotate_source_overlap(statuses, {"StopForumSpam_7d_v6": s_nets}, is_v6=True)
     except Exception as e:
         statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=False, error=str(e)))
         print(f"[WARN] StopForumSpam_7d_v6 failed: {e}", file=sys.stderr)
@@ -453,6 +474,7 @@ def build_vpn_v6(
     build_ultimate_vpn_list.py).
     """
     nets: list[ipaddress.IPv6Network] = []
+    per_source: dict[str, list[ipaddress.IPv6Network]] = {}
     per_provider: dict[str, list[ipaddress.IPv6Network]] = {}
 
     url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt"
@@ -460,6 +482,7 @@ def build_vpn_v6(
         s_nets = parse_v6(curl_get(url))
         s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=28, label="X4BNet_vpn_v6")
         nets.extend(s_nets)
+        per_source["X4BNet_vpn_v6"] = s_nets
         statuses.append(SourceStatus(name="X4BNet_vpn_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="X4BNet_vpn_v6", url=url, ok=False, error=str(e)))
@@ -478,6 +501,7 @@ def build_vpn_v6(
                     pass
         nets.extend(s_nets)
         per_provider["Mullvad"] = s_nets
+        per_source["Live_Mullvad_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=False, error=str(e)))
@@ -501,6 +525,7 @@ def build_vpn_v6(
         nets.extend(s_nets)
         if s_nets:
             per_provider["IVPN"] = s_nets
+        per_source["Live_IVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=False, error=str(e)))
@@ -519,6 +544,7 @@ def build_vpn_v6(
                         pass
         nets.extend(s_nets)
         per_provider["AirVPN"] = s_nets
+        per_source["Live_AirVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_AirVPN_v6", url=url, ok=False, error=str(e)))
@@ -529,6 +555,8 @@ def build_vpn_v6(
         s_nets = [n for n in parse_v6(curl_get(url)) if n.is_global]
         nets.extend(s_nets)
         per_provider["ProtonVPN"] = s_nets
+        if s_nets:
+            per_source["Live_ProtonVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_ProtonVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 entries"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_ProtonVPN_v6", url=url, ok=False, error=str(e)))
@@ -541,6 +569,8 @@ def build_vpn_v6(
         s_nets = _resolve_aaaa_nets(hm_hosts, passes=5, workers=20)
         nets.extend(s_nets)
         per_provider["Hide.me"] = s_nets
+        if s_nets:
+            per_source["Live_HideMe_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_HideMe_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_HideMe_v6", url=url, ok=False, error=str(e)))
@@ -554,6 +584,7 @@ def build_vpn_v6(
         nets.extend(s_nets)
         if s_nets:
             per_provider["AzireVPN"] = s_nets
+            per_source["Live_AzireVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_AzireVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_AzireVPN_v6", url=url, ok=False, error=str(e)))
@@ -565,6 +596,7 @@ def build_vpn_v6(
         nets.extend(s_nets)
         if s_nets:
             per_provider["FrootVPN"] = s_nets
+            per_source["Live_FrootVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_FrootVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_FrootVPN_v6", url=url, ok=False, error=str(e)))
@@ -576,9 +608,12 @@ def build_vpn_v6(
         nets.extend(s_nets)
         if s_nets:
             per_provider["Xeovo"] = s_nets
+            per_source["Live_Xeovo_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_Xeovo_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Xeovo_v6", url=url, ok=False, error=str(e)))
+
+    annotate_source_overlap(statuses, per_source, is_v6=True)
 
     hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
     final = subtract_intervals_v6(nets, hard_excl)
@@ -608,6 +643,7 @@ def build_tier2_v6(
         nets = parse_v6(curl_get(url))
         nets, _ = filter_max_prefix_v6(nets, min_prefixlen=24, label="X4BNet_datacenter_v6")
         statuses.append(SourceStatus(name="X4BNet_datacenter_v6", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"X4BNet_datacenter_v6": nets}, is_v6=True)
         return subtract_intervals_v6(
             nets,
             BOGONS_V6 + tier1_v6 + tier3_v6 + vpn_v6 + good_bots_v6 + ai_bots_v6 + private_relay_v6 + never_block_v6,
@@ -638,6 +674,7 @@ def build_scanners_v6(
         nets = parse_v6(curl_get(url, timeout=45))
         nets, _ = filter_max_prefix_v6(nets, min_prefixlen=28, label="OpenFilters_scanners_v6")
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=True, raw_entries=len(nets)))
+        annotate_source_overlap(statuses, {"OpenFilters_scanners_v6": nets}, is_v6=True)
         return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + good_bots_v6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=False, error=str(e)))

@@ -43,6 +43,7 @@ from lib.iputils import (
     BOGONS,
     TOTAL_IPV4,
     SourceStatus,
+    annotate_source_overlap,
     atomic_write_list,
     curl_get,
     fetch_cdn_and_infra_guard,
@@ -85,6 +86,7 @@ def parse_json_prefixes(raw: str) -> list[ipaddress.IPv4Network]:
 
 def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     json_sources = [
         ("Googlebot", "https://developers.google.com/static/search/apis/ipranges/googlebot.json"),
@@ -102,6 +104,7 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
             # Reject abnormally broad prefixes (< /17) in bot allowlists
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
             nets.extend(s_nets)
+            per_source[name] = s_nets
             ok_count += 1
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
@@ -113,6 +116,7 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
     try:
         ur = parse_v4(curl_get(url))
         nets.extend(ur)
+        per_source["UptimeRobot"] = ur
         ok_count += 1
         statuses.append(SourceStatus(name="UptimeRobot", url=url, ok=True, raw_entries=len(ur)))
         print(f"  {'UptimeRobot':20}: {len(ur):4,} CIDRs ({sum(n.num_addresses for n in ur):,} IPs)")
@@ -123,6 +127,7 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
     if ok_count < 2:
         raise RuntimeError(f"Good Bots quorum not met: only {ok_count} sources succeeded")
 
+    annotate_source_overlap(statuses, per_source)
     return subtract_intervals(nets, BOGONS)
 
 
@@ -131,6 +136,7 @@ def build_ai_bots(
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     json_sources = [
         ("OpenAI_GPTBot", "https://openai.com/gptbot.json"),
@@ -149,6 +155,7 @@ def build_ai_bots(
             s_nets = parse_json_prefixes(curl_get(url))
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
             nets.extend(s_nets)
+            per_source[name] = s_nets
             ok_count += 1
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
@@ -159,6 +166,7 @@ def build_ai_bots(
     if ok_count < 1:
         raise RuntimeError("AI Bots quorum not met: 0 sources succeeded")
 
+    annotate_source_overlap(statuses, per_source)
     return subtract_intervals(nets, BOGONS + good_bots)
 
 
@@ -171,6 +179,7 @@ def build_malware_threats(
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = list(force_block)
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     sources = [
         ("abuse.ch_SSLBL", "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt"),
@@ -188,6 +197,7 @@ def build_malware_threats(
             s_nets = parse_v4(curl_get(url))
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=20, label=name)
             nets.extend(s_nets)
+            per_source[name] = s_nets
             ok_count += 1
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):6,} raw entries")
@@ -198,6 +208,7 @@ def build_malware_threats(
     if ok_count < 2:
         raise RuntimeError(f"Malware Threats quorum not met: only {ok_count} sources succeeded")
 
+    annotate_source_overlap(statuses, per_source)
     return subtract_intervals(nets, BOGONS + cdn_guard + good_bots + ai_bots + never_block)
 
 
@@ -211,6 +222,7 @@ def build_bad_bots(
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
+    per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     plain_sources = [
         ("FireHOL_webserver", "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_webserver.netset"),
@@ -225,6 +237,7 @@ def build_bad_bots(
             s_nets = parse_v4(curl_get(url))
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=19, label=name)
             nets.extend(s_nets)
+            per_source[name] = s_nets
             ok_count += 1
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
             print(f"  {name:20}: {len(s_nets):6,} raw entries")
@@ -250,6 +263,7 @@ def build_bad_bots(
                 except ValueError:
                     pass
         nets.extend(av_nets)
+        per_source["Avastel_5d_bots"] = av_nets
         ok_count += 1
         statuses.append(SourceStatus(name="Avastel_5d_bots", url=url, ok=True, raw_entries=len(av_nets)))
         print(f"  {'Avastel_5d_bots':20}: {len(av_nets):6,} CIDRs ({sum(n.num_addresses for n in av_nets):,} IPs)")
@@ -260,6 +274,7 @@ def build_bad_bots(
     if ok_count < 2:
         raise RuntimeError(f"Bad Bots quorum not met: only {ok_count} sources succeeded")
 
+    annotate_source_overlap(statuses, per_source)
     return subtract_intervals(
         nets,
         BOGONS + cdn_guard + tier1_infra + good_bots + ai_bots + malware + never_block,

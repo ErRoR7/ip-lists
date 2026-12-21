@@ -36,6 +36,7 @@ from lib.iputils import (
     BOGONS,
     TOTAL_IPV4,
     SourceStatus,
+    annotate_source_overlap,
     atomic_write_list,
     collapse_nets,
     curl_get,
@@ -603,6 +604,11 @@ def main() -> None:
     print(f"  IPs per entry:          {final_ips / len(final_nets):,.1f}")
     print(f"  Hard exclusion overlap: {overlap_count(final_nets, hard_exclusions):,} IPs")
 
+    vpn_per_source: dict[str, list[ipaddress.IPv4Network]] = {
+        **cidr_feeds,
+        **{k: v for k, v in live_feeds.items() if v},
+    }
+    annotate_source_overlap(statuses, vpn_per_source)
     if args.report_dir:
         save_source_report(args.report_dir, "ultimate_vpn", statuses)
 

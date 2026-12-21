@@ -23,6 +23,7 @@ from lib.iputils import (
     CORE_DNS_AND_APPLE,
     IntervalIndex,
     SourceStatus,
+    annotate_int_source_overlap,
     atomic_write_list,
     collapse_int_ips,
     curl_get,
@@ -119,6 +120,7 @@ def main() -> None:
     print(f"  Collapsed entries: {len(collapsed):,} (saved {(1 - len(collapsed) / total_ips) * 100:.1f}% vs raw /32s)")
     print(f"  File size:         {os.path.getsize(args.out_path) / 1024:.1f} KB")
 
+    annotate_int_source_overlap(statuses, per_source)
     if args.report_dir:
         save_source_report(args.report_dir, "tor_exit_list", statuses)
 
