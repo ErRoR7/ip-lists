@@ -292,5 +292,51 @@ class TestPerListEnrichedCsv(unittest.TestCase):
             self.assertEqual(idx_disk["vintage"], "2026-12")
 
 
+class TestSplitUnannounced(unittest.TestCase):
+    def test_split_by_announced_asn_and_fallback(self) -> None:
+        from lib.dbip import split_by_announced_asn
+        from split_unannounced import _split_family
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "dbip-asn-ipv4.csv"), "w", encoding="utf-8") as f:
+                f.write("1.0.0.0,1.0.0.255,13335,Cloudflare\n")
+            with open(os.path.join(tmp, "dbip-country-ipv4.csv"), "w", encoding="utf-8") as f:
+                f.write("1.0.0.0,1.0.1.255,US\n")
+            with open(os.path.join(tmp, "dbip-asn-ipv6.csv"), "w", encoding="utf-8") as f:
+                f.write("2606:4700::,2606:4700::ffff,13335,Cloudflare\n")
+            with open(os.path.join(tmp, "dbip-country-ipv6.csv"), "w", encoding="utf-8") as f:
+                f.write("2606:4700::,2606:4701::ffff,US\n")
+            tables = DbipTables(tmp)
+
+            v4_nets = [ipaddress.IPv4Network("1.0.0.0/24"), ipaddress.IPv4Network("1.0.1.0/24")]
+            ann, unann = split_by_announced_asn(v4_nets, 4, tables)
+            self.assertEqual(ann, [ipaddress.IPv4Network("1.0.0.0/24")])
+            self.assertEqual(unann, [ipaddress.IPv4Network("1.0.1.0/24")])
+
+            v6_nets = [ipaddress.IPv6Network("2606:4700::/112"), ipaddress.IPv6Network("2606:4701::/112")]
+            ann6, unann6 = split_by_announced_asn(v6_nets, 6, tables)
+            self.assertEqual(ann6, [ipaddress.IPv6Network("2606:4700::/112")])
+            self.assertEqual(unann6, [ipaddress.IPv6Network("2606:4701::/112")])
+
+            # Fallback (tables=None) intersects fresh Tier 3 with prev_unann so removed CIDRs drop out.
+            t3_path = os.path.join(tmp, "dc_tier3.txt")
+            un_path = os.path.join(tmp, "unann.txt")
+            prev_un_path = os.path.join(tmp, "prev_unann.txt")
+            with open(t3_path, "w", encoding="utf-8") as f:
+                f.write("1.0.0.0/24\n1.0.1.0/24\n")
+            with open(prev_un_path, "w", encoding="utf-8") as f:
+                f.write("1.0.1.0/24\n2.2.2.0/24\n")  # 2.2.2.0/24 was removed upstream
+            ann_fb, unann_fb = _split_family(
+                label="IPv4",
+                version=4,
+                tier3_path=t3_path,
+                unann_path=un_path,
+                prev_unann_path=prev_un_path,
+                tables=None,
+            )
+            self.assertEqual(ann_fb, [ipaddress.IPv4Network("1.0.0.0/24")])
+            self.assertEqual(unann_fb, [ipaddress.IPv4Network("1.0.1.0/24")])
+
+
 if __name__ == "__main__":
     unittest.main()

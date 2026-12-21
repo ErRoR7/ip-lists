@@ -77,6 +77,13 @@ LIST_POLICIES: dict[str, dict] = {
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 3.0,
     },
+    "unannounced_ranges_ipv4": {
+        "min_entries": 100,
+        "min_prefixlen": 14,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.60,
+        "max_spike_ratio": 3.0,
+    },
     "ultimate_vpn_ipv4": {
         "min_entries": 500,
         "min_prefixlen": 18,
@@ -195,7 +202,10 @@ LIST_POLICIES: dict[str, dict] = {
 EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
     ("dc_tier1_high_credibility", "dc_tier2_medium_questionable"),
     ("dc_tier1_high_credibility", "dc_tier3_low_reputability"),
+    ("dc_tier1_high_credibility", "unannounced_ranges_ipv4"),
     ("dc_tier2_medium_questionable", "dc_tier3_low_reputability"),
+    ("dc_tier2_medium_questionable", "unannounced_ranges_ipv4"),
+    ("dc_tier3_low_reputability", "unannounced_ranges_ipv4"),
     ("dc_tier2_medium_questionable", "ultimate_vpn_ipv4"),
     ("dc_tier2_medium_questionable", "good_bots_ipv4"),
     ("dc_tier2_medium_questionable", "ai_bots_ipv4"),
@@ -208,6 +218,7 @@ EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
     ("residential_proxies_ipv4", "dc_tier1_high_credibility"),
     ("residential_proxies_ipv4", "dc_tier2_medium_questionable"),
     ("residential_proxies_ipv4", "dc_tier3_low_reputability"),
+    ("residential_proxies_ipv4", "unannounced_ranges_ipv4"),
     ("residential_proxies_ipv4", "ultimate_vpn_ipv4"),
     ("residential_proxies_ipv4", "tor_exit_nodes_ipv4"),
     ("residential_proxies_ipv4", "good_bots_ipv4"),
@@ -216,7 +227,10 @@ EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
 EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
     ("dc_tier1_high_credibility_ipv6", "dc_tier2_medium_questionable_ipv6"),
     ("dc_tier1_high_credibility_ipv6", "dc_tier3_low_reputability_ipv6"),
+    ("dc_tier1_high_credibility_ipv6", "unannounced_ranges_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6"),
+    ("dc_tier2_medium_questionable_ipv6", "unannounced_ranges_ipv6"),
+    ("dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "ultimate_vpn_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "good_bots_ipv6"),
     ("dc_tier2_medium_questionable_ipv6", "ai_bots_ipv6"),
@@ -248,6 +262,7 @@ ALLOW_BLOCK_PAIRS: list[tuple[str, str]] = [
     ("allow_trusted_all_ipv4", "bad_bots_ipv4"),
     ("allow_trusted_all_ipv4", "dc_tier2_medium_questionable"),
     ("allow_trusted_all_ipv4", "dc_tier3_low_reputability"),
+    ("allow_trusted_all_ipv4", "unannounced_ranges_ipv4"),
 ]
 
 ALLOW_BLOCK_PAIRS_V6: list[tuple[str, str]] = [
@@ -263,6 +278,7 @@ ALLOW_BLOCK_PAIRS_V6: list[tuple[str, str]] = [
     ("allow_trusted_all_ipv6", "internet_scanners_ipv6"),
     ("allow_trusted_all_ipv6", "dc_tier2_medium_questionable_ipv6"),
     ("allow_trusted_all_ipv6", "dc_tier3_low_reputability_ipv6"),
+    ("allow_trusted_all_ipv6", "unannounced_ranges_ipv6"),
 ]
 
 
@@ -284,6 +300,7 @@ LIST_POLICIES_V6: dict[str, dict] = {
     "dc_tier2_medium_questionable_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
     "dc_tier2_medium_questionable_top100k_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
     "dc_tier3_low_reputability_ipv6": {"min_entries": 10, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
+    "unannounced_ranges_ipv6": {"min_entries": 10, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
     "good_bots_ipv6": {"min_entries": 50, "min_prefixlen": 48, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
     "ai_bots_ipv6": {"min_entries": 1, "min_prefixlen": 48, "max_drop_ratio": 0.60, "max_spike_ratio": 4.0},
     "icloud_private_relay_ipv6": {"min_entries": 100, "min_prefixlen": 29, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
@@ -922,8 +939,11 @@ def compute_tier3_audit(
     live_probes: bool = False,
     prev_tier3: dict | None = None,
 ) -> dict:
-    """Audit dc_tier3_low_reputability for cross-tier bleed and upstream feed coverage."""
-    tier3 = loaded_lists.get("dc_tier3_low_reputability", [])
+    """Audit dc_tier3_low_reputability (+ unannounced_ranges_ipv4) for cross-tier bleed and upstream feed coverage."""
+    tier3 = collapse_nets(
+        loaded_lists.get("dc_tier3_low_reputability", [])
+        + loaded_lists.get("unannounced_ranges_ipv4", [])
+    )
     tier1 = loaded_lists.get("dc_tier1_high_credibility", [])
     tier2 = loaded_lists.get("dc_tier2_medium_questionable", [])
     good_bots = loaded_lists.get("good_bots_ipv4", [])
@@ -1036,8 +1056,11 @@ def compute_tier3_audit_v6(
     live_probes: bool = False,
     prev_tier3_v6: dict | None = None,
 ) -> dict:
-    """Audit dc_tier3_low_reputability_ipv6 for cross-tier bleed and Spamhaus DROPv6 coverage."""
-    tier3 = loaded_v6.get("dc_tier3_low_reputability_ipv6", [])
+    """Audit dc_tier3_low_reputability_ipv6 (+ unannounced_ranges_ipv6) for cross-tier bleed and Spamhaus DROPv6 coverage."""
+    tier3 = collapse_nets_v6(
+        loaded_v6.get("dc_tier3_low_reputability_ipv6", [])
+        + loaded_v6.get("unannounced_ranges_ipv6", [])
+    )
     tier1 = loaded_v6.get("dc_tier1_high_credibility_ipv6", [])
     tier2 = loaded_v6.get("dc_tier2_medium_questionable_ipv6", [])
     good_bots = loaded_v6.get("good_bots_ipv6", [])

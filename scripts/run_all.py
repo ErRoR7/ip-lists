@@ -75,7 +75,7 @@ def main() -> None:
                         )
 
         # 1. Datacenter Tiers (Tier 1, 2, 3)
-        run_step(
+        dc_ok = run_step(
             "Build 3-tier datacenter lists",
             [py, os.path.join(scripts_dir, "build_datacenter_tiers.py"), staging, "--report-dir", reports],
             allow_fail=True,
@@ -109,17 +109,36 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 6. Final Tier 2 hygiene pass, High-Confidence Preset, and SIEM Enrichment CSV
-        run_step(
-            "Run Tier 2 hygiene pass, High-Confidence preset & SIEM CSV",
-            [py, os.path.join(scripts_dir, "build_presets.py"), staging],
+        # 6. High-Value IPv6 Lists (standalone; runs before unannounced split)
+        v6_ok = run_step(
+            "Build high-value IPv6 lists",
+            [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports],
             allow_fail=True,
         )
 
-        # 7. High-Value IPv6 Lists
+        # 6b. Separate unannounced ranges (no origin AS in DB-IP Lite) from Tier 3
+        split_cmd = [
+            py,
+            os.path.join(scripts_dir, "split_unannounced.py"),
+            "--staging",
+            staging,
+            "--target",
+            args.target,
+        ]
+        if not dc_ok:
+            split_cmd.append("--skip-v4")
+        if not v6_ok:
+            split_cmd.append("--skip-v6")
         run_step(
-            "Build 8 high-value IPv6 lists",
-            [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports],
+            "Split Unannounced Ranges from Tier 3 Datacenters (DB-IP Lite)",
+            split_cmd,
+            allow_fail=True,
+        )
+
+        # 7. Final Tier 2 hygiene pass, High-Confidence Preset, and SIEM Enrichment CSV
+        run_step(
+            "Run Tier 2 hygiene pass, High-Confidence preset & SIEM CSV",
+            [py, os.path.join(scripts_dir, "build_presets.py"), staging],
             allow_fail=True,
         )
 

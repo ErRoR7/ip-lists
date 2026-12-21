@@ -60,6 +60,7 @@ def load_exclusion_nets(list_dir: str) -> list[ipaddress.IPv4Network]:
         "dc_tier1_high_credibility.txt",
         "dc_tier2_medium_questionable.txt",
         "dc_tier3_low_reputability.txt",
+        "unannounced_ranges_ipv4.txt",
         "ultimate_vpn_ipv4.txt",
         "tor_exit_nodes_ipv4.txt",
         "good_bots_ipv4.txt",

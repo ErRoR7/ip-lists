@@ -285,3 +285,19 @@ def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) 
         "matched_pct": round(100.0 * matched / total, 2) if total else 0.0,
         "coverage": coverage,
     }
+
+
+def split_by_announced_asn(nets, version: int, tables: DbipTables) -> tuple[list, list]:
+    """Partition networks into (announced, unannounced) using DB-IP Lite origin AS lookup.
+
+    Matches aggregate_networks(): a prefix is announced when its network_address
+    maps to a non-null origin AS in DB-IP Lite; otherwise unannounced.
+    """
+    announced = []
+    unannounced = []
+    for net in nets:
+        if tables.lookup_asn(version, int(net.network_address)) is None:
+            unannounced.append(net)
+        else:
+            announced.append(net)
+    return announced, unannounced

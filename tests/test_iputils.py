@@ -368,6 +368,18 @@ class TestTier3Audit(unittest.TestCase):
             "good_bots_ipv4": [],
         }
         res = compute_tier3_audit(loaded, self._ref(), [], [], live_probes=False)
+        self.assertFalse(res["bleed_audit"]["passed"])
+
+        # Bleed inside unannounced_ranges_ipv4 must also fail the combined audit
+        loaded_unann = {
+            "dc_tier1_high_credibility": [ipaddress.IPv4Network("52.95.245.0/24")],
+            "dc_tier2_medium_questionable": [ipaddress.IPv4Network("104.248.1.0/24")],
+            "dc_tier3_low_reputability": [],
+            "unannounced_ranges_ipv4": [ipaddress.IPv4Network("52.95.245.1/32")],
+            "good_bots_ipv4": [],
+        }
+        res_unann = compute_tier3_audit(loaded_unann, self._ref(), [], [], live_probes=False)
+        self.assertFalse(res_unann["bleed_audit"]["passed"])
         ba = res["bleed_audit"]
         self.assertFalse(ba["passed"])
         self.assertEqual(ba["tier1_overlap_ips"], 1)

@@ -45,6 +45,7 @@ def main() -> None:
     tier1 = load_list_file(os.path.join(out_dir, "dc_tier1_high_credibility.txt"))
     tier2 = load_list_file(os.path.join(out_dir, "dc_tier2_medium_questionable.txt"))
     tier3 = load_list_file(os.path.join(out_dir, "dc_tier3_low_reputability.txt"))
+    unannounced = load_list_file(os.path.join(out_dir, "unannounced_ranges_ipv4.txt"))
     vpns = load_list_file(os.path.join(out_dir, "ultimate_vpn_ipv4.txt"))
     tor = load_list_file(os.path.join(out_dir, "tor_exit_nodes_ipv4.txt"))
     good_bots = load_list_file(os.path.join(out_dir, "good_bots_ipv4.txt"))
@@ -54,11 +55,11 @@ def main() -> None:
     scanners = load_list_file(os.path.join(out_dir, "internet_scanners_ipv4.txt"))
     private_relay = load_list_file(os.path.join(out_dir, "icloud_private_relay_ipv4.txt"))
 
-    # 1. Final Tier 2 hygiene pass: ensure 0% overlap with Tier 1, Tier 3, VPNs, Bots, Private Relay
+    # 1. Final Tier 2 hygiene pass: ensure 0% overlap with Tier 1, Tier 3, Unannounced, VPNs, Bots, Private Relay
     if tier2:
         clean_tier2 = subtract_intervals(
             tier2,
-            BOGONS + NEVER_BLOCK_STATIC + never_block + tier1 + tier3 + vpns + good_bots + ai_bots + private_relay,
+            BOGONS + NEVER_BLOCK_STATIC + never_block + tier1 + tier3 + unannounced + vpns + good_bots + ai_bots + private_relay,
         )
         if not clean_tier2:
             raise RuntimeError("Tier 2 hygiene pass produced an empty list")
@@ -66,7 +67,7 @@ def main() -> None:
         print(
             f"[HYGIENE] dc_tier2_medium_questionable.txt: "
             f"{len(tier2):,} -> {len(clean_tier2):,} CIDRs "
-            f"(0 overlap with Tier1/Tier3/VPN/Bots/PrivateRelay)"
+            f"(0 overlap with Tier1/Tier3/Unannounced/VPN/Bots/PrivateRelay)"
         )
 
     # 2. Pre-built Auto-Updating Firewall Bundles (IPv4)
@@ -75,23 +76,23 @@ def main() -> None:
     bundles = [
         (
             "block_high_confidence_ipv4.txt",
-            "High-Confidence Block (Tier 3 + Malware + Tor)",
-            subtract_intervals(collapse_nets(tier3 + malware + tor + force_block), block_guard),
+            "High-Confidence Block (Tier 3 + Unannounced + Malware + Tor)",
+            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + force_block), block_guard),
         ),
         (
             "block_strict_perimeter_ipv4.txt",
-            "Strict Perimeter (Tier 3 + Malware + Tor + Bad Bots)",
-            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + force_block), block_guard),
+            "Strict Perimeter (Tier 3 + Unannounced + Malware + Tor + Bad Bots)",
+            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + bad_bots + force_block), block_guard),
         ),
         (
             "block_perimeter_plus_vpn_ipv4.txt",
             "Strict Perimeter + VPNs",
-            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + vpns + force_block), block_guard),
+            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + bad_bots + vpns + force_block), block_guard),
         ),
         (
             "block_perimeter_plus_scanners_ipv4.txt",
             "Strict Perimeter + Internet Scanners",
-            subtract_intervals(collapse_nets(tier3 + malware + tor + bad_bots + scanners + force_block), block_guard),
+            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + bad_bots + scanners + force_block), block_guard),
         ),
         (
             "challenge_tag_all_ipv4.txt",
@@ -121,6 +122,7 @@ def main() -> None:
     siem_specs = [
         ("malware_threats_ipv4.txt", "malware_c2", "critical", "block", "malware_threats_ipv4"),
         ("dc_tier3_low_reputability.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability"),
+        ("unannounced_ranges_ipv4.txt", "unannounced_space", "critical", "block", "unannounced_ranges_ipv4"),
         ("tor_exit_nodes_ipv4.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv4"),
         ("bad_bots_ipv4.txt", "bad_bot", "high", "block_or_challenge", "bad_bots_ipv4"),
         ("ultimate_vpn_ipv4.txt", "vpn", "medium", "step_up_or_block", "ultimate_vpn_ipv4"),

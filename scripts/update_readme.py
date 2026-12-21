@@ -18,8 +18,8 @@ import sys
 PAGES_BASE = "https://error7.github.io/ip-lists/lists"
 
 QUICK_BUNDLES_V4 = [
-    ("block_high_confidence_ipv4", "**High-Confidence Block (IPv4)**", "Tier 3 + Malware + Tor — block on sight (`≤50k` EDL)"),
-    ("block_strict_perimeter_ipv4", "**Strict Perimeter (IPv4)**", "Tier 3 + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL)"),
+    ("block_high_confidence_ipv4", "**High-Confidence Block (IPv4)**", "Tier 3 + Unannounced + Malware + Tor — block on sight (`≤50k` EDL)"),
+    ("block_strict_perimeter_ipv4", "**Strict Perimeter (IPv4)**", "Tier 3 + Unannounced + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL)"),
     ("block_perimeter_plus_vpn_ipv4", "**Perimeter + VPNs (IPv4)**", "Strict Perimeter + VPNs (`≤100k`)"),
     ("block_perimeter_plus_scanners_ipv4", "**Perimeter + Scanners (IPv4)**", "Strict Perimeter + Shodan/Censys/Scanners (`≤100k`)"),
     ("challenge_tag_all_ipv4", "**Challenge / Tag Tier (IPv4)**", "Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (WAF/SIEM)"),
@@ -27,7 +27,7 @@ QUICK_BUNDLES_V4 = [
 ]
 
 QUICK_BUNDLES_V6 = [
-    ("block_high_confidence_ipv6", "**High-Confidence Block (IPv6)**", "Tier 3 + Malware + Tor (IPv6)"),
+    ("block_high_confidence_ipv6", "**High-Confidence Block (IPv6)**", "Tier 3 + Unannounced + Malware + Tor (IPv6)"),
     ("block_strict_perimeter_ipv6", "**Strict Perimeter (IPv6)**", "High-Confidence + Bad Bots (IPv6)"),
     ("block_perimeter_plus_vpn_ipv6", "**Perimeter + VPNs (IPv6)**", "High-Confidence + VPNs (IPv6)"),
     ("block_perimeter_plus_scanners_ipv6", "**Perimeter + Scanners (IPv6)**", "High-Confidence + Internet Scanners (IPv6)"),
