@@ -190,6 +190,7 @@ def build_malware_threats(
         ("Binary Defense", "https://www.binarydefense.com/banlist.txt"),
         ("IPsum_Level3+", "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"),
         ("abuse.ch_Feodo", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"),
+        ("BruteForceBlocker", "https://danger.rulez.sk/projects/bruteforceblocker/blist.php"),
     ]
     print("\n=== MALWARE / THREAT SOURCES ===")
     for name, url in sources:

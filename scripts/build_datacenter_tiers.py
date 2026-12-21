@@ -36,6 +36,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     AKAMAI_CORE,
+    AZURE_SERVICE_TAGS_PAGE,
     BOGONS,
     CORE_DNS_AND_APPLE,
     TOTAL_IPV4,
@@ -43,6 +44,7 @@ from lib.iputils import (
     annotate_source_overlap,
     atomic_write_list,
     curl_get,
+    fetch_azure_service_tags,
     filter_max_prefix,
     load_overrides,
     overlap_count,
@@ -111,6 +113,16 @@ def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
     except Exception as e:
         statuses.append(SourceStatus(name="AWS_official", url=url, ok=False, error=str(e)))
         print(f"[WARN] AWS_official failed: {e}", file=sys.stderr)
+
+    # 2b. Official Microsoft Azure ServiceTags
+    try:
+        az_url, s_nets, _az_v6 = fetch_azure_service_tags(timeout=60)
+        if not s_nets:
+            raise RuntimeError("0 IPv4 prefixes returned")
+        record("Azure_official", az_url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Azure_official", url=AZURE_SERVICE_TAGS_PAGE, ok=False, error=str(e)))
+        print(f"[WARN] Azure_official failed: {e}", file=sys.stderr)
 
     # 3. Official Google (services + GCP)
     for name, url in (

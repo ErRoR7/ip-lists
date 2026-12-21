@@ -1469,7 +1469,7 @@ const PRESET_BUNDLES = {
 const LIST_SOURCE_MAP = {
   // IPv4 base lists
   dc_tier1_high_credibility: [
-    "jhassine_datacenters", "AWS_official", "Google_services", "Google_GCP",
+    "jhassine_datacenters", "AWS_official", "Azure_official", "Google_services", "Google_GCP",
     "Oracle_OCI", "Cloudflare_CDN", "Fastly_CDN", "GitHub_official",
   ],
   dc_tier2_medium_questionable: [
@@ -1491,7 +1491,7 @@ const LIST_SOURCE_MAP = {
   ],
   malware_threats_ipv4: [
     "abuse.ch_SSLBL", "ET_Compromised", "CINS_Army", "Blocklist.de",
-    "GreenSnow", "Binary Defense", "IPsum_Level3+", "abuse.ch_Feodo",
+    "GreenSnow", "Binary Defense", "IPsum_Level3+", "abuse.ch_Feodo", "BruteForceBlocker",
   ],
   bad_bots_ipv4: [
     "FireHOL_webserver", "FireHOL_abusers_1d", "StopForumSpam_7d",
@@ -1520,7 +1520,7 @@ const LIST_SOURCE_MAP = {
   ],
   // IPv6 base lists
   dc_tier1_high_credibility_ipv6: [
-    "AWS_official_v6", "Google_services_v6", "Google_GCP_v6", "Oracle_OCI_v6", "Akamai_v6",
+    "AWS_official_v6", "Azure_official_v6", "Google_services_v6", "Google_GCP_v6", "Oracle_OCI_v6", "Akamai_v6",
     "Cloudflare_CDN_v6", "Fastly_CDN_v6", "GitHub_official_v6",
   ],
   dc_tier2_medium_questionable_ipv6: ["X4BNet_datacenter_v6"],
@@ -1532,7 +1532,7 @@ const LIST_SOURCE_MAP = {
     "Live_ProtonVPN_v6", "Live_HideMe_v6", "Live_AzireVPN_v6",
     "Live_FrootVPN_v6", "Live_Xeovo_v6",
   ],
-  tor_exit_nodes_ipv6: ["SecOps_tor_exit_nodes_v6"],
+  tor_exit_nodes_ipv6: ["TorProject_Onionoo_v6", "SecOps_tor_exit_nodes_v6"],
   malware_threats_ipv6: ["Blocklist.de_v6"],
   bad_bots_ipv6: ["StopForumSpam_7d_v6"],
   internet_scanners_ipv6: ["OpenFilters_scanners_v6"],
@@ -1582,6 +1582,26 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt",
     scheduleTag: "DAILY",
     note: "Refreshed daily (≥20h cadence; verified anonymizing proxies)",
+  },
+  Azure_official: {
+    url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
+    scheduleTag: "SCHEDULED",
+    note: "Official Microsoft Azure ServiceTags IPv4 JSON (live health populates on next scheduled refresh)",
+  },
+  Azure_official_v6: {
+    url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
+    scheduleTag: "SCHEDULED",
+    note: "Official Microsoft Azure ServiceTags IPv6 JSON (live health populates on next scheduled refresh)",
+  },
+  BruteForceBlocker: {
+    url: "https://danger.rulez.sk/projects/bruteforceblocker/blist.php",
+    scheduleTag: "SCHEDULED",
+    note: "Active SSH/brute-force attacker IPs (live health populates on next scheduled refresh)",
+  },
+  TorProject_Onionoo_v6: {
+    url: "https://onionoo.torproject.org/summary?running=true&flag=Exit",
+    scheduleTag: "SCHEDULED",
+    note: "Official Tor Project Onionoo API IPv6 exit relays (live health populates on next scheduled refresh)",
   },
   StopForumSpam_7d_v6: {
     url: "https://www.stopforumspam.com/downloads/listed_ip_7_ipv6.zip",

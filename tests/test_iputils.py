@@ -849,5 +849,42 @@ class TestSourceOverlap(unittest.TestCase):
         self.assertEqual((s_solo.unique_entries, s_solo.shared_entries, s_solo.unique_ipv4), (2, 0, 2))
 
 
+class TestNewUpstreamParsers(unittest.TestCase):
+    def test_azure_service_tags_url_and_parse(self) -> None:
+        from lib.iputils import extract_azure_service_tags_url, parse_azure_service_tags
+
+        html = '<a href="https://download.microsoft.com/download/7/1/d/abc/ServiceTags_Public_20261214.json">dl</a>'
+        self.assertEqual(
+            extract_azure_service_tags_url(html),
+            "https://download.microsoft.com/download/7/1/d/abc/ServiceTags_Public_20261214.json",
+        )
+        with self.assertRaises(RuntimeError):
+            extract_azure_service_tags_url("<html>no link</html>")
+
+        data = {
+            "values": [
+                {"properties": {"addressPrefixes": ["20.0.0.0/16", "20.0.0.0/16", "2603:1000::/48", "bad"]}},
+                {"properties": {"addressPrefixes": ["40.0.0.0/24", "2603:1000::/48"]}},
+                {},
+            ]
+        }
+        v4, v6 = parse_azure_service_tags(data)
+        self.assertEqual([str(n) for n in v4], ["20.0.0.0/16", "40.0.0.0/24"])
+        self.assertEqual([str(n) for n in v6], ["2603:1000::/48"])
+
+    def test_onionoo_v6_exit_parser(self) -> None:
+        import build_ipv6_lists
+
+        data = {
+            "relays": [
+                {"r": True, "a": ["204.8.96.141", "[2620:7:6003::141]", "[2620:7:6003::141]"]},
+                {"r": False, "a": ["[2001:db8::99]"]},  # not running -> skipped
+                {"r": True, "a": ["185.220.101.33", "2a0b:f4c2:2::33"]},
+            ]
+        }
+        res = build_ipv6_lists.parse_onionoo_v6_exits(data)
+        self.assertEqual([str(n) for n in res], ["2620:7:6003::141/128", "2a0b:f4c2:2::33/128"])
+
+
 if __name__ == "__main__":
     unittest.main()

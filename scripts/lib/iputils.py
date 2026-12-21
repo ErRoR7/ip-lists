@@ -12,6 +12,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -548,6 +549,61 @@ def save_source_report(report_dir: str, script_name: str, statuses: list[SourceS
     out = os.path.join(report_dir, f"{script_name}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump([s.to_dict() for s in statuses], f, indent=2)
+
+
+AZURE_SERVICE_TAGS_PAGE = "https://www.microsoft.com/en-us/download/details.aspx?id=56519"
+_AZURE_JSON_URL_RE = re.compile(
+    r'https://download\.microsoft\.com/download/[A-Za-z0-9/_\-\.]+ServiceTags_Public_[0-9]+\.json'
+)
+
+
+def extract_azure_service_tags_url(html: str) -> str:
+    """Extract the latest official ServiceTags_Public_YYYYMMDD.json URL from Microsoft's download page."""
+    m = _AZURE_JSON_URL_RE.search(html or "")
+    if not m:
+        raise RuntimeError("Could not locate ServiceTags_Public_*.json link on Microsoft download page")
+    return m.group(0)
+
+
+def parse_azure_service_tags(data: dict) -> tuple[list[ipaddress.IPv4Network], list[ipaddress.IPv6Network]]:
+    """Parse deduplicated IPv4 and IPv6 prefixes from Microsoft Azure ServiceTags JSON."""
+    v4_seen: set[str] = set()
+    v6_seen: set[str] = set()
+    v4_nets: list[ipaddress.IPv4Network] = []
+    v6_nets: list[ipaddress.IPv6Network] = []
+    for entry in data.get("values", []):
+        props = entry.get("properties") if isinstance(entry, dict) else None
+        if not isinstance(props, dict):
+            continue
+        for pref in props.get("addressPrefixes", []):
+            if not isinstance(pref, str):
+                continue
+            p = pref.strip()
+            if not p:
+                continue
+            try:
+                if ":" in p:
+                    if p not in v6_seen:
+                        v6_seen.add(p)
+                        v6_nets.append(ipaddress.IPv6Network(p, strict=False))
+                else:
+                    if p not in v4_seen:
+                        v4_seen.add(p)
+                        v4_nets.append(ipaddress.IPv4Network(p, strict=False))
+            except ValueError:
+                pass
+    return v4_nets, v6_nets
+
+
+def fetch_azure_service_tags(
+    timeout: int = 60,
+) -> tuple[str, list[ipaddress.IPv4Network], list[ipaddress.IPv6Network]]:
+    """Resolve and download the latest official Microsoft Azure ServiceTags JSON."""
+    page_html = curl_get(AZURE_SERVICE_TAGS_PAGE, timeout=30)
+    json_url = extract_azure_service_tags_url(page_html)
+    data = json.loads(curl_get(json_url, timeout=timeout))
+    v4_nets, v6_nets = parse_azure_service_tags(data)
+    return json_url, v4_nets, v6_nets
 
 
 # ---------------------------------------------------------------------------

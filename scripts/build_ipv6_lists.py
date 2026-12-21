@@ -5,12 +5,12 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   1. block_high_confidence_ipv6.txt  (Preset: Tier 3 + Malware + Tor + force_block)
   2. malware_threats_ipv6.txt        (Blocklist.de IPv6 + force_block)
   3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
-  4. tor_exit_nodes_ipv6.txt         (SecOps IPv6 Tor exits)
+  4. tor_exit_nodes_ipv6.txt         (Official Tor Onionoo + SecOps IPv6 Tor exits)
   5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
   7b. dc_tier2_medium_questionable_top100k_ipv6.txt (100k-EDL-safe broadest subset of Tier 2 v6)
-  8. dc_tier1_high_credibility_ipv6.txt (AWS, Google/GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS)
+  8. dc_tier1_high_credibility_ipv6.txt (AWS, Azure, Google/GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS)
   9. good_bots_ipv6.txt              (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
  10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral, Common Crawl CCBot — currently CCBot publishes v6)
  11. icloud_private_relay_ipv6.txt   (Official Apple IPv6 egress CSV)
@@ -38,6 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
+    AZURE_SERVICE_TAGS_PAGE,
     BOGONS_V6,
     CORE_DNS_V6,
     SourceStatus,
@@ -46,6 +47,7 @@ from lib.iputils import (
     collapse_nets_v6,
     curl_get,
     curl_get_bytes,
+    fetch_azure_service_tags,
     filter_max_prefix_v6,
     load_overrides_v6,
     parse_v6,
@@ -109,6 +111,19 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+
+    # Official Microsoft Azure ServiceTags IPv6
+    try:
+        az_url, _az_v4, s_nets = fetch_azure_service_tags(timeout=60)
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Azure_official_v6")
+        if not s_nets:
+            raise RuntimeError("0 IPv6 prefixes returned")
+        nets.extend(s_nets)
+        per_source["Azure_official_v6"] = s_nets
+        statuses.append(SourceStatus(name="Azure_official_v6", url=az_url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Azure_official_v6", url=AZURE_SERVICE_TAGS_PAGE, ok=False, error=str(e)))
+        print(f"[WARN] Azure_official_v6 failed: {e}", file=sys.stderr)
 
     # Oracle Cloud OCI IPv6 (AS31898) & Akamai IPv6 (AS20940) via RIPEstat
     # (Oracle's public_ip_ranges.json currently publishes IPv4-only CIDRs.)
@@ -313,19 +328,60 @@ def build_private_relay_v6(
         return []
 
 
+def parse_onionoo_v6_exits(data: dict) -> list[ipaddress.IPv6Network]:
+    """Extract unique IPv6 exit addresses from Tor Onionoo summary JSON."""
+    seen: set[str] = set()
+    nets: list[ipaddress.IPv6Network] = []
+    for relay in data.get("relays", []):
+        if not isinstance(relay, dict) or not relay.get("r", True):
+            continue
+        for raw_addr in relay.get("a", []):
+            if not isinstance(raw_addr, str) or ":" not in raw_addr:
+                continue
+            addr = raw_addr.strip().strip("[]").split("%")[0]
+            if not addr or addr in seen:
+                continue
+            try:
+                net = ipaddress.IPv6Network(f"{addr}/128", strict=False)
+                seen.add(addr)
+                nets.append(net)
+            except ValueError:
+                pass
+    return nets
+
+
 def build_tor_v6(
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
-    url = "https://raw.githubusercontent.com/SecOps-Institute/Tor-IP-Addresses/master/tor-exit-nodes.lst"
+    nets: list[ipaddress.IPv6Network] = []
+    per_source: dict[str, list[ipaddress.IPv6Network]] = {}
+
+    # 1. Official Tor Project Onionoo Exit summary (running relays with Exit flag)
+    onionoo_url = "https://onionoo.torproject.org/summary?running=true&flag=Exit"
     try:
-        nets = parse_v6(curl_get(url, timeout=25))
-        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=url, ok=True, raw_entries=len(nets)))
-        annotate_source_overlap(statuses, {"SecOps_tor_exit_nodes_v6": nets}, is_v6=True)
-        return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + never_block_v6)
+        o_data = json.loads(curl_get(onionoo_url, timeout=35))
+        s_nets = parse_onionoo_v6_exits(o_data)
+        nets.extend(s_nets)
+        per_source["TorProject_Onionoo_v6"] = s_nets
+        statuses.append(SourceStatus(name="TorProject_Onionoo_v6", url=onionoo_url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
-        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=url, ok=False, error=str(e)))
-        return []
+        statuses.append(SourceStatus(name="TorProject_Onionoo_v6", url=onionoo_url, ok=False, error=str(e)))
+        print(f"[WARN] TorProject_Onionoo_v6 failed: {e}", file=sys.stderr)
+
+    # 2. SecOps Institute Tor exit node mirror (IPv6)
+    secops_url = "https://raw.githubusercontent.com/SecOps-Institute/Tor-IP-Addresses/master/tor-exit-nodes.lst"
+    try:
+        s_nets = parse_v6(curl_get(secops_url, timeout=25))
+        nets.extend(s_nets)
+        per_source["SecOps_tor_exit_nodes_v6"] = s_nets
+        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=secops_url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=secops_url, ok=False, error=str(e)))
+        print(f"[WARN] SecOps_tor_exit_nodes_v6 failed: {e}", file=sys.stderr)
+
+    annotate_source_overlap(statuses, per_source, is_v6=True)
+    return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + never_block_v6)
 
 
 def build_malware_v6(
