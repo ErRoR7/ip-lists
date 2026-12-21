@@ -8570,6 +8570,8 @@ function runCidrOverlap() {
 }
 
 let LAST_COLLAPSED_CIDRS = [];
+let LAST_COLLAPSED_INDEX = null;
+let LAST_COLLAPSE_CHECK_QUERY = "";
 let CIDR_COLLAPSE_FILE_TEXT = "";
 let CIDR_COLLAPSE_FILE_NAME = "";
 let CIDR_COLLAPSE_SEQ = 0;
@@ -8624,17 +8626,25 @@ function executeCidrCollapse(raw, forceMask, sourceLabel, out, btn) {
 
   if (res.overRawCap) {
     LAST_COLLAPSED_CIDRS = [];
+    LAST_COLLAPSED_INDEX = null;
     out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Input exceeds ${CIDR_COLLAPSE_TOKEN_CAP.toLocaleString()} tokens. Split the batch and try again.</div>`;
     return;
   }
   LAST_COLLAPSED_CIDRS = res.ipTokens;
   if (!res.ipTokens.length) {
+    LAST_COLLAPSED_INDEX = null;
     const extra = res.invalid.length
       ? ` Unrecognized: <code>${escHtml(res.invalid.slice(0, 8).join(", "))}</code>.`
       : "";
     out.innerHTML = `<div class="muted-sm" style="color:var(--warn);">No valid IPv4/IPv6 addresses or CIDRs found.${extra}</div>`;
     return;
   }
+  LAST_COLLAPSED_INDEX = {
+    v4Cidrs: res.v4Cidrs,
+    v6Cidrs: res.v6Cidrs,
+    v4Ranges: null,
+    v6Ranges: null,
+  };
 
   const savedPct = res.preCollapseCount > 0 ? ((1 - res.ipTokens.length / res.preCollapseCount) * 100).toFixed(1) : "0.0";
   const parts = [];
@@ -8682,7 +8692,132 @@ function executeCidrCollapse(raw, forceMask, sourceLabel, out, btn) {
       <button type="button" class="btn btn-xs" onclick="downloadCidrCollapse()">Download .txt</button>
       <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()" ${overBulkCap ? "disabled" : ""} title="${escHtml(bulkBtnTitle)}">Check in Bulk Lookup ↗</button>
     </div>
+    <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
+      <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check if an IP or CIDR is in this collapsed list</label>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="text" id="cidr-collapse-check-input" class="search-box mono" style="flex:1;min-width:0;" value="${escHtml(LAST_COLLAPSE_CHECK_QUERY)}" placeholder="e.g. 198.51.100.42 or 2001:db8::/64 (defanged ok)" aria-label="IP address or CIDR to check against collapsed list" onkeydown="if(event.key==='Enter'){event.preventDefault();runCidrCollapseCheck();}" oninput="LAST_COLLAPSE_CHECK_QUERY=this.value;" />
+        <button type="button" class="btn btn-xs" onclick="runCidrCollapseCheck()">Check</button>
+      </div>
+      <div id="cidr-collapse-check-out" style="margin-top:6px;"></div>
+    </div>
     ${skippedNotes.length ? `<div class="muted-xs" style="margin-top:6px;color:var(--warn);">${skippedNotes.join("<br>")}</div>` : ""}`;
+  if (LAST_COLLAPSE_CHECK_QUERY.trim()) runCidrCollapseCheck();
+}
+
+function getCollapsedRanges(isV6) {
+  if (!LAST_COLLAPSED_INDEX) return [];
+  const key = isV6 ? "v6Ranges" : "v4Ranges";
+  if (LAST_COLLAPSED_INDEX[key]) return LAST_COLLAPSED_INDEX[key];
+  const src = isV6 ? LAST_COLLAPSED_INDEX.v6Cidrs : LAST_COLLAPSED_INDEX.v4Cidrs;
+  const built = src.map(c => {
+    const [s, e] = parseCIDR(c, isV6);
+    return [s, e, c];
+  });
+  LAST_COLLAPSED_INDEX[key] = built;
+  return built;
+}
+
+function runCidrCollapseCheck() {
+  const inputEl = document.getElementById("cidr-collapse-check-input");
+  const out = document.getElementById("cidr-collapse-check-out");
+  if (!inputEl || !out) return;
+  const raw = (inputEl.value || "").trim();
+  LAST_COLLAPSE_CHECK_QUERY = raw;
+  if (!raw) {
+    out.innerHTML = "";
+    return;
+  }
+  if (!LAST_COLLAPSED_INDEX) {
+    out.innerHTML = `<div class="muted-xs">Collapse a list first to check membership.</div>`;
+    return;
+  }
+  const { value: refangedVal, refanged } = refangToken(raw);
+  const q = validateAndParseQuery(refangedVal);
+  if (!q) {
+    out.innerHTML = `<div class="muted-xs" style="color:var(--warn);">Enter a valid IPv4 or IPv6 address or CIDR (e.g. <code>198.51.100.42</code> or <code>2001:db8::/64</code>).</div>`;
+    return;
+  }
+  const ranges = getCollapsedRanges(q.isV6);
+  const refangNote = refanged ? ` <span class="muted-xs">(refanged → <code>${escHtml(q.query)}</code>)</span>` : "";
+  if (!ranges.length) {
+    const fam = q.isV6 ? "IPv6" : "IPv4";
+    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+      <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
+      <div class="muted" style="margin-top:4px;">The collapsed list has no ${fam} entries, so <code class="mono">${escHtml(q.query)}</code> is not included.</div>
+    </div>`;
+    return;
+  }
+
+  // Binary search for first range with end >= q.start
+  let lo = 0, hi = ranges.length - 1, first = ranges.length;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (ranges[mid][1] >= q.start) {
+      first = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  const SHOW_HIT_CAP = 10;
+  const shownHits = [];
+  let matchCount = 0;
+  let covered = 0n;
+  for (let i = first; i < ranges.length && ranges[i][0] <= q.end; i++) {
+    const [s, e, cidr] = ranges[i];
+    const os = s > q.start ? s : q.start;
+    const oe = e < q.end ? e : q.end;
+    if (oe >= os) covered += (oe - os + 1n);
+    matchCount++;
+    if (shownHits.length < SHOW_HIT_CAP) shownHits.push([s, e, cidr]);
+  }
+
+  if (matchCount === 0) {
+    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+      <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
+      <div class="muted" style="margin-top:4px;"><code class="mono">${escHtml(q.query)}</code> is not covered by any entry in this collapsed list.</div>
+    </div>`;
+    return;
+  }
+
+  const total = q.end - q.start + 1n;
+  const isFull = covered === total;
+  const fmtIp = n => q.isV6 ? fmtIPv6(n) : fmtIPv4(n);
+  const fmtCount = n => q.isV6
+    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
+    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
+
+  const chips = shownHits.map(([, , c]) => `<button type="button" class="src-chip" style="cursor:pointer;" data-copy="${escHtml(c)}" title="Click to copy ${escHtml(c)}">${escHtml(c)}</button>`).join("");
+  const moreNote = matchCount > SHOW_HIT_CAP ? `<span class="muted-xs" style="align-self:center;">+${(matchCount - SHOW_HIT_CAP).toLocaleString()} more</span>` : "";
+
+  if (isFull && q.start === q.end) {
+    const [hs, he, hc] = shownHits[0];
+    const detail = hs === he
+      ? `exact host entry`
+      : `range <code class="mono">${escHtml(fmtIp(hs))} – ${escHtml(fmtIp(he))}</code> (${fmtCount(he - hs + 1n)})`;
+    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
+      <span class="tag tag-good">IN LIST</span>${refangNote}
+      <div style="margin-top:5px;"><code class="mono">${escHtml(q.query)}</code> is covered by ${chips} <span class="muted-xs">(${detail})</span></div>
+    </div>`;
+    return;
+  }
+
+  if (isFull) {
+    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
+      <span class="tag tag-good">IN LIST (100%)</span>${refangNote}
+      <div style="margin-top:5px;">All <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> are covered by <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
+      <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
+    </div>`;
+    return;
+  }
+
+  const tenths = (covered * 1000n) / total;
+  const pctStr = tenths === 0n && covered > 0n ? "<0.1" : `${(Number(tenths) / 10).toFixed(1)}`;
+  out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--warn-border);background:var(--warn-soft);font-size:12px;">
+    <span class="tag tag-warn">PARTIAL MATCH (${pctStr}%)</span>${refangNote}
+    <div style="margin-top:5px;"><b>${fmtCount(covered)}</b> of <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> overlap <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
+    <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
+  </div>`;
 }
 
 function runCidrCollapse() {
@@ -8694,6 +8829,7 @@ function runCidrCollapse() {
   const sourceLabel = CIDR_COLLAPSE_FILE_TEXT ? CIDR_COLLAPSE_FILE_NAME : "";
   if (!raw.trim()) {
     LAST_COLLAPSED_CIDRS = [];
+    LAST_COLLAPSED_INDEX = null;
     out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste at least one IPv4 or IPv6 address or CIDR to collapse.</div>`;
     return;
   }
@@ -8735,6 +8871,8 @@ function loadCidrCollapseSample() {
 function clearCidrCollapse() {
   CIDR_COLLAPSE_SEQ++;
   LAST_COLLAPSED_CIDRS = [];
+  LAST_COLLAPSED_INDEX = null;
+  LAST_COLLAPSE_CHECK_QUERY = "";
   onCidrCollapseInput();
   const btn = document.getElementById("cidr-collapse-btn");
   if (btn) btn.disabled = false;
