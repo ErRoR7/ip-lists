@@ -1382,6 +1382,8 @@ const PAGES_BASE = "https://error7.github.io/ip-lists/lists";
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 function scrollBehavior() { return REDUCED_MOTION.matches ? "auto" : "smooth"; }
 const RAW_BASE = "https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists";
+const ENRICHED_RAW_BASE = "https://raw.githubusercontent.com/ErRoR7/ip-lists/enrichment-data/enriched";
+let ENRICHED_INDEX_CACHE = null;
 
 // posture: "bad" (Red = Block), "warn" (Amber = Challenge/Tag), "good" (Green = Allow / Do Not Block)
 const META_INFO = {
@@ -2161,6 +2163,7 @@ document.addEventListener("click", e => {
   else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
   else if (a === "sources-sort") sortSourcesTable(el.getAttribute("data-col"));
   else if (a === "copy-pinned-sha") pinAndCopyCommitShaUrl(el.getAttribute("data-file"), el, document.getElementById("modal-pin-status"));
+  else if (a === "download-enriched") downloadEnrichedCsv(el.getAttribute("data-key"), el, document.getElementById("modal-pin-status"));
   else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
   else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
   else if (a === "profile-delete") deleteSavedProfile(Number(el.getAttribute("data-idx")));
@@ -2524,6 +2527,51 @@ function renderEnrichment(meta) {
   return html;
 }
 
+async function loadEnrichedIndex() {
+  if (ENRICHED_INDEX_CACHE) return ENRICHED_INDEX_CACHE;
+  const resp = await fetch(`${ENRICHED_RAW_BASE}/index.json`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const doc = await resp.json();
+  if (!doc || typeof doc !== "object" || !doc.lists) throw new Error("Invalid enrichment index");
+  ENRICHED_INDEX_CACHE = doc;
+  return doc;
+}
+
+async function downloadEnrichedCsv(listKey, btn, statusEl) {
+  const safeKey = String(listKey || "").trim();
+  const hasMeta = Boolean((MANIFEST?.lists || {})[safeKey] || (MANIFEST?.ipv6_lists || {})[safeKey]);
+  if (!hasMeta || !/^[a-z0-9_]+$/.test(safeKey)) return;
+
+  const origLabel = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Fetching DB-IP CSV…"; }
+  if (statusEl) { statusEl.style.display = "block"; statusEl.textContent = "Loading DB-IP Lite enrichment index…"; }
+
+  try {
+    const idx = await loadEnrichedIndex();
+    const entry = idx.lists?.[safeKey];
+    if (!entry || !/^[a-z0-9_]+\.csv$/.test(String(entry.file || ""))) {
+      throw new Error("This list is not in the latest weekly enrichment snapshot yet.");
+    }
+    const sizeTxt = typeof entry.bytes === "number" ? ` (${fmtSize(entry.bytes)})` : "";
+    if (statusEl) statusEl.textContent = `Downloading ${(entry.rows || 0).toLocaleString()} enriched CIDRs${sizeTxt}…`;
+    const resp = await fetch(`${ENRICHED_RAW_BASE}/${entry.file}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const csvText = await resp.text();
+    downloadBlob([csvText], `ip-lists_${safeKey}_enriched.csv`, "text/csv;charset=utf-8");
+    const snapDate = idx.generated_utc || idx.downloaded_utc || "";
+    const metaNote = [idx.vintage ? `DB-IP Lite ${idx.vintage}` : "DB-IP Lite", snapDate ? `snapshot ${snapDate}` : ""].filter(Boolean).join(" · ");
+    if (statusEl) {
+      statusEl.textContent = `Downloaded ${(entry.rows || 0).toLocaleString()} enriched rows (${metaNote}) — columns: cidr, family, asn, org, country, vpn_provider.`;
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.innerHTML = `Could not download enriched CSV: ${escHtml(err.message)}. You can grab the full weekly bundle from <a href="https://github.com/ErRoR7/ip-lists/releases?q=enrichment-" target="_blank" rel="noopener noreferrer">GitHub Releases ↗</a>.`;
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origLabel; }
+  }
+}
+
 function showListSources(listKey) {
   MODAL_CIDR_STATE = null;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn", action: "" };
@@ -2558,6 +2606,7 @@ function showListSources(listKey) {
       <button type="button" class="btn btn-xs btn-primary" data-copy="${escHtml(pagesUrl)}">Copy Pages URL</button>
       <button type="button" class="btn btn-xs" data-copy="${escHtml(rawUrl)}">Copy Raw URL</button>
       <button type="button" class="btn btn-xs" data-action="copy-pinned-sha" data-file="${escHtml(meta.file)}" title="Resolve latest main commit SHA from GitHub and copy immutable raw URL">Copy Pinned SHA URL</button>
+      <button type="button" class="btn btn-xs" data-action="download-enriched" data-key="${escHtml(listKey)}" title="Download this list's CIDRs enriched with DB-IP Lite ASN, Org, registered Country, and VPN provider (weekly snapshot)">Download Enriched CSV</button>
       <button type="button" class="btn btn-xs" data-action="diff-list" data-key="${escHtml(listKey)}" title="Open this list pre-loaded in the Diff Tool">Diff This List…</button>
       <a class="btn btn-xs" href="${escHtml(safeUrl(pagesUrl) || "#")}" target="_blank" rel="noopener noreferrer">Open Raw ↗</a>
       ${shaBtn}

@@ -234,6 +234,63 @@ def _build_asn_breakdown(
     }
 
 
+def _write_per_list_enriched(
+    per_list_dir: str,
+    sidecar_rows: list[tuple],
+    dataset: dict,
+) -> dict:
+    """
+    Write one enriched CSV per list (<per_list_dir>/<list_key>.csv) plus
+    <per_list_dir>/index.json so the dashboard can offer direct browser
+    downloads (cidr,family,asn,org,country,vpn_provider) from a dedicated
+    single-commit orphan branch without bloating main git history.
+    """
+    from datetime import datetime, timezone
+
+    os.makedirs(per_list_dir, exist_ok=True)
+    writers: dict[str, tuple[object, object, list[int]]] = {}
+    try:
+        for _ver, _ni, _pl, cidr, asn, org, cc, names_set, provs in sidecar_rows:
+            fam = f"ipv{_ver}"
+            for lst in names_set:
+                entry = writers.get(lst)
+                if entry is None:
+                    fpath = os.path.join(per_list_dir, f"{lst}.csv")
+                    fh = open(fpath, "w", encoding="utf-8", newline="")
+                    w = csv.writer(fh, lineterminator="\n")
+                    w.writerow(["cidr", "family", "asn", "org", "country", "vpn_provider"])
+                    entry = (fh, w, [0])
+                    writers[lst] = entry
+                entry[1].writerow([cidr, fam, asn, org, cc, provs])
+                entry[2][0] += 1
+    finally:
+        for fh, _w, _cnt in writers.values():
+            fh.close()
+
+    lists_meta: dict[str, dict] = {}
+    for lst in sorted(writers):
+        fname = f"{lst}.csv"
+        fpath = os.path.join(per_list_dir, fname)
+        lists_meta[lst] = {
+            "file": fname,
+            "rows": writers[lst][2][0],
+            "bytes": os.path.getsize(fpath),
+        }
+
+    index_doc = {
+        "schema_version": 1,
+        "source": dataset.get("source", "DB-IP Lite via sapics/ip-location-db"),
+        "vintage": dataset.get("vintage", "unknown"),
+        "downloaded_utc": dataset.get("downloaded_utc", ""),
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "columns": ["cidr", "family", "asn", "org", "country", "vpn_provider"],
+        "lists": lists_meta,
+    }
+    with open(os.path.join(per_list_dir, "index.json"), "w", encoding="utf-8") as idx_f:
+        json.dump(index_doc, idx_f, indent=2)
+    return index_doc
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build ASN/org/country enrichment aggregates + optional sidecar.")
     parser.add_argument("--lists-dir", required=True, help="Directory of list .txt files (with ipv6/ subdir)")
@@ -247,6 +304,7 @@ def main() -> None:
     parser.add_argument("--offline", action="store_true", help="Never download the dataset (use cache only)")
     parser.add_argument("--sidecar-out", default="", help="Also write the union sidecar CSV to this path")
     parser.add_argument("--sidecar-gz-out", default="", help="Also write the gzipped union sidecar to this path")
+    parser.add_argument("--per-list-dir", default="", help="Also write per-list enriched CSVs and index.json here")
     args = parser.parse_args()
 
     t0 = time.perf_counter()
@@ -324,17 +382,17 @@ def main() -> None:
         section = "ipv6_lists" if version == 6 else "lists"
         report[section][name] = {"sha256": sha256_file(path), "enrichment": agg}
 
-    # Build VPN provider lookup tables once when needed for sidecar or ASN breakdown.
+    # Build VPN provider lookup tables once when needed for sidecar, per-list CSVs, or ASN breakdown.
     prov_tables = None
-    if args.sidecar_out or args.sidecar_gz_out or args.report_dir:
+    if args.sidecar_out or args.sidecar_gz_out or args.per_list_dir or args.report_dir:
         prov_tables = {
             "ultimate_vpn_ipv4": _provider_lookup_tables(provenance["ultimate_vpn_ipv4"]),
             "ultimate_vpn_ipv6": _provider_lookup_tables(provenance["ultimate_vpn_ipv6"]),
         }
 
-    # ---- Optional union sidecar --------------------------------------------
+    # ---- Optional union sidecar & per-list enriched CSVs -------------------
     sidecar_stats = None
-    if args.sidecar_out or args.sidecar_gz_out:
+    if args.sidecar_out or args.sidecar_gz_out or args.per_list_dir:
         assert prov_tables is not None
         rows: list[tuple] = []
         for version in (4, 6):
@@ -356,46 +414,55 @@ def main() -> None:
                         asn if asn is not None else "",
                         org,
                         cc or "",
-                        ",".join(sorted(names)),
+                        names,
                         ";".join(sorted(providers)),
                     )
                 )
         rows.sort(key=lambda r: (r[0], r[1], r[2]))
 
-        class _CountingWriter:
-            """Counts uncompressed bytes while passing writes through."""
+        if args.sidecar_out or args.sidecar_gz_out:
+            class _CountingWriter:
+                """Counts uncompressed bytes while passing writes through."""
 
-            def __init__(self, fh):
-                self.fh = fh
-                self.n = 0
+                def __init__(self, fh):
+                    self.fh = fh
+                    self.n = 0
 
-            def write(self, s):
-                self.n += len(s.encode("utf-8"))
-                return self.fh.write(s)
+                def write(self, s):
+                    self.n += len(s.encode("utf-8"))
+                    return self.fh.write(s)
 
-        def _write(fh) -> int:
-            counter = _CountingWriter(fh)
-            w = csv.writer(counter, lineterminator="\n")
-            w.writerow(["cidr", "family", "asn", "org", "country", "lists", "vpn_provider"])
-            for version, _ni, _pl, cidr, asn, org, cc, names, provs in rows:
-                w.writerow([cidr, f"ipv{version}", asn, org, cc, names, provs])
-            return counter.n
+            def _write(fh) -> int:
+                counter = _CountingWriter(fh)
+                w = csv.writer(counter, lineterminator="\n")
+                w.writerow(["cidr", "family", "asn", "org", "country", "lists", "vpn_provider"])
+                for version, _ni, _pl, cidr, asn, org, cc, names_set, provs in rows:
+                    w.writerow([cidr, f"ipv{version}", asn, org, cc, ",".join(sorted(names_set)), provs])
+                return counter.n
 
-        raw_bytes = 0
-        gz_bytes = 0
-        if args.sidecar_out:
-            with open(args.sidecar_out, "w", encoding="utf-8", newline="") as f:
-                raw_bytes = _write(f)
-        if args.sidecar_gz_out:
-            with gzip.open(args.sidecar_gz_out, "wt", encoding="utf-8", newline="") as f:
-                written = _write(f)
-                raw_bytes = raw_bytes or written
-            gz_bytes = os.path.getsize(args.sidecar_gz_out)
-        sidecar_stats = {"rows": len(rows), "raw_bytes": raw_bytes, "gz_bytes": gz_bytes}
-        print(
-            f"[ENRICH] Sidecar: {len(rows):,} rows, {raw_bytes:,} bytes raw, {gz_bytes:,} bytes gz"
-        )
-        report["sidecar"] = sidecar_stats
+            raw_bytes = 0
+            gz_bytes = 0
+            if args.sidecar_out:
+                with open(args.sidecar_out, "w", encoding="utf-8", newline="") as f:
+                    raw_bytes = _write(f)
+            if args.sidecar_gz_out:
+                with gzip.open(args.sidecar_gz_out, "wt", encoding="utf-8", newline="") as f:
+                    written = _write(f)
+                    raw_bytes = raw_bytes or written
+                gz_bytes = os.path.getsize(args.sidecar_gz_out)
+            sidecar_stats = {"rows": len(rows), "raw_bytes": raw_bytes, "gz_bytes": gz_bytes}
+            print(
+                f"[ENRICH] Sidecar: {len(rows):,} rows, {raw_bytes:,} bytes raw, {gz_bytes:,} bytes gz"
+            )
+            report["sidecar"] = sidecar_stats
+
+        if args.per_list_dir:
+            idx_doc = _write_per_list_enriched(args.per_list_dir, rows, dataset)
+            total_bytes = sum(m["bytes"] for m in idx_doc["lists"].values())
+            print(
+                f"[ENRICH] Per-list CSVs: {len(idx_doc['lists'])} lists in {args.per_list_dir} "
+                f"({total_bytes / (1024 * 1024):.1f} MB raw)"
+            )
 
     if args.report_dir:
         assert prov_tables is not None

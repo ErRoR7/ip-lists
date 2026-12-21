@@ -12,7 +12,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-from build_enrichment import _build_asn_breakdown, _provider_aggregates, _provider_lookup_tables
+from build_enrichment import _build_asn_breakdown, _provider_aggregates, _provider_lookup_tables, _write_per_list_enriched
 from lib.dbip import DbipTables, RangeTable, aggregate_networks, ensure_dataset
 
 
@@ -266,6 +266,30 @@ class TestAsnBreakdown(unittest.TestCase):
         self.assertEqual(lists["ultimate_vpn_ipv4"], ["ultimate_vpn_ipv4", 2, 5])
         self.assertEqual(lists["block_perimeter_plus_vpn_ipv4"], ["block_perimeter_plus_vpn_ipv4", 1, 4])
         self.assertEqual(row["p"], [["Mullvad", 1, 4]])
+
+
+class TestPerListEnrichedCsv(unittest.TestCase):
+    def test_writes_per_list_csvs_and_index(self) -> None:
+        import csv as _csv
+        import json as _json
+
+        rows = [
+            (4, 1, 32, "1.1.1.1/32", 13335, "Cloudflare, Inc.", "US", {"list_a", "list_b"}, ""),
+            (6, 2, 48, "2001:db8::/48", 9009, "M247 Europe SRL", "DE", {"list_b"}, "Mullvad"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            idx = _write_per_list_enriched(tmp, rows, {"source": "DB-IP Lite", "vintage": "2026-12"})
+            self.assertEqual(set(idx["lists"].keys()), {"list_a", "list_b"})
+            self.assertEqual(idx["lists"]["list_a"]["rows"], 1)
+            self.assertEqual(idx["lists"]["list_b"]["rows"], 2)
+            with open(os.path.join(tmp, "list_b.csv"), encoding="utf-8", newline="") as f:
+                parsed = list(_csv.reader(f))
+            self.assertEqual(parsed[0], ["cidr", "family", "asn", "org", "country", "vpn_provider"])
+            self.assertEqual(parsed[1], ["1.1.1.1/32", "ipv4", "13335", "Cloudflare, Inc.", "US", ""])
+            self.assertEqual(parsed[2], ["2001:db8::/48", "ipv6", "9009", "M247 Europe SRL", "DE", "Mullvad"])
+            with open(os.path.join(tmp, "index.json"), encoding="utf-8") as idx_f:
+                idx_disk = _json.load(idx_f)
+            self.assertEqual(idx_disk["vintage"], "2026-12")
 
 
 if __name__ == "__main__":
