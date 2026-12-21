@@ -87,6 +87,8 @@ class SourceStatus:
     )
     unique_entries: int | None = None
     shared_entries: int | None = None
+    unique_ipv4: int | None = None
+    unique_ipv6: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -433,33 +435,40 @@ def fetch_cdn_and_infra_guard() -> list[ipaddress.IPv4Network]:
     return collapse_nets(nets)
 
 
-def compute_source_overlap(
+def _compute_source_stats(
     per_source: dict[str, Iterable[ipaddress.IPv4Network] | Iterable[ipaddress.IPv6Network]],
     *,
     is_v6: bool = False,
-) -> dict[str, tuple[int, int]]:
+) -> dict[str, tuple[int, int, int]]:
     """For each source in per_source (all feeding the same list), return
-    (unique_entries, shared_entries) across its unique parsed networks.
+    (unique_entries, shared_entries, unique_ips) across its unique parsed networks.
 
     Uses an O(M log M) sweep over each source's collapsed intervals so:
       - duplicates inside the same source never count as shared with itself
       - supernet/subnet overlaps (e.g. a /24 vs a /32 inside it) count as shared
       - adjacent non-overlapping ranges never count as shared
       - unique_entries + shared_entries == len(set(nets)) for each source
+      - unique_ips is the exact collapsed address count for that source
     """
     if not per_source:
         return {}
     collapse_fn = collapse_nets_v6 if is_v6 else collapse_nets
     events: list[tuple[int, int]] = []
     uniq_by_src: dict[str, list] = {}
+    ip_counts: dict[str, int] = {}
     for name, nets in per_source.items():
         uniq = list(set(nets))
         uniq_by_src[name] = uniq
         if not uniq:
+            ip_counts[name] = 0
             continue
-        for n in collapse_fn(uniq):
+        collapsed = collapse_fn(uniq)
+        total_ips = 0
+        for n in collapsed:
+            total_ips += n.num_addresses
             events.append((int(n.network_address), 1))
             events.append((int(n.broadcast_address) + 1, -1))
+        ip_counts[name] = total_ips
 
     shared_segs: list[tuple[int, int]] = []
     if len(per_source) > 1 and events:
@@ -479,11 +488,22 @@ def compute_source_overlap(
                         shared_segs.append((seg_start, pos - 1))
                 seg_start = None
 
-    out: dict[str, tuple[int, int]] = {}
+    out: dict[str, tuple[int, int, int]] = {}
     for name, uniq in uniq_by_src.items():
         shared = _count_entries_overlapping(shared_segs, uniq) if shared_segs else 0
-        out[name] = (len(uniq) - shared, shared)
+        out[name] = (len(uniq) - shared, shared, ip_counts[name])
     return out
+
+
+def compute_source_overlap(
+    per_source: dict[str, Iterable[ipaddress.IPv4Network] | Iterable[ipaddress.IPv6Network]],
+    *,
+    is_v6: bool = False,
+) -> dict[str, tuple[int, int]]:
+    """For each source in per_source (all feeding the same list), return
+    (unique_entries, shared_entries) across its unique parsed networks."""
+    stats = _compute_source_stats(per_source, is_v6=is_v6)
+    return {name: (u, sh) for name, (u, sh, _ips) in stats.items()}
 
 
 def annotate_source_overlap(
@@ -492,30 +512,34 @@ def annotate_source_overlap(
     *,
     is_v6: bool = False,
 ) -> None:
-    """Populate unique_entries / shared_entries on matching OK SourceStatus items."""
-    stats = compute_source_overlap(per_source, is_v6=is_v6)
+    """Populate unique_entries, shared_entries, and unique IP count on matching OK SourceStatus items."""
+    stats = _compute_source_stats(per_source, is_v6=is_v6)
     for s in statuses:
         if s.ok and s.name in stats:
-            s.unique_entries, s.shared_entries = stats[s.name]
+            s.unique_entries, s.shared_entries, total_ips = stats[s.name]
+            if is_v6:
+                s.unique_ipv6 = str(total_ips)
+            else:
+                s.unique_ipv4 = total_ips
 
 
 def annotate_int_source_overlap(
     statuses: list[SourceStatus],
     per_source: dict[str, set[int]],
 ) -> None:
-    """Fast Counter-based overlap annotation for integer IPv4 address sets."""
+    """Fast Counter-based overlap and unique IPv4 count annotation for integer IPv4 address sets."""
     if not per_source:
         return
     counts: Counter[int] = Counter()
     for ips in per_source.values():
         counts.update(ips)
-    stats: dict[str, tuple[int, int]] = {}
+    stats: dict[str, tuple[int, int, int]] = {}
     for name, ips in per_source.items():
         shared = sum(1 for ip in ips if counts[ip] >= 2) if len(per_source) > 1 else 0
-        stats[name] = (len(ips) - shared, shared)
+        stats[name] = (len(ips) - shared, shared, len(ips))
     for s in statuses:
         if s.ok and s.name in stats:
-            s.unique_entries, s.shared_entries = stats[s.name]
+            s.unique_entries, s.shared_entries, s.unique_ipv4 = stats[s.name]
 
 
 def save_source_report(report_dir: str, script_name: str, statuses: list[SourceStatus]) -> None:

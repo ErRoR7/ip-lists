@@ -1311,10 +1311,11 @@
           <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
           <div class="table-wrap" style="margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
             <table id="sources-health-table">
-              <thead id="sources-thead"><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th><th>Failures</th></tr></thead>
+              <thead id="sources-thead"><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th><th>IP Count</th><th>Failures</th></tr></thead>
               <tbody id="sources-tbody"></tbody>
             </table>
           </div>
+          <div id="sources-ip-footnote" class="muted-xs" style="margin-top:6px;"></div>
         </details>
       </div>
     </section>
@@ -5517,13 +5518,39 @@ function renderScorecard() {
   renderSourcesHealthTable();
 }
 
+function _sourceIpRank(s) {
+  if (typeof s.unique_ipv4 === "number") return { group: 0, val: BigInt(Math.round(s.unique_ipv4)) };
+  if (typeof s.unique_ipv6 === "string" && /^\d+$/.test(s.unique_ipv6)) return { group: 1, val: BigInt(s.unique_ipv6) };
+  return { group: 2, val: 0n };
+}
+
+function fmtSourceIpCount(s) {
+  if (typeof s.unique_ipv4 === "number") {
+    return s.unique_ipv4.toLocaleString();
+  }
+  if (typeof s.unique_ipv6 === "string" && /^\d+$/.test(s.unique_ipv6)) {
+    const v = BigInt(s.unique_ipv6);
+    const s64 = v >> 64n;
+    return s64 > 0n ? `${s64.toLocaleString()} /64s` : `${v.toLocaleString()} IPs`;
+  }
+  return "—";
+}
+
 let SOURCES_SORT = { col: "fails", dir: "desc" };
 const SOURCES_SORT_COLS = [
   { key: "name", label: "Source", first: "asc", type: "text", get: s => String(s.name || "") },
   { key: "target", label: "Target List(s)", first: "asc", type: "text", get: s => (SOURCE_TO_LISTS[s.name] || []).join(",") },
   { key: "status", label: "Status", first: "asc", type: "num", get: s => Number(s.consecutive_failures || 0) >= 3 ? 0 : (s.ok ? 2 : 1) },
-  { key: "raw", label: "Raw Entries", first: "desc", type: "num", get: s => Number(s.raw_entries || 0) },
-  { key: "fails", label: "Failures", first: "desc", type: "num", get: s => Number(s.consecutive_failures || 0) },
+  { key: "raw", label: "Raw Entries", first: "desc", type: "num", align: "right", get: s => Number(s.raw_entries || 0) },
+  { key: "ips", label: "IP Count", first: "desc", type: "custom", align: "right", get: s => s, cmp: (a, b, dir) => {
+    const ra = _sourceIpRank(a), rb = _sourceIpRank(b);
+    // Keep missing (—) rows at the bottom regardless of sort direction; group IPv4 before IPv6.
+    if (ra.group !== rb.group) return ra.group - rb.group;
+    if (ra.val === rb.val) return 0;
+    const base = ra.val < rb.val ? -1 : 1;
+    return dir === "desc" ? -base : base;
+  } },
+  { key: "fails", label: "Failures", first: "desc", type: "num", align: "right", get: s => Number(s.consecutive_failures || 0) },
 ];
 
 function sortSourcesTable(colKey) {
@@ -5549,15 +5576,22 @@ function renderSourcesHealthTable() {
       const active = SOURCES_SORT.col === col.key;
       const ariaSort = active ? ` aria-sort="${SOURCES_SORT.dir === "desc" ? "descending" : "ascending"}"` : "";
       const ind = active ? (SOURCES_SORT.dir === "desc" ? "▼" : "▲") : "";
-      return `<th${ariaSort}><button type="button" class="sort-btn" data-action="sources-sort" data-col="${col.key}">${escHtml(col.label)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
+      const style = col.align === "right" ? ` style="text-align:right;white-space:nowrap;"` : "";
+      const btnStyle = col.align === "right" ? ` style="justify-content:flex-end;width:100%;"` : "";
+      return `<th${ariaSort}${style}><button type="button" class="sort-btn"${btnStyle} data-action="sources-sort" data-col="${col.key}">${escHtml(col.label)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
     }).join("") + `</tr>`;
   }
 
   const col = SOURCES_SORT_COLS.find(c => c.key === SOURCES_SORT.col) || SOURCES_SORT_COLS[0];
   const sorted = srcs.slice().sort((a, b) => {
-    const va = col.get(a), vb = col.get(b);
-    const cmp = col.type === "text" ? String(va).localeCompare(String(vb)) : va - vb;
-    if (cmp !== 0) return SOURCES_SORT.dir === "desc" ? -cmp : cmp;
+    if (col.cmp) {
+      const cmp = col.cmp(a, b, SOURCES_SORT.dir);
+      if (cmp !== 0) return cmp;
+    } else {
+      const va = col.get(a), vb = col.get(b);
+      const cmp = col.type === "text" ? String(va).localeCompare(String(vb)) : va - vb;
+      if (cmp !== 0) return SOURCES_SORT.dir === "desc" ? -cmp : cmp;
+    }
     return String(a.name || "").localeCompare(String(b.name || ""));
   });
 
@@ -5587,14 +5621,28 @@ function renderSourcesHealthTable() {
       : fails > 0
         ? `<span class="tag tag-warn">${fails}</span>`
         : `<span class="mono muted">0</span>`;
+    const ipTitle = typeof s.unique_ipv4 === "number"
+      ? "Exact unique IPv4 addresses parsed from this source (after collapsing overlaps within the source)"
+      : typeof s.unique_ipv6 === "string"
+        ? "Unique IPv6 space parsed from this source (/64 blocks, or exact host IPs if < /64)"
+        : "Not yet populated or source failed";
     return `<tr>
       <td>${nameHtml}${errHtml}</td>
       <td>${targetHtml}</td>
       <td>${statusBadge}</td>
-      <td class="mono">${(s.raw_entries || 0).toLocaleString()}</td>
-      <td>${failCell}</td>
+      <td class="mono" style="text-align:right;white-space:nowrap;">${(s.raw_entries || 0).toLocaleString()}</td>
+      <td class="mono" style="text-align:right;white-space:nowrap;" title="${escHtml(ipTitle)}">${escHtml(fmtSourceIpCount(s))}</td>
+      <td style="text-align:right;white-space:nowrap;">${failCell}</td>
     </tr>`;
   }).join("");
+
+  const footEl = document.getElementById("sources-ip-footnote");
+  if (footEl) {
+    const hasAnyIps = srcs.some(s => typeof s.unique_ipv4 === "number" || (typeof s.unique_ipv6 === "string" && /^\d+$/.test(s.unique_ipv6)));
+    footEl.textContent = hasAnyIps
+      ? "IP Count shows exact unique IPv4 addresses (or /64 blocks / host IPs for IPv6) covered by each source after collapsing internal overlaps."
+      : "IP counts populate on the next scheduled list build (failed sources show —).";
+  }
 }
 
 function renderSetup(key) {

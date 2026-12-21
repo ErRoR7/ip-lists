@@ -747,6 +747,8 @@ class TestSourceOverlap(unittest.TestCase):
         annotate_source_overlap(st, {"OnlyFeed": nets})
         self.assertEqual(st[0].unique_entries, 2)
         self.assertEqual(st[0].shared_entries, 0)
+        self.assertEqual(st[0].unique_ipv4, 2)
+        self.assertIsNone(st[0].unique_ipv6)
 
     def test_ipv4_supernet_adjacent_and_three_way(self) -> None:
         from lib.iputils import compute_source_overlap
@@ -774,7 +776,7 @@ class TestSourceOverlap(unittest.TestCase):
         self.assertEqual(res["Empty"], (0, 0))
 
     def test_ipv6_overlap_and_adjacent(self) -> None:
-        from lib.iputils import compute_source_overlap
+        from lib.iputils import SourceStatus, annotate_source_overlap, compute_source_overlap
 
         per_source = {
             "V6_A": [
@@ -790,6 +792,13 @@ class TestSourceOverlap(unittest.TestCase):
         self.assertEqual(res["V6_A"], (1, 1))
         self.assertEqual(res["V6_B"], (1, 1))
 
+        s_a = SourceStatus(name="V6_A", url="https://a", ok=True, raw_entries=2)
+        s_b = SourceStatus(name="V6_B", url="https://b", ok=True, raw_entries=2)
+        annotate_source_overlap([s_a, s_b], per_source, is_v6=True)
+        self.assertIsNone(s_a.unique_ipv4)
+        self.assertEqual(int(s_a.unique_ipv6), (2**80) + (2**64))
+        self.assertEqual(int(s_b.unique_ipv6), 1 + (2**64))
+
     def test_annotate_skips_failed_and_unrelated_statuses(self) -> None:
         from lib.iputils import SourceStatus, annotate_source_overlap
 
@@ -798,13 +807,21 @@ class TestSourceOverlap(unittest.TestCase):
         s_other = SourceStatus(name="OtherList", url="https://o", ok=True, raw_entries=5)
         annotate_source_overlap(
             [s_ok, s_fail, s_other],
-            {"A": [ipaddress.IPv4Network("198.51.100.1/32")]},
+            {
+                "A": [
+                    ipaddress.IPv4Network("198.51.100.0/24"),
+                    ipaddress.IPv4Network("198.51.100.42/32"),  # inside /24 -> collapsed IP count = 256
+                ]
+            },
         )
-        self.assertEqual((s_ok.unique_entries, s_ok.shared_entries), (1, 0))
+        self.assertEqual((s_ok.unique_entries, s_ok.shared_entries), (2, 0))
+        self.assertEqual(s_ok.unique_ipv4, 256)
         self.assertIsNone(s_fail.unique_entries)
         self.assertIsNone(s_fail.shared_entries)
+        self.assertIsNone(s_fail.unique_ipv4)
         self.assertIsNone(s_other.unique_entries)
         self.assertIsNone(s_other.shared_entries)
+        self.assertIsNone(s_other.unique_ipv4)
 
     def test_annotate_int_source_overlap(self) -> None:
         from lib.iputils import SourceStatus, annotate_int_source_overlap
@@ -822,14 +839,14 @@ class TestSourceOverlap(unittest.TestCase):
             [s1, s2, s3],
             {"S1": {a, b, c}, "S2": {b, d}, "S3": {c}},
         )
-        self.assertEqual((s1.unique_entries, s1.shared_entries), (1, 2))
-        self.assertEqual((s2.unique_entries, s2.shared_entries), (1, 1))
-        self.assertEqual((s3.unique_entries, s3.shared_entries), (0, 1))
+        self.assertEqual((s1.unique_entries, s1.shared_entries, s1.unique_ipv4), (1, 2, 3))
+        self.assertEqual((s2.unique_entries, s2.shared_entries, s2.unique_ipv4), (1, 1, 2))
+        self.assertEqual((s3.unique_entries, s3.shared_entries, s3.unique_ipv4), (0, 1, 1))
 
         # Single source -> 0 shared
         s_solo = SourceStatus(name="Solo", url="https://solo", ok=True, raw_entries=2)
         annotate_int_source_overlap([s_solo], {"Solo": {a, b}})
-        self.assertEqual((s_solo.unique_entries, s_solo.shared_entries), (2, 0))
+        self.assertEqual((s_solo.unique_entries, s_solo.shared_entries, s_solo.unique_ipv4), (2, 0, 2))
 
 
 if __name__ == "__main__":
