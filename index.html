@@ -965,7 +965,7 @@
       <div class="t-cell t-cell-link" data-action="jump-sources" tabindex="0" role="button" title="Jump to Upstream Source Health Table">
         <div class="t-label">Upstream Sources ↗</div>
         <div class="t-val" id="kpi-sources">—</div>
-        <div class="t-sub">Refreshed every 6h · Click to inspect sources</div>
+        <div class="t-sub">Refreshed every 6h · <button type="button" class="t-sub-link" id="kpi-excluded-sources-btn" data-action="excluded-sources" data-stop title="View feeds not included (license-gated, account-required, policy-excluded, or retired)">Sources not included</button></div>
       </div>
     </div>
 
@@ -2217,7 +2217,6 @@ function showExcludedSourcesModal() {
   const policyExcluded = [
     ["FireHOL Level 1", "https://github.com/firehol/blocklist-ipsets", "Bundles fullbogons (~611M IPs), which conflicts with this repo's zero-bogon policy; the other 3 feeds in Level 1 (DShield, Feodo, Spamhaus DROP) are already included."],
     ["Secondary GitHub mirrors", "", "Redundant re-aggregators (e.g. ThreatHive, bitwire-it) are omitted in favor of direct primary upstream feeds to keep overlap low and provenance clear."],
-    ["Hardcoded Cloudflare WARP", "", "Not included from static third-party lists because egress ranges rotate dynamically without a dedicated public blocklist feed."],
   ];
 
   const noOfficialFeed = [
@@ -2380,6 +2379,7 @@ document.addEventListener("click", e => {
   else if (a === "inspect-bulk") inspectFromBulk(el.getAttribute("data-query"));
   else if (a === "jump-scorecard") jumpToScorecard();
   else if (a === "jump-sources") jumpToSources();
+  else if (a === "excluded-sources") showExcludedSourcesModal();
   else if (a === "jump-changes") jumpToRecentChanges();
   else if (a === "jump-catalog") jumpToCatalogTab(el.getAttribute("data-tab") || "ipv4");
   else if (a === "modal-tab-sources") switchModalListTab("sources");
