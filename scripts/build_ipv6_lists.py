@@ -3,16 +3,16 @@
 scripts/build_ipv6_lists.py
 Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_dir>/ipv6/:
   1. block_high_confidence_ipv6.txt  (Preset: Tier 3 + Malware + Tor + force_block)
-  2. malware_threats_ipv6.txt        (Blocklist.de IPv6 + force_block)
+  2. malware_threats_ipv6.txt        (Blocklist.de + Turris Sentinel IPv6 + force_block)
   3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
   4. tor_exit_nodes_ipv6.txt         (Official Tor Onionoo + SecOps IPv6 Tor exits)
   5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
   7b. dc_tier2_medium_questionable_top100k_ipv6.txt (100k-EDL-safe broadest subset of Tier 2 v6)
-  8. dc_tier1_high_credibility_ipv6.txt (AWS, Azure, Google/GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS)
-  9. good_bots_ipv6.txt              (Googlebot, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
- 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral, Common Crawl CCBot — currently CCBot publishes v6)
+  8. dc_tier1_high_credibility_ipv6.txt (AWS, Azure, Google/GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Atlassian, Microsoft 365, Apple, DNS)
+  9. good_bots_ipv6.txt              (Googlebot, Google UTF/UTF-Google, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
+ 10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral/MistralAI-Index, Google-Agent, Common Crawl CCBot)
  11. icloud_private_relay_ipv6.txt   (Official Apple IPv6 egress CSV)
  12. bad_bots_ipv6.txt               (StopForumSpam listed IPv6, 7-day window — parity with bad_bots_ipv4)
  13. block_strict_perimeter_ipv6.txt (Preset: Tier 3 + Malware + Tor + Bad Bots + force_block — parity
@@ -226,6 +226,48 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
     except Exception as e:
         statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=False, error=str(e)))
 
+    # Atlassian Cloud IPv6 (Jira, Confluence, Bitbucket, Trello, Opsgenie)
+    url = "https://ip-ranges.atlassian.com/"
+    try:
+        atl = json.loads(curl_get(url))
+        s_nets = []
+        for item in atl.get("items", []):
+            cidr = (item.get("cidr") or "").strip() if isinstance(item, dict) else ""
+            if cidr and ":" in cidr:
+                try:
+                    s_nets.append(ipaddress.IPv6Network(cidr, strict=False))
+                except ValueError:
+                    pass
+        nets.extend(s_nets)
+        cdn_guard.extend(s_nets)
+        per_source["Atlassian_Cloud_v6"] = s_nets
+        statuses.append(SourceStatus(name="Atlassian_Cloud_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Atlassian_Cloud_v6", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Atlassian_Cloud_v6 failed: {e}", file=sys.stderr)
+
+    # Microsoft 365 Worldwide Endpoints IPv6
+    url = "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7"
+    try:
+        m365 = json.loads(curl_get(url))
+        s_nets = []
+        seen_m365: set[str] = set()
+        for entry in m365:
+            for ip_tok in entry.get("ips", []) if isinstance(entry, dict) else []:
+                if isinstance(ip_tok, str) and ":" in ip_tok and ip_tok not in seen_m365:
+                    seen_m365.add(ip_tok)
+                    try:
+                        s_nets.append(ipaddress.IPv6Network(ip_tok, strict=False))
+                    except ValueError:
+                        pass
+        nets.extend(s_nets)
+        cdn_guard.extend(s_nets)
+        per_source["Microsoft_365_v6"] = s_nets
+        statuses.append(SourceStatus(name="Microsoft_365_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Microsoft_365_v6", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Microsoft_365_v6 failed: {e}", file=sys.stderr)
+
     annotate_source_overlap(statuses, per_source, is_v6=True)
     return subtract_intervals_v6(nets, BOGONS_V6), subtract_intervals_v6(cdn_guard, BOGONS_V6)
 
@@ -260,6 +302,7 @@ def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Netwo
         ("Googlebot_v6", "https://developers.google.com/static/search/apis/ipranges/googlebot.json"),
         ("Google_Special_v6", "https://developers.google.com/static/search/apis/ipranges/special-crawlers.json"),
         ("Google_UTF_v6", "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers.json"),
+        ("Google_UTF_Google_v6", "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers-google.json"),
         ("Bingbot_v6", "https://www.bing.com/toolbox/bingbot.json"),
         ("Applebot_v6", "https://search.developer.apple.com/applebot.json"),
         ("Ahrefs_v6", "https://api.ahrefs.com/v3/public/crawler-ip-ranges"),
@@ -300,6 +343,8 @@ def build_ai_bots_v6(
         ("PerplexityBot_v6", "https://www.perplexity.ai/perplexitybot.json"),
         ("Perplexity_User_v6", "https://www.perplexity.ai/perplexity-user.json"),
         ("Mistral_AI_v6", "https://mistral.ai/mistralai-user-ips.json"),
+        ("MistralAI_Index_v6", "https://mistral.ai/mistralai-index-ips.json"),
+        ("Google_Agent_v6", "https://developers.google.com/static/search/apis/ipranges/user-triggered-agents.json"),
         ("CommonCrawl_CCBot_v6", "https://index.commoncrawl.org/ccbot.json"),
     ]:
         try:
@@ -393,15 +438,21 @@ def build_malware_v6(
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = list(force_block_v6)
-    url = "https://lists.blocklist.de/lists/all.txt"
-    try:
-        s_nets = parse_v6(curl_get(url, timeout=35))
-        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label="Blocklist.de_v6")
-        nets.extend(s_nets)
-        statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=True, raw_entries=len(s_nets)))
-        annotate_source_overlap(statuses, {"Blocklist.de_v6": s_nets}, is_v6=True)
-    except Exception as e:
-        statuses.append(SourceStatus(name="Blocklist.de_v6", url=url, ok=False, error=str(e)))
+    per_source: dict[str, list[ipaddress.IPv6Network]] = {}
+    for name, url, sep in [
+        ("Blocklist.de_v6", "https://lists.blocklist.de/lists/all.txt", None),
+        ("Turris_Sentinel_v6", "https://view.sentinel.turris.cz/greylist-data/greylist-latest.csv", ","),
+    ]:
+        try:
+            s_nets = parse_v6(curl_get(url, timeout=35), sep=sep)
+            s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label=name)
+            nets.extend(s_nets)
+            per_source[name] = s_nets
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+        except Exception as e:
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+    annotate_source_overlap(statuses, per_source, is_v6=True)
     return subtract_intervals_v6(nets, BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6)
 
 

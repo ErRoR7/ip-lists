@@ -885,6 +885,31 @@ class TestNewUpstreamParsers(unittest.TestCase):
         res = build_ipv6_lists.parse_onionoo_v6_exits(data)
         self.assertEqual([str(n) for n in res], ["2620:7:6003::141/128", "2a0b:f4c2:2::33/128"])
 
+    def test_claude_sail_v4_parser(self) -> None:
+        import build_threat_and_bot_lists
+
+        toml_sample = """
+[[prefix_sets]]
+name = "agentic-browser-use"
+ipv4_prefixes = ["160.79.104.0/23", "160.79.104.0/23", "2607:6bc0::/48", "not-a-cidr"]
+
+[[prefix_sets]]
+name = "crawling"
+ipv4_prefixes = ["160.79.104.0/23", "160.79.106.0/24"]
+
+[[prefix_sets]]
+name = "empty-set"
+"""
+        res = build_threat_and_bot_lists.parse_claude_sail_v4(toml_sample)
+        self.assertEqual([str(n) for n in res], ["160.79.104.0/23", "160.79.106.0/24"])
+
+    def test_turris_sentinel_csv_v6_parse(self) -> None:
+        from lib.iputils import parse_v6
+
+        csv_sample = "# Turris Sentinel greylist\r\nAddress,Tags\r\n198.51.100.1,ssh\r\n2001:db8::1,ssh|http\r\n2001:db8:1::/48,telnet\r\n"
+        res = parse_v6(csv_sample, sep=",")
+        self.assertEqual([str(n) for n in res], ["2001:db8::1/128", "2001:db8:1::/48"])
+
 
 if __name__ == "__main__":
     unittest.main()

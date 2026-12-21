@@ -107,7 +107,7 @@ LIST_POLICIES: dict[str, dict] = {
     },
     "ai_bots_ipv4": {
         "min_entries": 10,
-        "min_prefixlen": 17,
+        "min_prefixlen": 16,
         "enforce_never_block": False,
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 4.0,

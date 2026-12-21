@@ -92,6 +92,7 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
         ("Googlebot", "https://developers.google.com/static/search/apis/ipranges/googlebot.json"),
         ("Google_Special", "https://developers.google.com/static/search/apis/ipranges/special-crawlers.json"),
         ("Google_UTF", "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers.json"),
+        ("Google_UTF_Google", "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers-google.json"),
         ("Bingbot", "https://www.bing.com/toolbox/bingbot.json"),
         ("Applebot", "https://search.developer.apple.com/applebot.json"),
         ("DuckDuckBot", "https://duckduckgo.com/duckduckbot.json"),
@@ -112,6 +113,26 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"  [WARN] {name} failed: {e}", file=sys.stderr)
 
+    # Stripe official webhook source IPs
+    stripe_url = "https://stripe.com/files/ips/ips_webhooks.json"
+    try:
+        st_data = json.loads(curl_get(stripe_url))
+        st_nets = []
+        for ip_str in st_data.get("WEBHOOKS", []):
+            if isinstance(ip_str, str) and ":" not in ip_str:
+                try:
+                    st_nets.append(ipaddress.IPv4Network(ip_str.strip(), strict=False))
+                except ValueError:
+                    pass
+        nets.extend(st_nets)
+        per_source["Stripe_Webhooks"] = st_nets
+        ok_count += 1
+        statuses.append(SourceStatus(name="Stripe_Webhooks", url=stripe_url, ok=True, raw_entries=len(st_nets)))
+        print(f"  {'Stripe_Webhooks':20}: {len(st_nets):4,} CIDRs ({sum(n.num_addresses for n in st_nets):,} IPs)")
+    except Exception as e:
+        statuses.append(SourceStatus(name="Stripe_Webhooks", url=stripe_url, ok=False, error=str(e)))
+        print(f"  [WARN] Stripe_Webhooks failed: {e}", file=sys.stderr)
+
     url = "https://uptimerobot.com/inc/files/ips/IPv4.txt"
     try:
         ur = parse_v4(curl_get(url))
@@ -131,6 +152,30 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
     return subtract_intervals(nets, BOGONS)
 
 
+def parse_claude_sail_v4(toml_text: str) -> list[ipaddress.IPv4Network]:
+    """Parse deduplicated IPv4 prefixes from Anthropic's .well-known/sail TOML."""
+    import tomllib
+
+    data = tomllib.loads(toml_text)
+    seen: set[str] = set()
+    nets: list[ipaddress.IPv4Network] = []
+    for pset in data.get("prefix_sets", []):
+        if not isinstance(pset, dict):
+            continue
+        for pref in pset.get("ipv4_prefixes", []):
+            if not isinstance(pref, str):
+                continue
+            p = pref.strip()
+            if not p or p in seen or ":" in p:
+                continue
+            try:
+                nets.append(ipaddress.IPv4Network(p, strict=False))
+                seen.add(p)
+            except ValueError:
+                pass
+    return nets
+
+
 def build_ai_bots(
     good_bots: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
@@ -139,29 +184,46 @@ def build_ai_bots(
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     json_sources = [
-        ("OpenAI_GPTBot", "https://openai.com/gptbot.json"),
-        ("OpenAI_SearchBot", "https://openai.com/searchbot.json"),
-        ("OpenAI_ChatGPT", "https://openai.com/chatgpt-user.json"),
-        ("OpenAI_AdsBot", "https://openai.com/adsbot.json"),
-        ("Anthropic_ClaudeBot", "https://claude.com/crawling/bots.json"),
-        ("PerplexityBot", "https://www.perplexity.ai/perplexitybot.json"),
-        ("Perplexity_User", "https://www.perplexity.ai/perplexity-user.json"),
-        ("Mistral_AI", "https://mistral.ai/mistralai-user-ips.json"),
-        ("CommonCrawl_CCBot", "https://index.commoncrawl.org/ccbot.json"),
+        ("OpenAI_GPTBot", "https://openai.com/gptbot.json", 17),
+        ("OpenAI_SearchBot", "https://openai.com/searchbot.json", 17),
+        ("OpenAI_ChatGPT", "https://openai.com/chatgpt-user.json", 17),
+        ("OpenAI_AdsBot", "https://openai.com/adsbot.json", 17),
+        ("Anthropic_ClaudeBot", "https://claude.com/crawling/bots.json", 17),
+        ("PerplexityBot", "https://www.perplexity.ai/perplexitybot.json", 17),
+        ("Perplexity_User", "https://www.perplexity.ai/perplexity-user.json", 17),
+        ("Mistral_AI", "https://mistral.ai/mistralai-user-ips.json", 17),
+        ("MistralAI_Index", "https://mistral.ai/mistralai-index-ips.json", 17),
+        # Official Google-Agent list currently includes 136.122.0.0/16.
+        ("Google_Agent", "https://developers.google.com/static/search/apis/ipranges/user-triggered-agents.json", 16),
+        ("CommonCrawl_CCBot", "https://index.commoncrawl.org/ccbot.json", 17),
     ]
     print("\n=== AI BOT SOURCES ===")
-    for name, url in json_sources:
+    for name, url, min_pl in json_sources:
         try:
             s_nets = parse_json_prefixes(curl_get(url))
-            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
+            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=min_pl, label=name)
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
-            print(f"  {name:20}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
+            print(f"  {name:22}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"  [WARN] {name} failed: {e}", file=sys.stderr)
+
+    # Anthropic Claude-Agent / SAIL TOML manifest (includes agentic-browser-use IPs)
+    sail_url = "https://claude.com/.well-known/sail"
+    try:
+        s_nets = parse_claude_sail_v4(curl_get(sail_url))
+        s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label="Anthropic_ClaudeAgent")
+        nets.extend(s_nets)
+        per_source["Anthropic_ClaudeAgent"] = s_nets
+        ok_count += 1
+        statuses.append(SourceStatus(name="Anthropic_ClaudeAgent", url=sail_url, ok=True, raw_entries=len(s_nets)))
+        print(f"  {'Anthropic_ClaudeAgent':22}: {len(s_nets):4,} CIDRs ({sum(n.num_addresses for n in s_nets):,} IPs)")
+    except Exception as e:
+        statuses.append(SourceStatus(name="Anthropic_ClaudeAgent", url=sail_url, ok=False, error=str(e)))
+        print(f"  [WARN] Anthropic_ClaudeAgent failed: {e}", file=sys.stderr)
 
     if ok_count < 1:
         raise RuntimeError("AI Bots quorum not met: 0 sources succeeded")
@@ -182,20 +244,22 @@ def build_malware_threats(
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     sources = [
-        ("abuse.ch_SSLBL", "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt"),
-        ("ET_Compromised", "https://rules.emergingthreats.net/blockrules/compromised-ips.txt"),
-        ("CINS_Army", "https://cinsscore.com/list/ci-badguys.txt"),
-        ("Blocklist.de", "https://lists.blocklist.de/lists/all.txt"),
-        ("GreenSnow", "https://blocklist.greensnow.co/greensnow.txt"),
-        ("Binary Defense", "https://www.binarydefense.com/banlist.txt"),
-        ("IPsum_Level3+", "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"),
-        ("abuse.ch_Feodo", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"),
-        ("BruteForceBlocker", "https://danger.rulez.sk/projects/bruteforceblocker/blist.php"),
+        ("abuse.ch_SSLBL", "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt", None),
+        ("ET_Compromised", "https://rules.emergingthreats.net/blockrules/compromised-ips.txt", None),
+        ("CINS_Army", "https://cinsscore.com/list/ci-badguys.txt", None),
+        ("Blocklist.de", "https://lists.blocklist.de/lists/all.txt", None),
+        ("GreenSnow", "https://blocklist.greensnow.co/greensnow.txt", None),
+        ("Binary Defense", "https://www.binarydefense.com/banlist.txt", None),
+        ("IPsum_Level3+", "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt", None),
+        ("abuse.ch_Feodo", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt", None),
+        ("BruteForceBlocker", "https://danger.rulez.sk/projects/bruteforceblocker/blist.php", None),
+        ("Turris_Sentinel", "https://view.sentinel.turris.cz/greylist-data/greylist-latest.csv", ","),
+        ("Botvrij_IP_dst", "https://www.botvrij.eu/data/ioclist.ip-dst.raw", None),
     ]
     print("\n=== MALWARE / THREAT SOURCES ===")
-    for name, url in sources:
+    for name, url, sep in sources:
         try:
-            s_nets = parse_v4(curl_get(url))
+            s_nets = parse_v4(curl_get(url), sep=sep)
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=20, label=name)
             nets.extend(s_nets)
             per_source[name] = s_nets

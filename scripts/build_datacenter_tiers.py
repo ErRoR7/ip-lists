@@ -193,6 +193,42 @@ def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
         statuses.append(SourceStatus(name="GitHub_official", url=url, ok=False, error=str(e)))
         print(f"[WARN] GitHub_official failed: {e}", file=sys.stderr)
 
+    # 8. Official Atlassian Cloud IP ranges (Jira, Confluence, Bitbucket, Trello, Opsgenie)
+    url = "https://ip-ranges.atlassian.com/"
+    try:
+        atl = json.loads(curl_get(url))
+        s_nets = []
+        for item in atl.get("items", []):
+            cidr = (item.get("cidr") or "").strip() if isinstance(item, dict) else ""
+            if cidr and ":" not in cidr:
+                try:
+                    s_nets.append(ipaddress.IPv4Network(cidr, strict=False))
+                except ValueError:
+                    pass
+        record("Atlassian_Cloud", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Atlassian_Cloud", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Atlassian_Cloud failed: {e}", file=sys.stderr)
+
+    # 9. Official Microsoft 365 Worldwide Endpoints
+    url = "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7"
+    try:
+        m365 = json.loads(curl_get(url))
+        s_nets = []
+        seen_m365: set[str] = set()
+        for entry in m365:
+            for ip_tok in entry.get("ips", []) if isinstance(entry, dict) else []:
+                if isinstance(ip_tok, str) and ":" not in ip_tok and ip_tok not in seen_m365:
+                    seen_m365.add(ip_tok)
+                    try:
+                        s_nets.append(ipaddress.IPv4Network(ip_tok, strict=False))
+                    except ValueError:
+                        pass
+        record("Microsoft_365", url, s_nets)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Microsoft_365", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Microsoft_365 failed: {e}", file=sys.stderr)
+
     if ok_count < 3:
         raise RuntimeError(f"Tier 1 quorum not met: only {ok_count} upstream sources succeeded")
 

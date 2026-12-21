@@ -205,6 +205,19 @@
     .btn-sm { padding: 5px 10px; font-size: 12px; }
     .opt-disabled { opacity: 0.5; cursor: not-allowed; }
 
+    .sources-details-wrap { position: relative; margin-top: 16px; }
+    .sources-details-wrap > details > summary { padding-right: 170px; }
+    .excluded-sources-link {
+      position: absolute; top: 0; right: 0;
+      font-size: 12px; color: var(--muted); text-decoration: none;
+      border-bottom: 1px dashed var(--border-strong); line-height: 1.4;
+    }
+    .excluded-sources-link:hover { color: var(--link); border-bottom-color: var(--link); text-decoration: none; }
+    @media (max-width: 560px) {
+      .sources-details-wrap > details > summary { padding-right: 0; }
+      .excluded-sources-link { position: static; display: inline-block; margin-top: 6px; }
+    }
+
     .seg {
       display: inline-flex; flex-wrap: wrap; max-width: 100%;
       border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg);
@@ -1307,16 +1320,19 @@
             <div class="dc-tier-grid" id="dc-tier-grid-v6" style="margin-top:0;"></div>
           </div>
         </div>
-        <details id="sources-details" style="margin-top:16px;">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
-          <div class="table-wrap" style="margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
-            <table id="sources-health-table">
-              <thead id="sources-thead"><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th><th>IP Count</th><th>Failures</th></tr></thead>
-              <tbody id="sources-tbody"></tbody>
-            </table>
-          </div>
-          <div id="sources-ip-footnote" class="muted-xs" style="margin-top:6px;"></div>
-        </details>
+        <div class="sources-details-wrap">
+          <details id="sources-details">
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
+            <div class="table-wrap" style="margin-top:10px;max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
+              <table id="sources-health-table">
+                <thead id="sources-thead"><tr><th>Source</th><th>Target List(s)</th><th>Status</th><th>Raw Entries</th><th>IP Count</th><th>Failures</th></tr></thead>
+                <tbody id="sources-tbody"></tbody>
+              </table>
+            </div>
+            <div id="sources-ip-footnote" class="muted-xs" style="margin-top:6px;"></div>
+          </details>
+          <a href="?modal=excluded-sources" class="excluded-sources-link" id="excluded-sources-link" onclick="event.preventDefault();showExcludedSourcesModal();" title="Notable feeds not included in these lists (license-gated, account-required, policy-excluded, or retired)">Sources not included</a>
+        </div>
       </div>
     </section>
 
@@ -1471,6 +1487,7 @@ const LIST_SOURCE_MAP = {
   dc_tier1_high_credibility: [
     "jhassine_datacenters", "AWS_official", "Azure_official", "Google_services", "Google_GCP",
     "Oracle_OCI", "Cloudflare_CDN", "Fastly_CDN", "GitHub_official",
+    "Atlassian_Cloud", "Microsoft_365",
   ],
   dc_tier2_medium_questionable: [
     "X4BNet_datacenter",
@@ -1492,6 +1509,7 @@ const LIST_SOURCE_MAP = {
   malware_threats_ipv4: [
     "abuse.ch_SSLBL", "ET_Compromised", "CINS_Army", "Blocklist.de",
     "GreenSnow", "Binary Defense", "IPsum_Level3+", "abuse.ch_Feodo", "BruteForceBlocker",
+    "Turris_Sentinel", "Botvrij_IP_dst",
   ],
   bad_bots_ipv4: [
     "FireHOL_webserver", "FireHOL_abusers_1d", "StopForumSpam_7d",
@@ -1504,13 +1522,13 @@ const LIST_SOURCE_MAP = {
     "Apple_iCloud_Private_Relay",
   ],
   good_bots_ipv4: [
-    "Googlebot", "Google_Special", "Google_UTF", "Bingbot",
-    "Applebot", "DuckDuckBot", "Ahrefs", "UptimeRobot",
+    "Googlebot", "Google_Special", "Google_UTF", "Google_UTF_Google", "Bingbot",
+    "Applebot", "DuckDuckBot", "Ahrefs", "Stripe_Webhooks", "UptimeRobot",
   ],
   ai_bots_ipv4: [
     "OpenAI_GPTBot", "OpenAI_SearchBot", "OpenAI_ChatGPT", "OpenAI_AdsBot",
-    "Anthropic_ClaudeBot", "PerplexityBot", "Perplexity_User", "Mistral_AI",
-    "CommonCrawl_CCBot",
+    "Anthropic_ClaudeBot", "Anthropic_ClaudeAgent", "PerplexityBot", "Perplexity_User",
+    "Mistral_AI", "MistralAI_Index", "Google_Agent", "CommonCrawl_CCBot",
   ],
   residential_proxies_ipv4: [
     "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies",
@@ -1522,6 +1540,7 @@ const LIST_SOURCE_MAP = {
   dc_tier1_high_credibility_ipv6: [
     "AWS_official_v6", "Azure_official_v6", "Google_services_v6", "Google_GCP_v6", "Oracle_OCI_v6", "Akamai_v6",
     "Cloudflare_CDN_v6", "Fastly_CDN_v6", "GitHub_official_v6",
+    "Atlassian_Cloud_v6", "Microsoft_365_v6",
   ],
   dc_tier2_medium_questionable_ipv6: ["X4BNet_datacenter_v6"],
   dc_tier2_medium_questionable_top100k_ipv6: ["X4BNet_datacenter_v6"],
@@ -1533,18 +1552,18 @@ const LIST_SOURCE_MAP = {
     "Live_FrootVPN_v6", "Live_Xeovo_v6",
   ],
   tor_exit_nodes_ipv6: ["TorProject_Onionoo_v6", "SecOps_tor_exit_nodes_v6"],
-  malware_threats_ipv6: ["Blocklist.de_v6"],
+  malware_threats_ipv6: ["Blocklist.de_v6", "Turris_Sentinel_v6"],
   bad_bots_ipv6: ["StopForumSpam_7d_v6"],
   internet_scanners_ipv6: ["OpenFilters_scanners_v6"],
   icloud_private_relay_ipv6: ["Apple_iCloud_Private_Relay_v6"],
   good_bots_ipv6: [
-    "Googlebot_v6", "Google_Special_v6", "Google_UTF_v6",
+    "Googlebot_v6", "Google_Special_v6", "Google_UTF_v6", "Google_UTF_Google_v6",
     "Bingbot_v6", "Applebot_v6", "Ahrefs_v6", "UptimeRobot_v6",
   ],
   ai_bots_ipv6: [
     "OpenAI_GPTBot_v6", "OpenAI_SearchBot_v6", "OpenAI_ChatGPT_v6", "OpenAI_AdsBot_v6",
-    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6", "Perplexity_User_v6", "Mistral_AI_v6",
-    "CommonCrawl_CCBot_v6",
+    "Anthropic_ClaudeBot_v6", "PerplexityBot_v6", "Perplexity_User_v6",
+    "Mistral_AI_v6", "MistralAI_Index_v6", "Google_Agent_v6", "CommonCrawl_CCBot_v6",
   ],
 };
 
@@ -1592,6 +1611,81 @@ const FALLBACK_SOURCE_META = {
     url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
     scheduleTag: "SCHEDULED",
     note: "Official Microsoft Azure ServiceTags IPv6 JSON (live health populates on next scheduled refresh)",
+  },
+  Atlassian_Cloud: {
+    url: "https://ip-ranges.atlassian.com/",
+    scheduleTag: "SCHEDULED",
+    note: "Official Atlassian Cloud IPv4 ranges (Jira, Confluence, Bitbucket, Trello, Opsgenie)",
+  },
+  Atlassian_Cloud_v6: {
+    url: "https://ip-ranges.atlassian.com/",
+    scheduleTag: "SCHEDULED",
+    note: "Official Atlassian Cloud IPv6 ranges (Jira, Confluence, Bitbucket, Trello, Opsgenie)",
+  },
+  Microsoft_365: {
+    url: "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7",
+    scheduleTag: "SCHEDULED",
+    note: "Official Microsoft 365 worldwide endpoint IPv4 prefixes",
+  },
+  Microsoft_365_v6: {
+    url: "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7",
+    scheduleTag: "SCHEDULED",
+    note: "Official Microsoft 365 worldwide endpoint IPv6 prefixes",
+  },
+  Google_UTF_Google: {
+    url: "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers-google.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official Google user-triggered fetchers (Google-hosted) IPv4",
+  },
+  Google_UTF_Google_v6: {
+    url: "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers-google.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official Google user-triggered fetchers (Google-hosted) IPv6",
+  },
+  Stripe_Webhooks: {
+    url: "https://stripe.com/files/ips/ips_webhooks.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official Stripe webhook source IPv4 addresses",
+  },
+  MistralAI_Index: {
+    url: "https://mistral.ai/mistralai-index-ips.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official MistralAI-Index crawler IPv4 prefixes",
+  },
+  MistralAI_Index_v6: {
+    url: "https://mistral.ai/mistralai-index-ips.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official MistralAI-Index crawler IPv6 prefixes",
+  },
+  Google_Agent: {
+    url: "https://developers.google.com/static/search/apis/ipranges/user-triggered-agents.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official Google user-triggered AI agents IPv4 prefixes",
+  },
+  Google_Agent_v6: {
+    url: "https://developers.google.com/static/search/apis/ipranges/user-triggered-agents.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official Google user-triggered AI agents IPv6 prefixes",
+  },
+  Anthropic_ClaudeAgent: {
+    url: "https://claude.com/.well-known/sail",
+    scheduleTag: "SCHEDULED",
+    note: "Official Anthropic Claude-Agent / SAIL TOML manifest (agentic-browser-use & crawling IPv4)",
+  },
+  Turris_Sentinel: {
+    url: "https://view.sentinel.turris.cz/greylist-data/greylist-latest.csv",
+    scheduleTag: "SCHEDULED",
+    note: "Turris Sentinel honeypot greylist IPv4 (CC BY-NC-SA 4.0)",
+  },
+  Turris_Sentinel_v6: {
+    url: "https://view.sentinel.turris.cz/greylist-data/greylist-latest.csv",
+    scheduleTag: "SCHEDULED",
+    note: "Turris Sentinel honeypot greylist IPv6 (CC BY-NC-SA 4.0)",
+  },
+  Botvrij_IP_dst: {
+    url: "https://www.botvrij.eu/data/ioclist.ip-dst.raw",
+    scheduleTag: "SCHEDULED",
+    note: "Botvrij.eu public malware destination IPv4 IOCs",
   },
   BruteForceBlocker: {
     url: "https://danger.rulez.sk/projects/bruteforceblocker/blist.php",
@@ -2071,6 +2165,7 @@ function showShortcutsModal() {
     ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
     ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
     ["#sources", "Jump to and auto-expand Upstream Source Health"],
+    ["?modal=excluded-sources", "Sources not included (Q-Feeds, ELLIO, Talos, CrowdSec, AbuseIPDB, etc.)"],
   ].map(([pat, desc]) => `<tr><td class="mono wrap-sub"><code>${escHtml(pat)}</code></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
 
   const body = `<div class="group-label" style="margin-top:0;margin-bottom:6px;">Keyboard Shortcuts</div>
@@ -2091,6 +2186,82 @@ function showShortcutsModal() {
     body
   );
   setModalDeepLink({ modal: "shortcuts" });
+}
+
+function showExcludedSourcesModal() {
+  const renderSection = (title, note, items) => {
+    const rows = items.map(([name, url, reason]) => {
+      const linkHref = url ? safeUrl(url) : "";
+      const nameHtml = linkHref
+        ? `<a href="${escHtml(linkHref)}" target="_blank" rel="noopener noreferrer" style="font-weight:600;">${escHtml(name)} ↗</a>`
+        : `<b>${escHtml(name)}</b>`;
+      return `<tr><td style="white-space:nowrap;">${nameHtml}</td><td class="wrap-cell muted">${escHtml(reason)}</td></tr>`;
+    }).join("");
+    return `<div class="group-label" style="margin-bottom:4px;">${escHtml(title)}</div>
+      <div class="muted-sm" style="margin-bottom:6px;">${escHtml(note)}</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+        <table><thead><tr><th>Feed / Source</th><th>Why it is not aggregated here</th></tr></thead><tbody>${rows}</tbody></table>
+      </div>`;
+  };
+
+  const licenseGated = [
+    ["Q-Feeds", "https://qfeeds.com/enduser-license-agreement-eula/", "Requires a free or paid account and EULA §3 prohibits redistributing feed data publicly."],
+    ["ELLIO", "https://ellio.tech/en/legal/terms-and-conditions/", "Account-gated community/commercial feed; terms §4b prohibit public redistribution."],
+    ["Cisco Talos / Snort", "https://snort.org/downloads/ip-block-list/terms", "Public IP blocklist requires accepting Snort/Talos license terms before download."],
+    ["CrowdSec", "https://www.crowdsec.net/", "Community blocklist and CTI API require an account/API key and restrict public mirroring."],
+    ["AbuseIPDB", "https://www.abuseipdb.com/", "Blacklist API requires a personal API key and rate-limited account terms prohibit bulk redistribution."],
+    ["abuse.ch URLhaus", "https://urlhaus.abuse.ch/", "Legacy anonymous endpoints return 410 Gone (Oct 2026); now requires a free personal Auth-Key."],
+    ["abuse.ch ThreatFox", "https://threatfox.abuse.ch/", "Legacy anonymous endpoints return 410 Gone (Oct 2026); now requires a free personal Auth-Key."],
+  ];
+
+  const policyExcluded = [
+    ["FireHOL Level 1", "https://github.com/firehol/blocklist-ipsets", "Bundles fullbogons (~611M IPs), which conflicts with this repo's zero-bogon policy; the other 3 feeds in Level 1 (DShield, Feodo, Spamhaus DROP) are already included."],
+    ["Secondary GitHub mirrors", "", "Redundant re-aggregators (e.g. ThreatHive, bitwire-it) are omitted in favor of direct primary upstream feeds to keep overlap low and provenance clear."],
+    ["Hardcoded Cloudflare WARP", "", "Not included from static third-party lists because egress ranges rotate dynamically without a dedicated public blocklist feed."],
+  ];
+
+  const noOfficialFeed = [
+    ["Meta AI crawlers", "", "meta-externalagent, meta-webindexer, and meta-externalfetcher publish user-agent strings and documentation, not an official JSON/TXT IP range feed."],
+    ["ByteDance (Bytespider)", "", "No official public IP prefix list is published for Bytespider."],
+    ["xAI (Grok)", "", "No official public IP prefix list is published for Grok crawlers."],
+    ["Cohere & DeepSeek", "", "Neither vendor currently publishes a machine-readable official IP range file."],
+    ["MistralAI-Training", "", "Only MistralAI-User and MistralAI-Index are published as JSON IP files; MistralAI-Training has no separate IP file."],
+    ["Google-Extended & Applebot-Extended", "", "robots.txt opt-out tokens only — they share IP ranges with Googlebot and Applebot rather than having separate egress lists."],
+  ];
+
+  const archived = [
+    ["montysecurity/C2-Tracker", "https://github.com/montysecurity/C2-Tracker", "Repository archived on April 13, 2026; data/all.txt returns HTTP 404."],
+  ];
+
+  const body = `<div class="muted-sm" style="margin-bottom:12px;">These well-known feeds are <b>not</b> mirrored into <code>ip-lists</code>. For license- or account-gated feeds, register directly and add them as a separate feed on your firewall or SIEM alongside these lists.</div>`
+    + renderSection(
+      "License / Account-Gated (Add Directly to Your Firewall)",
+      "Reputable threat intel feeds that require your own account, API key, or license acceptance and cannot be redistributed in a public GitHub repository.",
+      licenseGated
+    )
+    + renderSection(
+      "Intentionally Excluded (Policy or Redundancy)",
+      "Publicly reachable feeds skipped to preserve zero-bogon hygiene, direct provenance, and low false positives.",
+      policyExcluded
+    )
+    + renderSection(
+      "No Official IP Range File Published",
+      "Notable AI crawlers and bots that cannot be included reliably until the vendor publishes an authoritative IP list.",
+      noOfficialFeed
+    )
+    + renderSection(
+      "Archived / Retired",
+      "Previously popular feeds that are no longer maintained or whose upstream endpoints return errors.",
+      archived
+    );
+
+  openDetailModal(
+    "Sources Not Included",
+    "License-gated, account-required, policy-excluded, unpublished, and retired feeds",
+    `<span class="tag tag-neutral">POLICY</span>`,
+    body
+  );
+  setModalDeepLink({ modal: "excluded-sources" });
 }
 
 function jumpToCatalogTab(tab) {
@@ -9762,6 +9933,8 @@ function hydrateDeepLinks() {
       openAsnModal(parseAsnQuery(mAsn));
     } else if (mModal === "shortcuts") {
       showShortcutsModal();
+    } else if (mModal === "excluded-sources") {
+      showExcludedSourcesModal();
     } else if (mModal === "sources" && qLists && selectedKeys.size > 0) {
       showSelectedSourcesModal();
     }

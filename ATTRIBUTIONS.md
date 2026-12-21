@@ -12,14 +12,15 @@ The build scripts, automation, configuration, and documentation in this reposito
 | [Proofpoint Emerging Threats Open](https://rules.emergingthreats.net/) | `dc_tier3_low_reputability`, `malware_threats` | BSD / ET Open Ruleset |
 | [abuse.ch (SSLBL, Feodo Tracker)](https://abuse.ch/) | `malware_threats` | CC0 1.0 Universal |
 | [CINS Army](https://cinsscore.com/) | `malware_threats` | Free operational use |
-| [Blocklist.de](https://www.blocklist.de/), [GreenSnow](https://greensnow.co/), [Binary Defense](https://www.binarydefense.com/), [BruteForceBlocker](https://danger.rulez.sk/projects/bruteforceblocker/) | `malware_threats` | Public threat intelligence feeds |
+| [Blocklist.de](https://www.blocklist.de/), [GreenSnow](https://greensnow.co/), [Binary Defense](https://www.binarydefense.com/), [BruteForceBlocker](https://danger.rulez.sk/projects/bruteforceblocker/), [Botvrij.eu](https://www.botvrij.eu/) | `malware_threats` | Public threat intelligence feeds |
+| [Turris Sentinel Greylist](https://view.sentinel.turris.cz/greylist-data/) | `malware_threats` | [CC BY-NC-SA 4.0](https://view.sentinel.turris.cz/greylist-data/LICENSE.txt) |
 | [stamparm/ipsum](https://github.com/stamparm/ipsum) | `malware_threats` | MIT |
 | [FireHOL Blocklist IPsets](https://github.com/firehol/blocklist-ipsets) | `bad_bots` | GPL-2.0 / upstream feed terms |
 | [antoinevastel/avastel-bot-ips-lists](https://github.com/antoinevastel/avastel-bot-ips-lists) | `bad_bots`, `residential_proxies` | Public dataset |
 | [monosans/proxy-list](https://github.com/monosans/proxy-list), [iplocate/free-proxy-list](https://github.com/iplocate/free-proxy-list) | `residential_proxies` | Public proxy verification feeds |
 | [Tor Project (Exit List & Onionoo)](https://onionoo.torproject.org/) & [SecOps-Institute/Tor-IP-Addresses](https://github.com/SecOps-Institute/Tor-IP-Addresses) | `tor_exit_nodes` | Public / MIT |
 | [OpenFilters/internet-scanners](https://github.com/OpenFilters/internet-scanners) | `internet_scanners` | MIT |
-| Official Vendor Feeds (AWS, Microsoft Azure ServiceTags, Google/GCP, Oracle OCI, Cloudflare, Fastly, GitHub, Apple iCloud Private Relay, Bing, DuckDuckGo, OpenAI, Anthropic, Perplexity, Mistral, Ahrefs, UptimeRobot) | `dc_tier1`, `good_bots`, `ai_bots`, `icloud_private_relay` | Official public vendor feeds |
+| Official Vendor Feeds (AWS, Microsoft Azure ServiceTags & Microsoft 365, Atlassian Cloud, Google/GCP, Oracle OCI, Cloudflare, Fastly, GitHub, Apple iCloud Private Relay, Stripe Webhooks, Bing, DuckDuckGo, OpenAI, Anthropic ClaudeBot & `.well-known/sail`, Perplexity, Mistral & MistralAI-Index, Google-Agent & UTF-Google, Ahrefs, UptimeRobot) | `dc_tier1`, `good_bots`, `ai_bots`, `icloud_private_relay` | Official public vendor feeds |
 | [DB-IP Lite](https://db-ip.com/db/lite) (free ASN & country tables, republished as CSV by [sapics/ip-location-db](https://github.com/sapics/ip-location-db)) | Manifest `enrichment` aggregates, dashboard enrichment panels, weekly enrichment sidecar release | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — "IP Geolocation by DB-IP" |
 
 If you redistribute generated lists downstream, please retain upstream attributions (including CC BY-SA 4.0 attribution for IPLocate data via X4BNet).
