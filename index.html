@@ -128,9 +128,13 @@
     }
     .repo-title .hdr-countdown {
       white-space: nowrap; font-variant-numeric: tabular-nums;
+      text-decoration: none;
     }
+    .repo-title .hdr-countdown:hover { color: var(--link); text-decoration: underline; }
+    .repo-title .hdr-countdown.is-delayed { color: var(--warn); }
+    .repo-title .hdr-countdown.is-running { color: var(--link); }
     .repo-title .hdr-countdown::before {
-      content: "· "; opacity: 0.7;
+      content: "· "; opacity: 0.7; color: var(--muted);
     }
     .top-nav {
       display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 13px;
@@ -899,7 +903,7 @@
       <div class="repo-title">
         <h1><a href="./" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return true;goHome();return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Reset filters and go back home">ip-lists</a></h1>
         <button type="button" class="ver ver-link" id="hdr-updated" data-action="jump-changes" title="View recent 6h list changes">loading…</button>
-        <span class="ver hdr-countdown" id="hdr-next-update" title="Next scheduled 6-hour refresh"></span>
+        <a class="ver hdr-countdown" id="hdr-next-update" href="https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml" target="_blank" rel="noopener noreferrer" title="Next scheduled 6-hour refresh (click to view workflow runs)"></a>
       </div>
       <div class="top-nav">
         <a href="#lookup">IP Lookup</a>
@@ -3073,6 +3077,7 @@ function renderKPIs() {
     && (sc.static_anchors_passed ?? 0) === (sc.static_anchors_total ?? 0);
 
   document.getElementById("hdr-updated").textContent = `updated ${fmtUtcAndLocal(MANIFEST.updated_utc)}`;
+  renderNextUpdateCountdown();
   const st = document.getElementById("kpi-status");
   st.textContent = clean ? "PASS" : "WARN";
   st.style.color = clean ? "var(--good)" : "var(--warn)";
@@ -7411,26 +7416,74 @@ function fmtCountdown(ms) {
 }
 
 let _nextUpdateTimer = null;
-let _lastNextUpdateBoundary = 0;
+let _lastCountdownTooltipKey = "";
+let _liveRunState = null;
+
+function _fmtSlotUtc(ms) {
+  const nd = new Date(ms);
+  const pad = n => String(n).padStart(2, "0");
+  return `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}-${pad(nd.getUTCDate())} ${pad(nd.getUTCHours())}:00 UTC`;
+}
 
 function renderNextUpdateCountdown() {
   const el = document.getElementById("hdr-next-update");
   if (!el) return;
   const now = Date.now();
   const nextMs = getNextScheduledUpdateMs(now);
-  el.textContent = `next in ${fmtCountdown(nextMs - now)}`;
-  if (nextMs !== _lastNextUpdateBoundary) {
-    _lastNextUpdateBoundary = nextMs;
-    const nd = new Date(nextMs);
-    const pad = n => String(n).padStart(2, "0");
-    const utcStr = `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}-${pad(nd.getUTCDate())} ${pad(nd.getUTCHours())}:00 UTC`;
-    el.title = `Next scheduled refresh: ${fmtUtcAndLocal(utcStr)} (runs every 6h at 00:00, 06:00, 12:00, 18:00 UTC; GitHub Actions may start a few minutes after the hour)`;
+  const prevSlotMs = nextMs - 6 * 3600 * 1000;
+  const lastRaw = typeof MANIFEST !== "undefined" && MANIFEST ? MANIFEST.updated_utc : "";
+  const lastMs = lastRaw ? Date.parse(String(lastRaw).replace(" UTC", "Z").replace(" ", "T")) : NaN;
+
+  const isRunning = Boolean(
+    _liveRunState && (_liveRunState.status === "in_progress" || _liveRunState.status === "queued" || _liveRunState.status === "waiting")
+  );
+  const isDelayed = !isRunning && !isNaN(lastMs) && lastMs < prevSlotMs;
+
+  if (isRunning) {
+    el.textContent = "updating now…";
+  } else if (isDelayed) {
+    el.textContent = `delayed +${fmtCountdown(now - prevSlotMs)}`;
+  } else {
+    el.textContent = `next in ${fmtCountdown(nextMs - now)}`;
   }
+  el.classList?.toggle("is-running", isRunning);
+  el.classList?.toggle("is-delayed", isDelayed);
+
+  const tipKey = `${nextMs}|${isRunning ? "r" : isDelayed ? "d" : "n"}|${lastRaw || ""}`;
+  if (tipKey !== _lastCountdownTooltipKey) {
+    _lastCountdownTooltipKey = tipKey;
+    const nextStr = fmtUtcAndLocal(_fmtSlotUtc(nextMs));
+    const prevStr = fmtUtcAndLocal(_fmtSlotUtc(prevSlotMs));
+    if (isRunning) {
+      el.title = `Update IP Lists workflow is currently ${_liveRunState.status.replace("_", " ")} on GitHub Actions. Click to view live run.`;
+    } else if (isDelayed) {
+      el.title = `Scheduled ${prevStr} run hasn't finished yet (GitHub Actions often delays cron "0 */6 * * *" runs by 1–5 hours). Following slot: ${nextStr}. Click to view workflow runs.`;
+    } else {
+      el.title = `Next scheduled refresh: ${nextStr} (cron "0 */6 * * *" — GitHub Actions often starts 1–5h after the hour). Click to view workflow runs.`;
+    }
+  }
+}
+
+function checkLiveUpdateRunOnce() {
+  if (typeof fetch !== "function") return;
+  fetch("https://api.github.com/repos/ErRoR7/ip-lists/actions/workflows/update-lists.yml/runs?per_page=1", {
+    headers: { Accept: "application/vnd.github+json" },
+  })
+    .then(r => (r.ok ? r.json() : null))
+    .then(d => {
+      const run = d?.workflow_runs?.[0];
+      if (!run) return;
+      _liveRunState = { status: String(run.status || ""), url: run.html_url || "" };
+      renderNextUpdateCountdown();
+    })
+    .catch(() => {});
 }
 
 function startNextUpdateCountdown() {
   renderNextUpdateCountdown();
   if (_nextUpdateTimer !== null || typeof setInterval !== "function") return;
+  // In the browser (not the Node VM check where setInterval is absent), peek once at live workflow status.
+  checkLiveUpdateRunOnce();
   _nextUpdateTimer = setInterval(() => {
     if (typeof document !== "undefined" && document.hidden) return;
     renderNextUpdateCountdown();
