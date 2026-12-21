@@ -2165,7 +2165,7 @@ function showShortcutsModal() {
     ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
     ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
     ["#sources", "Jump to and auto-expand Upstream Source Health"],
-    ["?modal=excluded-sources", "Sources not included (Q-Feeds, ELLIO, Talos, CrowdSec, AbuseIPDB, etc.)"],
+    ["?modal=excluded-sources", "Sources not included (Q-Feeds, Talos, CrowdSec, AbuseIPDB, etc.)"],
   ].map(([pat, desc]) => `<tr><td class="mono wrap-sub"><code>${escHtml(pat)}</code></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
 
   const body = `<div class="group-label" style="margin-top:0;margin-bottom:6px;">Keyboard Shortcuts</div>
@@ -2205,8 +2205,7 @@ function showExcludedSourcesModal() {
   };
 
   const licenseGated = [
-    ["Q-Feeds", "https://qfeeds.com/enduser-license-agreement-eula/", "Requires a free or paid account and EULA §3 prohibits redistributing feed data publicly."],
-    ["ELLIO", "https://ellio.tech/en/legal/terms-and-conditions/", "Account-gated community/commercial feed; terms §4b prohibit public redistribution."],
+    ["Q-Feeds", "https://qfeeds.com/", "Requires a free or paid account and EULA §3 prohibits redistributing feed data publicly."],
     ["Cisco Talos / Snort", "https://snort.org/downloads/ip-block-list/terms", "Public IP blocklist requires accepting Snort/Talos license terms before download."],
     ["CrowdSec", "https://www.crowdsec.net/", "Community blocklist and CTI API require an account/API key and restrict public mirroring."],
     ["AbuseIPDB", "https://www.abuseipdb.com/", "Blacklist API requires a personal API key and rate-limited account terms prohibit bulk redistribution."],
