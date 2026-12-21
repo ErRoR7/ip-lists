@@ -1,0 +1,14 @@
+name = "ip-lists-cron"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+# No public URL needed — runs strictly on Cloudflare Cron Triggers.
+workers_dev = false
+
+[triggers]
+# Matches .github/workflows/update-lists.yml (01:23, 07:23, 13:23, 19:23 UTC)
+crons = ["23 1,7,13,19 * * *"]
+
+[vars]
+GITHUB_REPO = "ErRoR7/ip-lists"
+WORKFLOW_FILE = "update-lists.yml"
+GITHUB_REF = "main"

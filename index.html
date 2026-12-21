@@ -131,6 +131,7 @@
       text-decoration: none;
     }
     .repo-title .hdr-countdown:hover { color: var(--link); text-decoration: underline; }
+    .repo-title .hdr-countdown.is-waiting { color: var(--muted); }
     .repo-title .hdr-countdown.is-delayed { color: var(--warn); }
     .repo-title .hdr-countdown.is-running { color: var(--link); }
     .repo-title .hdr-countdown::before {
@@ -7478,32 +7479,41 @@ function renderNextUpdateCountdown() {
   const lastMs = lastRaw ? Date.parse(String(lastRaw).replace(" UTC", "Z").replace(" ", "T")) : NaN;
 
   const isRunning = _isRunActive();
-  const isDelayed = !isRunning && !isNaN(lastMs) && lastMs < prevSlotMs;
+  const isBehind = !isRunning && !isNaN(lastMs) && lastMs < prevSlotMs;
+  const lagMs = now - prevSlotMs;
+  const staleMs = !isNaN(lastMs) ? now - lastMs : 0;
+  const isOverdue = isBehind && staleMs >= 12 * 3600 * 1000;
+  const isWaiting = isBehind && !isOverdue;
 
   if (isRunning) {
     el.textContent = "running…";
-  } else if (isDelayed) {
-    el.textContent = `delayed +${fmtCountdown(now - prevSlotMs)}`;
+  } else if (isOverdue) {
+    el.textContent = `overdue ${fmtCountdown(staleMs)}`;
+  } else if (isWaiting) {
+    el.textContent = `waiting +${fmtCountdown(lagMs)}`;
   } else {
     el.textContent = `next in ${fmtCountdown(nextMs - now)}`;
   }
   el.classList?.toggle("is-running", isRunning);
-  el.classList?.toggle("is-delayed", isDelayed);
+  el.classList?.toggle("is-waiting", isWaiting);
+  el.classList?.toggle("is-delayed", isOverdue);
 
-  // While running or overdue, gently re-check live workflow status every 60s so transitions happen automatically.
-  if (_nextUpdateTimer !== null && (isRunning || isDelayed) && now - _lastRunPollMs > 60000) {
+  // While running or awaiting a slot, gently re-check live workflow status every 60s so transitions happen automatically.
+  if (_nextUpdateTimer !== null && (isRunning || isWaiting || isOverdue) && now - _lastRunPollMs > 60000) {
     checkLiveUpdateRun();
   }
 
-  const tipKey = `${nextMs}|${isRunning ? "r" : isDelayed ? "d" : "n"}|${lastRaw || ""}`;
+  const tipKey = `${nextMs}|${isRunning ? "r" : isOverdue ? "o" : isWaiting ? "w" : "n"}|${lastRaw || ""}`;
   if (tipKey !== _lastCountdownTooltipKey) {
     _lastCountdownTooltipKey = tipKey;
     const nextStr = fmtUtcAndLocal(_fmtSlotUtc(nextMs));
     const prevStr = fmtUtcAndLocal(_fmtSlotUtc(prevSlotMs));
     if (isRunning) {
       el.title = `Update IP Lists workflow is currently running (${_liveRunState.status.replace("_", " ")}) on GitHub Actions. Click to view live run.`;
-    } else if (isDelayed) {
-      el.title = `Scheduled ${prevStr} run hasn't finished yet (GitHub Actions can delay scheduled runs under load). Following slot: ${nextStr}. Click to view workflow runs.`;
+    } else if (isOverdue) {
+      el.title = `Overdue: last refresh was over 12h ago (a full 6h cycle was missed). Check GitHub Actions or Cloudflare Cron Worker logs. Next slot: ${nextStr}.`;
+    } else if (isWaiting) {
+      el.title = `Scheduled ${prevStr} run hasn't started yet (GitHub Actions can delay free cron triggers by 30m–5h; external cron via cloudflare/cron-trigger/ bypasses this). Next slot: ${nextStr}. Click to view workflow runs.`;
     } else {
       el.title = `Next scheduled refresh: ${nextStr} (01:23, 07:23, 13:23, 19:23 UTC). Shows "running…" while updating. Click to view workflow runs.`;
     }

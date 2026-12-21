@@ -10,6 +10,10 @@ on:
         description: "Skip rebuilding 24h residential proxy lists (reuse existing)"
         type: boolean
         default: false
+      auto_residential:
+        description: "Refresh residential proxy lists only if >=20h since last full refresh (used by external cron)"
+        type: boolean
+        default: false
       no_delta:
         description: "Bypass delta circuit breakers (use only after intentional source changes)"
         type: boolean
@@ -32,7 +36,40 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # GitHub's built-in `schedule:` acts as a safety net behind the Cloudflare
+      # Worker cron trigger. When Cloudflare already refreshed the lists within
+      # the last 4 hours, exit cleanly in seconds instead of rebuilding twice.
+      - name: Check whether scheduled fallback run is needed
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys, time
+          from datetime import datetime, timezone
+          try:
+              m = json.load(open("lists/manifest.json", encoding="utf-8"))
+              ts = m.get("updated_utc", "")
+              if not ts:
+                  print("skip=false")
+              else:
+                  dt = datetime.strptime(ts, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
+                  age_h = (time.time() - dt.timestamp()) / 3600.0
+                  if age_h < 4.0:
+                      print(f"Lists already refreshed {age_h:.1f}h ago ({ts}); skipping redundant scheduled fallback.", file=sys.stderr)
+                      print("skip=true")
+                  else:
+                      print(f"Last refresh was {age_h:.1f}h ago ({ts}); running scheduled fallback refresh.", file=sys.stderr)
+                      print("skip=false")
+          except Exception as e:
+              print(f"Could not read manifest age ({e}); running scheduled fallback.", file=sys.stderr)
+              print("skip=false")
+          PY
+
       - name: Set up Python
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
@@ -42,10 +79,12 @@ jobs:
       # the dataset rolls forward weekly. build_enrichment.py verifies
       # every file against the publisher's checksum release on use.
       - name: Compute enrichment dataset cache key (ISO week)
+        if: steps.gate.outputs.skip != 'true'
         id: dbip-week
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: Cache DB-IP Lite enrichment dataset
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .dbip-cache
@@ -56,6 +95,7 @@ jobs:
       # Last-known-good JSON cache for RIPEstat IPv6 prefix queries (Oracle OCI,
       # Akamai) so a transient API timeout never dumps Tier 1 ranges into Tier 2.
       - name: Cache transient upstream JSON fallbacks
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .source-cache
@@ -64,17 +104,20 @@ jobs:
             source-cache-${{ runner.os }}-
 
       - name: Run unit tests
+        if: steps.gate.outputs.skip != 'true'
         run: python3 -m unittest discover -s tests -v
 
       - name: Build, validate, score, and update README
+        if: steps.gate.outputs.skip != 'true'
         id: pipeline
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ARGS=""
-          # On scheduled runs, refresh the large residential proxy list once every >=20h
-          # (instead of checking HOUR == "00", which skips refreshes when cron runs late).
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          # On scheduled runs (or external cron dispatches with auto_residential=true),
+          # refresh the large residential proxy list once every >=20h (instead of checking
+          # HOUR == "00", which skips refreshes when cron runs late).
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.auto_residential }}" = "true" ]; then
             SHOULD_REFRESH=$(python3 - <<'PY'
           import json, sys, time
           from datetime import datetime, timezone
@@ -107,6 +150,7 @@ jobs:
           python3 scripts/run_all.py $ARGS
 
       - name: Commit and push updated lists and README
+        if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -134,7 +178,7 @@ jobs:
           fi
 
       - name: Alert on workflow failure, circuit breaker, persistent source failure, or dead probe
-        if: failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true'
+        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
