@@ -1,0 +1,2 @@
+cidr,family,asn,org,country,vpn_provider
+2600:1f28:365:8000::/56,ipv6,14618,"Amazon.com, Inc.",US,

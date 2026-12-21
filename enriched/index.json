@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "source": "DB-IP Lite (free) republished by sapics/ip-location-db",
+  "vintage": "2026-12",
+  "downloaded_utc": "2026-12-21 14:06 UTC",
+  "generated_utc": "2026-12-21 15:14 UTC",
+  "columns": [
+    "cidr",
+    "family",
+    "asn",
+    "org",
+    "country",
+    "vpn_provider"
+  ],
+  "lists": {
+    "ai_bots_ipv4": {
+      "file": "ai_bots_ipv4.csv",
+      "rows": 414,
+      "bytes": 21754
+    },
+    "ai_bots_ipv6": {
+      "file": "ai_bots_ipv6.csv",
+      "rows": 1,
+      "bytes": 99
+    },
+    "allow_trusted_all_ipv4": {
+      "file": "allow_trusted_all_ipv4.csv",
+      "rows": 3903,
+      "bytes": 187413
+    },
+    "allow_trusted_all_ipv6": {
+      "file": "allow_trusted_all_ipv6.csv",
+      "rows": 4301,
+      "bytes": 228522
+    },
+    "bad_bots_ipv4": {
+      "file": "bad_bots_ipv4.csv",
+      "rows": 20274,
+      "bytes": 1102866
+    },
+    "bad_bots_ipv6": {
+      "file": "bad_bots_ipv6.csv",
+      "rows": 1332,
+      "bytes": 81272
+    },
+    "block_high_confidence_ipv4": {
+      "file": "block_high_confidence_ipv4.csv",
+      "rows": 34695,
+      "bytes": 1909947
+    },
+    "block_high_confidence_ipv6": {
+      "file": "block_high_confidence_ipv6.csv",
+      "rows": 1176,
+      "bytes": 71954
+    },
+    "block_perimeter_plus_scanners_ipv4": {
+      "file": "block_perimeter_plus_scanners_ipv4.csv",
+      "rows": 71174,
+      "bytes": 3922946
+    },
+    "block_perimeter_plus_scanners_ipv6": {
+      "file": "block_perimeter_plus_scanners_ipv6.csv",
+      "rows": 6545,
+      "bytes": 438166
+    },
+    "block_perimeter_plus_vpn_ipv4": {
+      "file": "block_perimeter_plus_vpn_ipv4.csv",
+      "rows": 79373,
+      "bytes": 4380333
+    },
+    "block_perimeter_plus_vpn_ipv6": {
+      "file": "block_perimeter_plus_vpn_ipv6.csv",
+      "rows": 3293,
+      "bytes": 199988
+    },
+    "block_strict_perimeter_ipv4": {
+      "file": "block_strict_perimeter_ipv4.csv",
+      "rows": 54317,
+      "bytes": 2978499
+    },
+    "block_strict_perimeter_ipv6": {
+      "file": "block_strict_perimeter_ipv6.csv",
+      "rows": 2503,
+      "bytes": 152857
+    },
+    "challenge_tag_all_ipv4": {
+      "file": "challenge_tag_all_ipv4.csv",
+      "rows": 66393,
+      "bytes": 3402344
+    },
+    "challenge_tag_all_ipv6": {
+      "file": "challenge_tag_all_ipv6.csv",
+      "rows": 23848,
+      "bytes": 1292118
+    },
+    "dc_tier1_high_credibility": {
+      "file": "dc_tier1_high_credibility.csv",
+      "rows": 3743,
+      "bytes": 180011
+    },
+    "dc_tier1_high_credibility_ipv6": {
+      "file": "dc_tier1_high_credibility_ipv6.csv",
+      "rows": 4223,
+      "bytes": 223911
+    },
+    "dc_tier2_medium_questionable": {
+      "file": "dc_tier2_medium_questionable.csv",
+      "rows": 90750,
+      "bytes": 4706056
+    },
+    "dc_tier2_medium_questionable_ipv6": {
+      "file": "dc_tier2_medium_questionable_ipv6.csv",
+      "rows": 105502,
+      "bytes": 6239065
+    },
+    "dc_tier2_medium_questionable_top100k_ipv6": {
+      "file": "dc_tier2_medium_questionable_top100k_ipv6.csv",
+      "rows": 100000,
+      "bytes": 5891675
+    },
+    "dc_tier3_low_reputability": {
+      "file": "dc_tier3_low_reputability.csv",
+      "rows": 1649,
+      "bytes": 68385
+    },
+    "dc_tier3_low_reputability_ipv6": {
+      "file": "dc_tier3_low_reputability_ipv6.csv",
+      "rows": 85,
+      "bytes": 3342
+    },
+    "good_bots_ipv4": {
+      "file": "good_bots_ipv4.csv",
+      "rows": 866,
+      "bytes": 43003
+    },
+    "good_bots_ipv6": {
+      "file": "good_bots_ipv6.csv",
+      "rows": 272,
+      "bytes": 14751
+    },
+    "icloud_private_relay_ipv4": {
+      "file": "icloud_private_relay_ipv4.csv",
+      "rows": 3381,
+      "bytes": 180862
+    },
+    "icloud_private_relay_ipv6": {
+      "file": "icloud_private_relay_ipv6.csv",
+      "rows": 10582,
+      "bytes": 698973
+    },
+    "internet_scanners_ipv4": {
+      "file": "internet_scanners_ipv4.csv",
+      "rows": 24337,
+      "bytes": 1372393
+    },
+    "internet_scanners_ipv6": {
+      "file": "internet_scanners_ipv6.csv",
+      "rows": 5423,
+      "bytes": 369519
+    },
+    "malware_threats_ipv4": {
+      "file": "malware_threats_ipv4.csv",
+      "rows": 33916,
+      "bytes": 1887377
+    },
+    "malware_threats_ipv6": {
+      "file": "malware_threats_ipv6.csv",
+      "rows": 545,
+      "bytes": 36101
+    },
+    "residential_proxies_ipv4": {
+      "file": "residential_proxies_ipv4.csv",
+      "rows": 446534,
+      "bytes": 26145030
+    },
+    "residential_proxies_top100k_ipv4": {
+      "file": "residential_proxies_top100k_ipv4.csv",
+      "rows": 99995,
+      "bytes": 5920373
+    },
+    "tor_exit_nodes_ipv4": {
+      "file": "tor_exit_nodes_ipv4.csv",
+      "rows": 778,
+      "bytes": 40299
+    },
+    "tor_exit_nodes_ipv6": {
+      "file": "tor_exit_nodes_ipv6.csv",
+      "rows": 551,
+      "bytes": 32940
+    },
+    "ultimate_vpn_ipv4": {
+      "file": "ultimate_vpn_ipv4.csv",
+      "rows": 27540,
+      "bytes": 1524656
+    },
+    "ultimate_vpn_ipv6": {
+      "file": "ultimate_vpn_ipv6.csv",
+      "rows": 3049,
+      "bytes": 184614
+    }
+  }
+}
