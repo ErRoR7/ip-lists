@@ -126,6 +126,12 @@
     .repo-title .ver {
       font-size: 12px; color: var(--muted); font-family: var(--mono);
     }
+    .repo-title .hdr-countdown {
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .repo-title .hdr-countdown::before {
+      content: "· "; opacity: 0.7;
+    }
     .top-nav {
       display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 13px;
     }
@@ -702,6 +708,7 @@
         min-height: 28px;
         padding-top: env(safe-area-inset-top);
       }
+      .repo-title .hdr-countdown::before { content: none; }
       .top-nav {
         width: 100%;
         flex-wrap: nowrap;
@@ -892,6 +899,7 @@
       <div class="repo-title">
         <h1><a href="./" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return true;goHome();return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Reset filters and go back home">ip-lists</a></h1>
         <button type="button" class="ver ver-link" id="hdr-updated" data-action="jump-changes" title="View recent 6h list changes">loading…</button>
+        <span class="ver hdr-countdown" id="hdr-next-update" title="Next scheduled 6-hour refresh"></span>
       </div>
       <div class="top-nav">
         <a href="#lookup">IP Lookup</a>
@@ -7373,6 +7381,53 @@ function fmtUtcAndLocal(utcStr) {
   return local ? `${base} (${local})` : base;
 }
 
+// Next scheduled refresh boundary matching .github/workflows/update-lists.yml (cron: "0 */6 * * *").
+function getNextScheduledUpdateMs(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const nextHour = Math.floor(d.getUTCHours() / 6) * 6 + 6;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), nextHour, 0, 0, 0);
+}
+
+function fmtCountdown(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+
+let _nextUpdateTimer = null;
+let _lastNextUpdateBoundary = 0;
+
+function renderNextUpdateCountdown() {
+  const el = document.getElementById("hdr-next-update");
+  if (!el) return;
+  const now = Date.now();
+  const nextMs = getNextScheduledUpdateMs(now);
+  el.textContent = `next in ${fmtCountdown(nextMs - now)}`;
+  if (nextMs !== _lastNextUpdateBoundary) {
+    _lastNextUpdateBoundary = nextMs;
+    const nd = new Date(nextMs);
+    const pad = n => String(n).padStart(2, "0");
+    const utcStr = `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}-${pad(nd.getUTCDate())} ${pad(nd.getUTCHours())}:00 UTC`;
+    el.title = `Next scheduled refresh: ${fmtUtcAndLocal(utcStr)} (runs every 6h at 00:00, 06:00, 12:00, 18:00 UTC; GitHub Actions may start a few minutes after the hour)`;
+  }
+}
+
+function startNextUpdateCountdown() {
+  renderNextUpdateCountdown();
+  if (_nextUpdateTimer !== null || typeof setInterval !== "function") return;
+  _nextUpdateTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    renderNextUpdateCountdown();
+  }, 1000);
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) renderNextUpdateCountdown();
+    });
+  }
+}
+
 function buildPtrDomain(ipInt, isV6) {
   if (!isV6) {
     return [
@@ -9393,6 +9448,7 @@ if (typeof ResizeObserver === "function" && typeof document.querySelector === "f
   if (rt) new ResizeObserver(syncMobileTopbarOffset).observe(rt);
 }
 
+startNextUpdateCountdown();
 initDashboard();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
