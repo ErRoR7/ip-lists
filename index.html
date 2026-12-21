@@ -7456,6 +7456,9 @@ let _nextUpdateTimer = null;
 let _lastCountdownTooltipKey = "";
 let _liveRunState = null;
 let _lastRunPollMs = 0;
+let _lastManifestPollMs = 0;
+let _deployWaitUntilMs = 0;
+let _manifestPollInFlight = false;
 
 function _fmtSlotUtc(ms) {
   const nd = new Date(ms);
@@ -7479,7 +7482,8 @@ function renderNextUpdateCountdown() {
   const lastMs = lastRaw ? Date.parse(String(lastRaw).replace(" UTC", "Z").replace(" ", "T")) : NaN;
 
   const isRunning = _isRunActive();
-  const isBehind = !isRunning && !isNaN(lastMs) && lastMs < prevSlotMs;
+  const isDeploying = !isRunning && _deployWaitUntilMs > now;
+  const isBehind = !isRunning && !isDeploying && !isNaN(lastMs) && lastMs < prevSlotMs;
   const lagMs = now - prevSlotMs;
   const staleMs = !isNaN(lastMs) ? now - lastMs : 0;
   const isOverdue = isBehind && staleMs >= 12 * 3600 * 1000;
@@ -7487,6 +7491,8 @@ function renderNextUpdateCountdown() {
 
   if (isRunning) {
     el.textContent = "running…";
+  } else if (isDeploying) {
+    el.textContent = "deploying…";
   } else if (isOverdue) {
     el.textContent = `overdue ${fmtCountdown(staleMs)}`;
   } else if (isWaiting) {
@@ -7494,35 +7500,85 @@ function renderNextUpdateCountdown() {
   } else {
     el.textContent = `next in ${fmtCountdown(nextMs - now)}`;
   }
-  el.classList?.toggle("is-running", isRunning);
+  el.classList?.toggle("is-running", isRunning || isDeploying);
   el.classList?.toggle("is-waiting", isWaiting);
   el.classList?.toggle("is-delayed", isOverdue);
 
-  // While running or awaiting a slot, gently re-check live workflow status every 60s so transitions happen automatically.
+  // While running or awaiting a slot, gently re-check live workflow status every 60s.
   if (_nextUpdateTimer !== null && (isRunning || isWaiting || isOverdue) && now - _lastRunPollMs > 60000) {
     checkLiveUpdateRun();
   }
+  // While Pages is deploying after a successful run (every 15s), or while behind a slot (every 60s),
+  // quietly check for a newer manifest.json so the page updates in place without manual reload.
+  const manifestIntervalMs = isDeploying ? 15000 : (isWaiting || isOverdue) ? 60000 : 0;
+  if (_nextUpdateTimer !== null && manifestIntervalMs > 0 && now - _lastManifestPollMs > manifestIntervalMs) {
+    checkForManifestUpdate();
+  }
 
-  const tipKey = `${nextMs}|${isRunning ? "r" : isOverdue ? "o" : isWaiting ? "w" : "n"}|${lastRaw || ""}`;
+  const tipKey = `${nextMs}|${isRunning ? "r" : isDeploying ? "p" : isOverdue ? "o" : isWaiting ? "w" : "n"}|${lastRaw || ""}`;
   if (tipKey !== _lastCountdownTooltipKey) {
     _lastCountdownTooltipKey = tipKey;
     const nextStr = fmtUtcAndLocal(_fmtSlotUtc(nextMs));
     const prevStr = fmtUtcAndLocal(_fmtSlotUtc(prevSlotMs));
     if (isRunning) {
-      el.title = `Update IP Lists workflow is currently running (${_liveRunState.status.replace("_", " ")}) on GitHub Actions. Click to view live run.`;
+      el.title = `Update IP Lists workflow is currently running (${_liveRunState.status.replace("_", " ")}) on GitHub Actions. Page refreshes automatically after deployment.`;
+    } else if (isDeploying) {
+      el.title = "Refresh completed — waiting for GitHub Pages to publish the updated manifest.json (auto-reloading in place).";
     } else if (isOverdue) {
       el.title = `Overdue: last refresh was over 12h ago (a full 6h cycle was missed). Check GitHub Actions or Cloudflare Cron Worker logs. Next slot: ${nextStr}.`;
     } else if (isWaiting) {
       el.title = `Scheduled ${prevStr} run hasn't started yet (GitHub Actions can delay free cron triggers by 30m–5h; external cron via cloudflare/cron-trigger/ bypasses this). Next slot: ${nextStr}. Click to view workflow runs.`;
     } else {
-      el.title = `Next scheduled refresh: ${nextStr} (01:23, 07:23, 13:23, 19:23 UTC). Shows "running…" while updating. Click to view workflow runs.`;
+      el.title = `Next scheduled refresh: ${nextStr} (01:23, 07:23, 13:23, 19:23 UTC). Auto-updates in place once deployed. Click to view workflow runs.`;
     }
   }
+}
+
+function applyUpdatedManifest(data) {
+  if (!data || !data.updated_utc) return;
+  MANIFEST = data;
+  // Invalidate derived caches so newly opened lookups/charts/modals read fresh data.
+  if (typeof LOOKUP_CACHE !== "undefined" && LOOKUP_CACHE) LOOKUP_CACHE.clear();
+  if (typeof HISTORY_DATA_CACHE !== "undefined") HISTORY_DATA_CACHE = null;
+  if (typeof ASN_BREAKDOWN_CACHE !== "undefined") ASN_BREAKDOWN_CACHE = null;
+  if (typeof ENRICHED_INDEX_CACHE !== "undefined") ENRICHED_INDEX_CACHE = null;
+  if (typeof DIFF_COMMITS_CACHE !== "undefined") DIFF_COMMITS_CACHE = null;
+  _deployWaitUntilMs = 0;
+  _lastCountdownTooltipKey = "";
+
+  const resMeta = (data.lists || {}).residential_proxies_ipv4;
+  if (resMeta) document.querySelectorAll("[data-res-size]").forEach(el => { el.textContent = fmtSize(resMeta.size_bytes); });
+  if (typeof renderKPIs === "function") renderKPIs();
+  if (typeof renderBuilder === "function") renderBuilder();
+  if (typeof renderSavedProfiles === "function") renderSavedProfiles();
+  if (typeof renderCatalog === "function") renderCatalog();
+  if (typeof renderScorecard === "function") renderScorecard();
+  if (typeof renderSetup === "function") renderSetup(activeSetupTab);
+  renderNextUpdateCountdown();
+}
+
+function checkForManifestUpdate() {
+  if (typeof fetch !== "function" || _manifestPollInFlight) return;
+  _manifestPollInFlight = true;
+  _lastManifestPollMs = Date.now();
+  fetch(`./lists/manifest.json?_=${_lastManifestPollMs}`, { cache: "no-store" })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (!data || !data.updated_utc) return;
+      const curRaw = typeof MANIFEST !== "undefined" && MANIFEST ? MANIFEST.updated_utc : "";
+      if (curRaw && data.updated_utc === curRaw) return;
+      applyUpdatedManifest(data);
+    })
+    .catch(() => {})
+    .finally(() => {
+      _manifestPollInFlight = false;
+    });
 }
 
 function checkLiveUpdateRun() {
   if (typeof fetch !== "function") return;
   _lastRunPollMs = Date.now();
+  const wasActive = _isRunActive();
   fetch("https://api.github.com/repos/ErRoR7/ip-lists/actions/workflows/update-lists.yml/runs?per_page=1", {
     headers: { Accept: "application/vnd.github+json" },
   })
@@ -7530,7 +7586,13 @@ function checkLiveUpdateRun() {
     .then(d => {
       const run = d?.workflow_runs?.[0];
       if (!run) return;
-      _liveRunState = { status: String(run.status || ""), url: run.html_url || "" };
+      _liveRunState = { status: String(run.status || ""), conclusion: String(run.conclusion || ""), url: run.html_url || "" };
+      const nowActive = _isRunActive();
+      if (wasActive && !nowActive && run.conclusion === "success") {
+        // GitHub Pages typically publishes within ~1 minute after update-lists.yml finishes.
+        _deployWaitUntilMs = Date.now() + 5 * 60 * 1000;
+        checkForManifestUpdate();
+      }
       renderNextUpdateCountdown();
     })
     .catch(() => {});
@@ -7547,7 +7609,11 @@ function startNextUpdateCountdown() {
   }, 1000);
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) renderNextUpdateCountdown();
+      if (document.hidden) return;
+      renderNextUpdateCountdown();
+      const now = Date.now();
+      if (now - _lastRunPollMs > 60000) checkLiveUpdateRun();
+      if (now - _lastManifestPollMs > 60000) checkForManifestUpdate();
     });
   }
 }

@@ -41,6 +41,7 @@ self.addEventListener("fetch", event => {
 
   const isData = url.pathname.includes("/lists/") || url.pathname.endsWith("manifest.json");
   const isHtml = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
+  if (isData && url.searchParams.has("_")) return;
   if (isData || isHtml) {
     const cacheName = isData ? DATA_CACHE : CACHE_NAME;
     event.respondWith(
