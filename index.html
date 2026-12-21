@@ -1024,23 +1024,25 @@
           <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);margin-top:14px;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:8px;">
               <h3 class="subhead" style="margin:0;">CIDR Collapser &amp; Cleaner</h3>
-              <span class="muted-xs">Auto-refangs IOCs, strips <code>#</code> comments, deduplicates &amp; collapses overlapping/adjacent IPv4 &amp; IPv6 CIDRs</span>
+              <span class="muted-xs">Up to 500k tokens · auto-refangs IOCs, strips <code>#</code> comments, deduplicates &amp; collapses IPv4/IPv6 CIDRs</span>
             </div>
             <div class="diff-cols">
               <div>
-                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;" aria-label="IP addresses or CIDRs to collapse" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (one per line, or comma/space-separated, # comments and defanged IOCs allowed)…"></textarea>
+                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;" aria-label="IP addresses or CIDRs to collapse" oninput="onCidrCollapseInput()" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…"></textarea>
+                <input type="file" id="cidr-collapse-file" accept=".txt,.csv,.list,.log,text/plain" style="display:none;" onchange="loadCidrCollapseFile(this)" />
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                   <button type="button" class="btn btn-primary btn-xs" id="cidr-collapse-btn" onclick="runCidrCollapse()">Collapse</button>
+                  <button type="button" class="btn btn-xs" onclick="document.getElementById('cidr-collapse-file').click()">Load File</button>
                   <button type="button" class="btn btn-xs" onclick="loadCidrCollapseSample()">Load Sample</button>
                   <button type="button" class="btn btn-xs" onclick="clearCidrCollapse()">Clear</button>
                   <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);cursor:pointer;margin-left:4px;">
-                    <input type="checkbox" id="cidr-collapse-force-mask" onchange="if (document.getElementById('cidr-collapse-input').value.trim()) runCidrCollapse()" />
+                    <input type="checkbox" id="cidr-collapse-force-mask" onchange="if (CIDR_COLLAPSE_FILE_TEXT || document.getElementById('cidr-collapse-input').value.trim()) runCidrCollapse()" />
                     Keep /32 &amp; /128
                   </label>
                 </div>
               </div>
               <div id="cidr-collapse-out">
-                <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
+                <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or click <b>Load File</b> for very large lists) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
               </div>
             </div>
           </div>
@@ -7701,6 +7703,7 @@ function inspectFromBulk(ip) {
 }
 
 const BULK_RAW_TOKEN_CAP = 10000;
+const CIDR_COLLAPSE_TOKEN_CAP = 500000;
 
 function refangToken(raw) {
   let s = String(raw || "").trim();
@@ -7730,6 +7733,7 @@ function refangToken(raw) {
 function cleanAndConsolidateBulkInput(rawText, opts = {}) {
   const bareSingle = opts.bareSingle !== false;
   const splitBogons = opts.splitBogons !== false;
+  const maxRawTokens = Number.isFinite(opts.maxRawTokens) && opts.maxRawTokens > 0 ? opts.maxRawTokens : BULK_RAW_TOKEN_CAP;
   let commentsStripped = 0;
   let refangedCount = 0;
   let dupesRemoved = 0;
@@ -7760,7 +7764,7 @@ function cleanAndConsolidateBulkInput(rawText, opts = {}) {
     const parts = strippedLine.split(/[\s,;]+/).filter(Boolean);
     for (const part of parts) {
       rawTokenCount++;
-      if (rawTokenCount > BULK_RAW_TOKEN_CAP) {
+      if (rawTokenCount > maxRawTokens) {
         overRawCap = true;
         break;
       }
@@ -8315,22 +8319,61 @@ function runCidrOverlap() {
 }
 
 let LAST_COLLAPSED_CIDRS = [];
+let CIDR_COLLAPSE_FILE_TEXT = "";
+let CIDR_COLLAPSE_FILE_NAME = "";
+let CIDR_COLLAPSE_SEQ = 0;
 
-function runCidrCollapse() {
-  const inputEl = document.getElementById("cidr-collapse-input");
+function onCidrCollapseInput() {
+  CIDR_COLLAPSE_FILE_TEXT = "";
+  CIDR_COLLAPSE_FILE_NAME = "";
+  const fi = document.getElementById("cidr-collapse-file");
+  if (fi) fi.value = "";
+}
+
+async function loadCidrCollapseFile(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
   const out = document.getElementById("cidr-collapse-out");
-  if (!inputEl || !out) return;
-  const raw = inputEl.value || "";
-  if (!raw.trim()) {
-    LAST_COLLAPSED_CIDRS = [];
-    out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste at least one IPv4 or IPv6 address or CIDR to collapse.</div>`;
-    return;
+  const ta = document.getElementById("cidr-collapse-input");
+  const mySeq = ++CIDR_COLLAPSE_SEQ;
+  if (out) {
+    out.innerHTML = `<div class="muted-sm mono" style="padding:10px 0;">Reading ${escHtml(file.name)} (${(file.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB)…</div>`;
   }
-  const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
-  const res = cleanAndConsolidateBulkInput(raw, { bareSingle: !forceMask, splitBogons: false });
+  try {
+    const text = await file.text();
+    if (mySeq !== CIDR_COLLAPSE_SEQ) return;
+    CIDR_COLLAPSE_FILE_TEXT = text;
+    CIDR_COLLAPSE_FILE_NAME = file.name;
+    // Keep very large files out of the textarea DOM so the browser stays responsive.
+    if (ta) {
+      if (text.length <= 150000) {
+        ta.value = text;
+        CIDR_COLLAPSE_FILE_TEXT = "";
+      } else {
+        ta.value = "";
+        ta.placeholder = `Loaded ${file.name} (${(file.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB) in memory — click Collapse or toggle Keep /32 & /128. Type or paste here to replace.`;
+      }
+    }
+    runCidrCollapse();
+  } catch (err) {
+    if (mySeq !== CIDR_COLLAPSE_SEQ) return;
+    if (out) out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Failed to read file: ${escHtml(err.message)}</div>`;
+  }
+}
+
+function executeCidrCollapse(raw, forceMask, sourceLabel, out, btn) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const res = cleanAndConsolidateBulkInput(raw, {
+    bareSingle: !forceMask,
+    splitBogons: false,
+    maxRawTokens: CIDR_COLLAPSE_TOKEN_CAP,
+  });
+  const ms = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
+  if (btn) btn.disabled = false;
+
   if (res.overRawCap) {
     LAST_COLLAPSED_CIDRS = [];
-    out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Input exceeds ${BULK_RAW_TOKEN_CAP.toLocaleString()} tokens. Split the batch and try again.</div>`;
+    out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Input exceeds ${CIDR_COLLAPSE_TOKEN_CAP.toLocaleString()} tokens. Split the batch and try again.</div>`;
     return;
   }
   LAST_COLLAPSED_CIDRS = res.ipTokens;
@@ -8351,10 +8394,12 @@ function runCidrCollapse() {
     parts.push(`<b>${res.v6Cidrs.length.toLocaleString()}</b> IPv6 (${v6Space})`);
   }
   const cleanTags = [];
-  if (res.refangedCount) cleanTags.push(`refanged ${res.refangedCount}`);
-  if (res.commentsStripped) cleanTags.push(`${res.commentsStripped} comment${res.commentsStripped === 1 ? "" : "s"} stripped`);
-  if (res.dupesRemoved) cleanTags.push(`${res.dupesRemoved} dupe${res.dupesRemoved === 1 ? "" : "s"} removed`);
-  if (res.consolidatedSaved > 0) cleanTags.push(`${res.consolidatedSaved} CIDR${res.consolidatedSaved === 1 ? "" : "s"} merged`);
+  if (sourceLabel) cleanTags.push(`source: ${sourceLabel}`);
+  if (res.refangedCount) cleanTags.push(`refanged ${res.refangedCount.toLocaleString()}`);
+  if (res.commentsStripped) cleanTags.push(`${res.commentsStripped.toLocaleString()} comment${res.commentsStripped === 1 ? "" : "s"} stripped`);
+  if (res.dupesRemoved) cleanTags.push(`${res.dupesRemoved.toLocaleString()} dupe${res.dupesRemoved === 1 ? "" : "s"} removed`);
+  if (res.consolidatedSaved > 0) cleanTags.push(`${res.consolidatedSaved.toLocaleString()} CIDR${res.consolidatedSaved === 1 ? "" : "s"} merged`);
+  if (ms >= 250) cleanTags.push(`${(ms / 1000).toFixed(1)}s`);
 
   const SHOW_CAP = 500;
   const shown = res.ipTokens.slice(0, SHOW_CAP);
@@ -8364,10 +8409,15 @@ function runCidrCollapse() {
   const skippedNotes = [];
   if (res.maskedCidrs.length) {
     const sample = res.maskedCidrs.slice(0, 5).map(m => `<code>${escHtml(m.from)}</code> → <code>${escHtml(m.to)}</code>`).join(", ");
-    skippedNotes.push(`Normalized ${res.maskedCidrs.length} CIDR${res.maskedCidrs.length === 1 ? "" : "s"} with host bits set: ${sample}${res.maskedCidrs.length > 5 ? "…" : ""}`);
+    skippedNotes.push(`Normalized ${res.maskedCidrs.length.toLocaleString()} CIDR${res.maskedCidrs.length === 1 ? "" : "s"} with host bits set: ${sample}${res.maskedCidrs.length > 5 ? "…" : ""}`);
   }
-  if (res.domains.length) skippedNotes.push(`Ignored ${res.domains.length} domain${res.domains.length === 1 ? "" : "s"}: <code>${escHtml(res.domains.slice(0, 5).join(", "))}${res.domains.length > 5 ? "…" : ""}</code>`);
-  if (res.invalid.length) skippedNotes.push(`Ignored ${res.invalid.length} invalid token${res.invalid.length === 1 ? "" : "s"}: <code>${escHtml(res.invalid.slice(0, 5).join(", "))}${res.invalid.length > 5 ? "…" : ""}</code>`);
+  if (res.domains.length) skippedNotes.push(`Ignored ${res.domains.length.toLocaleString()} domain${res.domains.length === 1 ? "" : "s"}: <code>${escHtml(res.domains.slice(0, 5).join(", "))}${res.domains.length > 5 ? "…" : ""}</code>`);
+  if (res.invalid.length) skippedNotes.push(`Ignored ${res.invalid.length.toLocaleString()} invalid token${res.invalid.length === 1 ? "" : "s"}: <code>${escHtml(res.invalid.slice(0, 5).join(", "))}${res.invalid.length > 5 ? "…" : ""}</code>`);
+
+  const overBulkCap = res.ipTokens.length > BULK_RAW_TOKEN_CAP;
+  const bulkBtnTitle = overBulkCap
+    ? `Bulk Lookup accepts up to ${BULK_RAW_TOKEN_CAP.toLocaleString()} entries — use Copy or Download for larger lists`
+    : "Send collapsed CIDRs to Bulk Lookup";
 
   out.innerHTML = `<div style="font-size:12px;margin-bottom:6px;">
       <b>${res.preCollapseCount.toLocaleString()}</b> → <b>${res.ipTokens.length.toLocaleString()}</b> collapsed (${savedPct}% reduction) · ${parts.join(" · ")}
@@ -8379,12 +8429,39 @@ function runCidrCollapse() {
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
       <button type="button" class="btn btn-xs" onclick="copyCidrCollapse(this)">Copy CIDRs</button>
       <button type="button" class="btn btn-xs" onclick="downloadCidrCollapse()">Download .txt</button>
-      <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()">Check in Bulk Lookup ↗</button>
+      <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()" ${overBulkCap ? "disabled" : ""} title="${escHtml(bulkBtnTitle)}">Check in Bulk Lookup ↗</button>
     </div>
     ${skippedNotes.length ? `<div class="muted-xs" style="margin-top:6px;color:var(--warn);">${skippedNotes.join("<br>")}</div>` : ""}`;
 }
 
+function runCidrCollapse() {
+  const inputEl = document.getElementById("cidr-collapse-input");
+  const out = document.getElementById("cidr-collapse-out");
+  const btn = document.getElementById("cidr-collapse-btn");
+  if (!inputEl || !out) return;
+  const raw = CIDR_COLLAPSE_FILE_TEXT || inputEl.value || "";
+  const sourceLabel = CIDR_COLLAPSE_FILE_TEXT ? CIDR_COLLAPSE_FILE_NAME : "";
+  if (!raw.trim()) {
+    LAST_COLLAPSED_CIDRS = [];
+    out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste at least one IPv4 or IPv6 address or CIDR to collapse.</div>`;
+    return;
+  }
+  const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
+  const mySeq = ++CIDR_COLLAPSE_SEQ;
+  if (raw.length > 150000) {
+    if (btn) btn.disabled = true;
+    out.innerHTML = `<div class="muted-sm mono" style="padding:10px 0;">Collapsing large input (${(raw.length / 1024).toLocaleString(undefined, { maximumFractionDigits: 0 })} KB)${sourceLabel ? ` from ${escHtml(sourceLabel)}` : ""}…</div>`;
+    setTimeout(() => {
+      if (mySeq !== CIDR_COLLAPSE_SEQ) return;
+      executeCidrCollapse(raw, forceMask, sourceLabel, out, btn);
+    }, 16);
+    return;
+  }
+  executeCidrCollapse(raw, forceMask, sourceLabel, out, btn);
+}
+
 function loadCidrCollapseSample() {
+  onCidrCollapseInput();
   const el = document.getElementById("cidr-collapse-input");
   if (!el) return;
   el.value = [
@@ -8405,11 +8482,18 @@ function loadCidrCollapseSample() {
 }
 
 function clearCidrCollapse() {
+  CIDR_COLLAPSE_SEQ++;
   LAST_COLLAPSED_CIDRS = [];
+  onCidrCollapseInput();
+  const btn = document.getElementById("cidr-collapse-btn");
+  if (btn) btn.disabled = false;
   const el = document.getElementById("cidr-collapse-input");
   const out = document.getElementById("cidr-collapse-out");
-  if (el) el.value = "";
-  if (out) out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>`;
+  if (el) {
+    el.value = "";
+    el.placeholder = "Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…";
+  }
+  if (out) out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or click <b>Load File</b> for very large lists) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>`;
 }
 
 function copyCidrCollapse(btn) {
@@ -8423,7 +8507,7 @@ function downloadCidrCollapse() {
 }
 
 function sendCollapsedToBulk() {
-  if (!LAST_COLLAPSED_CIDRS.length) return;
+  if (!LAST_COLLAPSED_CIDRS.length || LAST_COLLAPSED_CIDRS.length > BULK_RAW_TOKEN_CAP) return;
   setLookupMode("bulk");
   const bulk = document.getElementById("bulk-input");
   if (bulk) bulk.value = LAST_COLLAPSED_CIDRS.join("\n");
