@@ -86,7 +86,7 @@ jobs:
       - name: Smoke-test dashboard (zero JS errors, zero mobile overflow)
         run: |
           python3 - <<'PY'
-          import http.server, socketserver, threading
+          import http.server, re, socketserver, threading
           from playwright.sync_api import sync_playwright
 
           class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -102,7 +102,7 @@ jobs:
               page = ctx.new_page()
               page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
               page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
-              page.route("https://**", lambda r: r.abort())
+              page.route(re.compile(r"^https://"), lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
               page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle")
               page.wait_for_selector("#scorecard-tbody tr")
               page.wait_for_selector("#catalog-container tr.click-row")
