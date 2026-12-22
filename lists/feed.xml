@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-22T07:28:00Z</updated>
+  <updated>2026-12-22T10:28:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-22 10:28 UTC — 19 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261222T102800Z</id>
+    <updated>2026-12-22T10:28:00Z</updated>
+    <published>2026-12-22T10:28:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 20,393 entries (+10 / -8)</div><div>block_high_confidence_ipv4: 41,407 entries (+2,331 / -2,119)</div><div>block_perimeter_plus_scanners_ipv4: 78,797 entries (+1,978 / -1,483)</div><div>block_perimeter_plus_vpn_ipv4: 85,981 entries (+2,484 / -2,287)</div><div>block_strict_perimeter_ipv4: 61,106 entries (+2,331 / -2,118)</div><div>challenge_tag_all_ipv4: 66,412 entries (+31 / -20)</div><div>dc_tier2_medium_questionable: 90,675 entries (+609 / -631)</div><div>malware_threats_ipv4: 40,754 entries (+2,353 / -2,142)</div><div>ultimate_vpn_ipv4: 27,518 entries (+216 / -220)</div><div>bad_bots_ipv6: 1,485 entries (+36 / -0)</div><div>block_high_confidence_ipv6: 1,636 entries (+31 / -25)</div><div>block_perimeter_plus_scanners_ipv6: 6,982 entries (+28 / -23)</div><div>block_perimeter_plus_vpn_ipv6: 3,755 entries (+125 / -135)</div><div>block_strict_perimeter_ipv6: 3,116 entries (+67 / -25)</div><div>challenge_tag_all_ipv6: 25,217 entries (+3 / -6)</div><div>dc_tier2_medium_questionable_ipv6: 107,107 entries (+4,662 / -5,188)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+4,602 / -4,602)</div><div>malware_threats_ipv6: 980 entries (+31 / -25)</div><div>ultimate_vpn_ipv6: 3,052 entries (+94 / -110)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-22 07:28 UTC — 23 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
