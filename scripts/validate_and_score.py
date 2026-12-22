@@ -1439,7 +1439,7 @@ def main() -> None:
     manifest_path = os.path.join(args.target, "manifest.json")
     sources, persistent_failures = load_source_reports(args.report_dir, manifest_path)
 
-    # Attach 6h entry-count deltas & rolling 14-run history from previous manifest
+    # Attach 3h entry-count deltas & rolling 14-run history from previous manifest
     prev_manifest: dict = {}
     if os.path.exists(manifest_path):
         try:

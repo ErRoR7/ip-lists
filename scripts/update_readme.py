@@ -67,7 +67,7 @@ def render_autogen_block(manifest: dict) -> str:
         "",
         "## Quick-Start Auto-Updating Bundles",
         "",
-        "Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 6 hours). For all individual lists, custom browser-side CIDR merging, and the full 13-provider VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.",
+        "Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full 13-provider VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.",
         "",
         "| Bundle | CIDRs | EDL Cap | Auto-Updating URL | Contents |",
         "| :--- | ---: | :---: | :--- | :--- |",

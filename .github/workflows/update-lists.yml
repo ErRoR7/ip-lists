@@ -2,8 +2,8 @@ name: Update IP Lists
 
 on:
   schedule:
-    # Off-peak minute (:23 on odd hours) avoids GitHub Actions' top-of-the-hour queue spikes.
-    - cron: "23 1,7,13,19 * * *"
+    # Off-peak minute (:23 on every 3rd hour) avoids GitHub Actions' top-of-the-hour queue spikes.
+    - cron: "23 1,4,7,10,13,16,19,22 * * *"
   workflow_dispatch:
     inputs:
       skip_residential:
@@ -38,7 +38,7 @@ jobs:
 
       # GitHub's built-in `schedule:` acts as a safety net behind the Cloudflare
       # Worker cron trigger. When Cloudflare already refreshed the lists within
-      # the last 4 hours, exit cleanly in seconds instead of rebuilding twice.
+      # the last 2 hours, exit cleanly in seconds instead of rebuilding twice.
       - name: Check whether scheduled fallback run is needed
         id: gate
         run: |
@@ -57,7 +57,7 @@ jobs:
               else:
                   dt = datetime.strptime(ts, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
                   age_h = (time.time() - dt.timestamp()) / 3600.0
-                  if age_h < 4.0:
+                  if age_h < 2.0:
                       print(f"Lists already refreshed {age_h:.1f}h ago ({ts}); skipping redundant scheduled fallback.", file=sys.stderr)
                       print("skip=true")
                   else:
@@ -75,7 +75,7 @@ jobs:
           python-version: "3.11"
 
       # DB-IP Lite enrichment dataset (~60 MB of CSVs): cached under an
-      # ISO-week key so the 6-hourly runs reuse one verified download and
+      # ISO-week key so the 3-hourly runs reuse one verified download and
       # the dataset rolls forward weekly. build_enrichment.py verifies
       # every file against the publisher's checksum release on use.
       - name: Compute enrichment dataset cache key (ISO week)

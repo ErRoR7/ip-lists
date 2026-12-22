@@ -916,8 +916,8 @@
     <div class="topbar-inner">
       <div class="repo-title">
         <h1><a href="./" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return true;goHome();return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Reset filters and go back home">ip-lists</a></h1>
-        <button type="button" class="ver ver-link" id="hdr-updated" data-action="jump-changes" title="View recent 6h list changes">loading…</button>
-        <a class="ver hdr-countdown" id="hdr-next-update" href="https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml" target="_blank" rel="noopener noreferrer" title="Next scheduled 6-hour refresh (click to view workflow runs)"></a>
+        <button type="button" class="ver ver-link" id="hdr-updated" data-action="jump-changes" title="View recent 3h list changes">loading…</button>
+        <a class="ver hdr-countdown" id="hdr-next-update" href="https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml" target="_blank" rel="noopener noreferrer" title="Next scheduled 3-hour refresh (click to view workflow runs)"></a>
       </div>
       <div class="top-nav">
         <a href="#lookup">IP Lookup</a>
@@ -965,7 +965,7 @@
       <div class="t-cell t-cell-link" data-action="jump-sources" tabindex="0" role="button" title="Jump to Upstream Source Health Table">
         <div class="t-label">Upstream Sources ↗</div>
         <div class="t-val" id="kpi-sources">—</div>
-        <div class="t-sub">Refreshed every 6h · <button type="button" class="t-sub-link" id="kpi-excluded-sources-btn" data-action="excluded-sources" data-stop title="View feeds not included (license-gated, account-required, policy-excluded, or retired)">Sources not included</button></div>
+        <div class="t-sub">Refreshed every 3h · <button type="button" class="t-sub-link" id="kpi-excluded-sources-btn" data-action="excluded-sources" data-stop title="View feeds not included (license-gated, account-required, policy-excluded, or retired)">Sources not included</button></div>
       </div>
     </div>
 
@@ -1140,7 +1140,7 @@
       <div class="panel-body">
         <div class="builder-layout">
           <div>
-            <div class="group-label">Pre-Built Auto-Updating Bundles (Single Device URL, Refreshed Every 6h)</div>
+            <div class="group-label">Pre-Built Auto-Updating Bundles (Single Device URL, Refreshed Every 3h)</div>
             <div class="bundle-list" id="bundle-grid"></div>
 
             <div id="builder-groups"></div>
@@ -1374,7 +1374,7 @@
     </section>
 
     <footer>
-      <div>ErRoR7/ip-lists · Automated every 6 hours via GitHub Actions</div>
+      <div>ErRoR7/ip-lists · Automated every 3 hours via GitHub Actions</div>
       <div>
         <a href="https://github.com/ErRoR7/ip-lists/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a> ·
         <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">Attributions</a> ·
@@ -1585,7 +1585,7 @@ const BUILTIN_LIST_SOURCES = {
 };
 
 // Fallback metadata for daily-only (--skip-residential) or newly wired sources
-// that may not be present in manifest.sources on every 6h run.
+// that may not be present in manifest.sources on every 3h run.
 const FALLBACK_SOURCE_META = {
   Avastel_1day_proxy_bots: {
     url: "https://raw.githubusercontent.com/antoinevastel/avastel-bot-ips-lists/master/avastel-proxy-bot-ips-1day.txt",
@@ -2832,7 +2832,7 @@ function showListSources(listKey) {
     const rawUrl = `${RAW_BASE}/${meta.file}`;
     const statParts = [
       `<b>${meta.entries.toLocaleString()}</b> CIDRs`,
-      `6h Δ ${renderDeltaSparkline(meta, listKey)}`,
+      `3h Δ ${renderDeltaSparkline(meta, listKey)}`,
       meta.updated_utc ? `Updated <b>${escHtml(fmtAge(meta.updated_utc))}</b>` : "",
       (typeof meta.added_entries === "number" || typeof meta.removed_entries === "number")
         ? `Last run <b>+${(meta.added_entries || 0).toLocaleString()}</b> / <b>-${(meta.removed_entries || 0).toLocaleString()}</b> entries`
@@ -3302,14 +3302,14 @@ function renderKPIs() {
     `<button type="button" class="t-sub-link" data-action="jump-catalog" data-tab="ipv6" data-stop title="Jump to IPv6 lists in Feed Catalog">${v6} IPv6</button>` +
     ` lists${missingLink}`;
 
-  // Staleness banner: the pipeline refreshes every 6h, so a manifest older
-  // than ~7h against the viewer's clock means refreshes are failing.
+  // Staleness banner: the pipeline refreshes every 3h, so a manifest older
+  // than ~4h against the viewer's clock means refreshes are failing.
   const staleEl = document.getElementById("stale-banner");
   if (staleEl) {
     const updMs = Date.parse(String(MANIFEST.updated_utc || "").replace(" UTC", "Z").replace(" ", "T"));
-    if (!isNaN(updMs) && Date.now() - updMs > 7 * 3600 * 1000) {
+    if (!isNaN(updMs) && Date.now() - updMs > 4 * 3600 * 1000) {
       const severe = Date.now() - updMs > 24 * 3600 * 1000;
-      staleEl.innerHTML = `${severe ? "⛔" : "⚠"} <b>These lists ${severe ? "are severely stale" : "may be stale"}:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(fmtUtcAndLocal(MANIFEST.updated_utc))}). The pipeline normally refreshes every 6 hours — check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
+      staleEl.innerHTML = `${severe ? "⛔" : "⚠"} <b>These lists ${severe ? "are severely stale" : "may be stale"}:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(fmtUtcAndLocal(MANIFEST.updated_utc))}). The pipeline normally refreshes every 3 hours — check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
       staleEl.classList.toggle("error", severe);
       staleEl.classList.add("show");
     } else {
@@ -4359,7 +4359,7 @@ function renderDeltaSparkline(m, listKey = "") {
     }).join(" ");
     svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Entry-count history sparkline" style="vertical-align:middle;margin-left:6px;"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
   }
-  const tipParts = ["Change since previous 6h refresh"];
+  const tipParts = ["Change since previous 3h refresh"];
   if (typeof m.added_entries === "number" || typeof m.removed_entries === "number") {
     tipParts.push(`+${(m.added_entries || 0).toLocaleString()} / -${(m.removed_entries || 0).toLocaleString()}`);
   }
@@ -4545,7 +4545,7 @@ const CATALOG_SORT_COLS = [
   { key: "posture", label: "Posture", first: "asc", type: "num", get: ([k]) => ({ bad: 0, warn: 1, good: 2 })[META_INFO[k]?.posture] ?? 3 },
   { key: "list", label: "List", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.label || k },
   { key: "entries", label: "CIDRs", first: "desc", type: "num", get: ([, m]) => Number(m.entries) || 0 },
-  { key: "delta", label: "6h Delta", first: "desc", type: "num", get: ([, m]) => Number(m.delta_entries) || 0 },
+  { key: "delta", label: "3h Delta", first: "desc", type: "num", get: ([, m]) => Number(m.delta_entries) || 0 },
   { key: "addr", label: "Unique IPv4s", first: "desc", type: "num", get: ([, m], isV4) => isV4 ? (Number(m.unique_ipv4) || 0) : parseInt(String(m.broadest_cidr || "128").replace("/", ""), 10) || 128 },
   { key: "size", label: "Size", first: "desc", type: "num", get: ([, m]) => Number(m.size_bytes) || 0 },
   { key: "edl", label: "EDL", first: "asc", type: "num", get: ([, m]) => m.edl_cap === "<=50k" ? 0 : m.edl_cap === "<=100k" ? 1 : 2 },
@@ -5258,7 +5258,7 @@ function showScorecardDetail(kind) {
     const body = `<div class="modal-explain">Circuit breakers reject any staged list that fails format, bogon, bloat, max-prefix, <code>never_block.txt</code>, or sudden drop/spike delta checks—preserving the last known-good feed automatically.</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
-        <thead><tr><th>Feed</th><th>CIDRs</th><th>6h Delta</th><th>Status</th></tr></thead>
+        <thead><tr><th>Feed</th><th>CIDRs</th><th>3h Delta</th><th>Status</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>`;
@@ -7658,8 +7658,8 @@ function fmtUtcAndLocal(utcStr) {
   return local ? `${base} (${local})` : base;
 }
 
-// Scheduled refresh boundaries matching .github/workflows/update-lists.yml (cron: "23 1,7,13,19 * * *").
-const SCHEDULE_HOURS_UTC = [1, 7, 13, 19];
+// Scheduled refresh boundaries matching .github/workflows/update-lists.yml (cron: "23 1,4,7,10,13,16,19,22 * * *").
+const SCHEDULE_HOURS_UTC = [1, 4, 7, 10, 13, 16, 19, 22];
 const SCHEDULE_MINUTE_UTC = 23;
 
 function getNextScheduledUpdateMs(nowMs = Date.now()) {
@@ -7724,7 +7724,7 @@ function renderNextUpdateCountdown() {
   const isBehind = !isRunning && !isDeploying && !isNaN(lastMs) && lastMs < prevSlotMs;
   const lagMs = now - prevSlotMs;
   const staleMs = !isNaN(lastMs) ? now - lastMs : 0;
-  const isOverdue = isBehind && staleMs >= 12 * 3600 * 1000;
+  const isOverdue = isBehind && staleMs >= 6 * 3600 * 1000;
   const isWaiting = isBehind && !isOverdue;
 
   if (isRunning) {
@@ -7763,11 +7763,11 @@ function renderNextUpdateCountdown() {
     } else if (isDeploying) {
       el.title = "Refresh completed — waiting for GitHub Pages to publish the updated manifest.json (auto-reloading in place).";
     } else if (isOverdue) {
-      el.title = `Overdue: last refresh was over 12h ago (a full 6h cycle was missed). Check GitHub Actions or Cloudflare Cron Worker logs. Next slot: ${nextStr}.`;
+      el.title = `Overdue: last refresh was over 6h ago (a full 3h cycle was missed). Check GitHub Actions or Cloudflare Cron Worker logs. Next slot: ${nextStr}.`;
     } else if (isWaiting) {
       el.title = `Scheduled ${prevStr} run hasn't started yet (GitHub Actions can delay free cron triggers by 30m–5h; external cron via cloudflare/cron-trigger/ bypasses this). Next slot: ${nextStr}. Click to view workflow runs.`;
     } else {
-      el.title = `Next scheduled refresh: ${nextStr} (01:23, 07:23, 13:23, 19:23 UTC). Auto-updates in place once deployed. Click to view workflow runs.`;
+      el.title = `Next scheduled refresh: ${nextStr} (01:23, 04:23, 07:23, 10:23, 13:23, 16:23, 19:23, 22:23 UTC). Auto-updates in place once deployed. Click to view workflow runs.`;
     }
   }
 }
