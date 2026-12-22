@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-22T13:27:00Z</updated>
+  <updated>2026-12-22T16:27:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-22 16:27 UTC — 21 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261222T162700Z</id>
+    <updated>2026-12-22T16:27:00Z</updated>
+    <published>2026-12-22T16:27:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 20,805 entries (+6 / -9)</div><div>block_high_confidence_ipv4: 41,788 entries (+1,945 / -1,442)</div><div>block_perimeter_plus_scanners_ipv4: 80,017 entries (+1,616 / -865)</div><div>block_perimeter_plus_vpn_ipv4: 86,821 entries (+2,124 / -1,607)</div><div>block_strict_perimeter_ipv4: 61,895 entries (+1,941 / -1,439)</div><div>challenge_tag_all_ipv4: 66,416 entries (+134 / -141)</div><div>dc_tier2_medium_questionable: 90,671 entries (+742 / -729)</div><div>malware_threats_ipv4: 41,158 entries (+1,962 / -1,448)</div><div>tor_exit_nodes_ipv4: 782 entries (+0 / -1)</div><div>ultimate_vpn_ipv4: 27,568 entries (+219 / -204)</div><div>bad_bots_ipv6: 1,543 entries (+19 / -0)</div><div>block_high_confidence_ipv6: 1,487 entries (+34 / -189)</div><div>block_perimeter_plus_scanners_ipv6: 6,832 entries (+29 / -187)</div><div>block_perimeter_plus_vpn_ipv6: 3,617 entries (+138 / -286)</div><div>block_strict_perimeter_ipv6: 3,025 entries (+53 / -189)</div><div>challenge_tag_all_ipv6: 25,227 entries (+30 / -21)</div><div>dc_tier2_medium_questionable_ipv6: 107,288 entries (+4,953 / -4,869)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+4,434 / -4,434)</div><div>malware_threats_ipv6: 832 entries (+34 / -188)</div><div>tor_exit_nodes_ipv6: 575 entries (+0 / -1)</div><div>ultimate_vpn_ipv6: 3,063 entries (+104 / -97)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-22 13:27 UTC — 23 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
