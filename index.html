@@ -488,6 +488,19 @@
     .nowrap-frag { white-space: nowrap; }
     .cell-actions { white-space: nowrap; }
     .cell-actions .btn { margin-bottom: 2px; }
+    /* Keep Feed Catalog IPv4 and IPv6 tables pixel-aligned when switching tabs */
+    table.catalog-tbl { table-layout: fixed; min-width: 1120px; }
+    table.catalog-tbl thead th { white-space: nowrap; }
+    table.catalog-tbl col.c-posture { width: 112px; }
+    table.catalog-tbl col.c-cidrs { width: 76px; }
+    table.catalog-tbl col.c-delta { width: 112px; }
+    table.catalog-tbl col.c-addr { width: 124px; }
+    table.catalog-tbl col.c-size { width: 94px; }
+    table.catalog-tbl col.c-edl { width: 86px; }
+    table.catalog-tbl col.c-feed { width: 140px; }
+    table.catalog-tbl td { overflow: hidden; }
+    table.catalog-tbl td.cell-actions { overflow: visible; }
+    table.catalog-tbl .cat-fname { overflow-wrap: anywhere; }
     .search-box {
       padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-size: 12.5px; min-width: min(200px, 100%);
@@ -831,6 +844,7 @@
       .btn { min-height: 40px; padding: 7px 12px; }
       .btn-xs { min-height: 36px; padding: 5px 10px; font-size: 12px; }
       .btn-sm { min-height: 38px; padding: 6px 12px; }
+      table.catalog-tbl col.c-feed { width: 168px; }
       .filter-pill { min-height: 36px; padding: 5px 12px; display: inline-flex; align-items: center; }
       .ver-link, .hdr-countdown { min-height: 32px; display: inline-flex; align-items: center; }
 
@@ -4854,7 +4868,7 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
       const bundleBadge = info.kind === "bundle" ? ` <span class="tag tag-neutral" style="font-size:10.5px;padding:1px 5px;vertical-align:middle;">BUNDLE</span>` : "";
       return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" tabindex="0" role="button" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
-        <td class="wrap-sub"><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs wrap-sub"><span class="nowrap-frag">${escHtml(m.file)}</span> <span class="nowrap-frag">· ${srcCount} src</span>${age ? ` <span class="nowrap-frag">· ${escHtml(age)}</span>` : ""}</div></td>
+        <td class="wrap-sub"><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs wrap-sub"><span class="cat-fname">${escHtml(m.file)}</span> <span class="nowrap-frag">· ${srcCount} src</span>${age ? ` <span class="nowrap-frag">· ${escHtml(age)}</span>` : ""}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m, k)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
@@ -4885,7 +4899,11 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
     return `<th${ariaSort}><button type="button" class="sort-btn" data-action="catalog-sort" data-col="${col.key}">${escHtml(lbl)}<span class="sort-ind" aria-hidden="true">${ind}</span></button></th>`;
   }).join("") + `<th>Feed</th>`;
 
-  c.innerHTML = `<table>
+  const colgroupHtml = `<colgroup>
+    <col class="c-posture"><col class="c-list"><col class="c-cidrs"><col class="c-delta"><col class="c-addr"><col class="c-size"><col class="c-edl"><col class="c-action"><col class="c-feed">
+  </colgroup>`;
+
+  c.innerHTML = `<table class="catalog-tbl">${colgroupHtml}
     <thead><tr>${headHtml}</tr></thead>
     <tbody>${rows || `<tr><td colspan="9" class="muted" style="text-align:center;padding:18px;">No lists match &ldquo;${escHtml(rawQ)}&rdquo;.</td></tr>`}</tbody></table>${missingNote}`;
 }
