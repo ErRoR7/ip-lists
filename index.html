@@ -5224,16 +5224,17 @@ async function loadAllListAnalysis() {
 
 async function showListAnalysisModal(listKey) {
   if (listKey === "residential_proxies_ipv4" || listKey === "residential_proxies_top100k_ipv4") {
-    return showResidentialAnalysisModal();
+    return showResidentialAnalysisModal(listKey);
   }
   const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
   if (!meta) return;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn" };
+  const backBtnHtml = `<div class="btn-row" style="margin-top:0;margin-bottom:12px;"><button type="button" class="btn btn-xs" data-action="show-list" data-key="${escHtml(listKey)}">← Back to ${escHtml(info.label)} Details</button></div>`;
   openDetailModal(
     `${info.label} — List Analysis`,
     "Loading lists/list_analysis.json…",
     postureTag(listKey),
-    `<div class="muted" style="padding:12px 0;">Loading analytics for <code>${escHtml(listKey)}</code>…</div>`
+    `${backBtnHtml}<div class="muted" style="padding:12px 0;">Loading analytics for <code>${escHtml(listKey)}</code>…</div>`
   );
   setModalDeepLink({ analysis: listKey });
 
@@ -5242,13 +5243,13 @@ async function showListAnalysisModal(listKey) {
     doc = await loadAllListAnalysis();
   } catch (err) {
     const b = document.getElementById("sources-modal-body");
-    if (b) b.innerHTML = `<div class="muted">Could not load <code>lists/list_analysis.json</code> (${escHtml(err.message)}).</div>`;
+    if (b) b.innerHTML = `${backBtnHtml}<div class="muted">Could not load <code>lists/list_analysis.json</code> (${escHtml(err.message)}).</div>`;
     return;
   }
   const d = (doc.lists || {})[listKey];
   if (!d) {
     const b = document.getElementById("sources-modal-body");
-    if (b) b.innerHTML = `<div class="muted">No precomputed analysis entry found for <code>${escHtml(listKey)}</code> yet.</div>`;
+    if (b) b.innerHTML = `${backBtnHtml}<div class="muted">No precomputed analysis entry found for <code>${escHtml(listKey)}</code> yet.</div>`;
     return;
   }
 
@@ -5331,6 +5332,7 @@ async function showListAnalysisModal(listKey) {
     : `<div class="muted-sm">No upstream sources mapped.</div>`;
 
   const body = `
+    ${backBtnHtml}
     <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${horizonCards}</div>
     <div class="muted-xs" style="margin-bottom:14px;">Tracks a deterministic ~${churn.cohort_sample_rate_pct || 0}% cohort (${Number(churn.cohort_sample_size || 0).toLocaleString()} ${escHtml(churn.cohort_unit || unitLbl)}, ${churn.snapshots_collected || 1} daily snapshot${churn.snapshots_collected === 1 ? "" : "s"}). Latest delta: +${Number(churn.latest_added_entries || 0).toLocaleString()} / -${Number(churn.latest_removed_entries || 0).toLocaleString()} CIDRs.</div>
@@ -5376,12 +5378,15 @@ async function loadResidentialAnalysis() {
   return RES_ANALYSIS_CACHE;
 }
 
-async function showResidentialAnalysisModal() {
+async function showResidentialAnalysisModal(sourceKey) {
+  const backKey = (sourceKey && META_INFO[sourceKey]) ? sourceKey : "residential_proxies_ipv4";
+  const backInfo = META_INFO[backKey] || { label: "Residential Proxies" };
+  const backBtnHtml = `<div class="btn-row" style="margin-top:0;margin-bottom:12px;"><button type="button" class="btn btn-xs" data-action="show-list" data-key="${escHtml(backKey)}">← Back to ${escHtml(backInfo.label)} Details</button></div>`;
   openDetailModal(
     "Residential Proxy IP Analysis",
     "Loading lists/residential_analysis.json…",
     `<span class="tag tag-warn">TAG</span>`,
-    `<div class="muted" style="padding:12px 0;">Loading residential proxy analytics…</div>`
+    `${backBtnHtml}<div class="muted" style="padding:12px 0;">Loading residential proxy analytics…</div>`
   );
   setModalDeepLink({ res_analysis: "1" });
   let d;
@@ -5389,7 +5394,7 @@ async function showResidentialAnalysisModal() {
     d = await loadResidentialAnalysis();
   } catch (err) {
     const b = document.getElementById("sources-modal-body");
-    if (b) b.innerHTML = `<div class="muted">Could not load <code>lists/residential_analysis.json</code> (${escHtml(err.message)}).</div>`;
+    if (b) b.innerHTML = `${backBtnHtml}<div class="muted">Could not load <code>lists/residential_analysis.json</code> (${escHtml(err.message)}).</div>`;
     return;
   }
 
@@ -5462,6 +5467,7 @@ async function showResidentialAnalysisModal() {
     : `<div class="muted-sm">Feed-by-feed comparison will populate on the next full residential refresh.</div>`;
 
   const body = `
+    ${backBtnHtml}
     <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${horizonCards}</div>
     <div class="muted-xs" style="margin-bottom:14px;">Tracks a deterministic ~${churn.cohort_sample_rate_pct || 1}% cohort (${Number(churn.cohort_sample_size || 0).toLocaleString()} IPs, ${churn.snapshots_collected || 1} daily snapshot${churn.snapshots_collected === 1 ? "" : "s"}). Latest delta: +${Number(churn.latest_added_entries || 0).toLocaleString()} / -${Number(churn.latest_removed_entries || 0).toLocaleString()} CIDRs.</div>
