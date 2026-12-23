@@ -8887,9 +8887,51 @@ let LAST_COLLAPSED_CIDRS = [];
 let LAST_COLLAPSED_INDEX = null;
 let LAST_COLLAPSE_CHECK_QUERY = "";
 let LAST_COLLAPSE_CHECK_MATCH = null;
+let CIDR_COLLAPSE_UNDO = [];
 let CIDR_COLLAPSE_FILE_TEXT = "";
 let CIDR_COLLAPSE_FILE_NAME = "";
 let CIDR_COLLAPSE_SEQ = 0;
+
+function pushCidrCollapseUndo(label) {
+  const maxDepth = LAST_COLLAPSED_CIDRS.length > 10000 ? 5 : 20;
+  CIDR_COLLAPSE_UNDO.push({
+    v4Cidrs: LAST_COLLAPSED_INDEX ? LAST_COLLAPSED_INDEX.v4Cidrs.slice() : [],
+    v6Cidrs: LAST_COLLAPSED_INDEX ? LAST_COLLAPSED_INDEX.v6Cidrs.slice() : [],
+    ipTokens: LAST_COLLAPSED_CIDRS.slice(),
+    isFileText: Boolean(CIDR_COLLAPSE_FILE_TEXT),
+    checkQuery: LAST_COLLAPSE_CHECK_QUERY,
+    label,
+  });
+  if (CIDR_COLLAPSE_UNDO.length > maxDepth) {
+    CIDR_COLLAPSE_UNDO.splice(0, CIDR_COLLAPSE_UNDO.length - maxDepth);
+  }
+}
+
+function undoButtonHtml() {
+  if (!CIDR_COLLAPSE_UNDO.length) return "";
+  const top = CIDR_COLLAPSE_UNDO[CIDR_COLLAPSE_UNDO.length - 1];
+  const lbl = CIDR_COLLAPSE_UNDO.length > 1 ? `Undo (${CIDR_COLLAPSE_UNDO.length})` : "Undo";
+  return `<button type="button" class="btn btn-xs" id="cidr-collapse-undo-btn" onclick="undoCidrCollapse()" title="${escHtml(`Undo: ${top.label}`)}">↩ ${escHtml(lbl)}</button>`;
+}
+
+function syncCidrCollapseInputText(tokens) {
+  const inputEl = document.getElementById("cidr-collapse-input");
+  const joined = tokens.join("\n");
+  if (CIDR_COLLAPSE_FILE_TEXT) {
+    CIDR_COLLAPSE_FILE_TEXT = joined;
+  } else if (inputEl) {
+    inputEl.value = joined;
+  }
+}
+
+function onCidrCollapseCheckInput(el) {
+  LAST_COLLAPSE_CHECK_QUERY = el.value;
+  const stale = !LAST_COLLAPSE_CHECK_MATCH || el.value.trim() !== LAST_COLLAPSE_CHECK_MATCH.rawQuery;
+  const rb = document.getElementById("cidr-collapse-remove-btn");
+  if (rb) rb.disabled = stale;
+  const ab = document.getElementById("cidr-collapse-add-btn");
+  if (ab) ab.disabled = stale;
+}
 
 function onCidrCollapseInput() {
   CIDR_COLLAPSE_FILE_TEXT = "";
@@ -8930,6 +8972,7 @@ async function loadCidrCollapseFile(input) {
 }
 
 function renderCollapsedOutput(state, out, opts = {}) {
+  const hasEntries = state.ipTokens.length > 0;
   const savedPct = state.preCollapseCount > 0 ? ((1 - state.ipTokens.length / state.preCollapseCount) * 100).toFixed(1) : "0.0";
   const parts = [];
   if (state.v4Cidrs.length) parts.push(`<b>${state.v4Cidrs.length.toLocaleString()}</b> IPv4 (${Number(state.v4TotalIps).toLocaleString()} IPs)`);
@@ -8956,22 +8999,27 @@ function renderCollapsedOutput(state, out, opts = {}) {
     ? state.summaryHtml
     : `<b>${state.preCollapseCount.toLocaleString()}</b> → <b>${state.ipTokens.length.toLocaleString()}</b> collapsed (${savedPct}% reduction)`;
 
+  const previewHtml = hasEntries
+    ? `<div style="border:1px solid var(--border);border-radius:6px;background:var(--surface);overflow:hidden;">
+        <pre style="margin:0;border:none;border-radius:0;max-height:145px;overflow-y:auto;">${escHtml(shown.join("\n"))}</pre>${trunc}
+      </div>`
+    : `<div style="padding:10px;border:1px dashed var(--border);border-radius:6px;background:var(--surface-2);font-size:12px;" class="muted">The collapsed list is empty. Use <b>Undo</b> or check an IP/CIDR below to add entries back.</div>`;
+
   out.innerHTML = `<div style="font-size:12px;margin-bottom:6px;">
-      ${summaryHtml} · ${parts.join(" · ")}
+      ${summaryHtml}${parts.length ? ` · ${parts.join(" · ")}` : ""}
       ${cleanTags.length ? `<div class="muted-xs" style="margin-top:2px;">${escHtml(cleanTags.join(" · "))}</div>` : ""}
     </div>
-    <div style="border:1px solid var(--border);border-radius:6px;background:var(--surface);overflow:hidden;">
-      <pre style="margin:0;border:none;border-radius:0;max-height:145px;overflow-y:auto;">${escHtml(shown.join("\n"))}</pre>${trunc}
-    </div>
+    ${previewHtml}
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-      <button type="button" class="btn btn-xs" onclick="copyCidrCollapse(this)">Copy CIDRs</button>
-      <button type="button" class="btn btn-xs" onclick="downloadCidrCollapse()">Download .txt</button>
-      <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()" ${overBulkCap ? "disabled" : ""} title="${escHtml(bulkBtnTitle)}">Check in Bulk Lookup ↗</button>
+      <button type="button" class="btn btn-xs" onclick="copyCidrCollapse(this)" ${hasEntries ? "" : "disabled"}>Copy CIDRs</button>
+      <button type="button" class="btn btn-xs" onclick="downloadCidrCollapse()" ${hasEntries ? "" : "disabled"}>Download .txt</button>
+      <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()" ${!hasEntries || overBulkCap ? "disabled" : ""} title="${escHtml(bulkBtnTitle)}">Check in Bulk Lookup ↗</button>
+      ${undoButtonHtml()}
     </div>
     <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
-      <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check if an IP or CIDR is in this collapsed list</label>
+      <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check if an IP or CIDR is in this collapsed list (add or remove directly)</label>
       <div style="display:flex;gap:6px;align-items:center;">
-        <input type="text" id="cidr-collapse-check-input" class="search-box mono" style="flex:1;min-width:0;" value="${escHtml(LAST_COLLAPSE_CHECK_QUERY)}" placeholder="e.g. 198.51.100.42 or 2001:db8::/64 (defanged ok)" aria-label="IP address or CIDR to check against collapsed list" onkeydown="if(event.key==='Enter'){event.preventDefault();runCidrCollapseCheck();}" oninput="LAST_COLLAPSE_CHECK_QUERY=this.value;const rb=document.getElementById('cidr-collapse-remove-btn');if(rb)rb.disabled=!LAST_COLLAPSE_CHECK_MATCH||this.value.trim()!==LAST_COLLAPSE_CHECK_MATCH.rawQuery;" />
+        <input type="text" id="cidr-collapse-check-input" class="search-box mono" style="flex:1;min-width:0;" value="${escHtml(LAST_COLLAPSE_CHECK_QUERY)}" placeholder="e.g. 198.51.100.42 or 2001:db8::/64 (defanged ok)" aria-label="IP address or CIDR to check against collapsed list" onkeydown="if(event.key==='Enter'){event.preventDefault();runCidrCollapseCheck();}" oninput="onCidrCollapseCheckInput(this)" />
         <button type="button" class="btn btn-xs" onclick="runCidrCollapseCheck()">Check</button>
       </div>
       <div id="cidr-collapse-check-out" style="margin-top:6px;">${opts.checkHtml || ""}</div>
@@ -8991,6 +9039,7 @@ function executeCidrCollapse(raw, forceMask, sourceLabel, out, btn) {
   if (btn) btn.disabled = false;
 
   LAST_COLLAPSE_CHECK_MATCH = null;
+  CIDR_COLLAPSE_UNDO = [];
   if (res.overRawCap) {
     LAST_COLLAPSED_CIDRS = [];
     LAST_COLLAPSED_INDEX = null;
@@ -9065,10 +9114,6 @@ function runCidrCollapseCheck() {
     out.innerHTML = "";
     return;
   }
-  if (!LAST_COLLAPSED_INDEX) {
-    out.innerHTML = `<div class="muted-xs">Collapse a list first to check membership.</div>`;
-    return;
-  }
   const { value: refangedVal, refanged } = refangToken(raw);
   const q = validateAndParseQuery(refangedVal);
   if (!q) {
@@ -9077,11 +9122,34 @@ function runCidrCollapseCheck() {
   }
   const ranges = getCollapsedRanges(q.isV6);
   const refangNote = refanged ? ` <span class="muted-xs">(refanged → <code>${escHtml(q.query)}</code>)</span>` : "";
+  const total = q.end - q.start + 1n;
+  const fmtIp = n => q.isV6 ? fmtIPv6(n) : fmtIPv4(n);
+  const fmtCount = n => q.isV6
+    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
+    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
+
   if (!ranges.length) {
+    LAST_COLLAPSE_CHECK_MATCH = {
+      rawQuery: raw,
+      query: q.query,
+      start: q.start,
+      end: q.end,
+      isV6: q.isV6,
+      covered: 0n,
+      total,
+      isFull: false,
+      matchCount: 0,
+    };
     const fam = q.isV6 ? "IPv6" : "IPv4";
+    const emptyMsg = !LAST_COLLAPSED_INDEX
+      ? `The collapsed list is currently empty.`
+      : `The collapsed list has no ${fam} entries, so <code class="mono">${escHtml(q.query)}</code> is not included.`;
     out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
       <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
-      <div class="muted" style="margin-top:4px;">The collapsed list has no ${fam} entries, so <code class="mono">${escHtml(q.query)}</code> is not included.</div>
+      <div class="muted" style="margin-top:4px;">${emptyMsg}</div>
+      <div style="margin-top:8px;">
+        <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
+      </div>
     </div>`;
     return;
   }
@@ -9110,21 +9178,7 @@ function runCidrCollapseCheck() {
     if (shownHits.length < SHOW_HIT_CAP) shownHits.push([s, e, cidr]);
   }
 
-  if (matchCount === 0) {
-    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
-      <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
-      <div class="muted" style="margin-top:4px;"><code class="mono">${escHtml(q.query)}</code> is not covered by any entry in this collapsed list.</div>
-    </div>`;
-    return;
-  }
-
-  const total = q.end - q.start + 1n;
   const isFull = covered === total;
-  const fmtIp = n => q.isV6 ? fmtIPv6(n) : fmtIPv4(n);
-  const fmtCount = n => q.isV6
-    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
-    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
-
   LAST_COLLAPSE_CHECK_MATCH = {
     rawQuery: raw,
     query: q.query,
@@ -9137,6 +9191,17 @@ function runCidrCollapseCheck() {
     matchCount,
   };
 
+  if (matchCount === 0) {
+    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+      <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
+      <div class="muted" style="margin-top:4px;"><code class="mono">${escHtml(q.query)}</code> is not covered by any entry in this collapsed list.</div>
+      <div style="margin-top:8px;">
+        <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
+      </div>
+    </div>`;
+    return;
+  }
+
   const chips = shownHits.map(([, , c]) => `<button type="button" class="src-chip" style="cursor:pointer;" data-copy="${escHtml(c)}" title="Click to copy ${escHtml(c)}">${escHtml(c)}</button>`).join("");
   const moreNote = matchCount > SHOW_HIT_CAP ? `<span class="muted-xs" style="align-self:center;">+${(matchCount - SHOW_HIT_CAP).toLocaleString()} more</span>` : "";
   const removeLabel = isFull
@@ -9145,19 +9210,24 @@ function runCidrCollapseCheck() {
   const removeTitle = q.start === q.end
     ? "Remove only this exact IP from the list above (splits any enclosing CIDR into minimal exact prefixes)"
     : "Remove only the matching IP range from the list above (splits any enclosing CIDRs into minimal exact prefixes)";
-  const removeActionHtml = `<div style="margin-top:8px;">
+  const missing = total - covered;
+  const addActionHtml = missing > 0n
+    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add the missing IP range to the list above (auto-merges with adjacent prefixes)">Add missing IPs (${fmtCount(missing)}) to list above</button>`
+    : "";
+  const actionRowHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
     <button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" onclick="removeCheckedFromCidrCollapse()" title="${escHtml(removeTitle)}">${escHtml(removeLabel)}</button>
+    ${addActionHtml}
   </div>`;
 
   if (isFull && q.start === q.end) {
-    const [hs, he, hc] = shownHits[0];
+    const [hs, he] = shownHits[0];
     const detail = hs === he
       ? `exact host entry`
       : `range <code class="mono">${escHtml(fmtIp(hs))} – ${escHtml(fmtIp(he))}</code> (${fmtCount(he - hs + 1n)})`;
     out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
       <span class="tag tag-good">IN LIST</span>${refangNote}
       <div style="margin-top:5px;"><code class="mono">${escHtml(q.query)}</code> is covered by ${chips} <span class="muted-xs">(${detail})</span></div>
-      ${removeActionHtml}
+      ${actionRowHtml}
     </div>`;
     return;
   }
@@ -9167,7 +9237,7 @@ function runCidrCollapseCheck() {
       <span class="tag tag-good">IN LIST (100%)</span>${refangNote}
       <div style="margin-top:5px;">All <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> are covered by <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
       <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
-      ${removeActionHtml}
+      ${actionRowHtml}
     </div>`;
     return;
   }
@@ -9178,15 +9248,89 @@ function runCidrCollapseCheck() {
     <span class="tag tag-warn">PARTIAL MATCH (${pctStr}%)</span>${refangNote}
     <div style="margin-top:5px;"><b>${fmtCount(covered)}</b> of <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> overlap <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
     <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
-    ${removeActionHtml}
+    ${actionRowHtml}
   </div>`;
+}
+
+function addCheckedToCidrCollapse() {
+  const m = LAST_COLLAPSE_CHECK_MATCH;
+  const out = document.getElementById("cidr-collapse-out");
+  if (!m || !out) return;
+  const missing = m.total - m.covered;
+  if (missing <= 0n) return;
+
+  const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
+  const bareSingle = !forceMask;
+  const isV6 = m.isV6;
+  const prevCount = LAST_COLLAPSED_CIDRS.length;
+  const existingV4Cidrs = LAST_COLLAPSED_INDEX ? LAST_COLLAPSED_INDEX.v4Cidrs.slice() : [];
+  const existingV6Cidrs = LAST_COLLAPSED_INDEX ? LAST_COLLAPSED_INDEX.v6Cidrs.slice() : [];
+  const srcRanges = getCollapsedRanges(isV6);
+  const otherRanges = getCollapsedRanges(!isV6);
+
+  pushCidrCollapseUndo(`add ${m.query}`);
+
+  const mergedIntervals = collapseBigIntIntervals([
+    ...srcRanges.map(([s, e]) => [s, e]),
+    [m.start, m.end],
+  ]);
+  const targetCidrs = [];
+  for (const [rs, re] of mergedIntervals) {
+    for (const c of summarizeRange(rs, re, isV6, bareSingle)) targetCidrs.push(c);
+  }
+
+  const newV4Cidrs = isV6 ? existingV4Cidrs : targetCidrs;
+  const newV6Cidrs = isV6 ? targetCidrs : existingV6Cidrs;
+  const newTokens = [...newV4Cidrs, ...newV6Cidrs];
+  const v4TotalIps = isV6 ? sumIntervalIps(otherRanges) : sumIntervalIps(mergedIntervals);
+  const v6TotalIps = isV6 ? sumIntervalIps(mergedIntervals) : sumIntervalIps(otherRanges);
+
+  const fmtCount = n => isV6
+    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
+    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
+
+  syncCidrCollapseInputText(newTokens);
+  LAST_COLLAPSED_CIDRS = newTokens;
+  LAST_COLLAPSE_CHECK_MATCH = null;
+  LAST_COLLAPSED_INDEX = {
+    v4Cidrs: newV4Cidrs,
+    v6Cidrs: newV6Cidrs,
+    v4Ranges: isV6 ? (otherRanges.length ? otherRanges : null) : null,
+    v6Ranges: isV6 ? null : (otherRanges.length ? otherRanges : null),
+  };
+
+  let mergeNote = "";
+  const deltaEntries = newTokens.length - prevCount;
+  if (deltaEntries < 0) {
+    mergeNote = `auto-merged into <b>${newTokens.length.toLocaleString()}</b> total entr${newTokens.length === 1 ? "y" : "ies"} (${(-deltaEntries).toLocaleString()} fewer)`;
+  } else if (deltaEntries === 0) {
+    mergeNote = `merged into an adjacent prefix (entry count unchanged)`;
+  } else {
+    mergeNote = `added as <b>${deltaEntries.toLocaleString()}</b> new entr${deltaEntries === 1 ? "y" : "ies"}`;
+  }
+
+  const checkHtml = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
+    <span class="tag tag-good">ADDED</span>
+    <div style="margin-top:4px;">Added <code class="mono">${escHtml(m.query)}</code> (${fmtCount(missing)}) — ${mergeNote}. Click <b>Check</b> to confirm.</div>
+  </div>`;
+
+  renderCollapsedOutput({
+    ipTokens: newTokens,
+    v4Cidrs: newV4Cidrs,
+    v6Cidrs: newV6Cidrs,
+    v4TotalIps,
+    v6TotalIps,
+    preCollapseCount: prevCount,
+    summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>${newTokens.length.toLocaleString()}</b> entries after adding <code class="mono">${escHtml(m.query)}</code>`,
+    cleanTags: [`list above updated`, `${fmtCount(missing)} added`],
+    skippedNotes: [],
+  }, out, { checkHtml });
 }
 
 function removeCheckedFromCidrCollapse() {
   const m = LAST_COLLAPSE_CHECK_MATCH;
   const out = document.getElementById("cidr-collapse-out");
-  const inputEl = document.getElementById("cidr-collapse-input");
-  if (!m || !LAST_COLLAPSED_INDEX || !out) return;
+  if (!m || !LAST_COLLAPSED_INDEX || !out || m.covered <= 0n) return;
 
   const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
   const bareSingle = !forceMask;
@@ -9217,6 +9361,8 @@ function removeCheckedFromCidrCollapse() {
     return;
   }
 
+  pushCidrCollapseUndo(`remove ${m.query}`);
+
   const targetCidrs = [];
   for (const [rs, re] of remainingTargetIntervals) {
     for (const c of summarizeRange(rs, re, isV6, bareSingle)) targetCidrs.push(c);
@@ -9231,35 +9377,36 @@ function removeCheckedFromCidrCollapse() {
     ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
     : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
 
-  // Sync the input source so re-collapsing or toggling Keep /32 & /128 preserves the removal.
-  const joined = newTokens.join("\n");
-  if (CIDR_COLLAPSE_FILE_TEXT) {
-    CIDR_COLLAPSE_FILE_TEXT = joined;
-  } else if (inputEl) {
-    inputEl.value = joined;
-  }
-
+  syncCidrCollapseInputText(newTokens);
   LAST_COLLAPSED_CIDRS = newTokens;
   LAST_COLLAPSE_CHECK_MATCH = null;
 
   if (!newTokens.length) {
     LAST_COLLAPSED_INDEX = null;
-    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+    const checkHtml = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
       <span class="tag tag-neutral">REMOVED</span>
       <div style="margin-top:4px;">Removed <code class="mono">${escHtml(m.query)}</code> (${fmtCount(m.covered)}). The collapsed list is now empty.</div>
     </div>`;
+    renderCollapsedOutput({
+      ipTokens: [],
+      v4Cidrs: [],
+      v6Cidrs: [],
+      v4TotalIps: 0n,
+      v6TotalIps: 0n,
+      preCollapseCount: prevCount,
+      summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>0</b> entries after removing <code class="mono">${escHtml(m.query)}</code>`,
+      cleanTags: [`list above updated`, `${fmtCount(m.covered)} removed`],
+      skippedNotes: [],
+    }, out, { checkHtml });
     return;
   }
 
   LAST_COLLAPSED_INDEX = {
     v4Cidrs: newV4Cidrs,
     v6Cidrs: newV6Cidrs,
-    v4Ranges: isV6 ? otherRanges : remainingTargetIntervals.map(([s, e]) => [s, e, ""]),
-    v6Ranges: isV6 ? remainingTargetIntervals.map(([s, e]) => [s, e, ""]) : otherRanges,
+    v4Ranges: isV6 ? (otherRanges.length ? otherRanges : null) : null,
+    v6Ranges: isV6 ? null : (otherRanges.length ? otherRanges : null),
   };
-  // Null out the modified family's range cache so exact CIDR labels are rebuilt lazily on next check.
-  if (isV6) LAST_COLLAPSED_INDEX.v6Ranges = null;
-  else LAST_COLLAPSED_INDEX.v4Ranges = null;
 
   let splitNote = "";
   if (replacementParts === 0) {
@@ -9288,6 +9435,56 @@ function removeCheckedFromCidrCollapse() {
   }, out, { checkHtml });
 }
 
+function undoCidrCollapse() {
+  const snap = CIDR_COLLAPSE_UNDO.pop();
+  const out = document.getElementById("cidr-collapse-out");
+  if (!snap || !out) return;
+
+  const prevCount = LAST_COLLAPSED_CIDRS.length;
+  LAST_COLLAPSED_CIDRS = snap.ipTokens.slice();
+  LAST_COLLAPSE_CHECK_QUERY = snap.checkQuery;
+  LAST_COLLAPSE_CHECK_MATCH = null;
+
+  const inputEl = document.getElementById("cidr-collapse-input");
+  const joined = snap.ipTokens.join("\n");
+  if (snap.isFileText) {
+    CIDR_COLLAPSE_FILE_TEXT = joined;
+  } else if (inputEl) {
+    CIDR_COLLAPSE_FILE_TEXT = "";
+    inputEl.value = joined;
+  }
+
+  if (!snap.ipTokens.length) {
+    LAST_COLLAPSED_INDEX = null;
+  } else {
+    LAST_COLLAPSED_INDEX = {
+      v4Cidrs: snap.v4Cidrs.slice(),
+      v6Cidrs: snap.v6Cidrs.slice(),
+      v4Ranges: null,
+      v6Ranges: null,
+    };
+  }
+  const v4TotalIps = sumIntervalIps(getCollapsedRanges(false));
+  const v6TotalIps = sumIntervalIps(getCollapsedRanges(true));
+
+  const checkHtml = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+    <span class="tag tag-neutral">UNDONE</span>
+    <div style="margin-top:4px;">Reverted <b>${escHtml(snap.label)}</b> (${prevCount.toLocaleString()} → ${snap.ipTokens.length.toLocaleString()} entr${snap.ipTokens.length === 1 ? "y" : "ies"}).</div>
+  </div>`;
+
+  renderCollapsedOutput({
+    ipTokens: snap.ipTokens.slice(),
+    v4Cidrs: snap.v4Cidrs.slice(),
+    v6Cidrs: snap.v6Cidrs.slice(),
+    v4TotalIps,
+    v6TotalIps,
+    preCollapseCount: prevCount,
+    summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>${snap.ipTokens.length.toLocaleString()}</b> entries restored`,
+    cleanTags: [`list above restored`, `undid ${snap.label}`],
+    skippedNotes: [],
+  }, out, { checkHtml });
+}
+
 function runCidrCollapse() {
   const inputEl = document.getElementById("cidr-collapse-input");
   const out = document.getElementById("cidr-collapse-out");
@@ -9299,6 +9496,7 @@ function runCidrCollapse() {
     LAST_COLLAPSED_CIDRS = [];
     LAST_COLLAPSED_INDEX = null;
     LAST_COLLAPSE_CHECK_MATCH = null;
+    CIDR_COLLAPSE_UNDO = [];
     out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste at least one IPv4 or IPv6 address or CIDR to collapse.</div>`;
     return;
   }
@@ -9343,6 +9541,7 @@ function clearCidrCollapse() {
   LAST_COLLAPSED_INDEX = null;
   LAST_COLLAPSE_CHECK_QUERY = "";
   LAST_COLLAPSE_CHECK_MATCH = null;
+  CIDR_COLLAPSE_UNDO = [];
   onCidrCollapseInput();
   const btn = document.getElementById("cidr-collapse-btn");
   if (btn) btn.disabled = false;
