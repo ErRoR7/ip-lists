@@ -1307,17 +1307,22 @@
         </div>
         <div class="vpn-split-grid">
           <div>
-            <h3 class="subhead" style="margin-bottom:3px;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+              <h3 class="subhead" style="margin:0;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
+              <span id="vpn-spark-v4"></span>
+            </div>
             <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)</div>
             <div id="vpn-bars" class="vpn-grid-2"></div>
           </div>
           <div id="vpn-v6-wrap" style="display:none;">
-            <h3 class="subhead" style="margin-bottom:3px;" id="vpn-v6-title">Live IPv6 VPN Spot-Check</h3>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+              <h3 class="subhead" style="margin:0;" id="vpn-v6-title">Live IPv6 VPN Spot-Check</h3>
+              <span id="vpn-spark-v6"></span>
+            </div>
             <div class="muted-sm" style="margin-bottom:10px;">AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code></div>
             <div id="vpn-v6-bars"></div>
           </div>
         </div>
-        <div id="vpn-recall-history-wrap" style="display:none;margin-top:12px;"></div>
         <div id="dc-tier-section" style="margin-top:16px;display:none;">
           <h3 class="subhead" style="margin-bottom:4px;">Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)</h3>
           <div class="muted-sm">Verifies well-known cloud, VPS, and high-risk providers land in their expected tier with 0 cross-tier leaks.</div>
@@ -1577,7 +1582,8 @@ const LIST_SOURCE_MAP = {
   ultimate_vpn_ipv6: [
     "X4BNet_vpn_v6", "Live_Mullvad_v6", "Live_IVPN_v6", "Live_AirVPN_v6",
     "Live_ProtonVPN_v6", "Live_HideMe_v6", "Live_AzireVPN_v6",
-    "Live_FrootVPN_v6", "Live_Xeovo_v6",
+    "Live_FrootVPN_v6", "Live_Xeovo_v6", "Live_CryptoStorm_v6",
+    "Live_VPNTunnel_v6",
   ],
   tor_exit_nodes_ipv6: ["TorProject_Onionoo_v6", "SecOps_tor_exit_nodes_v6"],
   malware_threats_ipv6: ["Blocklist.de_v6", "Turris_Sentinel_v6"],
@@ -1904,7 +1910,7 @@ const LIST_DESCRIPTIONS = {
   good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
 };
 
-const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
+const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "vpn_history", "res_analysis", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
 const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "tier1_guard", "critical_domains", "source_anomalies", "missing", "overlaps", "overrides", "dead_probes"]);
 const VALID_CATALOG_TABS = new Set(["ipv4", "ipv6", "siem", "changes"]);
 const VALID_CATALOG_FILTERS = new Set(["all", "bad", "warn", "good", "changed", "edl50k", "edl100k"]);
@@ -2448,6 +2454,8 @@ document.addEventListener("click", e => {
   else if (a === "asn-sort") sortAsnModalTable(el.getAttribute("data-table"), el.getAttribute("data-col"));
   else if (a === "inline-asn-sort") sortInlineAsnTable(el.getAttribute("data-col"));
   else if (a === "show-history") showHistoryModal(el.getAttribute("data-key"));
+  else if (a === "vpn-history") showVpnRecallHistoryModal(el.getAttribute("data-family"));
+  else if (a === "res-analysis") showResidentialAnalysisModal();
   else if (a === "diff-list") diffListFromModal(el.getAttribute("data-key"));
   else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
   else if (a === "sources-sort") sortSourcesTable(el.getAttribute("data-col"));
@@ -2897,6 +2905,7 @@ function showListSources(listKey) {
       <button type="button" class="btn btn-xs" data-action="copy-pinned-sha" data-file="${escHtml(meta.file)}" title="Resolve latest main commit SHA from GitHub and copy immutable raw URL">Copy Pinned SHA URL</button>
       <button type="button" class="btn btn-xs" data-action="download-enriched" data-key="${escHtml(listKey)}" title="Download this list's CIDRs enriched with DB-IP Lite ASN, Org, registered Country, and VPN provider (weekly snapshot)">Download Enriched CSV</button>
       <button type="button" class="btn btn-xs" data-action="diff-list" data-key="${escHtml(listKey)}" title="Open this list pre-loaded in the Diff Tool">Diff This List…</button>
+      ${(listKey === "residential_proxies_ipv4" || listKey === "residential_proxies_top100k_ipv4") ? `<button type="button" class="btn btn-xs" data-action="res-analysis" title="Open churn, dense /24 &amp; CGNAT, cross-list overlap, ASN mix, and feed comparison analysis">Proxy Analysis ↗</button>` : ""}
       <a class="btn btn-xs" href="${escHtml(safeUrl(pagesUrl) || "#")}" target="_blank" rel="noopener noreferrer">Open Raw ↗</a>
       ${shaBtn}
     </div>
@@ -4906,19 +4915,10 @@ function summarizeVpnProbeMap(providerMap) {
   };
 }
 
-let VPN_RECALL_HIST_REQ_ID = 0;
-async function renderVpnRecallHistory(sc) {
-  const wrap = document.getElementById("vpn-recall-history-wrap");
-  if (!wrap) return;
-  const reqId = ++VPN_RECALL_HIST_REQ_ID;
-  const histDoc = await loadHistoryData();
-  if (reqId !== VPN_RECALL_HIST_REQ_ID) return;
-
+function buildVpnRecallRuns(sc, histDoc) {
   let runs = Array.isArray(histDoc?.vpn_recall)
     ? histDoc.vpn_recall.filter(r => r && (r.ipv4 || r.ipv6))
     : [];
-
-  // Fallback before the first post-deploy refresh records vpn_recall in history.json.
   if (!runs.length) {
     const probes = sc?.live_dns_probes || {};
     const v4 = summarizeVpnProbeMap(probes.ultimate_vpn_ipv4);
@@ -4927,158 +4927,228 @@ async function renderVpnRecallHistory(sc) {
       runs = [{ run_utc: String(MANIFEST?.updated_utc || ""), ipv4: v4, ipv6: v6 }];
     }
   }
-  if (!runs.length) {
-    wrap.style.display = "none";
-    wrap.innerHTML = "";
-    return;
-  }
+  return runs;
+}
 
-  const v4Vals = runs.map(r => (r.ipv4 && typeof r.ipv4.recall_pct === "number") ? Number(r.ipv4.recall_pct) : null);
-  const v6Vals = runs.map(r => (r.ipv6 && typeof r.ipv6.recall_pct === "number") ? Number(r.ipv6.recall_pct) : null);
-  const allValid = [...v4Vals, ...v6Vals].filter(v => typeof v === "number");
-  if (!allValid.length) {
-    wrap.style.display = "none";
-    wrap.innerHTML = "";
-    return;
+function buildMiniVpnSparkSvg(vals, colorVar) {
+  const w = 44, h = 14;
+  if (!vals.length) return "";
+  if (vals.length === 1) {
+    const y = (h / 2).toFixed(1);
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="VPN recall history sparkline" style="vertical-align:middle;margin-left:5px;"><line x1="2" y1="${y}" x2="${w - 2}" y2="${y}" stroke="${colorVar}" stroke-width="1.4" stroke-dasharray="2,2" opacity="0.55"/><circle cx="${(w / 2).toFixed(1)}" cy="${y}" r="2.2" fill="${colorVar}"/></svg>`;
   }
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const span = max - min;
+  const pts = vals.map((v, i) => {
+    const x = (i / (vals.length - 1)) * w;
+    const y = span === 0 ? h / 2 : h - 2 - ((v - min) / span) * (h - 4);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="VPN recall history sparkline" style="vertical-align:middle;margin-left:5px;"><polyline fill="none" stroke="${colorVar}" stroke-width="1.5" stroke-linejoin="round" points="${pts}"/></svg>`;
+}
 
-  const rawMin = Math.min(...allValid);
-  const rawMax = Math.max(...allValid);
-  const rawSpan = rawMax - rawMin;
-  const yMin = Math.max(0, Math.floor((rawMin - (rawSpan < 4 ? 5 : rawSpan * 0.2)) / 5) * 5);
-  const yMax = Math.min(100, Math.ceil((rawMax + (rawSpan < 4 ? 2 : rawSpan * 0.15)) / 5) * 5);
+let VPN_SPARK_REQ_ID = 0;
+async function renderVpnMiniSparklines(sc) {
+  const reqId = ++VPN_SPARK_REQ_ID;
+  const histDoc = await loadHistoryData();
+  if (reqId !== VPN_SPARK_REQ_ID) return;
+  const runs = buildVpnRecallRuns(sc, histDoc);
+  const alerts = Array.isArray(sc?.vpn_regression_alerts) ? sc.vpn_regression_alerts : [];
+
+  const renderOne = (elId, fam, colorVar) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const vals = runs.map(r => (r[fam] && typeof r[fam].recall_pct === "number") ? Number(r[fam].recall_pct) : null).filter(v => typeof v === "number");
+    if (!vals.length) { el.innerHTML = ""; return; }
+    const cur = vals[vals.length - 1];
+    const famAlerts = alerts.filter(a => a.family === fam);
+    const alertBadge = famAlerts.length
+      ? ` <span class="dot dot-warn" style="width:6px;height:6px;margin-left:4px;display:inline-block;" title="${famAlerts.length} provider alert(s)"></span>`
+      : "";
+    const tip = `${fam.toUpperCase()} recall: ${cur.toFixed(1)}% across ${vals.length} run${vals.length === 1 ? "" : "s"}${famAlerts.length ? ` · ${famAlerts.length} alert(s)` : ""} · click for larger history chart`;
+    el.innerHTML = `<button type="button" class="spark-btn mono muted-sm" data-action="vpn-history" data-family="${fam}" title="${escHtml(tip)}">${cur.toFixed(1)}%${buildMiniVpnSparkSvg(vals, colorVar)}${alertBadge}</button>`;
+  };
+  renderOne("vpn-spark-v4", "ipv4", "var(--link)");
+  renderOne("vpn-spark-v6", "ipv6", "var(--warn)");
+}
+
+async function showVpnRecallHistoryModal(family) {
+  const fam = family === "ipv6" ? "ipv6" : "ipv4";
+  const famLabel = fam === "ipv6" ? "IPv6" : "IPv4";
+  const listKey = fam === "ipv6" ? "ultimate_vpn_ipv6" : "ultimate_vpn_ipv4";
+  const colorVar = fam === "ipv6" ? "var(--warn)" : "var(--link)";
+  const sc = MANIFEST?.scorecard || {};
+  const histDoc = await loadHistoryData();
+  const runs = buildVpnRecallRuns(sc, histDoc)
+    .filter(r => r[fam] && typeof r[fam].recall_pct === "number")
+    .map(r => ({ run_utc: String(r.run_utc || ""), ...r[fam] }));
+  if (!runs.length) return;
+
+  const vals = runs.map(r => Number(r.recall_pct));
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+  const cur = vals[vals.length - 1];
+  const rawSpan = max - min;
+  const yMin = Math.max(0, Math.floor((min - (rawSpan < 4 ? 5 : rawSpan * 0.2)) / 5) * 5);
+  const yMax = Math.min(100, Math.ceil((max + (rawSpan < 4 ? 2 : rawSpan * 0.15)) / 5) * 5);
   const span = Math.max(1, yMax - yMin);
   const yMid = Math.round(((yMin + yMax) / 2) * 10) / 10;
 
-  const W = 720, H = 152, PL = 56, PR = 20, PT = 14, PB = 26;
+  const W = 720, H = 164, PL = 58, PR = 20, PT = 14, PB = 26;
   const plotW = W - PL - PR;
   const plotH = H - PT - PB;
   const xFor = i => runs.length === 1 ? PL + plotW / 2 : PL + (i / (runs.length - 1)) * plotW;
   const yFor = v => PT + plotH - ((v - yMin) / span) * plotH;
   const midY = (PT + plotH / 2).toFixed(1);
 
-  const buildSeries = (vals, colorVar, cls, label) => {
-    const pts = [];
-    vals.forEach((v, i) => {
-      if (typeof v === "number") pts.push({ i, x: xFor(i), y: yFor(v), v });
-    });
-    if (!pts.length) return { line: "", dots: "", stats: "" };
-    const valid = pts.map(p => p.v);
-    const min = Math.min(...valid);
-    const max = Math.max(...valid);
-    const avg = Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 10) / 10;
-    const cur = valid[valid.length - 1];
-    const linePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    const line = pts.length >= 2
-      ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
-      : "";
-    const dots = pts.map(p => {
-      const ts = runs[p.i].run_utc ? fmtUtcAndLocal(runs[p.i].run_utc) : `Run #${p.i + 1}`;
-      return `<circle class="hist-dot ${cls}" data-idx="${p.i}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="${colorVar}" stroke="var(--bg)" stroke-width="1.2"><title>${escHtml(ts)} · ${label}: ${p.v.toFixed(1)}%</title></circle>`;
-    }).join("");
-    const stats = `<span class="vpn-hist-legend-item"><i class="vpn-hist-swatch" style="background:${colorVar};"></i><b style="color:var(--text);">${label}</b> <span class="mono">${cur.toFixed(1)}%</span>${valid.length > 1 ? ` <span class="mono muted-xs">(min ${min.toFixed(1)} · avg ${avg.toFixed(1)} · max ${max.toFixed(1)})</span>` : ""}</span>`;
-    return { line, dots, stats };
-  };
-
-  const sV4 = buildSeries(v4Vals, "var(--link)", "vpn-dot-v4", "IPv4");
-  const sV6 = buildSeries(v6Vals, "var(--warn)", "vpn-dot-v6", "IPv6");
-
+  const pts = vals.map((v, i) => ({ i, x: xFor(i), y: yFor(v), v }));
+  const linePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const areaPts = pts.length >= 2
+    ? `${pts[0].x.toFixed(1)},${(PT + plotH).toFixed(1)} ${linePts} ${pts[pts.length - 1].x.toFixed(1)},${(PT + plotH).toFixed(1)}`
+    : "";
   const firstLbl = runs[0].run_utc ? fmtShortLocalAxisTime(runs[0].run_utc) : "Oldest";
   const midIdx = Math.floor((runs.length - 1) / 2);
   const midLbl = runs.length >= 3 && runs[midIdx].run_utc ? fmtShortLocalAxisTime(runs[midIdx].run_utc) : "";
   const lastLbl = runs[runs.length - 1].run_utc ? fmtShortLocalAxisTime(runs[runs.length - 1].run_utc) : "Latest";
 
+  const dots = pts.map(p => {
+    const ts = runs[p.i].run_utc ? fmtUtcAndLocal(runs[p.i].run_utc) : `Run #${p.i + 1}`;
+    return `<circle class="hist-dot" data-idx="${p.i}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${colorVar}" stroke="var(--bg)" stroke-width="1.2"><title>${escHtml(ts)}: ${p.v.toFixed(1)}% (${runs[p.i].hits}/${runs[p.i].resolved})</title></circle>`;
+  }).join("");
   const hits = runs.map((r, i) => {
     const left = i === 0 ? PL : (xFor(i - 1) + xFor(i)) / 2;
     const right = i === runs.length - 1 ? W - PR : (xFor(i) + xFor(i + 1)) / 2;
     return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(6, right - left).toFixed(1)}" height="${plotH}" fill="transparent"/>`;
   }).join("");
 
-  const note = runs.length === 1
-    ? "1 baseline run recorded · updates automatically every 3h refresh"
-    : `${runs.length}-run rolling trend · hover or use arrow keys`;
-
-  wrap.style.display = "block";
-  wrap.innerHTML = `<div class="hist-chart-card" style="margin-bottom:0;">
-    <div class="hist-chart-head">
-      <div><b>Overall VPN Recall History (IPv4 &amp; IPv6)</b> <span class="muted-xs">· ${escHtml(note)}</span></div>
-      <div class="vpn-hist-legend">${sV4.stats}${sV6.stats}</div>
-    </div>
-    <div id="vpn-hist-readout" class="hist-readout mono" style="margin-bottom:6px;padding:6px 10px;min-height:32px;font-size:11.5px;" aria-live="polite"></div>
-    <svg id="vpn-hist-svg" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="Overall IPv4 and IPv6 VPN recall percentage history across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
-      <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-      <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-      <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
-      <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
-      <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMax}%</text>
-      <text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${yMid}%</text>
-      <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMin}%</text>
-      <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
-      ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
-      <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
-      ${sV4.line}${sV6.line}
-      <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
-      <circle class="vpn-active-dot-v4" cx="0" cy="0" r="5.2" fill="var(--link)" stroke="var(--bg)" stroke-width="2" opacity="0"/>
-      <circle class="vpn-active-dot-v6" cx="0" cy="0" r="5.2" fill="var(--warn)" stroke="var(--bg)" stroke-width="2" opacity="0"/>
-      ${sV4.dots}${sV6.dots}
-      ${hits}
-    </svg>
-  </div>`;
-
-  const readout = document.getElementById("vpn-hist-readout");
-  const svg = document.getElementById("vpn-hist-svg");
-  let activeIdx = runs.length - 1;
-
-  const fmtPctDelta = (curObj, prevObj) => {
-    if (!curObj || !prevObj || typeof curObj.recall_pct !== "number" || typeof prevObj.recall_pct !== "number") return "";
-    const diff = Math.round((curObj.recall_pct - prevObj.recall_pct) * 10) / 10;
+  const fmtPctDelta = diff => {
+    if (diff === null || diff === undefined) return `<span class="muted">baseline</span>`;
     const cls = diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-flat";
     const s = diff === 0 ? "±0.0%" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)}%`;
-    return ` <span class="${cls}">(${s})</span>`;
+    return `<span class="${cls}">${s}</span>`;
   };
 
+  const tableRows = runs.map((r, i) => {
+    const prev = i > 0 ? runs[i - 1] : null;
+    const diff = prev ? Math.round((r.recall_pct - prev.recall_pct) * 10) / 10 : null;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${i + 1}`;
+    const latestTag = i === runs.length - 1 ? ` <span class="tag tag-neutral" style="font-size:9.5px;padding:1px 5px;margin-left:4px;">LATEST</span>` : "";
+    return `<tr class="hist-row" data-idx="${i}">
+      <td class="mono wrap-sub" style="font-size:11.5px;">${escHtml(ts)}${latestTag}</td>
+      <td class="mono"><b>${Number(r.recall_pct).toFixed(1)}%</b></td>
+      <td class="mono">${fmtPctDelta(diff)}</td>
+      <td class="mono">${r.hits}/${r.resolved}</td>
+      <td class="mono">${r.providers}</td>
+    </tr>`;
+  }).reverse().join("");
+
+  // Per-provider alerts
+  const famAlerts = (Array.isArray(sc.vpn_regression_alerts) ? sc.vpn_regression_alerts : []).filter(a => a.family === fam);
+  const alertsHtml = famAlerts.length
+    ? `<div style="margin-top:12px;border:1px solid var(--warn-border);background:var(--warn-soft);border-radius:6px;padding:9px 12px;font-size:12px;">
+        <b>Provider Recall Alerts (${famAlerts.length})</b>
+        <ul style="margin:5px 0 0 18px;padding:0;">
+          ${famAlerts.map(a => `<li><b>${escHtml(a.provider)}</b>: <span class="mono">${Number(a.recall_pct).toFixed(1)}%</span> (${a.hits}/${a.resolved}) — ${escHtml((a.reasons || []).join(", "))}</li>`).join("")}
+        </ul>
+      </div>`
+    : "";
+
+  // Dynamic API-sampled relay recall (unbiased complement to static hostnames)
+  const dynProvs = (sc.dynamic_api_probes || {})[listKey] || {};
+  const dynEntries = Object.entries(dynProvs);
+  const dynHtml = dynEntries.length
+    ? `<div style="margin-top:12px;">
+        <div class="group-label" style="margin-bottom:5px;">Dynamic Live-API Sampled Recall (Unbiased Check)</div>
+        <div class="muted-xs" style="margin-bottom:6px;">Random relays sampled directly from provider APIs on the latest refresh (complements fixed reference hostnames; note DNS mostly probes entry IPs rather than separate exit NAT pools).</div>
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+          <table>
+            <thead><tr><th>Provider</th><th>Hits / Sampled</th><th>Recall</th></tr></thead>
+            <tbody>${dynEntries.map(([p, d]) => `<tr><td><b>${escHtml(p)}</b></td><td class="mono">${d.hits}/${d.resolved}</td><td class="mono">${Number(d.recall_pct).toFixed(1)}%</td></tr>`).join("")}</tbody>
+          </table>
+        </div>
+      </div>`
+    : `<div class="muted-xs" style="margin-top:10px;">Note: DNS probes primarily measure provider <i>entry</i> IPs; multi-resolver DoH (Cloudflare + Google) runs on every build to capture rotating round-robin pools. Unbiased live-API relay sampling appears after the next scheduled refresh.</div>`;
+
+  const body = `<div id="vpn-hist-modal-readout" class="hist-readout mono" aria-live="polite"></div>
+    <div class="hist-chart-card">
+      <div class="hist-chart-head">
+        <b>Overall ${famLabel} VPN Recall %</b>
+        <span class="mono muted-xs">Now <b>${cur.toFixed(1)}%</b> · Min ${min.toFixed(1)}% · Avg ${avg.toFixed(1)}% · Max ${max.toFixed(1)}% · Spread ${rawSpan.toFixed(1)} pts</span>
+      </div>
+      <svg id="vpn-hist-modal-svg" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${famLabel} VPN recall history across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
+        <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+        <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+        <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+        <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
+        <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMax}%</text>
+        <text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${yMid}%</text>
+        <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMin}%</text>
+        <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
+        ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
+        <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
+        ${areaPts ? `<polygon points="${areaPts}" fill="${colorVar}" opacity="0.12"/>` : ""}
+        ${pts.length >= 2 ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2" stroke-linejoin="round"/>` : ""}
+        <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="${colorVar}" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
+        <circle class="hist-active-dot" cx="0" cy="0" r="5.5" fill="${colorVar}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+        ${dots}
+        ${hits}
+      </svg>
+    </div>
+    ${alertsHtml}
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;margin-top:10px;">
+      <table>
+        <thead><tr><th>Run Time (UTC / Local)</th><th>Recall</th><th>Δ</th><th>Hits / Resolved</th><th>Providers</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </div>
+    ${dynHtml}`;
+
+  openDetailModal(
+    `${famLabel} VPN Recall History`,
+    `${runs.length}-run rolling trend (${listKey}) · Hover chart or use arrow keys`,
+    `<span class="tag tag-warn">VPN ${famLabel}</span>`,
+    body
+  );
+  setModalDeepLink({ vpn_history: fam });
+
+  let activeIdx = runs.length - 1;
+  const readout = document.getElementById("vpn-hist-modal-readout");
+  const svg = document.getElementById("vpn-hist-modal-svg");
+  const rowEls = [...document.querySelectorAll("#sources-modal-body .hist-row")];
+
   function updateActive(idx) {
-    const clamped = Math.max(0, Math.min(runs.length - 1, idx));
-    activeIdx = clamped;
-    const r = runs[clamped];
-    const prev = clamped > 0 ? runs[clamped - 1] : null;
-    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${clamped + 1}`;
-    const latestMark = clamped === runs.length - 1 ? " (latest)" : "";
-
+    const c = Math.max(0, Math.min(runs.length - 1, idx));
+    activeIdx = c;
+    const r = runs[c];
+    const prev = c > 0 ? runs[c - 1] : null;
+    const diff = prev ? Math.round((r.recall_pct - prev.recall_pct) * 10) / 10 : null;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${c + 1}`;
+    const latestMark = c === runs.length - 1 ? " (latest)" : "";
     if (readout) {
-      const parts = [];
-      if (r.ipv4 && typeof r.ipv4.recall_pct === "number") {
-        parts.push(`<span style="color:var(--link);">IPv4:</span> <b>${r.ipv4.recall_pct.toFixed(1)}%</b> <span class="muted">(${r.ipv4.hits}/${r.ipv4.resolved} · ${r.ipv4.providers} providers)</span>${fmtPctDelta(r.ipv4, prev?.ipv4)}`);
-      }
-      if (r.ipv6 && typeof r.ipv6.recall_pct === "number") {
-        parts.push(`<span style="color:var(--warn);">IPv6:</span> <b>${r.ipv6.recall_pct.toFixed(1)}%</b> <span class="muted">(${r.ipv6.hits}/${r.ipv6.resolved} · ${r.ipv6.providers} providers)</span>${fmtPctDelta(r.ipv6, prev?.ipv6)}`);
-      }
-      readout.innerHTML = `<span><b>${escHtml(ts)}</b><span class="muted">${latestMark}</span></span><span style="display:flex;flex-wrap:wrap;gap:14px;">${parts.join("")}</span>`;
+      readout.innerHTML =
+        `<span><b>${escHtml(ts)}</b><span class="muted">${latestMark}</span></span>` +
+        `<span style="display:flex;flex-wrap:wrap;gap:14px;">` +
+        `<span>Recall: <b>${Number(r.recall_pct).toFixed(1)}%</b> (${fmtPctDelta(diff)})</span>` +
+        `<span>Hits: <b>${r.hits}/${r.resolved}</b> · ${r.providers} providers</span>` +
+        `</span>`;
     }
-
     if (svg && typeof svg.querySelector === "function") {
+      const dot = svg.querySelector(`.hist-dot[data-idx="${c}"]`);
       const ch = svg.querySelector(".hist-crosshair");
-      const d4 = svg.querySelector(`.vpn-dot-v4[data-idx="${clamped}"]`);
-      const d6 = svg.querySelector(`.vpn-dot-v6[data-idx="${clamped}"]`);
-      const a4 = svg.querySelector(".vpn-active-dot-v4");
-      const a6 = svg.querySelector(".vpn-active-dot-v6");
-      const cx = (d4 || d6)?.getAttribute("cx");
-      if (ch && cx) {
-        ch.setAttribute("x1", cx);
-        ch.setAttribute("x2", cx);
-        ch.setAttribute("opacity", "0.7");
-      }
-      if (a4) {
-        if (d4) { a4.setAttribute("cx", d4.getAttribute("cx")); a4.setAttribute("cy", d4.getAttribute("cy")); a4.setAttribute("opacity", "1"); }
-        else a4.setAttribute("opacity", "0");
-      }
-      if (a6) {
-        if (d6) { a6.setAttribute("cx", d6.getAttribute("cx")); a6.setAttribute("cy", d6.getAttribute("cy")); a6.setAttribute("opacity", "1"); }
-        else a6.setAttribute("opacity", "0");
+      const ad = svg.querySelector(".hist-active-dot");
+      if (dot && ch && ad) {
+        ch.setAttribute("x1", dot.getAttribute("cx"));
+        ch.setAttribute("x2", dot.getAttribute("cx"));
+        ch.setAttribute("opacity", "0.75");
+        ad.setAttribute("cx", dot.getAttribute("cx"));
+        ad.setAttribute("cy", dot.getAttribute("cy"));
+        ad.setAttribute("opacity", "1");
       }
     }
+    for (const tr of rowEls) tr.classList.toggle("hist-active", Number(tr.getAttribute("data-idx")) === c);
   }
-
   if (svg && typeof svg.querySelectorAll === "function") {
     svg.querySelectorAll(".hist-hit").forEach(rect => {
       const idx = Number(rect.getAttribute("data-idx"));
@@ -5090,7 +5160,144 @@ async function renderVpnRecallHistory(sc) {
       else if (e.key === "ArrowRight") { e.preventDefault(); updateActive(activeIdx + 1); }
     });
   }
+  for (const tr of rowEls) {
+    const idx = Number(tr.getAttribute("data-idx"));
+    tr.addEventListener("mouseenter", () => updateActive(idx));
+    tr.addEventListener("click", () => updateActive(idx));
+  }
   updateActive(runs.length - 1);
+}
+
+let RES_ANALYSIS_CACHE = null;
+async function loadResidentialAnalysis() {
+  if (RES_ANALYSIS_CACHE) return RES_ANALYSIS_CACHE;
+  const resp = await fetch("./lists/residential_analysis.json", { cache: "no-cache" });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  RES_ANALYSIS_CACHE = await resp.json();
+  return RES_ANALYSIS_CACHE;
+}
+
+async function showResidentialAnalysisModal() {
+  openDetailModal(
+    "Residential Proxy IP Analysis",
+    "Loading lists/residential_analysis.json…",
+    `<span class="tag tag-warn">TAG</span>`,
+    `<div class="muted" style="padding:12px 0;">Loading residential proxy analytics…</div>`
+  );
+  setModalDeepLink({ res_analysis: "1" });
+  let d;
+  try {
+    d = await loadResidentialAnalysis();
+  } catch (err) {
+    const b = document.getElementById("sources-modal-body");
+    if (b) b.innerHTML = `<div class="muted">Could not load <code>lists/residential_analysis.json</code> (${escHtml(err.message)}).</div>`;
+    return;
+  }
+
+  const churn = d.churn || {};
+  const dens = d.density || {};
+  const ov = Array.isArray(d.cross_list_overlap) ? d.cross_list_overlap : [];
+  const cls = d.asn_classification || {};
+  const fc = d.feed_comparison || {};
+
+  // 1. Churn & persistence decay
+  const horizonCards = (churn.horizons || []).map(h => {
+    const val = h.available && typeof h.retention_pct === "number" ? `${h.retention_pct.toFixed(1)}%` : "Pending";
+    const sub = h.available ? `${h.retained}/${h.cohort_size} kept (${h.age_days}d)` : `Need ≥${h.days}d snapshots`;
+    return `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;background:var(--bg);min-width:110px;flex:1;">
+      <div class="muted-xs mono">${h.days}-Day Retention</div>
+      <div style="font-size:16px;font-weight:700;" class="mono">${escHtml(val)}</div>
+      <div class="muted-xs">${escHtml(sub)}</div>
+    </div>`;
+  }).join("");
+
+  // 2. Density / CGNAT
+  const dense24Rows = (dens.top_24s || []).slice(0, 12).map(r => {
+    const flags = [];
+    if (r.gateway_risk) flags.push(`<span class="tag tag-bad" style="font-size:9.5px;padding:1px 5px;">≥${dens.dense_24_threshold || 20}</span>`);
+    if (r.cgnat_risk) flags.push(`<span class="tag tag-warn" style="font-size:9.5px;padding:1px 5px;">MOBILE/CGNAT</span>`);
+    return `<tr>
+      <td class="mono">${escHtml(r.cidr)}</td>
+      <td class="mono">${Number(r.ips).toLocaleString()}</td>
+      <td>${flags.join(" ") || `<span class="muted-xs">—</span>`}</td>
+      <td class="wrap-cell muted-sm">${r.asn ? `AS${r.asn} ` : ""}${escHtml(r.org || "—")}${r.country ? ` (${escHtml(r.country)})` : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const top16Rows = (dens.top_16s || []).slice(0, 6).map(r =>
+    `<tr><td class="mono">${escHtml(r.cidr)}</td><td class="mono">${Number(r.ips).toLocaleString()}</td><td>${r.cgnat_risk ? `<span class="tag tag-warn" style="font-size:9.5px;padding:1px 5px;">MOBILE/CGNAT</span>` : `<span class="muted-xs">—</span>`}</td><td class="wrap-cell muted-sm">${r.asn ? `AS${r.asn} ` : ""}${escHtml(r.org || "—")}</td></tr>`
+  ).join("");
+
+  // 3. Cross-list overlap
+  const ovRows = ov.map(r =>
+    `<tr><td class="mono">${escHtml(r.list)}</td><td><span class="tag tag-neutral" style="font-size:9.5px;padding:1px 5px;">${escHtml(r.role)}</span></td><td class="mono">${Number(r.overlap_ips).toLocaleString()}</td><td class="mono">${Number(r.share_pct).toFixed(3)}%</td></tr>`
+  ).join("");
+
+  // 4. ASN Classification
+  const catColors = { broadband_isp: "var(--link)", mobile: "var(--warn)", hosting: "var(--bad)", edu_gov_enterprise: "var(--good)", unmatched: "var(--muted)" };
+  const cats = Array.isArray(cls.categories) ? cls.categories : [];
+  const barSegs = cats.filter(c => c.share_pct > 0).map(c =>
+    `<div style="width:${c.share_pct}%;background:${catColors[c.key] || "var(--muted)"};height:10px;" title="${escHtml(c.label)}: ${c.share_pct}%"></div>`
+  ).join("");
+  const catRows = cats.map(c => {
+    const ex = (c.top_asns || []).slice(0, 3).map(a => `AS${a.asn} ${a.org.split(/\s+/)[0]}`).join(", ") || "—";
+    return `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${catColors[c.key] || "var(--muted)"};margin-right:6px;"></i><b>${escHtml(c.label)}</b></td><td class="mono">${Number(c.ips).toLocaleString()}</td><td class="mono">${Number(c.share_pct).toFixed(2)}%</td><td class="wrap-cell muted-sm">${escHtml(ex)}</td></tr>`;
+  }).join("");
+
+  // 5. Feed comparison
+  const feedHtml = fc.available && Array.isArray(fc.feeds)
+    ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table>
+          <thead><tr><th>Feed</th><th>Kept IPs</th><th>Unique</th><th>Threat Hit</th><th>Hosting Noise</th><th>Cleanliness</th></tr></thead>
+          <tbody>${fc.feeds.map(f => `<tr>
+            <td><b>${escHtml(f.name)}</b></td>
+            <td class="mono">${Number(f.kept_ips).toLocaleString()}</td>
+            <td class="mono">${Number(f.unique_ips).toLocaleString()} (${f.unique_pct}%)</td>
+            <td class="mono">${f.threat_corroborated_pct}%</td>
+            <td class="mono">${f.hosting_noise_pct}%</td>
+            <td class="mono"><b>${f.cleanliness_score}</b></td>
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>
+      ${Array.isArray(fc.pairwise) && fc.pairwise.length ? `<div class="muted-xs mono" style="margin-top:6px;">Pairwise overlap: ${fc.pairwise.map(p => `${escHtml(p.a.split("_")[0])}∩${escHtml(p.b.split("_")[0])}=${Number(p.overlap_ips).toLocaleString()} (${p.overlap_of_smaller_pct}%)`).join(" · ")}</div>` : ""}`
+    : `<div class="muted-sm">Feed-by-feed comparison will populate on the next full residential refresh.</div>`;
+
+  const body = `
+    <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${horizonCards}</div>
+    <div class="muted-xs" style="margin-bottom:14px;">Tracks a deterministic ~${churn.cohort_sample_rate_pct || 1}% cohort (${Number(churn.cohort_sample_size || 0).toLocaleString()} IPs, ${churn.snapshots_collected || 1} daily snapshot${churn.snapshots_collected === 1 ? "" : "s"}). Latest delta: +${Number(churn.latest_added_entries || 0).toLocaleString()} / -${Number(churn.latest_removed_entries || 0).toLocaleString()} CIDRs.</div>
+
+    <div class="group-label" style="margin-bottom:6px;">2. Dense /24 &amp; Mobile/CGNAT Flagging</div>
+    <div class="muted-xs" style="margin-bottom:6px;"><b>${Number(dens.total_ips || 0).toLocaleString()}</b> IPs across <b>${Number(dens.unique_16s || 0).toLocaleString()}</b> /16s and <b>${Number(dens.unique_24s || 0).toLocaleString()}</b> /24s (avg ${dens.mean_ips_per_24 || 0}/24). <b>${Number(dens.dense_24_count || 0).toLocaleString()}</b> /24s have ≥${dens.dense_24_threshold || 20} hits (${Number(dens.dense_24_ips || 0).toLocaleString()} IPs, ${dens.dense_24_share_pct || 0}%).</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;margin-bottom:8px;">
+      <table><thead><tr><th>/24 Cluster</th><th>IPs</th><th>Flags</th><th>ASN / Org (DB-IP Lite)</th></tr></thead><tbody>${dense24Rows}</tbody></table>
+    </div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>Top /16</th><th>IPs</th><th>CGNAT Flag</th><th>ASN / Org</th></tr></thead><tbody>${top16Rows}</tbody></table>
+    </div>
+
+    <div class="group-label" style="margin-bottom:6px;">3. Cross-List Overlap &amp; Datacenter Leak Check</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;margin-bottom:14px;">
+      <table><thead><tr><th>List</th><th>Role</th><th>Overlap IPs</th><th>% of Residential</th></tr></thead><tbody>${ovRows}</tbody></table>
+    </div>
+
+    <div class="group-label" style="margin-bottom:6px;">4. ISP vs. Mobile vs. Hosting Classification</div>
+    ${cls.available ? `<div style="display:flex;overflow:hidden;border-radius:4px;border:1px solid var(--border);margin-bottom:8px;">${barSegs}</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>Network Class</th><th>IPv4s</th><th>Share</th><th>Top ASNs</th></tr></thead><tbody>${catRows}</tbody></table>
+    </div>` : `<div class="muted-sm" style="margin-bottom:14px;">DB-IP Lite classification unavailable on last run.</div>`}
+
+    <div class="group-label" style="margin-bottom:6px;">5. Feed-by-Feed Unique Contribution &amp; Precision</div>
+    ${feedHtml}
+    <div class="muted-xs" style="margin-top:6px;">Cleanliness = 100% − Hosting Noise %. Threat Hit = % also observed in <code>malware_threats_ipv4</code> or <code>bad_bots_ipv4</code>. Updated ${escHtml(d.updated_utc || "")}${d.dbip_vintage ? ` · DB-IP Lite ${escHtml(d.dbip_vintage)}` : ""}.</div>`;
+
+  openDetailModal(
+    "Residential Proxy IP Analysis",
+    `${Number(dens.total_ips || 0).toLocaleString()} IPv4s · Churn, density/CGNAT, overlaps, ASN mix, and feed comparison`,
+    `<span class="tag tag-warn">ANALYSIS</span>`,
+    body
+  );
+  setModalDeepLink({ res_analysis: "1" });
 }
 
 async function showHistoryModal(listKey) {
@@ -5980,8 +6187,8 @@ function renderScorecard() {
       vpnV6Wrap.style.display = "none";
     }
   }
-  if (typeof renderVpnRecallHistory === "function") {
-    renderVpnRecallHistory(sc);
+  if (typeof renderVpnMiniSparklines === "function") {
+    renderVpnMiniSparklines(sc);
   }
 
   // Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)
@@ -8158,6 +8365,7 @@ function applyUpdatedManifest(data) {
   // Invalidate derived caches so newly opened lookups/charts/modals read fresh data.
   if (typeof LOOKUP_CACHE !== "undefined" && LOOKUP_CACHE) LOOKUP_CACHE.clear();
   if (typeof HISTORY_DATA_CACHE !== "undefined") HISTORY_DATA_CACHE = null;
+  if (typeof RES_ANALYSIS_CACHE !== "undefined") RES_ANALYSIS_CACHE = null;
   if (typeof ASN_BREAKDOWN_CACHE !== "undefined") ASN_BREAKDOWN_CACHE = null;
   if (typeof ENRICHED_INDEX_CACHE !== "undefined") ENRICHED_INDEX_CACHE = null;
   if (typeof DIFF_COMMITS_CACHE !== "undefined") DIFF_COMMITS_CACHE = null;
@@ -10669,6 +10877,8 @@ function hydrateDeepLinks() {
   const mTab = (params.get("mtab") || "").toLowerCase();
   const mQuery = params.get("mq") || "";
   const mHistory = params.get("history");
+  const mVpnHistory = params.get("vpn_history");
+  const mResAnalysis = params.get("res_analysis");
   const mScorecard = (params.get("scorecard") || "").toLowerCase();
   const mVpn = params.get("vpn");
   const mVlist = params.get("vlist") || "ultimate_vpn_ipv4";
@@ -10872,6 +11082,10 @@ function hydrateDeepLinks() {
       }
     } else if (mHistory && hasMetaKey(mHistory)) {
       showHistoryModal(mHistory);
+    } else if (mVpnHistory === "ipv4" || mVpnHistory === "ipv6") {
+      showVpnRecallHistoryModal(mVpnHistory);
+    } else if (mResAnalysis === "1") {
+      showResidentialAnalysisModal();
     } else if (mScorecard && VALID_SCORECARD_KINDS.has(mScorecard)) {
       showScorecardDetail(mScorecard);
     } else if (mVpn) {

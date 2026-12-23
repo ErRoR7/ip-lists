@@ -13,8 +13,9 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import analyze_residential_proxies as arp
 import build_threat_and_bot_lists as bt
-from lib.iputils import atomic_write_list
+from lib.iputils import atomic_write_list, parse_doh_answers
 from validate_and_score import (
     MAX_VPN_RECALL_HISTORY,
     STALE_RUN_THRESHOLD,
@@ -23,6 +24,7 @@ from validate_and_score import (
     check_tier1_block_prefixes,
     check_tier1_block_prefixes_v6,
     compute_blast_radius,
+    detect_vpn_regressions,
     validate_single_list,
     validate_single_list_v6,
 )
@@ -201,8 +203,31 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
         # First promote+live run appends point 1
         hist = _next_vpn_recall_history({}, probes, "2026-12-23 19:00 UTC", record=True)
         self.assertEqual(len(hist), 1)
-        self.assertEqual(hist[0]["ipv4"], {"hits": 11, "resolved": 16, "recall_pct": 68.8, "providers": 2})
-        self.assertEqual(hist[0]["ipv6"], {"hits": 10, "resolved": 10, "recall_pct": 100.0, "providers": 1})
+        self.assertEqual(
+            hist[0]["ipv4"],
+            {
+                "hits": 11,
+                "resolved": 16,
+                "recall_pct": 68.8,
+                "providers": 2,
+                "by_provider": {
+                    "Hide.me": {"hits": 3, "resolved": 8, "recall_pct": 37.5},
+                    "Mullvad": {"hits": 8, "resolved": 8, "recall_pct": 100.0},
+                },
+            },
+        )
+        self.assertEqual(
+            hist[0]["ipv6"],
+            {
+                "hits": 10,
+                "resolved": 10,
+                "recall_pct": 100.0,
+                "providers": 1,
+                "by_provider": {
+                    "Mullvad": {"hits": 10, "resolved": 10, "recall_pct": 100.0},
+                },
+            },
+        )
 
         # Non-promote / validation run carries forward untouched
         carried = _next_vpn_recall_history({"vpn_recall": hist}, probes, "2026-12-23 19:05 UTC", record=False)
@@ -224,6 +249,47 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
         capped = _next_vpn_recall_history(long_prev, probes, "2026-12-23 22:00 UTC", record=True)
         self.assertEqual(len(capped), MAX_VPN_RECALL_HISTORY)
         self.assertEqual(capped[-1]["run_utc"], "2026-12-23 22:00 UTC")
+
+    def test_doh_parser_and_vpn_regression_alerts(self) -> None:
+        payload = {"Answer": [{"type": 1, "data": "45.86.211.76"}, {"type": 5, "data": "alias.example."}, {"type": 28, "data": "2a0b:21c0::1"}]}
+        self.assertEqual(parse_doh_answers(payload, 1), ["45.86.211.76"])
+        self.assertEqual(parse_doh_answers(payload, 28), ["2a0b:21c0::1"])
+
+        prev = [{
+            "run_utc": "2026-12-23 16:00 UTC",
+            "ipv4": {"by_provider": {"Hide.me": {"recall_pct": 80.0}, "Mullvad": {"recall_pct": 100.0}}},
+        }]
+        cur = {
+            "ultimate_vpn_ipv4": {
+                "Hide.me": {"hits": 3, "resolved": 8},   # 37.5% -> below 50% AND dropped 42.5 pts
+                "Mullvad": {"hits": 8, "resolved": 8},   # 100% -> clean
+            }
+        }
+        alerts = detect_vpn_regressions(cur, prev)
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["provider"], "Hide.me")
+        self.assertEqual(len(alerts[0]["reasons"]), 2)
+
+    def test_residential_asn_classification_and_cohort_churn(self) -> None:
+        self.assertEqual(arp.classify_asn_org("T-Mobile USA, Inc."), "mobile")
+        self.assertEqual(arp.classify_asn_org("Hetzner Online GmbH"), "hosting")
+        self.assertEqual(arp.classify_asn_org("Comcast Cable Communications, LLC"), "broadband_isp")
+        self.assertEqual(arp.classify_asn_org("National Academic Network"), "edu_gov_enterprise")
+        self.assertEqual(arp.classify_asn_org(""), "unmatched")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cp = os.path.join(tmp, "cohort.json")
+            # Build enough /32s to guarantee cohort hits
+            day1 = [ipaddress.IPv4Network(f"198.51.{i // 256}.{i % 256}/32") for i in range(600)]
+            c1 = arp.update_cohort_and_compute_churn(cp, day1, "2026-12-20 12:00 UTC")
+            self.assertGreater(c1["cohort_sample_size"], 0)
+            # Keep only first half on day 2 -> ~50% 1-day retention
+            day2 = day1[:300]
+            c2 = arp.update_cohort_and_compute_churn(cp, day2, "2026-12-21 12:00 UTC")
+            h1 = next(h for h in c2["horizons"] if h["days"] == 1)
+            self.assertTrue(h1["available"])
+            self.assertIsNotNone(h1["retention_pct"])
+            self.assertLess(h1["retention_pct"], 100.0)
 
 
 if __name__ == "__main__":

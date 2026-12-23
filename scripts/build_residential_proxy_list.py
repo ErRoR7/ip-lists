@@ -254,6 +254,14 @@ def main() -> None:
     annotate_int_source_overlap(statuses, per_source)
     if args.report_dir:
         save_source_report(args.report_dir, "residential_proxies", statuses)
+        os.makedirs(args.report_dir, exist_ok=True)
+        src_dump = {
+            name: [str(n) for n in collapse_int_ips(ip_set)]
+            for name, ip_set in per_source.items()
+        }
+        src_path = os.path.join(args.report_dir, "residential_sources.json")
+        with open(src_path, "w", encoding="utf-8") as sf:
+            json.dump({"sources": src_dump, "raw_counts": raw_counts, "kept_counts": kept_counts}, sf)
 
 
 if __name__ == "__main__":

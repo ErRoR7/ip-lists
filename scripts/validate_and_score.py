@@ -438,18 +438,28 @@ MAX_VPN_RECALL_HISTORY = 60
 
 
 def _summarize_vpn_probes(provider_map: dict) -> dict | None:
-    """Aggregate per-provider live DNS probe results into overall recall metrics."""
+    """Aggregate per-provider live DNS probe results into overall recall metrics
+    plus a compact per-provider map for regression detection and modal breakdown."""
     if not isinstance(provider_map, dict) or not provider_map:
         return None
     hits = 0
     resolved = 0
     providers = 0
-    for data in provider_map.values():
+    by_provider: dict[str, dict] = {}
+    for prov, data in sorted(provider_map.items()):
         if not isinstance(data, dict):
             continue
         providers += 1
-        hits += int(data.get("hits", 0))
-        resolved += int(data.get("resolved", 0))
+        ph = int(data.get("hits", 0))
+        pr = int(data.get("resolved", 0))
+        hits += ph
+        resolved += pr
+        if pr > 0:
+            by_provider[prov] = {
+                "hits": ph,
+                "resolved": pr,
+                "recall_pct": round((ph / pr) * 100, 1),
+            }
     if resolved <= 0:
         return None
     return {
@@ -457,7 +467,150 @@ def _summarize_vpn_probes(provider_map: dict) -> dict | None:
         "resolved": resolved,
         "recall_pct": round((hits / resolved) * 100, 1),
         "providers": providers,
+        "by_provider": by_provider,
     }
+
+
+def detect_vpn_regressions(
+    live_dns_probes: dict,
+    prev_vpn_history: list[dict],
+    *,
+    min_recall_pct: float = 50.0,
+    max_drop_pts: float = 25.0,
+) -> list[dict]:
+    """Flag VPN providers whose recall is below min_recall_pct or dropped by
+    more than max_drop_pts vs the most recent prior run in vpn_recall."""
+    alerts: list[dict] = []
+    prev_point = prev_vpn_history[-1] if prev_vpn_history else {}
+    for list_name, fam in (("ultimate_vpn_ipv4", "ipv4"), ("ultimate_vpn_ipv6", "ipv6")):
+        prov_map = (live_dns_probes or {}).get(list_name, {})
+        prev_by_p = (prev_point.get(fam) or {}).get("by_provider") or {}
+        if not isinstance(prov_map, dict):
+            continue
+        for prov, data in sorted(prov_map.items()):
+            if not isinstance(data, dict):
+                continue
+            pr = int(data.get("resolved", 0))
+            ph = int(data.get("hits", 0))
+            if pr <= 0:
+                continue
+            pct = round((ph / pr) * 100, 1)
+            prev_pct = (prev_by_p.get(prov) or {}).get("recall_pct")
+            drop = round(prev_pct - pct, 1) if isinstance(prev_pct, (int, float)) else None
+            reasons = []
+            if pct < min_recall_pct:
+                reasons.append(f"below {min_recall_pct:.0f}% threshold")
+            if drop is not None and drop > max_drop_pts:
+                reasons.append(f"dropped {drop:.1f} pts vs prior run")
+            if reasons:
+                alerts.append(
+                    {
+                        "list": list_name,
+                        "family": fam,
+                        "provider": prov,
+                        "hits": ph,
+                        "resolved": pr,
+                        "recall_pct": pct,
+                        "prev_recall_pct": prev_pct,
+                        "drop_pts": drop,
+                        "reasons": reasons,
+                    }
+                )
+    return alerts
+
+
+def run_dynamic_api_probes(
+    idx_v4: IntervalIndex | None,
+    idx_v6: IntervalIndexV6 | None,
+    *,
+    sample_per_provider: int = 8,
+    timeout: int = 10,
+) -> dict:
+    """Sample relays directly from live VPN APIs (unbiased complement to static
+    reference hostnames). Fail-open per provider so transient API errors never
+    break validation or refreshes."""
+    import random
+    import urllib.request
+
+    rng = random.Random(int(datetime.now(timezone.utc).strftime("%Y%m%d%H")))
+    out: dict[str, dict] = {"ultimate_vpn_ipv4": {}, "ultimate_vpn_ipv6": {}}
+
+    def _fetch_json(url: str) -> object:
+        req = urllib.request.Request(url, headers={"User-Agent": "ErRoR7-ip-lists/2.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+    def _sample(ips: list[str]) -> list[str]:
+        uniq = sorted(set(ips))
+        if len(uniq) <= sample_per_provider:
+            return uniq
+        return sorted(rng.sample(uniq, sample_per_provider))
+
+    def _record(list_name: str, prov: str, ips: list[str], idx) -> None:
+        if not ips or idx is None:
+            return
+        hits = sum(1 for ip in ips if idx.contains(ip))
+        out[list_name][prov] = {
+            "hits": hits,
+            "resolved": len(ips),
+            "recall_pct": round(hits / len(ips) * 100, 1),
+        }
+
+    # Mullvad (v4 + v6)
+    try:
+        data = _fetch_json("https://api.mullvad.net/www/relays/all/")
+        if isinstance(data, list):
+            v4 = [r["ipv4_addr_in"] for r in data if isinstance(r, dict) and r.get("ipv4_addr_in")]
+            v6 = [r["ipv6_addr_in"] for r in data if isinstance(r, dict) and r.get("ipv6_addr_in")]
+            _record("ultimate_vpn_ipv4", "Mullvad", _sample(v4), idx_v4)
+            _record("ultimate_vpn_ipv6", "Mullvad", _sample(v6), idx_v6)
+    except Exception:
+        pass
+
+    # NordVPN (v4)
+    try:
+        data = _fetch_json("https://api.nordvpn.com/v1/servers?limit=250")
+        if isinstance(data, list):
+            v4 = [r["station"] for r in data if isinstance(r, dict) and r.get("station")]
+            _record("ultimate_vpn_ipv4", "NordVPN", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
+    # IVPN (v4)
+    try:
+        data = _fetch_json("https://api.ivpn.net/v5/servers.json")
+        if isinstance(data, dict):
+            v4 = []
+            for key in ("wireguard", "openvpn"):
+                for r in data.get(key) or []:
+                    if isinstance(r, dict):
+                        for h in r.get("hosts") or []:
+                            if isinstance(h, dict) and h.get("host"):
+                                v4.append(h["host"])
+            _record("ultimate_vpn_ipv4", "IVPN", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
+    # AirVPN (v4 + v6)
+    try:
+        data = _fetch_json("https://airvpn.org/api/status/")
+        if isinstance(data, dict):
+            v4, v6 = [], []
+            for s in data.get("servers") or []:
+                if not isinstance(s, dict):
+                    continue
+                for k, v in s.items():
+                    if k.startswith("ip_v4_") and isinstance(v, str) and v:
+                        v4.append(v)
+                    elif k.startswith("ip_v6_") and isinstance(v, str) and ":" in v:
+                        v6.append(v)
+            _record("ultimate_vpn_ipv4", "AirVPN", _sample(v4), idx_v4)
+            _record("ultimate_vpn_ipv6", "AirVPN", _sample(v6), idx_v6)
+    except Exception:
+        pass
+
+    # Drop empty sections cleanly
+    return {k: v for k, v in out.items() if v}
 
 
 def _next_vpn_recall_history(
@@ -1082,6 +1235,13 @@ def run_scorecard(
     }
     if critical_domain_results is not None:
         out_sc["critical_domains"] = critical_domain_results
+    if live_probes:
+        dyn_probes = run_dynamic_api_probes(
+            indices.get("ultimate_vpn_ipv4"),
+            indices_v6.get("ultimate_vpn_ipv6"),
+        )
+        if dyn_probes:
+            out_sc["dynamic_api_probes"] = dyn_probes
     return out_sc
 
 
@@ -1825,6 +1985,14 @@ def main() -> None:
         prev_crit = prev_manifest.get("scorecard", {}).get("critical_domains")
         if prev_crit:
             scorecard["critical_domains"] = prev_crit
+    if not args.live_probes and "dynamic_api_probes" not in scorecard:
+        prev_dyn = prev_manifest.get("scorecard", {}).get("dynamic_api_probes")
+        if prev_dyn:
+            scorecard["dynamic_api_probes"] = prev_dyn
+    if not args.live_probes and "vpn_regression_alerts" not in scorecard:
+        prev_alerts = prev_manifest.get("scorecard", {}).get("vpn_regression_alerts")
+        if prev_alerts is not None:
+            scorecard["vpn_regression_alerts"] = prev_alerts
 
     tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
     if tier1_broad_overlaps:
@@ -1969,6 +2137,21 @@ def main() -> None:
                 meta["enrichment"] = rep_entry["enrichment"]
             elif prev_meta.get("enrichment"):
                 meta["enrichment"] = prev_meta["enrichment"]
+
+    if args.live_probes and scorecard.get("live_dns_probes"):
+        reg_alerts = detect_vpn_regressions(
+            scorecard["live_dns_probes"],
+            prev_history_doc.get("vpn_recall", []),
+        )
+        scorecard["vpn_regression_alerts"] = reg_alerts
+        if reg_alerts:
+            print(f"  [WARN] VPN recall regressions/low scores ({len(reg_alerts)}):", file=sys.stderr)
+            for al in reg_alerts:
+                print(
+                    f"    - {al['family']} / {al['provider']}: {al['recall_pct']}% "
+                    f"({al['hits']}/{al['resolved']}) — {', '.join(al['reasons'])}",
+                    file=sys.stderr,
+                )
 
     history_doc["vpn_recall"] = _next_vpn_recall_history(
         prev_history_doc,

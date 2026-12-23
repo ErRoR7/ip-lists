@@ -51,6 +51,7 @@ from lib.iputils import (
     fetch_azure_service_tags,
     filter_max_prefix_v6,
     load_overrides_v6,
+    multi_resolve_host,
     parse_v6,
     save_source_report,
     subtract_intervals_v6,
@@ -574,21 +575,29 @@ def extract_azirevpn_pools(data: object) -> list[str]:
     return sorted(pools)
 
 
-def _resolve_aaaa_nets(hosts: list[str], *, passes: int = 1, workers: int = 16) -> list[ipaddress.IPv6Network]:
-    """Resolve AAAA records for hostnames into global IPv6 /128 networks."""
+def _resolve_aaaa_nets(
+    hosts: list[str],
+    *,
+    passes: int = 1,
+    workers: int = 16,
+    use_doh: bool = True,
+) -> list[ipaddress.IPv6Network]:
+    """Resolve AAAA records for hostnames into global IPv6 /128 networks using
+    system DNS plus public DoH resolvers (on pass 1) to capture rotating pools."""
     if not hosts:
         return []
-
-    def _lookup(h: str) -> list[str]:
-        try:
-            return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET6)]
-        except Exception:
-            return []
 
     found: set[ipaddress.IPv6Address] = set()
     for p_idx in range(max(1, passes)):
         if p_idx > 0:
             time.sleep(0.15)
+        # DoH on the first pass avoids redundant HTTPS calls while still capturing
+        # extra round-robin records across Cloudflare + Google resolvers.
+        do_doh = use_doh and p_idx == 0
+
+        def _lookup(h: str, _doh: bool = do_doh) -> set[str]:
+            return multi_resolve_host(h, "AAAA", use_doh=_doh, timeout=5)
+
         with ThreadPoolExecutor(max_workers=workers) as ex:
             for addrs in ex.map(_lookup, hosts):
                 for a in addrs:
@@ -609,6 +618,25 @@ FROOTVPN_V6_HOSTS = [
 XEOVO_V6_HOSTS = [
     f"{cc}.gw.xeovo.com"
     for cc in ("us", "ca", "uk", "gb", "nl", "de", "se", "no", "fi", "ch", "fr", "es", "it", "pl", "ro", "bg", "at", "be", "cz", "dk", "jp", "sg", "au", "hk", "lu", "lv", "is", "md")
+]
+
+CRYPTOSTORM_V6_HOSTS = [
+    f"{node}.cstorm.is"
+    for node in (
+        "newyork", "chicago", "atlanta", "miami", "losangeles", "seattle", "dallas",
+        "montreal", "toronto", "london", "amsterdam", "frankfurt", "paris", "zurich",
+        "sweden", "finland", "norway", "denmark", "romania", "poland", "spain",
+        "italy", "austria", "czech", "tokyo", "singapore", "sydney",
+    )
+]
+
+VPNTUNNEL_V6_HOSTS = [
+    f"{node}.vpntunnel.com"
+    for node in (
+        "se", "nl", "ch", "pl", "de", "uk", "fr", "es", "no", "fi",
+        "dk", "cz", "ro", "bg", "at", "au", "ca", "us", "us-ny", "us-la",
+        "us-mia", "us-chi", "us-dal", "jp", "sg",
+    )
 ]
 
 
@@ -767,6 +795,30 @@ def build_vpn_v6(
         statuses.append(SourceStatus(name="Live_Xeovo_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Xeovo_v6", url=url, ok=False, error=str(e)))
+
+    # Live CryptoStorm IPv6 (*.cstorm.is AAAA gateways)
+    url = "https://cryptostorm.is"
+    try:
+        s_nets = _resolve_aaaa_nets(CRYPTOSTORM_V6_HOSTS, passes=2, workers=16)
+        nets.extend(s_nets)
+        if s_nets:
+            per_provider["CryptoStorm"] = s_nets
+            per_source["Live_CryptoStorm_v6"] = s_nets
+        statuses.append(SourceStatus(name="Live_CryptoStorm_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_CryptoStorm_v6", url=url, ok=False, error=str(e)))
+
+    # Live VPNTunnel IPv6 (*.vpntunnel.com AAAA gateways)
+    url = "https://vpntunnel.com"
+    try:
+        s_nets = _resolve_aaaa_nets(VPNTUNNEL_V6_HOSTS, passes=2, workers=16)
+        nets.extend(s_nets)
+        if s_nets:
+            per_provider["VPNTunnel"] = s_nets
+            per_source["Live_VPNTunnel_v6"] = s_nets
+        statuses.append(SourceStatus(name="Live_VPNTunnel_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_VPNTunnel_v6", url=url, ok=False, error=str(e)))
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
 

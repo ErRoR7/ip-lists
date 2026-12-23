@@ -44,6 +44,7 @@ from lib.iputils import (
     filter_max_prefix,
     load_list_file,
     load_overrides,
+    multi_resolve_host,
     overlap_count,
     parse_v4,
     save_source_report,
@@ -152,21 +153,27 @@ def extract_azirevpn_pools(data: object) -> list[str]:
     return sorted(pools)
 
 
-def resolve_ipv4_nets(hosts: list[str], *, passes: int = 1, workers: int = 16) -> list[ipaddress.IPv4Network]:
-    """Resolve A records for hostnames into global IPv4 /32 networks."""
+def resolve_ipv4_nets(
+    hosts: list[str],
+    *,
+    passes: int = 1,
+    workers: int = 16,
+    use_doh: bool = True,
+) -> list[ipaddress.IPv4Network]:
+    """Resolve A records for hostnames into global IPv4 /32 networks using
+    system DNS plus public DoH resolvers (on pass 1) to capture rotating pools."""
     if not hosts:
         return []
-
-    def _lookup(h: str) -> list[str]:
-        try:
-            return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)]
-        except Exception:
-            return []
 
     found: set[ipaddress.IPv4Address] = set()
     for p_idx in range(max(1, passes)):
         if p_idx > 0:
             time.sleep(0.15)
+        do_doh = use_doh and p_idx == 0
+
+        def _lookup(h: str, _doh: bool = do_doh) -> set[str]:
+            return multi_resolve_host(h, "A", use_doh=_doh, timeout=5)
+
         with ThreadPoolExecutor(max_workers=workers) as ex:
             for addrs in ex.map(_lookup, hosts):
                 for a in addrs:
@@ -442,56 +449,26 @@ def main() -> None:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
-    # Surfshark (DNS resolution of cluster hostnames)
+    # Surfshark (multi-resolver DNS resolution of cluster hostnames)
     url = "https://api.surfshark.com/v4/server/clusters/generic"
     try:
         d = json.loads(curl_get(url))
         hosts = sorted({c["connectionName"] for c in d if c.get("connectionName")})
-
-        def resolve_host(h: str) -> list[str]:
-            try:
-                return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)]
-            except Exception:
-                return []
-
-        ips_set: set[str] = set()
-        with ThreadPoolExecutor(max_workers=24) as ex:
-            for res in ex.map(resolve_host, hosts):
-                ips_set.update(res)
-        nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in sorted(ips_set)]
+        nets = resolve_ipv4_nets(hosts, passes=2, workers=24, use_doh=True)
         live_feeds["Live_Surfshark"] = nets
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=True, raw_entries=len(nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=False, error=str(e)))
         print(f"[WARN] Live_Surfshark failed: {e}", file=sys.stderr)
 
-    # Hide.me (multi-pass DNS resolution of rotating TTL=0 hostnames from public network API)
+    # Hide.me (multi-pass + DoH resolution of rotating TTL=0 hostnames from public network API)
     hm_url = "https://api.hide.me/v1/network/free/en"
     try:
         hm_data = json.loads(curl_get(hm_url, timeout=30))
         hm_hosts = extract_hideme_hosts(hm_data)
-
-        def resolve_hm(h: str) -> list[str]:
-            try:
-                return [info[4][0] for info in socket.getaddrinfo(h, None, socket.AF_INET)]
-            except Exception:
-                return []
-
-        hm_ips: set[str] = set()
-        # Hide.me serves TTL=0 round-robin A records; multiple passes capture
-        # more of each rotating pool per run.
-        with ThreadPoolExecutor(max_workers=24) as ex:
-            for p_idx in range(5):
-                if p_idx > 0:
-                    time.sleep(0.15)
-                for res in ex.map(resolve_hm, hm_hosts):
-                    hm_ips.update(res)
-        hm_nets = []
-        for ip in sorted(hm_ips):
-            try:
-                hm_nets.append(ipaddress.IPv4Network(f"{ip}/32"))
-            except ValueError:
-                pass
+        # Hide.me serves TTL=0 round-robin A records; combining Cloudflare + Google
+        # DoH with multiple passes captures more of each rotating pool per run.
+        hm_nets = resolve_ipv4_nets(hm_hosts, passes=5, workers=24, use_doh=True)
         if not hm_nets:
             raise RuntimeError("0 IPv4 endpoints resolved from Hide.me API")
         live_feeds["Live_HideMe"] = hm_nets

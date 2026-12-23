@@ -176,6 +176,21 @@ def main() -> None:
             allow_fail=True,
         )
 
+        # 8b. Residential proxy deep analytics (churn cohort, dense /24 & CGNAT,
+        # cross-list overlaps, ISP/mobile/hosting mix, and feed precision comparison).
+        run_step(
+            "Analyze residential proxy IPs",
+            [
+                py,
+                os.path.join(scripts_dir, "analyze_residential_proxies.py"),
+                "--lists-dir",
+                args.target,
+                "--report-dir",
+                reports,
+            ],
+            allow_fail=True,
+        )
+
         # 9. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
         val_cmd = [
             py,

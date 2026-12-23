@@ -769,3 +769,64 @@ class IntervalIndexV6:
         i = bisect.bisect_right(self.starts, ip_int) - 1
         return i >= 0 and self.starts[i] <= ip_int <= self.ends[i]
 
+
+DOH_ENDPOINTS: tuple[tuple[str, str], ...] = (
+    ("cloudflare", "https://cloudflare-dns.com/dns-query"),
+    ("google", "https://dns.google/resolve"),
+)
+
+
+def parse_doh_answers(payload: object, rtype_code: int) -> list[str]:
+    """Extract answer data strings matching a DNS record type (1=A, 28=AAAA)."""
+    if not isinstance(payload, dict):
+        return []
+    out: list[str] = []
+    for ans in payload.get("Answer") or []:
+        if isinstance(ans, dict) and ans.get("type") == rtype_code:
+            data = ans.get("data")
+            if isinstance(data, str) and data.strip():
+                out.append(data.strip())
+    return out
+
+
+def doh_resolve_records(host: str, rtype: str = "A", *, timeout: int = 5) -> set[str]:
+    """Query Cloudflare and Google DNS-over-HTTPS JSON endpoints for a hostname.
+    Fail-open per resolver so a transient timeout never drops a host."""
+    import urllib.parse
+    import urllib.request
+
+    rtype_u = rtype.upper()
+    rtype_code = 28 if rtype_u == "AAAA" else 1
+    found: set[str] = set()
+    q_name = urllib.parse.quote(host, safe="")
+    for _label, base in DOH_ENDPOINTS:
+        url = f"{base}?name={q_name}&type={rtype_u}"
+        req = urllib.request.Request(
+            url,
+            headers={"accept": "application/dns-json", "User-Agent": UA},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            found.update(parse_doh_answers(data, rtype_code))
+        except Exception:
+            continue
+    return found
+
+
+def multi_resolve_host(host: str, rtype: str = "A", *, use_doh: bool = True, timeout: int = 5) -> set[str]:
+    """Resolve A or AAAA records combining system DNS and public DoH resolvers."""
+    import socket
+
+    af = socket.AF_INET6 if rtype.upper() == "AAAA" else socket.AF_INET
+    found: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(host, None, af):
+            found.add(info[4][0])
+    except Exception:
+        pass
+    if use_doh:
+        found.update(doh_resolve_records(host, rtype, timeout=timeout))
+    return found
+
+
