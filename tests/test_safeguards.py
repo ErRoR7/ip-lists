@@ -13,6 +13,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import analyze_all_lists as aal
 import analyze_residential_proxies as arp
 import build_threat_and_bot_lists as bt
 from lib.iputils import atomic_write_list, parse_doh_answers
@@ -290,6 +291,30 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
             self.assertTrue(h1["available"])
             self.assertIsNotNone(h1["retention_pct"])
             self.assertLess(h1["retention_pct"], 100.0)
+
+    def test_all_lists_analyzer_v4_and_v6(self) -> None:
+        self.assertEqual(aal._cohort_threshold_for_size(200), 65536)
+        self.assertLess(aal._cohort_threshold_for_size(10000), 65536)
+
+        v4_map = {
+            "list_a": [ipaddress.IPv4Network(f"198.51.10.{i}/32") for i in range(25)],
+            "list_b": [ipaddress.IPv4Network("198.51.10.0/28")],
+        }
+        ch4, an4 = aal._analyze_v4_list("list_a", v4_map["list_a"], v4_map, None, {}, "2026-12-23 20:00 UTC", {"added_entries": 2})
+        self.assertEqual(an4["density"]["dense_24_count"], 1)
+        self.assertEqual(an4["cross_list_overlap"][0]["list"], "list_b")
+        self.assertEqual(an4["cross_list_overlap"][0]["overlap_ips"], 16)
+        self.assertEqual(ch4["unit"], "IPs")
+
+        v6_map = {
+            "v6_a": [ipaddress.IPv6Network("2001:db8:1::1/128"), ipaddress.IPv6Network("2001:db8:1::2/128")],
+            "v6_b": [ipaddress.IPv6Network("2001:db8:1::/48")],
+        }
+        v6_idx = {k: aal.IntervalIndexV6(v) for k, v in v6_map.items()}
+        ch6, an6 = aal._analyze_v6_list("v6_a", v6_map["v6_a"], v6_idx, None, {}, "2026-12-23 20:00 UTC", {})
+        self.assertEqual(an6["density"]["unique_48s"], 1)
+        self.assertEqual(an6["cross_list_overlap"][0]["overlap_entries"], 2)
+        self.assertEqual(ch6["unit"], "CIDRs")
 
 
 if __name__ == "__main__":

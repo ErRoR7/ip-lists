@@ -191,6 +191,18 @@ def main() -> None:
             allow_fail=True,
         )
 
+        # 8c. Deep analytics for every published IPv4 and IPv6 list.
+        run_step(
+            "Analyze all published IPv4 & IPv6 lists",
+            [
+                py,
+                os.path.join(scripts_dir, "analyze_all_lists.py"),
+                "--lists-dir",
+                args.target,
+            ],
+            allow_fail=True,
+        )
+
         # 9. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
         val_cmd = [
             py,

@@ -1910,7 +1910,7 @@ const LIST_DESCRIPTIONS = {
   good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
 };
 
-const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "vpn_history", "res_analysis", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
+const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "vpn_history", "res_analysis", "analysis", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
 const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "tier1_guard", "critical_domains", "source_anomalies", "missing", "overlaps", "overrides", "dead_probes"]);
 const VALID_CATALOG_TABS = new Set(["ipv4", "ipv6", "siem", "changes"]);
 const VALID_CATALOG_FILTERS = new Set(["all", "bad", "warn", "good", "changed", "edl50k", "edl100k"]);
@@ -2456,6 +2456,7 @@ document.addEventListener("click", e => {
   else if (a === "show-history") showHistoryModal(el.getAttribute("data-key"));
   else if (a === "vpn-history") showVpnRecallHistoryModal(el.getAttribute("data-family"));
   else if (a === "res-analysis") showResidentialAnalysisModal();
+  else if (a === "list-analysis") showListAnalysisModal(el.getAttribute("data-key"));
   else if (a === "diff-list") diffListFromModal(el.getAttribute("data-key"));
   else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
   else if (a === "sources-sort") sortSourcesTable(el.getAttribute("data-col"));
@@ -2905,7 +2906,7 @@ function showListSources(listKey) {
       <button type="button" class="btn btn-xs" data-action="copy-pinned-sha" data-file="${escHtml(meta.file)}" title="Resolve latest main commit SHA from GitHub and copy immutable raw URL">Copy Pinned SHA URL</button>
       <button type="button" class="btn btn-xs" data-action="download-enriched" data-key="${escHtml(listKey)}" title="Download this list's CIDRs enriched with DB-IP Lite ASN, Org, registered Country, and VPN provider (weekly snapshot)">Download Enriched CSV</button>
       <button type="button" class="btn btn-xs" data-action="diff-list" data-key="${escHtml(listKey)}" title="Open this list pre-loaded in the Diff Tool">Diff This List…</button>
-      ${(listKey === "residential_proxies_ipv4" || listKey === "residential_proxies_top100k_ipv4") ? `<button type="button" class="btn btn-xs" data-action="res-analysis" title="Open churn, dense /24 &amp; CGNAT, cross-list overlap, ASN mix, and feed comparison analysis">Proxy Analysis ↗</button>` : ""}
+      <button type="button" class="btn btn-xs" data-action="list-analysis" data-key="${escHtml(listKey)}" title="Open churn, dense cluster &amp; CGNAT flagging, cross-list overlap, ASN class mix, and feed comparison analysis">Analysis ↗</button>
       <a class="btn btn-xs" href="${escHtml(safeUrl(pagesUrl) || "#")}" target="_blank" rel="noopener noreferrer">Open Raw ↗</a>
       ${shaBtn}
     </div>
@@ -5202,6 +5203,160 @@ async function showVpnRecallHistoryModal(family) {
     tr.addEventListener("click", () => updateActive(idx));
   }
   updateActive(runs.length - 1);
+}
+
+let LIST_ANALYSIS_CACHE = null;
+async function loadAllListAnalysis() {
+  if (LIST_ANALYSIS_CACHE) return LIST_ANALYSIS_CACHE;
+  const resp = await fetch("./lists/list_analysis.json", { cache: "no-cache" });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  LIST_ANALYSIS_CACHE = await resp.json();
+  return LIST_ANALYSIS_CACHE;
+}
+
+async function showListAnalysisModal(listKey) {
+  if (listKey === "residential_proxies_ipv4" || listKey === "residential_proxies_top100k_ipv4") {
+    return showResidentialAnalysisModal();
+  }
+  const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
+  if (!meta) return;
+  const info = META_INFO[listKey] || { label: listKey, posture: "warn" };
+  openDetailModal(
+    `${info.label} — List Analysis`,
+    "Loading lists/list_analysis.json…",
+    postureTag(listKey),
+    `<div class="muted" style="padding:12px 0;">Loading analytics for <code>${escHtml(listKey)}</code>…</div>`
+  );
+  setModalDeepLink({ analysis: listKey });
+
+  let doc;
+  try {
+    doc = await loadAllListAnalysis();
+  } catch (err) {
+    const b = document.getElementById("sources-modal-body");
+    if (b) b.innerHTML = `<div class="muted">Could not load <code>lists/list_analysis.json</code> (${escHtml(err.message)}).</div>`;
+    return;
+  }
+  const d = (doc.lists || {})[listKey];
+  if (!d) {
+    const b = document.getElementById("sources-modal-body");
+    if (b) b.innerHTML = `<div class="muted">No precomputed analysis entry found for <code>${escHtml(listKey)}</code> yet.</div>`;
+    return;
+  }
+
+  const isV4 = d.family !== "ipv6";
+  const churn = d.churn || {};
+  const dens = d.density || {};
+  const ov = Array.isArray(d.cross_list_overlap) ? d.cross_list_overlap : [];
+  const cls = d.asn_classification || {};
+  const unitLbl = d.unit || (isV4 ? "IPs" : "CIDRs");
+
+  // 1. Churn & persistence decay
+  const horizonCards = (churn.horizons || []).map(h => {
+    const val = h.available && typeof h.retention_pct === "number" ? `${h.retention_pct.toFixed(1)}%` : "Pending";
+    const sub = h.available ? `${h.retained}/${h.cohort_size} kept (${h.age_days}d)` : `Need ≥${h.days}d snapshots`;
+    return `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;background:var(--bg);min-width:110px;flex:1;">
+      <div class="muted-xs mono">${h.days}-Day Retention</div>
+      <div style="font-size:16px;font-weight:700;" class="mono">${escHtml(val)}</div>
+      <div class="muted-xs">${escHtml(sub)}</div>
+    </div>`;
+  }).join("");
+
+  // 2. Density / CGNAT
+  const denseArr = isV4 ? (dens.top_24s || []) : (dens.top_48s || []);
+  const broadArr = isV4 ? (dens.top_16s || []) : (dens.top_32s || []);
+  const denseRows = denseArr.slice(0, 10).map(r => {
+    const flags = [];
+    if (r.gateway_risk) flags.push(`<span class="tag tag-bad" style="font-size:9.5px;padding:1px 5px;">≥${dens.dense_24_threshold || 20}</span>`);
+    if (r.cgnat_risk) flags.push(`<span class="tag tag-warn" style="font-size:9.5px;padding:1px 5px;">MOBILE/CGNAT</span>`);
+    return `<tr>
+      <td class="mono">${escHtml(r.cidr)}</td>
+      <td class="mono">${Number(r.ips).toLocaleString()}</td>
+      <td>${flags.join(" ") || `<span class="muted-xs">—</span>`}</td>
+      <td class="wrap-cell muted-sm">${r.asn ? `AS${r.asn} ` : ""}${escHtml(r.org || "—")}${r.country ? ` (${escHtml(r.country)})` : ""}</td>
+    </tr>`;
+  }).join("");
+  const broadRows = broadArr.slice(0, 5).map(r =>
+    `<tr><td class="mono">${escHtml(r.cidr)}</td><td class="mono">${Number(r.ips).toLocaleString()}</td><td>${r.cgnat_risk ? `<span class="tag tag-warn" style="font-size:9.5px;padding:1px 5px;">MOBILE/CGNAT</span>` : `<span class="muted-xs">—</span>`}</td><td class="wrap-cell muted-sm">${r.asn ? `AS${r.asn} ` : ""}${escHtml(r.org || "—")}</td></tr>`
+  ).join("");
+  const prefEntries = Object.entries(dens.prefix_distribution || {});
+  const prefSummary = prefEntries.slice(0, 12).map(([p, c]) => `<span class="src-chip mono" style="font-size:10.5px;">${escHtml(p)}: ${Number(c).toLocaleString()}</span>`).join(" ");
+  const densityHeadline = isV4
+    ? `<b>${Number(dens.total_ips || 0).toLocaleString()}</b> IPs (${Number(dens.total_cidrs || 0).toLocaleString()} CIDRs) across <b>${Number(dens.unique_16s || 0).toLocaleString()}</b> /16s and <b>${Number(dens.unique_24s || 0).toLocaleString()}</b> /24s (avg ${dens.mean_ips_per_24 || 0}/24). <b>${Number(dens.dense_24_count || 0).toLocaleString()}</b> /24s have ≥${dens.dense_24_threshold || 20} hits (${dens.dense_24_share_pct || 0}%).`
+    : `<b>${Number(dens.total_cidrs || 0).toLocaleString()}</b> IPv6 CIDRs across <b>${Number(dens.unique_32s || 0).toLocaleString()}</b> /32s and <b>${Number(dens.unique_48s || 0).toLocaleString()}</b> /48s (avg ${dens.mean_entries_per_48 || 0} entries/48).`;
+
+  // 3. Cross-list overlap
+  const ovHtml = ov.length
+    ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:14px;">
+        <table><thead><tr><th>Overlapping List</th><th>${isV4 ? "Overlap IPs" : "Overlap Entries"}</th><th>Share of This List</th></tr></thead>
+        <tbody>${ov.map(r => `<tr class="click-row" data-action="list-analysis" data-key="${escHtml(r.list)}" tabindex="0" role="button"><td class="mono">${escHtml(r.list)}</td><td class="mono">${Number(isV4 ? r.overlap_ips : r.overlap_entries).toLocaleString()}</td><td class="mono">${Number(r.share_pct).toFixed(3)}%</td></tr>`).join("")}</tbody></table>
+      </div>`
+    : `<div class="muted-sm" style="margin-bottom:14px;padding:8px 10px;border:1px solid var(--good-border);background:var(--good-soft);border-radius:6px;">0 overlaps with every other ${isV4 ? "IPv4" : "IPv6"} list.</div>`;
+
+  // 4. ASN Classification
+  const catColors = { broadband_isp: "var(--link)", mobile: "var(--warn)", hosting: "var(--bad)", edu_gov_enterprise: "var(--good)", unmatched: "var(--muted)" };
+  const cats = Array.isArray(cls.categories) ? cls.categories : [];
+  const barSegs = cats.filter(c => c.share_pct > 0).map(c =>
+    `<div style="width:${c.share_pct}%;background:${catColors[c.key] || "var(--muted)"};height:10px;" title="${escHtml(c.label)}: ${c.share_pct}%"></div>`
+  ).join("");
+  const catRows = cats.map(c => {
+    const ex = (c.top_asns || []).slice(0, 3).map(a => `AS${a.asn} ${a.org.split(/\s+/)[0]}`).join(", ") || "—";
+    return `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${catColors[c.key] || "var(--muted)"};margin-right:6px;"></i><b>${escHtml(c.label)}</b></td><td class="mono">${Number(c.count || 0).toLocaleString()}</td><td class="mono">${Number(c.share_pct).toFixed(2)}%</td><td class="wrap-cell muted-sm">${escHtml(ex)}</td></tr>`;
+  }).join("");
+
+  // 5. Feed-by-feed unique contribution (live from MANIFEST.sources)
+  const sources = getSourcesForKeys([listKey]);
+  const feedHtml = sources.length
+    ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
+        <table>
+          <thead><tr><th>Feed</th><th>Status</th><th>Raw</th><th>Unique</th><th>Shared</th><th>${isV4 ? "IPv4s" : "IPv6"}</th></tr></thead>
+          <tbody>${sources.map(s => `<tr>
+            <td><b>${escHtml(s.name)}</b></td>
+            <td><span class="tag ${s.ok ? "tag-good" : "tag-bad"}" style="font-size:9.5px;padding:1px 5px;">${s.ok ? "OK" : "FAIL"}</span></td>
+            <td class="mono">${Number(s.raw_entries || 0).toLocaleString()}</td>
+            <td class="mono">${typeof s.unique_entries === "number" ? s.unique_entries.toLocaleString() : "—"}</td>
+            <td class="mono">${typeof s.shared_entries === "number" ? s.shared_entries.toLocaleString() : "—"}</td>
+            <td class="mono">${isV4 ? (typeof s.unique_ipv4 === "number" ? s.unique_ipv4.toLocaleString() : "—") : escHtml(s.unique_ipv6 || "—")}</td>
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>`
+    : `<div class="muted-sm">No upstream sources mapped.</div>`;
+
+  const body = `
+    <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${horizonCards}</div>
+    <div class="muted-xs" style="margin-bottom:14px;">Tracks a deterministic ~${churn.cohort_sample_rate_pct || 0}% cohort (${Number(churn.cohort_sample_size || 0).toLocaleString()} ${escHtml(churn.cohort_unit || unitLbl)}, ${churn.snapshots_collected || 1} daily snapshot${churn.snapshots_collected === 1 ? "" : "s"}). Latest delta: +${Number(churn.latest_added_entries || 0).toLocaleString()} / -${Number(churn.latest_removed_entries || 0).toLocaleString()} CIDRs.</div>
+
+    <div class="group-label" style="margin-bottom:6px;">2. ${isV4 ? "Dense /24 &amp; Mobile/CGNAT Flagging" : "Dense /48 &amp; /32 Prefix Clustering"}</div>
+    <div class="muted-xs" style="margin-bottom:6px;">${densityHeadline}</div>
+    ${prefSummary ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${prefSummary}</div>` : ""}
+    ${denseRows ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:8px;">
+      <table><thead><tr><th>${isV4 ? "/24 Cluster" : "/48 Cluster"}</th><th>${isV4 ? "IPs" : "Entries"}</th><th>Flags</th><th>Dominant ASN / Org</th></tr></thead><tbody>${denseRows}</tbody></table>
+    </div>` : ""}
+    ${broadRows ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>${isV4 ? "Top /16" : "Top /32"}</th><th>${isV4 ? "IPs" : "Entries"}</th><th>CGNAT Flag</th><th>Dominant ASN / Org</th></tr></thead><tbody>${broadRows}</tbody></table>
+    </div>` : ""}
+
+    <div class="group-label" style="margin-bottom:6px;">3. Cross-List Overlap Check (${isV4 ? "IPv4" : "IPv6"})</div>
+    ${ovHtml}
+
+    <div class="group-label" style="margin-bottom:6px;">4. Network Class Breakdown (DB-IP Lite)</div>
+    ${cls.available ? `<div style="display:flex;overflow:hidden;border-radius:4px;border:1px solid var(--border);margin-bottom:8px;">${barSegs}</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>Network Class</th><th>${escHtml(unitLbl)}</th><th>Share</th><th>Top ASNs</th></tr></thead><tbody>${catRows}</tbody></table>
+    </div>` : `<div class="muted-sm" style="margin-bottom:14px;">DB-IP Lite classification unavailable on last run.</div>`}
+
+    <div class="group-label" style="margin-bottom:6px;">5. Feed-by-Feed Unique Contribution (${sources.length})</div>
+    ${feedHtml}
+    <div class="muted-xs" style="margin-top:6px;">Updated ${escHtml(doc.updated_utc || "")}${doc.dbip_vintage ? ` · DB-IP Lite ${escHtml(doc.dbip_vintage)}` : ""} · Click any overlapping list row to jump to its analysis.</div>`;
+
+  openDetailModal(
+    `${info.label} — List Analysis`,
+    `${isV4 ? `${Number(dens.total_ips || 0).toLocaleString()} IPv4s` : `${Number(dens.total_cidrs || 0).toLocaleString()} IPv6 CIDRs`} · Churn, density, overlaps, ASN mix, and feed contribution`,
+    postureTag(listKey),
+    body
+  );
+  setModalDeepLink({ analysis: listKey });
 }
 
 let RES_ANALYSIS_CACHE = null;
@@ -8402,6 +8557,7 @@ function applyUpdatedManifest(data) {
   if (typeof LOOKUP_CACHE !== "undefined" && LOOKUP_CACHE) LOOKUP_CACHE.clear();
   if (typeof HISTORY_DATA_CACHE !== "undefined") HISTORY_DATA_CACHE = null;
   if (typeof RES_ANALYSIS_CACHE !== "undefined") RES_ANALYSIS_CACHE = null;
+  if (typeof LIST_ANALYSIS_CACHE !== "undefined") LIST_ANALYSIS_CACHE = null;
   if (typeof ASN_BREAKDOWN_CACHE !== "undefined") ASN_BREAKDOWN_CACHE = null;
   if (typeof ENRICHED_INDEX_CACHE !== "undefined") ENRICHED_INDEX_CACHE = null;
   if (typeof DIFF_COMMITS_CACHE !== "undefined") DIFF_COMMITS_CACHE = null;
@@ -10915,6 +11071,7 @@ function hydrateDeepLinks() {
   const mHistory = params.get("history");
   const mVpnHistory = params.get("vpn_history");
   const mResAnalysis = params.get("res_analysis");
+  const mAnalysis = params.get("analysis");
   const mScorecard = (params.get("scorecard") || "").toLowerCase();
   const mVpn = params.get("vpn");
   const mVlist = params.get("vlist") || "ultimate_vpn_ipv4";
@@ -11122,6 +11279,8 @@ function hydrateDeepLinks() {
       showVpnRecallHistoryModal(mVpnHistory);
     } else if (mResAnalysis === "1") {
       showResidentialAnalysisModal();
+    } else if (mAnalysis && hasMetaKey(mAnalysis)) {
+      showListAnalysisModal(mAnalysis);
     } else if (mScorecard && VALID_SCORECARD_KINDS.has(mScorecard)) {
       showScorecardDetail(mScorecard);
     } else if (mVpn) {
