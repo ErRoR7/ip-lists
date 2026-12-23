@@ -8933,6 +8933,16 @@ function onCidrCollapseCheckInput(el) {
   if (ab) ab.disabled = stale;
 }
 
+function onCidrCollapseCheckKeydown(e, el) {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault();
+    runCidrCollapseCheck();
+  } else if (e.key === "Enter" && !e.shiftKey && !el.value.includes("\n")) {
+    e.preventDefault();
+    runCidrCollapseCheck();
+  }
+}
+
 function onCidrCollapseInput() {
   CIDR_COLLAPSE_FILE_TEXT = "";
   CIDR_COLLAPSE_FILE_NAME = "";
@@ -9017,10 +9027,10 @@ function renderCollapsedOutput(state, out, opts = {}) {
       ${undoButtonHtml()}
     </div>
     <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
-      <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check if an IP or CIDR is in this collapsed list (add or remove directly)</label>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <input type="text" id="cidr-collapse-check-input" class="search-box mono" style="flex:1;min-width:0;" value="${escHtml(LAST_COLLAPSE_CHECK_QUERY)}" placeholder="e.g. 198.51.100.42 or 2001:db8::/64 (defanged ok)" aria-label="IP address or CIDR to check against collapsed list" onkeydown="if(event.key==='Enter'){event.preventDefault();runCidrCollapseCheck();}" oninput="onCidrCollapseCheckInput(this)" />
-        <button type="button" class="btn btn-xs" onclick="runCidrCollapseCheck()">Check</button>
+      <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check, add, or remove one or more IPs / CIDRs in this collapsed list</label>
+      <div style="display:flex;gap:6px;align-items:flex-start;">
+        <textarea id="cidr-collapse-check-input" class="url-field mono" rows="2" style="flex:1;min-width:0;resize:vertical;line-height:1.4;font-size:12px;" placeholder="One or more IPv4/IPv6 IPs or CIDRs (comma, space, or newline separated; # comments &amp; defanged ok; Ctrl/⌘ + Enter to check)" aria-label="IP addresses or CIDRs to check, add, or remove against collapsed list" onkeydown="onCidrCollapseCheckKeydown(event, this)" oninput="onCidrCollapseCheckInput(this)">${escHtml(LAST_COLLAPSE_CHECK_QUERY)}</textarea>
+        <button type="button" class="btn btn-xs" style="flex-shrink:0;" onclick="runCidrCollapseCheck()">Check</button>
       </div>
       <div id="cidr-collapse-check-out" style="margin-top:6px;">${opts.checkHtml || ""}</div>
     </div>
@@ -9103,6 +9113,97 @@ function getCollapsedRanges(isV6) {
   return built;
 }
 
+function fmtFamilyCount(n, isV6) {
+  if (isV6) {
+    const s64 = n >> 64n;
+    return s64 > 0n ? `${s64.toLocaleString()} /64s` : `${n.toLocaleString()} IP${n === 1n ? "" : "s"}`;
+  }
+  return `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
+}
+
+function fmtCombinedIpCounts(v4, v6) {
+  const parts = [];
+  if (v4 > 0n) parts.push(`${fmtFamilyCount(v4, false)}${v6 > 0n ? " v4" : ""}`);
+  if (v6 > 0n) parts.push(`${fmtFamilyCount(v6, true)}${v4 > 0n ? " v6" : ""}`);
+  return parts.length ? parts.join(" + ") : "0 IPs";
+}
+
+function parseCidrCollapseCheckInput(rawText) {
+  const items = [];
+  const seen = new Set();
+  const invalid = [];
+  const invalidSeen = new Set();
+  let refangedCount = 0;
+  let dupesRemoved = 0;
+  let commentsStripped = 0;
+  let rawTokenCount = 0;
+  let overCap = false;
+
+  for (const line of String(rawText || "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith("#") || trimmed.startsWith("//")) {
+      commentsStripped++;
+      continue;
+    }
+    const stripped = trimmed.replace(/\s+#.*$/, "");
+    if (stripped !== trimmed) commentsStripped++;
+    const parts = stripped.split(/[\s,;]+/).filter(Boolean);
+    for (const part of parts) {
+      rawTokenCount++;
+      if (rawTokenCount > CIDR_COLLAPSE_TOKEN_CAP) {
+        overCap = true;
+        break;
+      }
+      const { value, refanged } = refangToken(part);
+      if (!value) continue;
+      if (refanged) refangedCount++;
+      const q = validateAndParseQuery(value);
+      if (!q) {
+        if (!invalidSeen.has(part)) {
+          invalidSeen.add(part);
+          invalid.push(part);
+        }
+        continue;
+      }
+      const dedupeKey = `${q.isV6 ? 6 : 4}:${q.start}:${q.end}`;
+      if (seen.has(dedupeKey)) {
+        dupesRemoved++;
+        continue;
+      }
+      seen.add(dedupeKey);
+      items.push({ query: q.query, start: q.start, end: q.end, isV6: q.isV6, refanged });
+    }
+    if (overCap) break;
+  }
+  return { items, invalid, refangedCount, dupesRemoved, commentsStripped, overCap };
+}
+
+function findCollapsedRangeHits(ranges, start, end, hitCap = 10) {
+  let lo = 0, hi = ranges.length - 1, first = ranges.length;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (ranges[mid][1] >= start) {
+      first = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  const shownHits = [];
+  let matchCount = 0;
+  let covered = 0n;
+  for (let i = first; i < ranges.length && ranges[i][0] <= end; i++) {
+    const [s, e, cidr] = ranges[i];
+    const os = s > start ? s : start;
+    const oe = e < end ? e : end;
+    if (oe >= os) covered += (oe - os + 1n);
+    matchCount++;
+    if (shownHits.length < hitCap) shownHits.push([s, e, cidr]);
+  }
+  return { shownHits, matchCount, covered };
+}
+
 function runCidrCollapseCheck() {
   const inputEl = document.getElementById("cidr-collapse-check-input");
   const out = document.getElementById("cidr-collapse-check-out");
@@ -9114,141 +9215,225 @@ function runCidrCollapseCheck() {
     out.innerHTML = "";
     return;
   }
-  const { value: refangedVal, refanged } = refangToken(raw);
-  const q = validateAndParseQuery(refangedVal);
-  if (!q) {
-    out.innerHTML = `<div class="muted-xs" style="color:var(--warn);">Enter a valid IPv4 or IPv6 address or CIDR (e.g. <code>198.51.100.42</code> or <code>2001:db8::/64</code>).</div>`;
+
+  const parsed = parseCidrCollapseCheckInput(raw);
+  if (parsed.overCap) {
+    out.innerHTML = `<div class="muted-xs" style="color:var(--bad);">Check batch exceeds ${CIDR_COLLAPSE_TOKEN_CAP.toLocaleString()} tokens. Split the batch and try again.</div>`;
     return;
   }
-  const ranges = getCollapsedRanges(q.isV6);
-  const refangNote = refanged ? ` <span class="muted-xs">(refanged → <code>${escHtml(q.query)}</code>)</span>` : "";
-  const total = q.end - q.start + 1n;
-  const fmtIp = n => q.isV6 ? fmtIPv6(n) : fmtIPv4(n);
-  const fmtCount = n => q.isV6
-    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
-    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
-
-  if (!ranges.length) {
-    LAST_COLLAPSE_CHECK_MATCH = {
-      rawQuery: raw,
-      query: q.query,
-      start: q.start,
-      end: q.end,
-      isV6: q.isV6,
-      covered: 0n,
-      total,
-      isFull: false,
-      matchCount: 0,
-    };
-    const fam = q.isV6 ? "IPv6" : "IPv4";
-    const emptyMsg = !LAST_COLLAPSED_INDEX
-      ? `The collapsed list is currently empty.`
-      : `The collapsed list has no ${fam} entries, so <code class="mono">${escHtml(q.query)}</code> is not included.`;
-    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
-      <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
-      <div class="muted" style="margin-top:4px;">${emptyMsg}</div>
-      <div style="margin-top:8px;">
-        <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
-      </div>
-    </div>`;
+  if (!parsed.items.length) {
+    const sample = parsed.invalid.length
+      ? ` Ignored: <code>${escHtml(parsed.invalid.slice(0, 6).join(", "))}${parsed.invalid.length > 6 ? "…" : ""}</code>.`
+      : "";
+    out.innerHTML = `<div class="muted-xs" style="color:var(--warn);">Enter one or more valid IPv4 or IPv6 addresses or CIDRs (e.g. <code>198.51.100.42</code> or <code>2001:db8::/64</code>).${sample}</div>`;
     return;
   }
 
-  // Binary search for first range with end >= q.start
-  let lo = 0, hi = ranges.length - 1, first = ranges.length;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (ranges[mid][1] >= q.start) {
-      first = mid;
-      hi = mid - 1;
-    } else {
-      lo = mid + 1;
-    }
+  const v4Ranges = getCollapsedRanges(false);
+  const v6Ranges = getCollapsedRanges(true);
+  const qV4Raw = [];
+  const qV6Raw = [];
+  for (const it of parsed.items) {
+    if (it.isV6) qV6Raw.push([it.start, it.end]);
+    else qV4Raw.push([it.start, it.end]);
   }
-  const SHOW_HIT_CAP = 10;
-  const shownHits = [];
-  let matchCount = 0;
-  let covered = 0n;
-  for (let i = first; i < ranges.length && ranges[i][0] <= q.end; i++) {
-    const [s, e, cidr] = ranges[i];
-    const os = s > q.start ? s : q.start;
-    const oe = e < q.end ? e : q.end;
-    if (oe >= os) covered += (oe - os + 1n);
-    matchCount++;
-    if (shownHits.length < SHOW_HIT_CAP) shownHits.push([s, e, cidr]);
-  }
+  const v4Intervals = collapseBigIntIntervals(qV4Raw);
+  const v6Intervals = collapseBigIntIntervals(qV6Raw);
+  const v4Total = sumIntervalIps(v4Intervals);
+  const v6Total = sumIntervalIps(v6Intervals);
+  const srcV4Pairs = v4Ranges.map(([s, e]) => [s, e]);
+  const srcV6Pairs = v6Ranges.map(([s, e]) => [s, e]);
+  const v4Covered = v4Intervals.length && srcV4Pairs.length ? sumIntervalIps(intersectBigIntIntervals(v4Intervals, srcV4Pairs)) : 0n;
+  const v6Covered = v6Intervals.length && srcV6Pairs.length ? sumIntervalIps(intersectBigIntIntervals(v6Intervals, srcV6Pairs)) : 0n;
+  const v4Missing = v4Total - v4Covered;
+  const v6Missing = v6Total - v6Covered;
 
-  const isFull = covered === total;
+  const isSingle = parsed.items.length === 1 && !parsed.invalid.length && !parsed.dupesRemoved;
+  const famParts = [];
+  if (qV4Raw.length) famParts.push(`${qV4Raw.length.toLocaleString()} IPv4`);
+  if (qV6Raw.length) famParts.push(`${qV6Raw.length.toLocaleString()} IPv6`);
+  const matchLabel = isSingle
+    ? parsed.items[0].query
+    : `${parsed.items.length.toLocaleString()} entries (${famParts.join(", ")})`;
+
   LAST_COLLAPSE_CHECK_MATCH = {
     rawQuery: raw,
-    query: q.query,
-    start: q.start,
-    end: q.end,
-    isV6: q.isV6,
-    covered,
-    total,
-    isFull,
-    matchCount,
+    isBulk: !isSingle,
+    label: matchLabel,
+    query: parsed.items[0].query,
+    v4Intervals,
+    v6Intervals,
+    v4Total,
+    v6Total,
+    v4Covered,
+    v6Covered,
+    v4Missing,
+    v6Missing,
+    itemCount: parsed.items.length,
+    v4ItemCount: qV4Raw.length,
+    v6ItemCount: qV6Raw.length,
   };
 
-  if (matchCount === 0) {
-    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
-      <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
-      <div class="muted" style="margin-top:4px;"><code class="mono">${escHtml(q.query)}</code> is not covered by any entry in this collapsed list.</div>
-      <div style="margin-top:8px;">
-        <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
-      </div>
+  // Preserve the detailed single-item card when checking a single IP or CIDR.
+  if (isSingle) {
+    const q = parsed.items[0];
+    const ranges = q.isV6 ? v6Ranges : v4Ranges;
+    const refangNote = q.refanged ? ` <span class="muted-xs">(refanged → <code>${escHtml(q.query)}</code>)</span>` : "";
+    const total = q.end - q.start + 1n;
+    const fmtIp = n => q.isV6 ? fmtIPv6(n) : fmtIPv4(n);
+    const fmtCount = n => fmtFamilyCount(n, q.isV6);
+
+    if (!ranges.length) {
+      const fam = q.isV6 ? "IPv6" : "IPv4";
+      const emptyMsg = !LAST_COLLAPSED_INDEX
+        ? `The collapsed list is currently empty.`
+        : `The collapsed list has no ${fam} entries, so <code class="mono">${escHtml(q.query)}</code> is not included.`;
+      out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+        <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
+        <div class="muted" style="margin-top:4px;">${emptyMsg}</div>
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
+        </div>
+      </div>`;
+      return;
+    }
+
+    const { shownHits, matchCount, covered } = findCollapsedRangeHits(ranges, q.start, q.end, 10);
+    if (matchCount === 0) {
+      out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+        <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
+        <div class="muted" style="margin-top:4px;"><code class="mono">${escHtml(q.query)}</code> is not covered by any entry in this collapsed list.</div>
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
+        </div>
+      </div>`;
+      return;
+    }
+
+    const isFull = covered === total;
+    const chips = shownHits.map(([, , c]) => `<button type="button" class="src-chip" style="cursor:pointer;" data-copy="${escHtml(c)}" title="Click to copy ${escHtml(c)}">${escHtml(c)}</button>`).join("");
+    const moreNote = matchCount > 10 ? `<span class="muted-xs" style="align-self:center;">+${(matchCount - 10).toLocaleString()} more</span>` : "";
+    const removeLabel = isFull
+      ? `Remove ${q.query} from list above`
+      : `Remove overlapping IPs (${fmtCount(covered)}) from list above`;
+    const removeTitle = q.start === q.end
+      ? "Remove only this exact IP from the list above (splits any enclosing CIDR into minimal exact prefixes)"
+      : "Remove only the matching IP range from the list above (splits any enclosing CIDRs into minimal exact prefixes)";
+    const missing = total - covered;
+    const addActionHtml = missing > 0n
+      ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add the missing IP range to the list above (auto-merges with adjacent prefixes)">Add missing IPs (${fmtCount(missing)}) to list above</button>`
+      : "";
+    const actionRowHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+      <button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" onclick="removeCheckedFromCidrCollapse()" title="${escHtml(removeTitle)}">${escHtml(removeLabel)}</button>
+      ${addActionHtml}
     </div>`;
-    return;
-  }
 
-  const chips = shownHits.map(([, , c]) => `<button type="button" class="src-chip" style="cursor:pointer;" data-copy="${escHtml(c)}" title="Click to copy ${escHtml(c)}">${escHtml(c)}</button>`).join("");
-  const moreNote = matchCount > SHOW_HIT_CAP ? `<span class="muted-xs" style="align-self:center;">+${(matchCount - SHOW_HIT_CAP).toLocaleString()} more</span>` : "";
-  const removeLabel = isFull
-    ? `Remove ${q.query} from list above`
-    : `Remove overlapping IPs (${fmtCount(covered)}) from list above`;
-  const removeTitle = q.start === q.end
-    ? "Remove only this exact IP from the list above (splits any enclosing CIDR into minimal exact prefixes)"
-    : "Remove only the matching IP range from the list above (splits any enclosing CIDRs into minimal exact prefixes)";
-  const missing = total - covered;
-  const addActionHtml = missing > 0n
-    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add the missing IP range to the list above (auto-merges with adjacent prefixes)">Add missing IPs (${fmtCount(missing)}) to list above</button>`
-    : "";
-  const actionRowHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-    <button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" onclick="removeCheckedFromCidrCollapse()" title="${escHtml(removeTitle)}">${escHtml(removeLabel)}</button>
-    ${addActionHtml}
-  </div>`;
+    if (isFull && q.start === q.end) {
+      const [hs, he] = shownHits[0];
+      const detail = hs === he
+        ? `exact host entry`
+        : `range <code class="mono">${escHtml(fmtIp(hs))} – ${escHtml(fmtIp(he))}</code> (${fmtCount(he - hs + 1n)})`;
+      out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
+        <span class="tag tag-good">IN LIST</span>${refangNote}
+        <div style="margin-top:5px;"><code class="mono">${escHtml(q.query)}</code> is covered by ${chips} <span class="muted-xs">(${detail})</span></div>
+        ${actionRowHtml}
+      </div>`;
+      return;
+    }
 
-  if (isFull && q.start === q.end) {
-    const [hs, he] = shownHits[0];
-    const detail = hs === he
-      ? `exact host entry`
-      : `range <code class="mono">${escHtml(fmtIp(hs))} – ${escHtml(fmtIp(he))}</code> (${fmtCount(he - hs + 1n)})`;
-    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
-      <span class="tag tag-good">IN LIST</span>${refangNote}
-      <div style="margin-top:5px;"><code class="mono">${escHtml(q.query)}</code> is covered by ${chips} <span class="muted-xs">(${detail})</span></div>
-      ${actionRowHtml}
-    </div>`;
-    return;
-  }
+    if (isFull) {
+      out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
+        <span class="tag tag-good">IN LIST (100%)</span>${refangNote}
+        <div style="margin-top:5px;">All <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> are covered by <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
+        <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
+        ${actionRowHtml}
+      </div>`;
+      return;
+    }
 
-  if (isFull) {
-    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
-      <span class="tag tag-good">IN LIST (100%)</span>${refangNote}
-      <div style="margin-top:5px;">All <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> are covered by <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
+    const tenths = (covered * 1000n) / total;
+    const pctStr = tenths === 0n && covered > 0n ? "<0.1" : `${(Number(tenths) / 10).toFixed(1)}`;
+    out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--warn-border);background:var(--warn-soft);font-size:12px;">
+      <span class="tag tag-warn">PARTIAL MATCH (${pctStr}%)</span>${refangNote}
+      <div style="margin-top:5px;"><b>${fmtCount(covered)}</b> of <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> overlap <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
       <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
       ${actionRowHtml}
     </div>`;
     return;
   }
 
-  const tenths = (covered * 1000n) / total;
-  const pctStr = tenths === 0n && covered > 0n ? "<0.1" : `${(Number(tenths) / 10).toFixed(1)}`;
-  out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--warn-border);background:var(--warn-soft);font-size:12px;">
-    <span class="tag tag-warn">PARTIAL MATCH (${pctStr}%)</span>${refangNote}
-    <div style="margin-top:5px;"><b>${fmtCount(covered)}</b> of <b>${fmtCount(total)}</b> in <code class="mono">${escHtml(q.query)}</code> overlap <b>${matchCount.toLocaleString()}</b> collapsed entr${matchCount === 1 ? "y" : "ies"}:</div>
-    <div class="src-chip-list" style="margin-top:4px;">${chips}${moreNote}</div>
-    ${actionRowHtml}
+  // Bulk check card
+  let fullCount = 0;
+  let partialCount = 0;
+  let missingCount = 0;
+  const SHOW_ITEM_CAP = 12;
+  const previewChips = [];
+  for (const it of parsed.items) {
+    const ranges = it.isV6 ? v6Ranges : v4Ranges;
+    const { matchCount, covered } = ranges.length ? findCollapsedRangeHits(ranges, it.start, it.end, 1) : { matchCount: 0, covered: 0n };
+    const total = it.end - it.start + 1n;
+    let statusTag = "missing";
+    if (matchCount === 0 || covered === 0n) {
+      missingCount++;
+      statusTag = "missing";
+    } else if (covered === total) {
+      fullCount++;
+      statusTag = "in";
+    } else {
+      partialCount++;
+      statusTag = "partial";
+    }
+    if (previewChips.length < SHOW_ITEM_CAP) {
+      const dotCls = statusTag === "in" ? "dot-good" : (statusTag === "partial" ? "dot-warn" : "");
+      const dotStyle = statusTag === "missing" ? ` style="background:var(--border-strong);"` : "";
+      const titleTxt = statusTag === "in" ? "In list" : (statusTag === "partial" ? "Partial match" : "Not in list");
+      previewChips.push(`<span class="src-chip mono" title="${escHtml(`${it.query}: ${titleTxt}`)}"><i class="dot ${dotCls}"${dotStyle}></i>${escHtml(it.query)}</span>`);
+    }
+  }
+  const moreItemsNote = parsed.items.length > SHOW_ITEM_CAP
+    ? `<span class="muted-xs" style="align-self:center;">+${(parsed.items.length - SHOW_ITEM_CAP).toLocaleString()} more</span>`
+    : "";
+
+  const hasCovered = (v4Covered + v6Covered) > 0n;
+  const hasMissing = (v4Missing + v6Missing) > 0n;
+  const covText = fmtCombinedIpCounts(v4Covered, v6Covered);
+  const missText = fmtCombinedIpCounts(v4Missing, v6Missing);
+
+  const notes = [];
+  if (parsed.refangedCount) notes.push(`refanged ${parsed.refangedCount.toLocaleString()}`);
+  if (parsed.commentsStripped) notes.push(`${parsed.commentsStripped.toLocaleString()} comment${parsed.commentsStripped === 1 ? "" : "s"} stripped`);
+  if (parsed.dupesRemoved) notes.push(`${parsed.dupesRemoved.toLocaleString()} dupe${parsed.dupesRemoved === 1 ? "" : "s"} removed`);
+  if (parsed.invalid.length) {
+    notes.push(`ignored ${parsed.invalid.length.toLocaleString()} invalid (${parsed.invalid.slice(0, 4).join(", ")}${parsed.invalid.length > 4 ? "…" : ""})`);
+  }
+
+  let borderStyle = "border:1px solid var(--border);background:var(--surface-2);";
+  let badgeHtml = `<span class="tag tag-neutral">NONE IN LIST (0/${parsed.items.length.toLocaleString()})</span>`;
+  if (!hasMissing && hasCovered) {
+    borderStyle = "border:1px solid var(--good-border);background:var(--good-soft);";
+    badgeHtml = `<span class="tag tag-good">ALL IN LIST (${fullCount.toLocaleString()}/${parsed.items.length.toLocaleString()})</span>`;
+  } else if (hasCovered && hasMissing) {
+    borderStyle = "border:1px solid var(--warn-border);background:var(--warn-soft);";
+    badgeHtml = `<span class="tag tag-warn">MIXED (${fullCount.toLocaleString()} in · ${partialCount.toLocaleString()} partial · ${missingCount.toLocaleString()} missing)</span>`;
+  }
+
+  const statLineParts = [];
+  if (hasCovered) statLineParts.push(`<b>${escHtml(covText)}</b> in list`);
+  if (hasMissing) statLineParts.push(`<b>${escHtml(missText)}</b> missing`);
+
+  const removeBtn = hasCovered
+    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" onclick="removeCheckedFromCidrCollapse()" title="Remove all matching IPv4/IPv6 ranges from the list above (splits enclosing CIDRs into minimal exact prefixes)">Remove matching (${escHtml(covText)}) from list above</button>`
+    : "";
+  const addBtn = hasMissing
+    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add all missing IPv4/IPv6 ranges to the list above (auto-merges with adjacent prefixes)">Add missing (${escHtml(missText)}) to list above</button>`
+    : "";
+
+  out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;${borderStyle}font-size:12px;">
+    ${badgeHtml}
+    <div style="margin-top:5px;">Checked <b>${parsed.items.length.toLocaleString()}</b> unique entries (${escHtml(famParts.join(", "))}) — ${statLineParts.join(" · ")}.</div>
+    <div class="src-chip-list" style="margin-top:5px;">${previewChips.join("")}${moreItemsNote}</div>
+    ${notes.length ? `<div class="muted-xs" style="margin-top:5px;">${escHtml(notes.join(" · "))}</div>` : ""}
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${removeBtn}${addBtn}</div>
   </div>`;
 }
 
@@ -9256,38 +9441,31 @@ function addCheckedToCidrCollapse() {
   const m = LAST_COLLAPSE_CHECK_MATCH;
   const out = document.getElementById("cidr-collapse-out");
   if (!m || !out) return;
-  const missing = m.total - m.covered;
-  if (missing <= 0n) return;
+  if (m.v4Missing <= 0n && m.v6Missing <= 0n) return;
 
   const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
   const bareSingle = !forceMask;
-  const isV6 = m.isV6;
   const prevCount = LAST_COLLAPSED_CIDRS.length;
   const existingV4Cidrs = LAST_COLLAPSED_INDEX ? LAST_COLLAPSED_INDEX.v4Cidrs.slice() : [];
   const existingV6Cidrs = LAST_COLLAPSED_INDEX ? LAST_COLLAPSED_INDEX.v6Cidrs.slice() : [];
-  const srcRanges = getCollapsedRanges(isV6);
-  const otherRanges = getCollapsedRanges(!isV6);
+  const srcV4 = getCollapsedRanges(false).map(([s, e]) => [s, e]);
+  const srcV6 = getCollapsedRanges(true).map(([s, e]) => [s, e]);
 
-  pushCidrCollapseUndo(`add ${m.query}`);
+  pushCidrCollapseUndo(`add ${m.label}`);
 
-  const mergedIntervals = collapseBigIntIntervals([
-    ...srcRanges.map(([s, e]) => [s, e]),
-    [m.start, m.end],
-  ]);
-  const targetCidrs = [];
-  for (const [rs, re] of mergedIntervals) {
-    for (const c of summarizeRange(rs, re, isV6, bareSingle)) targetCidrs.push(c);
-  }
+  const newV4Intervals = m.v4Missing > 0n ? collapseBigIntIntervals([...srcV4, ...m.v4Intervals]) : srcV4;
+  const newV6Intervals = m.v6Missing > 0n ? collapseBigIntIntervals([...srcV6, ...m.v6Intervals]) : srcV6;
 
-  const newV4Cidrs = isV6 ? existingV4Cidrs : targetCidrs;
-  const newV6Cidrs = isV6 ? targetCidrs : existingV6Cidrs;
+  const newV4Cidrs = m.v4Missing > 0n
+    ? newV4Intervals.flatMap(([rs, re]) => summarizeRange(rs, re, false, bareSingle))
+    : existingV4Cidrs;
+  const newV6Cidrs = m.v6Missing > 0n
+    ? newV6Intervals.flatMap(([rs, re]) => summarizeRange(rs, re, true, bareSingle))
+    : existingV6Cidrs;
   const newTokens = [...newV4Cidrs, ...newV6Cidrs];
-  const v4TotalIps = isV6 ? sumIntervalIps(otherRanges) : sumIntervalIps(mergedIntervals);
-  const v6TotalIps = isV6 ? sumIntervalIps(mergedIntervals) : sumIntervalIps(otherRanges);
-
-  const fmtCount = n => isV6
-    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
-    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
+  const v4TotalIps = sumIntervalIps(newV4Intervals);
+  const v6TotalIps = sumIntervalIps(newV6Intervals);
+  const addedSummary = fmtCombinedIpCounts(m.v4Missing, m.v6Missing);
 
   syncCidrCollapseInputText(newTokens);
   LAST_COLLAPSED_CIDRS = newTokens;
@@ -9295,8 +9473,8 @@ function addCheckedToCidrCollapse() {
   LAST_COLLAPSED_INDEX = {
     v4Cidrs: newV4Cidrs,
     v6Cidrs: newV6Cidrs,
-    v4Ranges: isV6 ? (otherRanges.length ? otherRanges : null) : null,
-    v6Ranges: isV6 ? null : (otherRanges.length ? otherRanges : null),
+    v4Ranges: null,
+    v6Ranges: null,
   };
 
   let mergeNote = "";
@@ -9304,14 +9482,14 @@ function addCheckedToCidrCollapse() {
   if (deltaEntries < 0) {
     mergeNote = `auto-merged into <b>${newTokens.length.toLocaleString()}</b> total entr${newTokens.length === 1 ? "y" : "ies"} (${(-deltaEntries).toLocaleString()} fewer)`;
   } else if (deltaEntries === 0) {
-    mergeNote = `merged into an adjacent prefix (entry count unchanged)`;
+    mergeNote = `merged into adjacent prefix(es) (entry count unchanged)`;
   } else {
     mergeNote = `added as <b>${deltaEntries.toLocaleString()}</b> new entr${deltaEntries === 1 ? "y" : "ies"}`;
   }
 
   const checkHtml = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);font-size:12px;">
     <span class="tag tag-good">ADDED</span>
-    <div style="margin-top:4px;">Added <code class="mono">${escHtml(m.query)}</code> (${fmtCount(missing)}) — ${mergeNote}. Click <b>Check</b> to confirm.</div>
+    <div style="margin-top:4px;">Added <code class="mono">${escHtml(m.label)}</code> (${escHtml(addedSummary)}) — ${mergeNote}. Click <b>Check</b> to confirm.</div>
   </div>`;
 
   renderCollapsedOutput({
@@ -9321,8 +9499,8 @@ function addCheckedToCidrCollapse() {
     v4TotalIps,
     v6TotalIps,
     preCollapseCount: prevCount,
-    summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>${newTokens.length.toLocaleString()}</b> entries after adding <code class="mono">${escHtml(m.query)}</code>`,
-    cleanTags: [`list above updated`, `${fmtCount(missing)} added`],
+    summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>${newTokens.length.toLocaleString()}</b> entries after adding <code class="mono">${escHtml(m.label)}</code>`,
+    cleanTags: [`list above updated`, `${addedSummary} added`],
     skippedNotes: [],
   }, out, { checkHtml });
 }
@@ -9330,52 +9508,68 @@ function addCheckedToCidrCollapse() {
 function removeCheckedFromCidrCollapse() {
   const m = LAST_COLLAPSE_CHECK_MATCH;
   const out = document.getElementById("cidr-collapse-out");
-  if (!m || !LAST_COLLAPSED_INDEX || !out || m.covered <= 0n) return;
+  if (!m || !LAST_COLLAPSED_INDEX || !out || (m.v4Covered + m.v6Covered) <= 0n) return;
 
   const forceMask = Boolean(document.getElementById("cidr-collapse-force-mask")?.checked);
   const bareSingle = !forceMask;
-  const isV6 = m.isV6;
-  const srcRanges = getCollapsedRanges(isV6);
-  const otherRanges = getCollapsedRanges(!isV6);
+  const srcV4 = getCollapsedRanges(false);
+  const srcV6 = getCollapsedRanges(true);
   const prevCount = LAST_COLLAPSED_CIDRS.length;
 
-  // Identify overlapping CIDRs so the confirmation explains any split clearly.
-  const hitCidrs = [];
-  let replacementParts = 0;
-  const remainingTargetIntervals = [];
-  for (const [s, e, cidr] of srcRanges) {
-    if (e < m.start || s > m.end) {
-      remainingTargetIntervals.push([s, e]);
-      continue;
+  const applySub = (srcRanges, exclIntervals, isV6) => {
+    if (!exclIntervals.length || !srcRanges.length) {
+      return {
+        hitCidrs: [],
+        replacementParts: 0,
+        remainingIntervals: srcRanges.map(([s, e]) => [s, e]),
+        changed: false,
+      };
     }
-    hitCidrs.push(cidr);
-    const sub = subtractIntervalsBigInt([[s, e]], [[m.start, m.end]]);
-    for (const [rs, re] of sub) {
-      remainingTargetIntervals.push([rs, re]);
-      replacementParts += summarizeRange(rs, re, isV6, bareSingle).length;
+    const hitCidrs = [];
+    let replacementParts = 0;
+    const remainingIntervals = [];
+    let j = 0;
+    for (const [s, e, cidr] of srcRanges) {
+      while (j < exclIntervals.length && exclIntervals[j][1] < s) j++;
+      if (j >= exclIntervals.length || exclIntervals[j][0] > e) {
+        remainingIntervals.push([s, e]);
+        continue;
+      }
+      hitCidrs.push(cidr);
+      let k = j;
+      while (k < exclIntervals.length && exclIntervals[k][0] <= e) k++;
+      const sub = subtractIntervalsBigInt([[s, e]], exclIntervals.slice(j, k));
+      j = k > j ? k - 1 : j;
+      for (const [rs, re] of sub) {
+        remainingIntervals.push([rs, re]);
+        replacementParts += summarizeRange(rs, re, isV6, bareSingle).length;
+      }
     }
-  }
+    return { hitCidrs, replacementParts, remainingIntervals, changed: hitCidrs.length > 0 };
+  };
+
+  const resV4 = m.v4Covered > 0n ? applySub(srcV4, m.v4Intervals, false) : { hitCidrs: [], replacementParts: 0, remainingIntervals: srcV4.map(([s, e]) => [s, e]), changed: false };
+  const resV6 = m.v6Covered > 0n ? applySub(srcV6, m.v6Intervals, true) : { hitCidrs: [], replacementParts: 0, remainingIntervals: srcV6.map(([s, e]) => [s, e]), changed: false };
+  const hitCidrs = [...resV4.hitCidrs, ...resV6.hitCidrs];
+  const replacementParts = resV4.replacementParts + resV6.replacementParts;
   if (!hitCidrs.length) {
     LAST_COLLAPSE_CHECK_MATCH = null;
     runCidrCollapseCheck();
     return;
   }
 
-  pushCidrCollapseUndo(`remove ${m.query}`);
+  pushCidrCollapseUndo(`remove ${m.label}`);
 
-  const targetCidrs = [];
-  for (const [rs, re] of remainingTargetIntervals) {
-    for (const c of summarizeRange(rs, re, isV6, bareSingle)) targetCidrs.push(c);
-  }
-  const newV4Cidrs = isV6 ? [...LAST_COLLAPSED_INDEX.v4Cidrs] : targetCidrs;
-  const newV6Cidrs = isV6 ? targetCidrs : [...LAST_COLLAPSED_INDEX.v6Cidrs];
+  const newV4Cidrs = resV4.changed
+    ? resV4.remainingIntervals.flatMap(([rs, re]) => summarizeRange(rs, re, false, bareSingle))
+    : LAST_COLLAPSED_INDEX.v4Cidrs.slice();
+  const newV6Cidrs = resV6.changed
+    ? resV6.remainingIntervals.flatMap(([rs, re]) => summarizeRange(rs, re, true, bareSingle))
+    : LAST_COLLAPSED_INDEX.v6Cidrs.slice();
   const newTokens = [...newV4Cidrs, ...newV6Cidrs];
-  const v4TotalIps = isV6 ? sumIntervalIps(otherRanges) : sumIntervalIps(remainingTargetIntervals);
-  const v6TotalIps = isV6 ? sumIntervalIps(remainingTargetIntervals) : sumIntervalIps(otherRanges);
-
-  const fmtCount = n => isV6
-    ? (n >> 64n > 0n ? `${(n >> 64n).toLocaleString()} /64s` : `${n.toLocaleString()} IPs`)
-    : `${Number(n).toLocaleString()} IP${n === 1n ? "" : "s"}`;
+  const v4TotalIps = sumIntervalIps(resV4.remainingIntervals);
+  const v6TotalIps = sumIntervalIps(resV6.remainingIntervals);
+  const removedSummary = fmtCombinedIpCounts(m.v4Covered, m.v6Covered);
 
   syncCidrCollapseInputText(newTokens);
   LAST_COLLAPSED_CIDRS = newTokens;
@@ -9385,7 +9579,7 @@ function removeCheckedFromCidrCollapse() {
     LAST_COLLAPSED_INDEX = null;
     const checkHtml = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
       <span class="tag tag-neutral">REMOVED</span>
-      <div style="margin-top:4px;">Removed <code class="mono">${escHtml(m.query)}</code> (${fmtCount(m.covered)}). The collapsed list is now empty.</div>
+      <div style="margin-top:4px;">Removed <code class="mono">${escHtml(m.label)}</code> (${escHtml(removedSummary)}). The collapsed list is now empty.</div>
     </div>`;
     renderCollapsedOutput({
       ipTokens: [],
@@ -9394,8 +9588,8 @@ function removeCheckedFromCidrCollapse() {
       v4TotalIps: 0n,
       v6TotalIps: 0n,
       preCollapseCount: prevCount,
-      summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>0</b> entries after removing <code class="mono">${escHtml(m.query)}</code>`,
-      cleanTags: [`list above updated`, `${fmtCount(m.covered)} removed`],
+      summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>0</b> entries after removing <code class="mono">${escHtml(m.label)}</code>`,
+      cleanTags: [`list above updated`, `${removedSummary} removed`],
       skippedNotes: [],
     }, out, { checkHtml });
     return;
@@ -9404,8 +9598,8 @@ function removeCheckedFromCidrCollapse() {
   LAST_COLLAPSED_INDEX = {
     v4Cidrs: newV4Cidrs,
     v6Cidrs: newV6Cidrs,
-    v4Ranges: isV6 ? (otherRanges.length ? otherRanges : null) : null,
-    v6Ranges: isV6 ? null : (otherRanges.length ? otherRanges : null),
+    v4Ranges: null,
+    v6Ranges: null,
   };
 
   let splitNote = "";
@@ -9419,7 +9613,7 @@ function removeCheckedFromCidrCollapse() {
 
   const checkHtml = `<div style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);font-size:12px;">
     <span class="tag tag-neutral">REMOVED</span>
-    <div style="margin-top:4px;">Removed <code class="mono">${escHtml(m.query)}</code> (${fmtCount(m.covered)}) — ${splitNote}. Click <b>Check</b> to confirm.</div>
+    <div style="margin-top:4px;">Removed <code class="mono">${escHtml(m.label)}</code> (${escHtml(removedSummary)}) — ${splitNote}. Click <b>Check</b> to confirm.</div>
   </div>`;
 
   renderCollapsedOutput({
@@ -9429,8 +9623,8 @@ function removeCheckedFromCidrCollapse() {
     v4TotalIps,
     v6TotalIps,
     preCollapseCount: prevCount,
-    summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>${newTokens.length.toLocaleString()}</b> entries after removing <code class="mono">${escHtml(m.query)}</code>`,
-    cleanTags: [`list above updated`, `${fmtCount(m.covered)} removed`],
+    summaryHtml: `<b>${prevCount.toLocaleString()}</b> → <b>${newTokens.length.toLocaleString()}</b> entries after removing <code class="mono">${escHtml(m.label)}</code>`,
+    cleanTags: [`list above updated`, `${removedSummary} removed`],
     skippedNotes: [],
   }, out, { checkHtml });
 }
