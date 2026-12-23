@@ -1,0 +1,25 @@
+name: Report False Positive
+description: Report a legitimate IP or CIDR that appears in one of the blocklists.
+labels: ["false-positive"]
+body:
+  - type: input
+    id: ip
+    attributes:
+      label: IP Address or CIDR
+      description: Enter a single IPv4/IPv6 address or CIDR (e.g. 198.51.100.42 or 2001:db8::1).
+      placeholder: 198.51.100.42
+    validations:
+      required: true
+  - type: input
+    id: service
+    attributes:
+      label: Service / Owner
+      description: What legitimate service, organization, or ASN owns this IP?
+      placeholder: Example Corp API (AS64496)
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Optional link to official IP range docs, reverse DNS, or affected list name(s).

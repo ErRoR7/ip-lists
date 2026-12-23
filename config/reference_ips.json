@@ -153,9 +153,13 @@
       "must_not_be_in": [
         "dc_tier2_medium_questionable",
         "dc_tier3_low_reputability",
+        "unannounced_ranges_ipv4",
         "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
         "bad_bots_ipv4",
-        "residential_proxies_ipv4"
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
       ]
     },
     {
@@ -166,9 +170,41 @@
       "must_not_be_in": [
         "dc_tier2_medium_questionable",
         "dc_tier3_low_reputability",
+        "unannounced_ranges_ipv4",
         "ultimate_vpn_ipv4",
+        "tor_exit_nodes_ipv4",
+        "malware_threats_ipv4",
         "bad_bots_ipv4",
-        "residential_proxies_ipv4"
+        "residential_proxies_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Apple iCloud Private Relay Sample",
+      "ip": "104.28.28.1",
+      "category": "privacy_relay",
+      "must_be_in": ["icloud_private_relay_ipv4"],
+      "must_not_be_in": [
+        "ultimate_vpn_ipv4",
+        "cloudflare_warp_egress_ipv4",
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+        "unannounced_ranges_ipv4",
+        "block_high_confidence_ipv4"
+      ]
+    },
+    {
+      "name": "Cloudflare WARP Egress Sample",
+      "ip": "8.6.144.1",
+      "category": "warp_egress",
+      "must_be_in": ["cloudflare_warp_egress_ipv4"],
+      "must_not_be_in": [
+        "dc_tier1_high_credibility",
+        "icloud_private_relay_ipv4",
+        "ultimate_vpn_ipv4",
+        "dc_tier3_low_reputability",
+        "unannounced_ranges_ipv4",
+        "block_high_confidence_ipv4"
       ]
     },
     {
@@ -248,6 +284,7 @@
       "must_not_be_in": [
         "dc_tier2_medium_questionable_ipv6",
         "dc_tier3_low_reputability_ipv6",
+        "unannounced_ranges_ipv6",
         "malware_threats_ipv6",
         "block_high_confidence_ipv6",
         "tor_exit_nodes_ipv6",
@@ -263,12 +300,113 @@
       "must_not_be_in": [
         "dc_tier2_medium_questionable_ipv6",
         "dc_tier3_low_reputability_ipv6",
+        "unannounced_ranges_ipv6",
         "malware_threats_ipv6",
         "block_high_confidence_ipv6",
         "tor_exit_nodes_ipv6",
         "ultimate_vpn_ipv6",
         "internet_scanners_ipv6"
       ]
+    },
+    {
+      "name": "Quad9 DNS IPv6",
+      "ip": "2620:fe::fe",
+      "category": "public_dns_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable_ipv6",
+        "dc_tier3_low_reputability_ipv6",
+        "unannounced_ranges_ipv6",
+        "malware_threats_ipv6",
+        "block_high_confidence_ipv6",
+        "tor_exit_nodes_ipv6",
+        "ultimate_vpn_ipv6"
+      ]
+    },
+    {
+      "name": "OpenDNS IPv6",
+      "ip": "2620:119:35::35",
+      "category": "public_dns_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": [
+        "dc_tier2_medium_questionable_ipv6",
+        "dc_tier3_low_reputability_ipv6",
+        "unannounced_ranges_ipv6",
+        "malware_threats_ipv6",
+        "block_high_confidence_ipv6",
+        "tor_exit_nodes_ipv6",
+        "ultimate_vpn_ipv6"
+      ]
+    },
+    {
+      "name": "AWS IPv6 Sample",
+      "ip": "2600:1f18:22:ce01::1",
+      "category": "tier1_cloud_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Microsoft Azure IPv6 Sample",
+      "ip": "2603:1030:20e::1",
+      "category": "tier1_cloud_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Oracle OCI IPv6 Sample",
+      "ip": "2603:c020:1::1",
+      "category": "tier1_cloud_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Fastly CDN IPv6",
+      "ip": "2a04:4e42::64",
+      "category": "critical_cdn_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Akamai CDN IPv6",
+      "ip": "2600:1400::1",
+      "category": "critical_cdn_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "GitHub Web IPv6",
+      "ip": "2606:50c0:8000::154",
+      "category": "critical_infra_v6",
+      "must_be_in": ["dc_tier1_high_credibility_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Googlebot IPv6 Sample",
+      "ip": "2001:4860:4801:2::1",
+      "category": "good_bot_v6",
+      "must_be_in": ["good_bots_ipv6"],
+      "must_not_be_in": ["dc_tier2_medium_questionable_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "block_high_confidence_ipv6", "ultimate_vpn_ipv6"]
+    },
+    {
+      "name": "Apple iCloud Private Relay IPv6 Sample",
+      "ip": "2606:54c0::1",
+      "category": "privacy_relay_v6",
+      "must_be_in": ["icloud_private_relay_ipv6"],
+      "must_not_be_in": ["ultimate_vpn_ipv6", "cloudflare_warp_egress_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Cloudflare WARP Egress IPv6 Sample",
+      "ip": "2001:df7:d8c0:100::1",
+      "category": "warp_egress_v6",
+      "must_be_in": ["cloudflare_warp_egress_ipv6"],
+      "must_not_be_in": ["dc_tier1_high_credibility_ipv6", "icloud_private_relay_ipv6", "ultimate_vpn_ipv6", "dc_tier3_low_reputability_ipv6", "block_high_confidence_ipv6"]
+    },
+    {
+      "name": "Internet Scanner IPv6 Sample",
+      "ip": "2001:470:1:332::1",
+      "category": "internet_scanner_v6",
+      "must_be_in": ["internet_scanners_ipv6"],
+      "must_not_be_in": ["good_bots_ipv6", "dc_tier1_high_credibility_ipv6"]
     },
     {
       "name": "IPv6 Loopback (::1)",
@@ -298,6 +436,28 @@
       "must_be_in": [],
       "must_not_be_in": ["*"]
     }
+  ],
+  "critical_domains": [
+    { "domain": "github.com", "category": "dev_infra" },
+    { "domain": "api.github.com", "category": "dev_infra" },
+    { "domain": "pypi.org", "category": "package_registry" },
+    { "domain": "registry.npmjs.org", "category": "package_registry" },
+    { "domain": "deb.debian.org", "category": "os_updates" },
+    { "domain": "archive.ubuntu.com", "category": "os_updates" },
+    { "domain": "www.cloudflare.com", "category": "cdn" },
+    { "domain": "www.google.com", "category": "cloud_identity" },
+    { "domain": "accounts.google.com", "category": "cloud_identity" },
+    { "domain": "www.microsoft.com", "category": "cloud_identity" },
+    { "domain": "login.microsoftonline.com", "category": "cloud_identity" },
+    { "domain": "www.apple.com", "category": "os_updates" },
+    { "domain": "stripe.com", "category": "payments" },
+    { "domain": "api.stripe.com", "category": "payments" },
+    { "domain": "www.paypal.com", "category": "payments" },
+    { "domain": "slack.com", "category": "saas" },
+    { "domain": "zoom.us", "category": "saas" },
+    { "domain": "www.usa.gov", "category": "government" },
+    { "domain": "www.wikipedia.org", "category": "public_info" },
+    { "domain": "pool.ntp.org", "category": "time_infra" }
   ],
   "live_dns_probes": {
     "ultimate_vpn_ipv4": {

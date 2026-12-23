@@ -19,6 +19,7 @@ PAGES_BASE = "https://error7.github.io/ip-lists/lists"
 
 QUICK_BUNDLES_V4 = [
     ("block_high_confidence_ipv4", "**High-Confidence Block (IPv4)**", "Tier 3 + Unannounced + Malware + Tor — block on sight (`≤50k` EDL)"),
+    ("malware_consensus_ipv4", "**Malware Consensus 2+ (IPv4)**", "Ultra-low-FP — IPs corroborated by `≥2` independent threat feeds"),
     ("block_strict_perimeter_ipv4", "**Strict Perimeter (IPv4)**", "Tier 3 + Unannounced + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL)"),
     ("block_perimeter_plus_vpn_ipv4", "**Perimeter + VPNs (IPv4)**", "Strict Perimeter + VPNs (`≤100k`)"),
     ("block_perimeter_plus_scanners_ipv4", "**Perimeter + Scanners (IPv4)**", "Strict Perimeter + Shodan/Censys/Scanners (`≤100k`)"),

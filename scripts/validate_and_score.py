@@ -139,6 +139,17 @@ LIST_POLICIES: dict[str, dict] = {
         "enforce_never_block": True,
         "max_drop_ratio": 0.60,
         "max_spike_ratio": 3.0,
+        "max_ip_drop_ratio": 0.70,
+        "max_ip_spike_ratio": 3.5,
+    },
+    "malware_consensus_ipv4": {
+        "min_entries": 100,
+        "min_prefixlen": 20,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.70,
+        "max_spike_ratio": 4.0,
+        "max_ip_drop_ratio": 0.75,
+        "max_ip_spike_ratio": 4.5,
     },
     "bad_bots_ipv4": {
         "min_entries": 500,
@@ -623,9 +634,11 @@ def validate_single_list(
     if collapsed and min_pl < policy["min_prefixlen"]:
         errors.append(f"overly broad CIDR /{min_pl} < allowed /{policy['min_prefixlen']}")
 
+    ips = sum(n.num_addresses for n in collapsed)
     if check_delta and prev_path and os.path.exists(prev_path) and nets:
         prev_nets, _ = parse_strict_list(prev_path)
         prev_n = len(prev_nets)
+        prev_ips = sum(n.num_addresses for n in prev_nets)
         if prev_n >= policy["min_entries"]:
             drop_ratio = (prev_n - len(nets)) / prev_n
             spike_ratio = len(nets) / prev_n
@@ -639,8 +652,21 @@ def validate_single_list(
                     f"circuit breaker: entries spiked {spike_ratio:.2f}x "
                     f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_spike_ratio']:.1f}x)"
                 )
-
-    ips = sum(n.num_addresses for n in collapsed)
+        max_ip_drop = float(policy.get("max_ip_drop_ratio", 0.70))
+        max_ip_spike = float(policy.get("max_ip_spike_ratio", 3.5))
+        if prev_ips >= 256:
+            ip_drop_ratio = (prev_ips - ips) / prev_ips
+            ip_spike_ratio = ips / prev_ips
+            if ip_drop_ratio > max_ip_drop:
+                errors.append(
+                    f"circuit breaker: unique IPs dropped {ip_drop_ratio * 100:.1f}% "
+                    f"({prev_ips:,} -> {ips:,}, max allowed {max_ip_drop * 100:.0f}%)"
+                )
+            if ip_spike_ratio > max_ip_spike:
+                errors.append(
+                    f"circuit breaker: unique IPs spiked {ip_spike_ratio:.2f}x "
+                    f"({prev_ips:,} -> {ips:,}, max allowed {max_ip_spike:.1f}x)"
+                )
     meta = {
         "file": os.path.basename(path),
         "entries": len(nets),
@@ -904,7 +930,73 @@ def run_scorecard(
         else {}
     )
 
-    return {
+    # Live critical-infrastructure domain collateral check (banks, registries, cloud, OS updates).
+    critical_domain_results: dict | None = None
+    crit_domains = ref.get("critical_domains", [])
+    if live_probes and crit_domains:
+        guard_v4 = [
+            n for n in (
+                "block_high_confidence_ipv4",
+                "block_strict_perimeter_ipv4",
+                "dc_tier3_low_reputability",
+                "unannounced_ranges_ipv4",
+            )
+            if n in indices
+        ]
+        guard_v6 = [
+            n for n in (
+                "block_high_confidence_ipv6",
+                "block_strict_perimeter_ipv6",
+                "dc_tier3_low_reputability_ipv6",
+                "unannounced_ranges_ipv6",
+            )
+            if n in indices_v6
+        ]
+        dom_fps: list[dict] = []
+        dom_checked = 0
+        dom_resolved = 0
+
+        def _resolve_crit(entry: dict) -> tuple[dict, list[str], list[str]]:
+            host = entry.get("domain", "")
+            v4_ips: list[str] = []
+            v6_ips: list[str] = []
+            try:
+                v4_ips = sorted({i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET)})
+            except Exception:
+                pass
+            try:
+                v6_ips = sorted({i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET6)})
+            except Exception:
+                pass
+            return entry, v4_ips, v6_ips
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for entry, v4_ips, v6_ips in ex.map(_resolve_crit, crit_domains):
+                dom_checked += 1
+                host = entry.get("domain", "")
+                if v4_ips or v6_ips:
+                    dom_resolved += 1
+                for ip in v4_ips:
+                    fp_checks += 1
+                    hit_lists = [ln for ln in guard_v4 if indices[ln].contains(ip)]
+                    if hit_lists:
+                        fp_hits += 1
+                        dom_fps.append({"domain": host, "ip": ip, "family": "ipv4", "lists": hit_lists})
+                for ip in v6_ips:
+                    fp_checks += 1
+                    hit_lists = [ln for ln in guard_v6 if indices_v6[ln].contains(ip)]
+                    if hit_lists:
+                        fp_hits += 1
+                        dom_fps.append({"domain": host, "ip": ip, "family": "ipv6", "lists": hit_lists})
+
+        critical_domain_results = {
+            "domains_checked": dom_checked,
+            "domains_resolved": dom_resolved,
+            "fps": len(dom_fps),
+            "hits": dom_fps,
+        }
+
+    out_sc = {
         "static_anchors_total": len(anchor_results),
         "static_anchors_passed": sum(1 for a in anchor_results if a["passed"]),
         "recall_checks": tp_checks,
@@ -919,6 +1011,168 @@ def run_scorecard(
         "datacenter_tiers": dc_tier_results,
         "datacenter_tiers_v6": dc_tier_results_v6,
     }
+    if critical_domain_results is not None:
+        out_sc["critical_domains"] = critical_domain_results
+    return out_sc
+
+
+TIER1_GUARDED_LISTS = [
+    "malware_threats_ipv4",
+    "malware_consensus_ipv4",
+    "bad_bots_ipv4",
+    "tor_exit_nodes_ipv4",
+    "dc_tier3_low_reputability",
+    "unannounced_ranges_ipv4",
+    "ultimate_vpn_ipv4",
+    "block_high_confidence_ipv4",
+    "block_strict_perimeter_ipv4",
+]
+
+BLAST_RADIUS_LISTS = [
+    "block_high_confidence_ipv4",
+    "malware_consensus_ipv4",
+    "block_strict_perimeter_ipv4",
+    "block_perimeter_plus_vpn_ipv4",
+    "malware_threats_ipv4",
+    "dc_tier3_low_reputability",
+    "unannounced_ranges_ipv4",
+    "bad_bots_ipv4",
+    "tor_exit_nodes_ipv4",
+    "ultimate_vpn_ipv4",
+]
+
+STALE_DYNAMIC_SOURCES = {
+    "Blocklist.de",
+    "Blocklist.de_v6",
+    "CINS_Army",
+    "GreenSnow",
+    "Binary Defense",
+    "BruteForceBlocker",
+    "ET_Compromised",
+    "Turris_Sentinel",
+    "Turris_Sentinel_v6",
+    "IPsum_Level3+",
+    "abuse.ch_SSLBL",
+    "abuse.ch_Feodo",
+    "FireHOL_webserver",
+    "FireHOL_abusers_1d",
+    "StopForumSpam_7d",
+    "StopForumSpam_7d_v6",
+    "TorProject_bulkexitlist",
+    "TorProject_exit_addresses",
+    "TorProject_Onionoo_v6",
+    "SecOps_tor_exit_nodes",
+    "SecOps_tor_exit_nodes_v6",
+    "SANS_DShield_Top20",
+}
+
+STALE_RUN_THRESHOLD = 56  # ~7 days at 3h cadence
+
+
+def check_tier1_block_prefixes(
+    loaded_lists: dict[str, list[ipaddress.IPv4Network]],
+    max_allowed_prefixlen: int = 24,
+) -> list[dict]:
+    """Flag any blocklist CIDR broader than /max_allowed_prefixlen overlapping dc_tier1_high_credibility."""
+    tier1 = loaded_lists.get("dc_tier1_high_credibility", [])
+    if not tier1:
+        return []
+    hits: list[dict] = []
+    for name in TIER1_GUARDED_LISTS:
+        nets = loaded_lists.get(name, [])
+        for n in nets:
+            if n.prefixlen < max_allowed_prefixlen:
+                ov = overlap_count([n], tier1)
+                if ov > 0:
+                    hits.append({"list": name, "cidr": str(n), "overlap_ips": ov})
+    return hits
+
+
+def annotate_source_anomalies(
+    sources: list[dict],
+    prev_manifest: dict,
+    *,
+    promote: bool = False,
+) -> list[dict]:
+    """Track rolling raw_entries history and unchanged streaks; surface spikes and stale dynamic feeds."""
+    prev_map = {s.get("name"): s for s in prev_manifest.get("sources", []) if isinstance(s, dict) and s.get("name")}
+    anomalies: list[dict] = []
+    for s in sources:
+        name = s.get("name", "")
+        prev_s = prev_map.get(name, {})
+        prev_hist = [int(x) for x in prev_s.get("raw_history", []) if isinstance(x, (int, float)) and x > 0]
+        cur_raw = int(s.get("raw_entries") or 0)
+        ok = bool(s.get("ok"))
+
+        # Check spike against previous rolling median BEFORE appending current value
+        if ok and cur_raw >= 500 and len(prev_hist) >= 5:
+            sorted_h = sorted(prev_hist)
+            mid = len(sorted_h) // 2
+            median = sorted_h[mid] if len(sorted_h) % 2 == 1 else (sorted_h[mid - 1] + sorted_h[mid]) / 2.0
+            if median >= 100 and cur_raw > 3.5 * median:
+                ratio = round(cur_raw / median, 2)
+                s["spike_warning"] = f"{cur_raw:,} raw entries ({ratio}x median {median:,.0f})"
+                anomalies.append({"source": name, "kind": "spike", "raw_entries": cur_raw, "median": round(median, 1), "ratio": ratio})
+
+        if promote and ok and cur_raw > 0:
+            s["raw_history"] = (prev_hist + [cur_raw])[-14:]
+        else:
+            s["raw_history"] = prev_hist[-14:]
+
+        prev_unchanged = int(prev_s.get("unchanged_runs", 0))
+        prev_last_raw = int(prev_s.get("last_raw_entries", prev_s.get("raw_entries", 0)) or 0)
+        if promote and ok:
+            if cur_raw == prev_last_raw and cur_raw > 0:
+                unchanged = prev_unchanged + 1
+            else:
+                unchanged = 0
+            s["last_raw_entries"] = cur_raw
+        else:
+            unchanged = prev_unchanged
+            if prev_last_raw:
+                s["last_raw_entries"] = prev_last_raw
+        s["unchanged_runs"] = unchanged
+
+        if name in STALE_DYNAMIC_SOURCES and unchanged >= STALE_RUN_THRESHOLD:
+            s["stale_warning"] = f"unchanged for {unchanged} consecutive runs"
+            anomalies.append({"source": name, "kind": "stale", "unchanged_runs": unchanged, "raw_entries": cur_raw})
+    return anomalies
+
+
+def compute_blast_radius(
+    loaded_lists: dict[str, list[ipaddress.IPv4Network]],
+    manifest_lists: dict[str, dict],
+    tier1_broad_hits: list[dict],
+) -> list[dict]:
+    """Build concise blast-radius transparency metrics for key IPv4 blocklists."""
+    tier1 = loaded_lists.get("dc_tier1_high_credibility", [])
+    broad_by_list: dict[str, int] = {}
+    for h in tier1_broad_hits:
+        broad_by_list[h["list"]] = broad_by_list.get(h["list"], 0) + 1
+    out: list[dict] = []
+    for name in BLAST_RADIUS_LISTS:
+        meta = manifest_lists.get(name)
+        nets = loaded_lists.get(name)
+        if not meta or nets is None:
+            continue
+        t1_ov = overlap_count(nets, tier1) if tier1 else 0
+        enr = meta.get("enrichment") or {}
+        top_asns = []
+        for a in (enr.get("top_asns") or [])[:5]:
+            top_asns.append({"asn": a.get("asn"), "org": a.get("org") or a.get("name") or "", "pct": a.get("pct")})
+        out.append(
+            {
+                "list": name,
+                "entries": meta.get("entries", len(nets)),
+                "unique_ipv4": meta.get("unique_ipv4", 0),
+                "pct_ipv4": meta.get("pct_ipv4", 0),
+                "broadest_cidr": meta.get("broadest_cidr", "n/a"),
+                "tier1_overlap_ips": t1_ov,
+                "tier1_broad_hits": broad_by_list.get(name, 0),
+                "top_asns": top_asns,
+            }
+        )
+    return out
 
 
 TIER3_FEED_SPECS = [
@@ -1467,6 +1721,29 @@ def main() -> None:
         prev_dead = prev_manifest.get("scorecard", {}).get("dead_probes")
         if prev_dead is not None:
             scorecard["dead_probes"] = prev_dead
+    if not args.live_probes and "critical_domains" not in scorecard:
+        prev_crit = prev_manifest.get("scorecard", {}).get("critical_domains")
+        if prev_crit:
+            scorecard["critical_domains"] = prev_crit
+
+    tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final)
+    if tier1_broad_overlaps:
+        print("\n=== TIER 1 BROAD-PREFIX GUARD (</24) ===", file=sys.stderr)
+        for hit in tier1_broad_overlaps:
+            msg = f"Tier 1 broad overlap in {hit['list']}: {hit['cidr']} ({hit['overlap_ips']:,} Tier 1 IPs)"
+            print(f"  [TRIP] {msg}", file=sys.stderr)
+            breakers_tripped.append(msg)
+    else:
+        print("  Tier 1 guard:     PASS (0 blocklist CIDRs broader than /24 in Tier 1)")
+
+    source_anomalies = annotate_source_anomalies(sources, prev_manifest, promote=bool(args.promote))
+    if source_anomalies:
+        print("\n=== SOURCE ANOMALIES ===")
+        for an in source_anomalies:
+            if an["kind"] == "spike":
+                print(f"  [WARN] Spike in {an['source']}: {an['raw_entries']:,} ({an['ratio']}x median {an['median']:,.0f})", file=sys.stderr)
+            else:
+                print(f"  [WARN] Stale dynamic feed {an['source']}: unchanged for {an['unchanged_runs']} runs", file=sys.stderr)
 
     if "dc_tier3_low_reputability" in scorecard.get("datacenter_tiers", {}):
         ref_path = config_path("reference_ips.json")
@@ -1714,6 +1991,8 @@ def main() -> None:
         )
     )
 
+    blast_radius = compute_blast_radius(loaded_final, manifest_lists, tier1_broad_overlaps)
+
     manifest = {
         "schema_version": 3,
         # One run, one timestamp: updated_utc records when the last refresh
@@ -1726,6 +2005,9 @@ def main() -> None:
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
         "allow_block_overlaps": allow_block_overlaps,
+        "tier1_broad_overlaps": tier1_broad_overlaps,
+        "blast_radius": blast_radius,
+        "source_anomalies": source_anomalies,
         "scorecard": scorecard,
         "sources": sources,
         "persistent_source_failures": [s["name"] for s in persistent_failures],
@@ -1769,6 +2051,7 @@ def main() -> None:
     render_feed_xml(args.target, recent_changes)
     render_changelog(os.path.dirname(os.path.abspath(args.target)), recent_changes)
 
+    failed_exclusivity = [e for e in exclusivity if not e.get("passed")]
     gh_out = os.environ.get("GITHUB_OUTPUT")
     if gh_out:
         with open(gh_out, "a", encoding="utf-8") as f:
@@ -1777,10 +2060,12 @@ def main() -> None:
             f.write(f"dead_probes={'true' if scorecard.get('dead_probes') else 'false'}\n")
             f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
             f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
+            f.write(f"tier1_broad_overlaps={'true' if tier1_broad_overlaps else 'false'}\n")
+            f.write(f"source_anomalies={'true' if source_anomalies else 'false'}\n")
             f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")
 
     if args.strict_ci:
-        if breakers_tripped or scorecard["overblock_fps"] > 0:
+        if breakers_tripped or scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps:
             sys.exit(1)
 
 

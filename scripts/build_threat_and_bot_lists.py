@@ -43,6 +43,7 @@ from lib.iputils import (
     BOGONS,
     TOTAL_IPV4,
     SourceStatus,
+    collapse_nets,
     annotate_source_overlap,
     atomic_write_list,
     curl_get,
@@ -232,6 +233,44 @@ def build_ai_bots(
     return subtract_intervals(nets, BOGONS + good_bots)
 
 
+def build_malware_consensus(
+    per_source: dict[str, list[ipaddress.IPv4Network]],
+    exclude_nets: list[ipaddress.IPv4Network],
+    min_sources: int = 2,
+) -> list[ipaddress.IPv4Network]:
+    """Return maximally collapsed IPv4 CIDRs reported by >= min_sources independent feeds."""
+    events: list[tuple[int, int]] = []
+    for s_nets in per_source.values():
+        # Collapse within each source first so a duplicate inside one feed never counts twice.
+        for n in collapse_nets(s_nets):
+            events.append((int(n.network_address), 1))
+            events.append((int(n.broadcast_address) + 1, -1))
+    if not events:
+        return []
+    events.sort()
+    consensus: list[ipaddress.IPv4Network] = []
+    active = 0
+    seg_start: int | None = None
+    i = 0
+    n_ev = len(events)
+    while i < n_ev:
+        pos = events[i][0]
+        if seg_start is not None and active >= min_sources and pos > seg_start:
+            consensus.extend(
+                ipaddress.summarize_address_range(
+                    ipaddress.IPv4Address(seg_start),
+                    ipaddress.IPv4Address(pos - 1),
+                )
+            )
+        while i < n_ev and events[i][0] == pos:
+            active += events[i][1]
+            i += 1
+        seg_start = pos
+    if not consensus:
+        return []
+    return subtract_intervals(consensus, exclude_nets)
+
+
 def build_malware_threats(
     good_bots: list[ipaddress.IPv4Network],
     ai_bots: list[ipaddress.IPv4Network],
@@ -239,6 +278,7 @@ def build_malware_threats(
     never_block: list[ipaddress.IPv4Network],
     force_block: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
+    out_per_source: dict[str, list[ipaddress.IPv4Network]] | None = None,
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = list(force_block)
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
@@ -274,6 +314,8 @@ def build_malware_threats(
         raise RuntimeError(f"Malware Threats quorum not met: only {ok_count} sources succeeded")
 
     annotate_source_overlap(statuses, per_source)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals(nets, BOGONS + cdn_guard + good_bots + ai_bots + never_block)
 
 
@@ -362,13 +404,22 @@ def main() -> None:
 
     good_bots = build_good_bots(statuses)
     ai_bots = build_ai_bots(good_bots, statuses)
-    malware = build_malware_threats(good_bots, ai_bots, cdn_guard, never_block, force_block, statuses)
+    malware_per_source: dict[str, list[ipaddress.IPv4Network]] = {}
+    malware = build_malware_threats(
+        good_bots, ai_bots, cdn_guard, never_block, force_block, statuses, out_per_source=malware_per_source
+    )
+    malware_consensus = build_malware_consensus(
+        malware_per_source,
+        BOGONS + cdn_guard + good_bots + ai_bots + never_block,
+        min_sources=2,
+    )
     bad_bots = build_bad_bots(good_bots, ai_bots, malware, tier1_infra, cdn_guard, never_block, statuses)
 
     outputs = [
         ("Good Bots (Allowlist)", os.path.join(args.out_dir, "good_bots_ipv4.txt"), good_bots),
         ("AI Bots & Crawlers (Allow/Govern)", os.path.join(args.out_dir, "ai_bots_ipv4.txt"), ai_bots),
         ("Malware & Active Threats (Block)", os.path.join(args.out_dir, "malware_threats_ipv4.txt"), malware),
+        ("Malware Consensus 2+ Sources (Ultra-High Confidence)", os.path.join(args.out_dir, "malware_consensus_ipv4.txt"), malware_consensus),
         ("Known Bad Bots & Scrapers (Block/Challenge)", os.path.join(args.out_dir, "bad_bots_ipv4.txt"), bad_bots),
     ]
 

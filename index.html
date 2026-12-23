@@ -1323,6 +1323,16 @@
             <div class="dc-tier-grid" id="dc-tier-grid-v6" style="margin-top:0;"></div>
           </div>
         </div>
+        <div id="blast-radius-section" style="margin-top:16px;display:none;">
+          <h3 class="subhead" style="margin-bottom:4px;">Blocklist Blast-Radius Summary</h3>
+          <div class="muted-sm" style="margin-bottom:8px;">Exact IPv4 footprint, broadest prefix, Tier 1 overlap, and top ASNs per blocklist for transparent risk review.</div>
+          <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+            <table>
+              <thead><tr><th>Blocklist</th><th>IPv4s</th><th>% IPv4</th><th>Broadest</th><th>Tier 1 Overlap</th><th>Top ASNs</th></tr></thead>
+              <tbody id="blast-radius-tbody"></tbody>
+            </table>
+          </div>
+        </div>
         <div class="sources-details-wrap">
           <details id="sources-details">
             <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--link);" id="sources-summary">Upstream Source Health</summary>
@@ -1429,6 +1439,7 @@ const META_INFO = {
   allow_trusted_all_ipv4:           { label: "Trusted Allowlist",     posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 Cloud/CDNs + Good Bots" },
   // IPv4 Base
   malware_threats_ipv4:             { label: "Malware & Active Threats",      posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (SSLBL, ET, DShield, CINS, Blocklist.de, IPsum L3+)" },
+  malware_consensus_ipv4:           { label: "Malware Consensus (2+ Feeds)",  posture: "bad",  tag: "BLOCK",     kind: "base", action: "Ultra-low-FP blocklist — IPs corroborated by ≥2 independent threat feeds" },
   dc_tier3_low_reputability:        { label: "Datacenter Tier 3 (High-Risk)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight — announced high-risk netblocks (Spamhaus DROP v4 + DShield + ET Block)" },
   unannounced_ranges_ipv4:          { label: "Unannounced Ranges",            posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight — unrouted/no-ASN netblocks split from Tier 3 (DB-IP Lite)" },
   tor_exit_nodes_ipv4:              { label: "Tor Exit Nodes",                posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (Tor Project + TorDNSEL + SecOps)" },
@@ -1512,6 +1523,11 @@ const LIST_SOURCE_MAP = {
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
   ],
   malware_threats_ipv4: [
+    "abuse.ch_SSLBL", "ET_Compromised", "CINS_Army", "Blocklist.de",
+    "GreenSnow", "Binary Defense", "IPsum_Level3+", "abuse.ch_Feodo", "BruteForceBlocker",
+    "Turris_Sentinel", "Botvrij_IP_dst",
+  ],
+  malware_consensus_ipv4: [
     "abuse.ch_SSLBL", "ET_Compromised", "CINS_Army", "Blocklist.de",
     "GreenSnow", "Binary Defense", "IPsum_Level3+", "abuse.ch_Feodo", "BruteForceBlocker",
     "Turris_Sentinel", "Botvrij_IP_dst",
@@ -1846,6 +1862,7 @@ const LIST_DESCRIPTIONS = {
   allow_trusted_all_ipv4: "Unified Green allowlist combining Tier 1 Hyperscalers/CDNs (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Core DNS) and verified Good Bots. Use as an allowlist or WAF bypass — never load into a deny rule.",
   // IPv4 Base
   malware_threats_ipv4: "Actively observed malware C2 servers, botnet controllers, brute-force attackers, and high-confidence threat indicators aggregated from abuse.ch (SSLBL/Feodo), Emerging Threats, CINS Army, Blocklist.de, GreenSnow, Binary Defense, and IPsum Level 3+.",
+  malware_consensus_ipv4: "Ultra-high-confidence subset of malware_threats_ipv4 containing only IPv4 ranges corroborated by 2 or more independent upstream threat feeds. Designed for strict firewalls seeking minimal false-positive risk.",
   dc_tier3_low_reputability: "Announced high-risk / bulletproof hosting netblocks (with an origin AS in DB-IP Lite) sourced from Spamhaus DROP v4, SANS DShield Top 20, and Emerging Threats Firewall Block IPs. Unannounced/no-ASN ranges are split into unannounced_ranges_ipv4. Safe to block on sight.",
   unannounced_ranges_ipv4: "Unannounced / unrouted IPv4 netblocks (no origin AS in DB-IP Lite) split out from Tier 3 (Spamhaus DROP v4 / ET Firewall Block IPs). Still included inside High-Confidence Block and stricter perimeter presets so drop-in firewall coverage is unchanged.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
@@ -1884,7 +1901,7 @@ const LIST_DESCRIPTIONS = {
 };
 
 const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
-const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "missing", "overlaps", "overrides", "dead_probes"]);
+const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "tier1_guard", "critical_domains", "source_anomalies", "missing", "overlaps", "overrides", "dead_probes"]);
 const VALID_CATALOG_TABS = new Set(["ipv4", "ipv6", "siem", "changes"]);
 const VALID_CATALOG_FILTERS = new Set(["all", "bad", "warn", "good", "changed", "edl50k", "edl100k"]);
 const VALID_DIFF_TABS = new Set(["overlap", "onlyA", "onlyB"]);
@@ -5337,6 +5354,77 @@ function showScorecardDetail(kind) {
     return;
   }
 
+  if (kind === "tier1_guard") {
+    const hits = Array.isArray(MANIFEST.tier1_broad_overlaps) ? MANIFEST.tier1_broad_overlaps : [];
+    const rows = hits.map(h => `<tr>
+      <td><b>${escHtml(META_INFO[h.list]?.label || h.list)}</b><div class="mono muted-xs">${escHtml(h.list)}</div></td>
+      <td class="mono">${escHtml(h.cidr)}</td>
+      <td class="mono">${(h.overlap_ips || 0).toLocaleString()}</td>
+    </tr>`).join("");
+    const body = `<div class="modal-explain">Checks every guarded blocklist against <code>dc_tier1_high_credibility</code> for any CIDR broader than <code>/24</code>. Individual compromised cloud <code>/32</code>s are expected; a <code>/23</code> or broader inside AWS, Azure, GCP, Cloudflare, Fastly, Akamai, GitHub, Apple, or Core DNS trips a hard breaker.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Blocklist</th><th>CIDR</th><th>Overlapping Tier 1 IPs</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="3" class="muted" style="text-align:center;">0 blocklist prefixes broader than /24 overlap Tier 1 infrastructure.</td></tr>`}</tbody>
+      </table>
+    </div>`;
+    openDetailModal(
+      "Tier 1 Broad-Prefix Guard (</24)",
+      `${hits.length} broad prefix hit${hits.length === 1 ? "" : "s"} detected`,
+      `<span class="tag ${hits.length === 0 ? "tag-good" : "tag-bad"}">${hits.length === 0 ? "PASS" : "TRIPPED"}</span>`,
+      body
+    );
+    return;
+  }
+
+  if (kind === "critical_domains") {
+    const cd = (MANIFEST.scorecard || {}).critical_domains || { domains_checked: 0, domains_resolved: 0, fps: 0, hits: [] };
+    const hits = Array.isArray(cd.hits) ? cd.hits : [];
+    const rows = hits.map(h => `<tr>
+      <td class="mono"><b>${escHtml(h.domain)}</b></td>
+      <td class="mono">${escHtml(h.ip)}</td>
+      <td class="mono">${escHtml((h.family || "").toUpperCase())}</td>
+      <td class="wrap-cell mono">${escHtml((h.lists || []).join(", "))}</td>
+    </tr>`).join("");
+    const body = `<div class="modal-explain">Resolves high-value domains (cloud identity, package registries, OS updates, payments, SaaS, government, NTP) during live refreshes and verifies 0 resolved IPs appear in <code>block_high_confidence</code>, <code>block_strict_perimeter</code>, <code>dc_tier3</code>, or <code>unannounced_ranges</code>.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Domain</th><th>IP</th><th>Family</th><th>Matched Lists</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4" class="muted" style="text-align:center;">${cd.domains_resolved || 0}/${cd.domains_checked || 0} critical domains resolved cleanly with 0 collateral hits.</td></tr>`}</tbody>
+      </table>
+    </div>`;
+    openDetailModal(
+      "Critical Domain Collateral Check",
+      `${cd.domains_resolved || 0}/${cd.domains_checked || 0} domains resolved · ${cd.fps || 0} false positives`,
+      `<span class="tag ${(cd.fps || 0) === 0 ? "tag-good" : "tag-bad"}">${(cd.fps || 0) === 0 ? "PASS" : `${cd.fps} FP`}</span>`,
+      body
+    );
+    return;
+  }
+
+  if (kind === "source_anomalies") {
+    const anomalies = Array.isArray(MANIFEST.source_anomalies) ? MANIFEST.source_anomalies : [];
+    const rows = anomalies.map(a => `<tr>
+      <td><b>${escHtml(a.source)}</b></td>
+      <td><span class="tag ${a.kind === "spike" ? "tag-warn" : "tag-neutral"}">${escHtml((a.kind || "").toUpperCase())}</span></td>
+      <td class="wrap-cell muted">${a.kind === "spike" ? `${(a.raw_entries || 0).toLocaleString()} raw entries (${a.ratio}x rolling median ${(a.median || 0).toLocaleString()})` : `Raw entry count unchanged for ${a.unchanged_runs || 0} consecutive runs`}</td>
+    </tr>`).join("");
+    const body = `<div class="modal-explain">Tracks each upstream source against its rolling 14-run median to catch sudden entry spikes (&gt;3.5×) and monitors dynamic threat/Tor/bot feeds for staleness (&ge;56 unchanged runs, ~7 days at 3h cadence).</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr><th>Source</th><th>Type</th><th>Detail</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="3" class="muted" style="text-align:center;">No upstream spikes or stale dynamic feeds detected.</td></tr>`}</tbody>
+      </table>
+    </div>`;
+    openDetailModal(
+      "Upstream Source Anomalies",
+      `${anomalies.length} active warning${anomalies.length === 1 ? "" : "s"}`,
+      `<span class="tag ${anomalies.length === 0 ? "tag-good" : "tag-warn"}">${anomalies.length === 0 ? "CLEAN" : `${anomalies.length} WARN`}</span>`,
+      body
+    );
+    return;
+  }
+
   if (kind === "overlaps") {
     const overlaps = MANIFEST.allow_block_overlaps || [];
     const rows = overlaps.map(o => `<tr>
@@ -5599,14 +5687,26 @@ function renderScorecard() {
   const deadProbes = Array.isArray(sc.dead_probes) ? sc.dead_probes : [];
   const ov = MANIFEST.overrides || null;
 
+  const t1Broad = Array.isArray(MANIFEST.tier1_broad_overlaps) ? MANIFEST.tier1_broad_overlaps : [];
+  const critDom = sc.critical_domains || null;
+  const srcAnom = Array.isArray(MANIFEST.source_anomalies) ? MANIFEST.source_anomalies : [];
+
   const checks = [
-    ["overblock", "Overblock (False Positives)", (sc.overblock_fps ?? 0) === 0 ? "PASS" : "FAIL", (sc.overblock_fps ?? 0) === 0 ? "tag-good" : "tag-bad", `${sc.overblock_fps ?? 0}/${sc.overblock_checks ?? 0} (${sc.overblock_fp_pct ?? 0}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Bots, Bogons`],
-    ["recall", "Reference Anchor Recall", (sc.recall_pct ?? 100) === 100 ? "PASS" : "FAIL", (sc.recall_pct ?? 100) === 100 ? "tag-good" : "tag-bad", `${sc.recall_hits ?? 0}/${sc.recall_checks ?? 0} (${sc.recall_pct ?? 100}%) — Cloud, Bots, Scanners`],
+    ["overblock", "Overblock (False Positives)", (sc.overblock_fps ?? 0) === 0 ? "PASS" : "FAIL", (sc.overblock_fps ?? 0) === 0 ? "tag-good" : "tag-bad", `${sc.overblock_fps ?? 0}/${sc.overblock_checks ?? 0} (${sc.overblock_fp_pct ?? 0}%) — IPv4 & IPv6 DNS, CDNs, GitHub, Apple, Relay, WARP, Bots, Bogons`],
+    ["recall", "Reference Anchor Recall", (sc.recall_pct ?? 100) === 100 ? "PASS" : "FAIL", (sc.recall_pct ?? 100) === 100 ? "tag-good" : "tag-bad", `${sc.recall_hits ?? 0}/${sc.recall_checks ?? 0} (${sc.recall_pct ?? 100}%) — Cloud, Bots, Scanners, Relay, WARP (IPv4 & IPv6)`],
     ["bloat", "CIDR Consolidation (0% Bloat)", bloat === 0 ? "PASS" : "FAIL", bloat === 0 ? "tag-good" : "tag-bad", `${bloat} collapsible/duplicate entries across ${all.length} lists`],
     ["bogons", "Zero-Bogon Hygiene", bogons === 0 ? "PASS" : "FAIL", bogons === 0 ? "tag-good" : "tag-bad", `${bogons} RFC1918 / CGNAT / ULA / Link-Local / Reserved leaks`],
     ["exclusivity", "Cross-List Mutual Exclusivity", exOk === ex.length ? "PASS" : "FAIL", exOk === ex.length ? "tag-good" : "tag-bad", `${exOk}/${ex.length} protected IPv4 & IPv6 pairs have 0 overlapping IPs`],
-    ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0 ? "PASS" : "FAIL", cb === 0 ? "tag-good" : "tag-bad", `${cb} tripped (0 unsafe overwrites promoted)`],
+    ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0 ? "PASS" : "FAIL", cb === 0 ? "tag-good" : "tag-bad", `${cb} tripped (entry + IP-count delta guards; 0 unsafe overwrites promoted)`],
+    ["tier1_guard", "Tier 1 Broad-Prefix Guard (</24)", t1Broad.length === 0 ? "PASS" : "FAIL", t1Broad.length === 0 ? "tag-good" : "tag-bad", `${t1Broad.length} guarded blocklist CIDR(s) broader than /24 inside Tier 1`],
   ];
+  if (critDom) {
+    const cdOk = (critDom.fps || 0) === 0;
+    checks.push(["critical_domains", "Critical Domain Collateral", cdOk ? "PASS" : "FAIL", cdOk ? "tag-good" : "tag-bad", `${critDom.domains_resolved || 0}/${critDom.domains_checked || 0} high-value domains resolved · ${critDom.fps || 0} collateral hits`]);
+  }
+  if (srcAnom.length > 0) {
+    checks.push(["source_anomalies", "Upstream Source Anomalies", `${srcAnom.length} WARN`, "tag-warn", `${srcAnom.map(a => `${a.source} (${a.kind})`).slice(0, 4).join(", ")}${srcAnom.length > 4 ? "…" : ""}`]);
+  }
   if (deadProbes.length > 0) {
     checks.push(["dead_probes", "Dead VPN Probes", `${deadProbes.length} WARN`, "tag-warn", `${deadProbes.map(d => d.provider).join(", ")} resolved 0 IPs — click for stale hostnames`]);
   }
@@ -5628,6 +5728,31 @@ function renderScorecard() {
       <td class="wrap-cell muted">${escHtml(desc)}</td>
     </tr>`
   ).join("");
+
+  const brSec = document.getElementById("blast-radius-section");
+  const brBody = document.getElementById("blast-radius-tbody");
+  const brRows = Array.isArray(MANIFEST.blast_radius) ? MANIFEST.blast_radius : [];
+  if (brSec && brBody) {
+    if (brRows.length > 0) {
+      brSec.style.display = "block";
+      brBody.innerHTML = brRows.map(r => {
+        const asnTxt = (r.top_asns || []).slice(0, 3).map(a => `AS${a.asn}${a.org ? ` ${a.org.split(/\s+/)[0]}` : ""}`).join(", ") || "—";
+        const t1Label = r.tier1_broad_hits > 0
+          ? `<span class="tag tag-bad">${r.tier1_broad_hits} &lt;/24</span>`
+          : `<span class="mono">${(r.tier1_overlap_ips || 0).toLocaleString()}</span>`;
+        return `<tr class="click-row" data-action="show-list" data-key="${escHtml(r.list)}" tabindex="0" role="button" title="Inspect ${escHtml(r.list)}">
+          <td><b>${escHtml(META_INFO[r.list]?.label || r.list)}</b><div class="mono muted-xs">${escHtml(r.list)}</div></td>
+          <td class="mono">${(r.unique_ipv4 || 0).toLocaleString()}</td>
+          <td class="mono">${Number(r.pct_ipv4 || 0).toFixed(3)}%</td>
+          <td class="mono">${escHtml(r.broadest_cidr || "n/a")}</td>
+          <td>${t1Label}</td>
+          <td class="wrap-cell muted-sm">${escHtml(asnTxt)}</td>
+        </tr>`;
+      }).join("");
+    } else {
+      brSec.style.display = "none";
+    }
+  }
 
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
   const vpnCount = Object.keys(vpns).length;

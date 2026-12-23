@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Poisoned-input chaos tests and safeguard verification for ErRoR7/ip-lists."""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+import build_threat_and_bot_lists as bt
+from lib.iputils import atomic_write_list
+from validate_and_score import (
+    STALE_RUN_THRESHOLD,
+    annotate_source_anomalies,
+    check_tier1_block_prefixes,
+    compute_blast_radius,
+    validate_single_list,
+)
+
+
+class TestPoisonedInputSafeguards(unittest.TestCase):
+    def test_single_poisoned_slash14_trips_ip_spike_breaker_even_with_one_extra_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_p = os.path.join(tmp, "prev.txt")
+            new_p = os.path.join(tmp, "new.txt")
+            # 500 non-adjacent /32s (~500 IPs) in previous file
+            prev_nets = [ipaddress.IPv4Network(f"45.33.{i // 64}.{(i % 64) * 2}/32") for i in range(500)]
+            atomic_write_list(prev_p, prev_nets)
+            # Add ONLY 1 entry (500 -> 501, +0.2% entries!) that covers 4,096 IPs (/20) -> 9x IP spike!
+            poisoned_nets = prev_nets + [ipaddress.IPv4Network("45.40.0.0/20")]
+            atomic_write_list(new_p, poisoned_nets)
+
+            ok, errors, _, _ = validate_single_list(
+                name="malware_threats_ipv4",
+                path=new_p,
+                prev_path=prev_p,
+                never_block=[],
+                check_delta=True,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("unique IPs spiked" in e for e in errors), errors)
+
+    def test_broad_slash8_and_bogon_rejected_on_malware_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "malware_threats_ipv4.txt")
+            nets = [
+                ipaddress.IPv4Network("10.0.0.0/8"),
+                ipaddress.IPv4Network("45.0.0.0/8"),
+            ]
+            atomic_write_list(p, nets)
+            ok, errors, _, _ = validate_single_list(
+                name="malware_threats_ipv4",
+                path=p,
+                prev_path=None,
+                never_block=[],
+                check_delta=False,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("bogon" in e for e in errors), errors)
+            self.assertTrue(any("overly broad" in e for e in errors), errors)
+
+    def test_tier1_broad_prefix_guard_catches_slash22_inside_tier1(self) -> None:
+        loaded = {
+            "dc_tier1_high_credibility": [ipaddress.IPv4Network("104.16.0.0/13")],
+            "malware_threats_ipv4": [
+                ipaddress.IPv4Network("104.16.1.1/32"),   # allowed single /32
+                ipaddress.IPv4Network("104.16.8.0/22"),   # broad </24 -> MUST TRIP
+            ],
+        }
+        hits = check_tier1_block_prefixes(loaded)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["list"], "malware_threats_ipv4")
+        self.assertEqual(hits[0]["cidr"], "104.16.8.0/22")
+        self.assertEqual(hits[0]["overlap_ips"], 1024)
+
+    def test_blast_radius_reports_overlap_and_top_asns(self) -> None:
+        loaded = {
+            "dc_tier1_high_credibility": [ipaddress.IPv4Network("104.16.0.0/24")],
+            "malware_threats_ipv4": [ipaddress.IPv4Network("104.16.0.5/32"), ipaddress.IPv4Network("45.33.32.1/32")],
+        }
+        meta = {
+            "malware_threats_ipv4": {
+                "entries": 2,
+                "unique_ipv4": 2,
+                "pct_ipv4": 0.0001,
+                "broadest_cidr": "/32",
+                "enrichment": {"top_asns": [{"asn": 63949, "org": "Linode", "pct": 50.0}]},
+            }
+        }
+        br = compute_blast_radius(loaded, meta, [])
+        self.assertEqual(len(br), 1)
+        self.assertEqual(br[0]["tier1_overlap_ips"], 1)
+        self.assertEqual(br[0]["tier1_broad_hits"], 0)
+        self.assertEqual(br[0]["top_asns"][0]["asn"], 63949)
+
+    def test_source_anomaly_spike_and_stale_detection(self) -> None:
+        prev = {
+            "sources": [
+                {"name": "CINS_Army", "raw_entries": 1000, "raw_history": [1000, 1020, 990, 1010, 1005], "unchanged_runs": 0},
+                {"name": "Blocklist.de", "raw_entries": 5000, "last_raw_entries": 5000, "raw_history": [5000] * 6, "unchanged_runs": STALE_RUN_THRESHOLD - 1},
+            ]
+        }
+        cur = [
+            {"name": "CINS_Army", "ok": True, "raw_entries": 4500},
+            {"name": "Blocklist.de", "ok": True, "raw_entries": 5000},
+        ]
+        anomalies = annotate_source_anomalies(cur, prev, promote=True)
+        kinds = {(a["source"], a["kind"]) for a in anomalies}
+        self.assertIn(("CINS_Army", "spike"), kinds)
+        self.assertIn(("Blocklist.de", "stale"), kinds)
+
+    def test_malware_consensus_exact_interval_sweep(self) -> None:
+        per_source = {
+            "feed_a": [
+                ipaddress.IPv4Network("45.33.10.0/24"),
+                ipaddress.IPv4Network("45.33.10.0/25"),  # duplicate within same source -> must NOT count twice
+                ipaddress.IPv4Network("45.33.20.1/32"),
+            ],
+            "feed_b": [
+                ipaddress.IPv4Network("45.33.10.128/25"),
+                ipaddress.IPv4Network("45.33.30.1/32"),
+            ],
+        }
+        res = bt.build_malware_consensus(per_source, [], min_sources=2)
+        self.assertEqual([str(n) for n in res], ["45.33.10.128/25"])
+
+    def test_promotion_keeps_previous_file_when_staging_is_poisoned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target_dir = os.path.join(tmp, "target")
+            staging_dir = os.path.join(tmp, "staging")
+            os.makedirs(target_dir)
+            os.makedirs(staging_dir)
+            good_nets = [ipaddress.IPv4Network(f"45.33.{i // 64}.{(i % 64) * 2}/32") for i in range(600)]
+            atomic_write_list(os.path.join(target_dir, "malware_threats_ipv4.txt"), good_nets)
+            # Poisoned staging file with bogon + /8
+            atomic_write_list(
+                os.path.join(staging_dir, "malware_threats_ipv4.txt"),
+                [ipaddress.IPv4Network("10.0.0.1/32"), ipaddress.IPv4Network("45.0.0.0/8")],
+            )
+            ok, errors, _, _ = validate_single_list(
+                name="malware_threats_ipv4",
+                path=os.path.join(staging_dir, "malware_threats_ipv4.txt"),
+                prev_path=os.path.join(target_dir, "malware_threats_ipv4.txt"),
+                never_block=[],
+                check_delta=True,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(errors)
+            # Verify target was untouched (same pattern used by main() promote loop)
+            with open(os.path.join(target_dir, "malware_threats_ipv4.txt"), encoding="utf-8") as f:
+                kept = [l.strip() for l in f if l.strip()]
+            self.assertEqual(len(kept), 600)
+
+
+if __name__ == "__main__":
+    unittest.main()

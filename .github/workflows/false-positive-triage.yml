@@ -1,0 +1,82 @@
+name: False Positive Triage
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    if: contains(github.event.issue.labels.*.name, 'false-positive')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Check reported IP against published lists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY' > triage_comment.md
+          import glob, ipaddress, os, re, sys
+          sys.path.insert(0, "scripts")
+          from lib.iputils import parse_v4, parse_v6, IntervalIndex, IntervalIndexV6
+
+          body = os.environ.get("ISSUE_BODY") or ""
+          # Extract IP/CIDR safely from the issue body (supports Issue Form layout or free text).
+          m = re.search(
+              r"(?:### IP Address or CIDR\s*\n+\s*)?([0-9a-fA-F:.]+(?:/\d{1,3})?)",
+              body,
+          )
+          candidates = re.findall(r"\b(?:\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?|[0-9a-fA-F:]{3,}(?:/\d{1,3})?)\b", body)
+          target_net = None
+          for tok in ([m.group(1)] if m else []) + candidates:
+              if "." not in tok and ":" not in tok:
+                  continue
+              try:
+                  target_net = ipaddress.ip_network(tok.strip(), strict=False)
+                  break
+              except ValueError:
+                  continue
+
+          if target_net is None:
+              print("Could not find a valid IPv4/IPv6 address or CIDR in this issue. Please edit the issue with a valid IP (for example `198.51.100.42`).")
+              sys.exit(0)
+
+          is_v6 = isinstance(target_net, ipaddress.IPv6Network)
+          pattern = "lists/ipv6/*.txt" if is_v6 else "lists/*.txt"
+          hits = []
+          for path in sorted(glob.glob(pattern)):
+              name = os.path.basename(path)
+              if name == "SHA256SUMS.txt":
+                  continue
+              with open(path, encoding="utf-8") as f:
+                  nets = parse_v6(f.read()) if is_v6 else parse_v4(f.read())
+              matched = [str(n) for n in nets if n.overlaps(target_net)]
+              if matched:
+                  sample = ", ".join(f"`{c}`" for c in matched[:5])
+                  extra = f" (+{len(matched) - 5} more)" if len(matched) > 5 else ""
+                  hits.append((name, sample + extra))
+
+          print(f"### Automated Lookup for `{target_net}`\n")
+          if not hits:
+              print("No matches found across published lists.")
+          else:
+              print("| List | Matching CIDR(s) |")
+              print("| :--- | :--- |")
+              for name, sample in hits:
+                  print(f"| `{name}` | {sample} |")
+              print("\n_If this is confirmed legitimate infrastructure, add it to `config/never_block.txt` or report upstream._")
+          PY
+          gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body-file triage_comment.md

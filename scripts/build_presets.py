@@ -136,6 +136,7 @@ def main() -> None:
     # 3. Build unified SIEM enrichment CSV (single-table lookup for Sentinel/Splunk/Exabeam/Elastic)
     siem_specs = [
         ("malware_threats_ipv4.txt", "malware_c2", "critical", "block", "malware_threats_ipv4"),
+        ("malware_consensus_ipv4.txt", "malware_consensus", "critical", "block", "malware_consensus_ipv4"),
         ("dc_tier3_low_reputability.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability"),
         ("unannounced_ranges_ipv4.txt", "unannounced_space", "critical", "block", "unannounced_ranges_ipv4"),
         ("tor_exit_nodes_ipv4.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv4"),
