@@ -5320,7 +5320,7 @@ async function showVpnIntelligenceModal() {
         : (e.key === "tier_c_clusters_ipv6" ? ` <span class="tag tag-warn" style="font-size:9px;padding:1px 4px;">REVIEW</span>` : ""));
     const cntText = e.family === "ipv4" && typeof e.ips === "number"
       ? `${Number(e.entries || 0).toLocaleString()} CIDRs<div class="muted-xs mono">${e.ips.toLocaleString()} IPs</div>`
-      : `${Number(e.entries || 0).toLocaleString()} ${e.key === "tier_c_clusters_ipv6" ? "/48s" : "CIDRs"}`;
+      : `${Number(e.entries || 0).toLocaleString()} CIDRs`;
     const fname = String(e.file || "").split("/").pop() || "list.txt";
     return `<tr>
       <td class="wrap-cell"><b>${escHtml(e.label || e.key)}</b>${riskTag}<div class="muted-xs">${escHtml(e.note || "")}</div></td>
@@ -5340,8 +5340,8 @@ async function showVpnIntelligenceModal() {
     <div class="group-label" style="margin-bottom:6px;">1. Confidence Tiers</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${tierCards}</div>
 
-    <div class="group-label" style="margin-bottom:6px;">2. Exclusive Novel-IP Lists — Not On Other Lists Yet (${exports.length})</div>
-    <div class="muted-xs" style="margin-bottom:6px;">Separate plain-text exports under <code>lists/vpn_intel/</code> (kept out of production <code>lists/*.txt</code>). Single IPs are bare for direct UniFi/EDL compatibility.</div>
+    <div class="group-label" style="margin-bottom:6px;">2. Strictly New / Unlisted IPs — Not On Any Existing List (${exports.length})</div>
+    <div class="muted-xs" style="margin-bottom:6px;">Separate plain-text exports under <code>lists/vpn_intel/</code> strictly disjoint from <code>ultimate_vpn_*</code>, all existing published lists, bogons, and <code>never_block.txt</code>. Single IPs are bare for direct UniFi/EDL compatibility.</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
       <table><thead><tr><th>List</th><th>Family</th><th>Count</th><th>Size</th><th>Actions</th></tr></thead><tbody>${exportRows || `<tr><td colspan="5" class="muted" style="text-align:center;">Exports populate on the next pipeline refresh.</td></tr>`}</tbody></table>
     </div>

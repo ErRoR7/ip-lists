@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-12-23 21:47 UTC",
+  "updated_utc": "2026-12-23 22:10 UTC",
   "dbip_vintage": "",
   "confidence_tiers": {
     "tier_a_verified": {
@@ -821,27 +821,27 @@
   "exports": [
     {
       "key": "tier_a_exclusive_ipv4",
-      "label": "Tier A Exclusive (IPv4)",
+      "label": "Tier A Unmerged New (IPv4)",
       "family": "ipv4",
       "file": "lists/vpn_intel/tier_a_exclusive_ipv4.txt",
-      "entries": 20314,
-      "ips": 22628,
-      "size_bytes": 295341,
-      "sha256": "53da2631dbb555b101d7601eb2170d92976d9299e5ad04f3d34b64d0aa549625",
-      "basis": "vs_other_lists_only",
-      "note": "Official API / config exits. Direct-provider IPs absent from the opposite VPN tier and all other published non-VPN lists (third-party aggregate diff populates on next refresh)."
+      "entries": 0,
+      "ips": 0,
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "basis": "novel_not_in_any_list",
+      "note": "Official API / config exits. Strictly absent from ultimate_vpn_ipv4 and ALL existing lists (0 when already merged into ultimate_vpn_ipv4)."
     },
     {
       "key": "tier_b_exclusive_ipv4",
-      "label": "Tier B Exclusive (IPv4)",
+      "label": "Tier B Unmerged New (IPv4)",
       "family": "ipv4",
       "file": "lists/vpn_intel/tier_b_exclusive_ipv4.txt",
-      "entries": 1524,
-      "ips": 1547,
-      "size_bytes": 21507,
-      "sha256": "14907cbbb8226bb4584b5bb12b1d3c6e73dd56489c45acbf896079f12a302a09",
-      "basis": "vs_other_lists_only",
-      "note": "Rotating DNS + sticky 14d cache exits. Direct-provider IPs absent from the opposite VPN tier and all other published non-VPN lists (third-party aggregate diff populates on next refresh)."
+      "entries": 0,
+      "ips": 0,
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "basis": "novel_not_in_any_list",
+      "note": "Rotating DNS + sticky 14d cache exits. Strictly absent from ultimate_vpn_ipv4 and ALL existing lists (0 when already merged into ultimate_vpn_ipv4)."
     },
     {
       "key": "tier_c_dedicated_ipv4",
@@ -853,7 +853,7 @@
       "size_bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "basis": "novel_unlisted_neighbors",
-      "note": "Unlisted neighbor IPs in dedicated-VPN /24 clusters \u2014 absent from ultimate_vpn_ipv4 and ALL other published lists."
+      "note": "Unlisted neighbor IPs in dedicated-VPN /24 clusters \u2014 strictly absent from ultimate_vpn_ipv4 and ALL existing lists."
     },
     {
       "key": "tier_c_shared_ipv4",
@@ -865,43 +865,43 @@
       "size_bytes": 5519,
       "sha256": "d9eda8f8a93cb860b83aece006231e80c99b3e580c15176c1045a9aafcaaf403",
       "basis": "novel_unlisted_neighbors_high_risk",
-      "note": "Review only \u2014 high collateral risk. Unlisted neighbor IPs in shared-hosting /24 clusters."
+      "note": "Review only \u2014 high collateral risk. Unlisted neighbor IPs in shared-hosting /24 clusters, absent from ALL existing lists."
     },
     {
       "key": "tier_a_exclusive_ipv6",
-      "label": "Tier A Exclusive (IPv6)",
+      "label": "Tier A Unmerged New (IPv6)",
       "family": "ipv6",
       "file": "lists/vpn_intel/tier_a_exclusive_ipv6.txt",
-      "entries": 1880,
+      "entries": 0,
       "ips": null,
-      "size_bytes": 55452,
-      "sha256": "a36165286d156f4b04face47474cb33bf884b2a78d7370bfbc6da4d4bdc06c61",
-      "basis": "vs_other_lists_only",
-      "note": "Official API / config IPv6 exits. Direct-provider IPv6s absent from the opposite VPN tier and all other published non-VPN IPv6 lists (X4BNet diff populates on next refresh)."
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "basis": "novel_not_in_any_list",
+      "note": "Official API / config IPv6 exits. Strictly absent from ultimate_vpn_ipv6 and ALL existing IPv6 lists (0 when already merged into ultimate_vpn_ipv6)."
     },
     {
       "key": "tier_b_exclusive_ipv6",
-      "label": "Tier B Exclusive (IPv6)",
+      "label": "Tier B Unmerged New (IPv6)",
       "family": "ipv6",
       "file": "lists/vpn_intel/tier_b_exclusive_ipv6.txt",
-      "entries": 262,
+      "entries": 0,
       "ips": null,
-      "size_bytes": 6052,
-      "sha256": "d08623af423f380ce7e16dec8c3f869878e86828bd8f7b6db87294bcf7055a93",
-      "basis": "vs_other_lists_only",
-      "note": "Rotating DNS + sticky 14d cache IPv6 exits. Direct-provider IPv6s absent from the opposite VPN tier and all other published non-VPN IPv6 lists (X4BNet diff populates on next refresh)."
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "basis": "novel_not_in_any_list",
+      "note": "Rotating DNS + sticky 14d cache IPv6 exits. Strictly absent from ultimate_vpn_ipv6 and ALL existing IPv6 lists (0 when already merged into ultimate_vpn_ipv6)."
     },
     {
       "key": "tier_c_clusters_ipv6",
-      "label": "Tier C Candidate /48 Clusters (IPv6)",
+      "label": "Tier C Carved Cluster Ranges (IPv6)",
       "family": "ipv6",
       "file": "lists/vpn_intel/tier_c_clusters_ipv6.txt",
-      "entries": 15,
+      "entries": 2942,
       "ips": null,
-      "size_bytes": 270,
-      "sha256": "bca6c0145f4a7aff805e77620c66fb8ce6f5135072316d72c21d88b334c30635",
-      "basis": "review_only_clusters",
-      "note": "Review only \u2014 candidate /48 prefixes containing \u22654 observed VPN IPv6 exits (not expanded, not auto-blocked)."
+      "size_bytes": 95163,
+      "sha256": "0c56a3659c7d832ba2114311e1fd2c11cf0fc7451484a6ab4908b5e6de8ebfca",
+      "basis": "novel_unlisted_clusters",
+      "note": "Review only \u2014 uncovered sub-prefixes inside Tier C /48 clusters, strictly disjoint from ultimate_vpn_ipv6 and ALL existing IPv6 lists."
     }
   ],
   "provider_gap_matrix": [

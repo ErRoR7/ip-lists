@@ -515,29 +515,32 @@ def _build_exclusive_exports(
     other_excl_iv_v4 = _merge_iv(other_iv_v4 + base_excl_v4)
     all_excl_iv_v4 = _merge_iv(other_excl_iv_v4 + vpn_iv_v4)
 
-    # Build integer interval unions for IPv6
+    # Build integer interval unions for IPv6 (including ultimate_vpn_ipv6)
     v6_dir = os.path.join(lists_dir, "ipv6")
     other_iv_v6: list[tuple[int, int]] = []
+    vpn_iv_v6: list[tuple[int, int]] = []
     if os.path.isdir(v6_dir):
         for fname in sorted(os.listdir(v6_dir)):
-            if not fname.endswith(".txt") or fname in skip_derived_v6 or fname == "ultimate_vpn_ipv6.txt":
+            if not fname.endswith(".txt") or fname in skip_derived_v6:
                 continue
             fpath = os.path.join(v6_dir, fname)
             if not os.path.isfile(fpath):
                 continue
-            other_iv_v6.extend(_nets_to_iv(_load_v6_list(fpath)))
+            iv6 = _nets_to_iv(_load_v6_list(fpath))
+            if fname == "ultimate_vpn_ipv6.txt":
+                vpn_iv_v6.extend(iv6)
+            else:
+                other_iv_v6.extend(iv6)
     other_excl_iv_v6 = _merge_iv(other_iv_v6 + _nets_to_iv(list(BOGONS_V6) + list(never_v6)))
+    all_excl_iv_v6 = _merge_iv(other_excl_iv_v6 + vpn_iv_v6)
 
-    # Tier A & B IPv4 exclusive (prefer exact builder output vs X4BNet/az0)
+    # Tier A & B IPv4 novel (strictly NOT in ultimate_vpn_ipv4 or ANY other list)
     cand_v4 = os.path.join(report_dir, "vpn_tier_exclusive_v4.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v4.json")
     ex_v4 = _load_json(cand_v4)
     if ex_v4 and isinstance(ex_v4.get("tier_a"), list) and isinstance(ex_v4.get("tier_b"), list):
-        basis_v4 = "vs_aggregates_and_other_lists"
         ta_v4_raw = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["tier_a"]]
         tb_v4_raw = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["tier_b"]]
-        note_v4 = "Absent from X4BNet_vpn, az0_vpn_ip, the opposite VPN tier, and all other published non-VPN lists."
     else:
-        basis_v4 = "vs_other_lists_only"
         ta_v4_raw = []
         tb_v4_raw = []
         for prov, cidrs in (prov_v4.get("providers") or {}).items():
@@ -547,14 +550,10 @@ def _build_exclusive_exports(
                     target.append(ipaddress.IPv4Network(c, strict=False))
                 except ValueError:
                     pass
-        tb_iv = _merge_iv(_nets_to_iv(tb_v4_raw))
-        ta_iv = _merge_iv(_nets_to_iv(ta_v4_raw))
-        ta_v4_raw = _subtract_nets_by_iv(ta_v4_raw, tb_iv)
-        tb_v4_raw = _subtract_nets_by_iv(tb_v4_raw, ta_iv)
-        note_v4 = "Direct-provider IPs absent from the opposite VPN tier and all other published non-VPN lists (third-party aggregate diff populates on next refresh)."
-
-    ta_v4_final = _subtract_nets_by_iv(ta_v4_raw, other_excl_iv_v4)
-    tb_v4_final = _subtract_nets_by_iv(tb_v4_raw, other_excl_iv_v4)
+    ta_v4_final = _subtract_nets_by_iv(ta_v4_raw, all_excl_iv_v4)
+    tb_v4_final = _subtract_nets_by_iv(tb_v4_raw, all_excl_iv_v4)
+    basis_v4 = "novel_not_in_any_list"
+    note_v4 = "Strictly absent from ultimate_vpn_ipv4 and ALL existing lists (0 when already merged into ultimate_vpn_ipv4)."
 
     # Tier C IPv4 neighbor IPs inside dense /24 clusters minus ALL published lists
     ded_c_nets: list[ipaddress.IPv4Network] = []
@@ -571,16 +570,13 @@ def _build_exclusive_exports(
     tc_ded_v4 = _subtract_nets_by_iv(ded_c_nets, all_excl_iv_v4) if ded_c_nets else []
     tc_shr_v4 = _subtract_nets_by_iv(shr_c_nets, all_excl_iv_v4) if shr_c_nets else []
 
-    # Tier A & B IPv6 exclusive
+    # Tier A & B IPv6 novel (strictly NOT in ultimate_vpn_ipv6 or ANY other list)
     cand_v6 = os.path.join(report_dir, "vpn_tier_exclusive_v6.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v6.json")
     ex_v6 = _load_json(cand_v6)
     if ex_v6 and isinstance(ex_v6.get("tier_a"), list) and isinstance(ex_v6.get("tier_b"), list):
-        basis_v6 = "vs_aggregates_and_other_lists"
         ta_v6_raw = [ipaddress.IPv6Network(c, strict=False) for c in ex_v6["tier_a"]]
         tb_v6_raw = [ipaddress.IPv6Network(c, strict=False) for c in ex_v6["tier_b"]]
-        note_v6 = "Absent from X4BNet_vpn_v6, the opposite VPN tier, and all other published non-VPN IPv6 lists."
     else:
-        basis_v6 = "vs_other_lists_only"
         ta_v6_raw = []
         tb_v6_raw = []
         for prov, cidrs in (prov_v6.get("providers") or {}).items():
@@ -590,16 +586,12 @@ def _build_exclusive_exports(
                     target.append(ipaddress.IPv6Network(c, strict=False))
                 except ValueError:
                     pass
-        tb6_iv = _merge_iv(_nets_to_iv(tb_v6_raw))
-        ta6_iv = _merge_iv(_nets_to_iv(ta_v6_raw))
-        ta_v6_raw = _subtract_nets_by_iv(ta_v6_raw, tb6_iv, is_v6=True)
-        tb_v6_raw = _subtract_nets_by_iv(tb_v6_raw, ta6_iv, is_v6=True)
-        note_v6 = "Direct-provider IPv6s absent from the opposite VPN tier and all other published non-VPN IPv6 lists (X4BNet diff populates on next refresh)."
+    ta_v6_final = _subtract_nets_by_iv(ta_v6_raw, all_excl_iv_v6, is_v6=True)
+    tb_v6_final = _subtract_nets_by_iv(tb_v6_raw, all_excl_iv_v6, is_v6=True)
+    basis_v6 = "novel_not_in_any_list"
+    note_v6 = "Strictly absent from ultimate_vpn_ipv6 and ALL existing IPv6 lists (0 when already merged into ultimate_vpn_ipv6)."
 
-    ta_v6_final = _subtract_nets_by_iv(ta_v6_raw, other_excl_iv_v6, is_v6=True)
-    tb_v6_final = _subtract_nets_by_iv(tb_v6_raw, other_excl_iv_v6, is_v6=True)
-
-    # Tier C IPv6 candidate /48 prefixes (dedicated first; never exploded)
+    # Tier C IPv6 candidate /48 clusters carved cleanly against ALL existing IPv6 lists
     tc_v6_rows = sorted(
         tier_c.get("ipv6_candidates") or [],
         key=lambda r: (0 if r.get("classification") == "dedicated_vpn" else 1, -int(r.get("observed_entries") or 0)),
@@ -610,7 +602,7 @@ def _build_exclusive_exports(
             tc_v6_nets.append(ipaddress.IPv6Network(row["cidr"], strict=False))
         except Exception:
             continue
-    tc_v6_final = subtract_intervals_v6(collapse_nets_v6(tc_v6_nets), list(BOGONS_V6) + list(never_v6)) if tc_v6_nets else []
+    tc_v6_final = _subtract_nets_by_iv(tc_v6_nets, all_excl_iv_v6, is_v6=True) if tc_v6_nets else []
 
     return [
         _write_export(
@@ -618,7 +610,7 @@ def _build_exclusive_exports(
             "tier_a_exclusive_ipv4.txt",
             ta_v4_final,
             key="tier_a_exclusive_ipv4",
-            label="Tier A Exclusive (IPv4)",
+            label="Tier A Unmerged New (IPv4)",
             family="ipv4",
             basis=basis_v4,
             note=f"Official API / config exits. {note_v4}",
@@ -628,7 +620,7 @@ def _build_exclusive_exports(
             "tier_b_exclusive_ipv4.txt",
             tb_v4_final,
             key="tier_b_exclusive_ipv4",
-            label="Tier B Exclusive (IPv4)",
+            label="Tier B Unmerged New (IPv4)",
             family="ipv4",
             basis=basis_v4,
             note=f"Rotating DNS + sticky 14d cache exits. {note_v4}",
@@ -641,7 +633,7 @@ def _build_exclusive_exports(
             label="Tier C Dedicated Neighbors (IPv4)",
             family="ipv4",
             basis="novel_unlisted_neighbors",
-            note="Unlisted neighbor IPs in dedicated-VPN /24 clusters — absent from ultimate_vpn_ipv4 and ALL other published lists.",
+            note="Unlisted neighbor IPs in dedicated-VPN /24 clusters — strictly absent from ultimate_vpn_ipv4 and ALL existing lists.",
         ),
         _write_export(
             out_dir,
@@ -651,14 +643,14 @@ def _build_exclusive_exports(
             label="Tier C Shared-Hosting Neighbors (IPv4)",
             family="ipv4",
             basis="novel_unlisted_neighbors_high_risk",
-            note="Review only — high collateral risk. Unlisted neighbor IPs in shared-hosting /24 clusters.",
+            note="Review only — high collateral risk. Unlisted neighbor IPs in shared-hosting /24 clusters, absent from ALL existing lists.",
         ),
         _write_export(
             out_dir,
             "tier_a_exclusive_ipv6.txt",
             ta_v6_final,
             key="tier_a_exclusive_ipv6",
-            label="Tier A Exclusive (IPv6)",
+            label="Tier A Unmerged New (IPv6)",
             family="ipv6",
             basis=basis_v6,
             note=f"Official API / config IPv6 exits. {note_v6}",
@@ -668,7 +660,7 @@ def _build_exclusive_exports(
             "tier_b_exclusive_ipv6.txt",
             tb_v6_final,
             key="tier_b_exclusive_ipv6",
-            label="Tier B Exclusive (IPv6)",
+            label="Tier B Unmerged New (IPv6)",
             family="ipv6",
             basis=basis_v6,
             note=f"Rotating DNS + sticky 14d cache IPv6 exits. {note_v6}",
@@ -678,10 +670,10 @@ def _build_exclusive_exports(
             "tier_c_clusters_ipv6.txt",
             tc_v6_final,
             key="tier_c_clusters_ipv6",
-            label="Tier C Candidate /48 Clusters (IPv6)",
+            label="Tier C Carved Cluster Ranges (IPv6)",
             family="ipv6",
-            basis="review_only_clusters",
-            note="Review only — candidate /48 prefixes containing ≥4 observed VPN IPv6 exits (not expanded, not auto-blocked).",
+            basis="novel_unlisted_clusters",
+            note="Review only — uncovered sub-prefixes inside Tier C /48 clusters, strictly disjoint from ultimate_vpn_ipv6 and ALL existing IPv6 lists.",
         ),
     ]
 
