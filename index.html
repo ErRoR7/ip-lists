@@ -5359,17 +5359,17 @@ function showScorecardDetail(kind) {
     const rows = hits.map(h => `<tr>
       <td><b>${escHtml(META_INFO[h.list]?.label || h.list)}</b><div class="mono muted-xs">${escHtml(h.list)}</div></td>
       <td class="mono">${escHtml(h.cidr)}</td>
-      <td class="mono">${(h.overlap_ips || 0).toLocaleString()}</td>
+      <td class="mono">${typeof h.overlap_ips === "number" ? h.overlap_ips.toLocaleString() : "n/a (v6)"}</td>
     </tr>`).join("");
-    const body = `<div class="modal-explain">Checks every guarded blocklist against <code>dc_tier1_high_credibility</code> for any CIDR broader than <code>/24</code>. Individual compromised cloud <code>/32</code>s are expected; a <code>/23</code> or broader inside AWS, Azure, GCP, Cloudflare, Fastly, Akamai, GitHub, Apple, or Core DNS trips a hard breaker.</div>
+    const body = `<div class="modal-explain">Checks every guarded blocklist against Tier 1 infrastructure for any CIDR broader than <code>/24</code> (IPv4) or <code>/48</code> (IPv6). Individual compromised cloud <code>/32</code>s are expected; a broader prefix inside AWS, Azure, GCP, Cloudflare, Fastly, Akamai, GitHub, Apple, or Core DNS trips a hard breaker.</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
         <thead><tr><th>Blocklist</th><th>CIDR</th><th>Overlapping Tier 1 IPs</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="3" class="muted" style="text-align:center;">0 blocklist prefixes broader than /24 overlap Tier 1 infrastructure.</td></tr>`}</tbody>
+        <tbody>${rows || `<tr><td colspan="3" class="muted" style="text-align:center;">0 blocklist prefixes broader than /24 (IPv4) or /48 (IPv6) overlap Tier 1 infrastructure.</td></tr>`}</tbody>
       </table>
     </div>`;
     openDetailModal(
-      "Tier 1 Broad-Prefix Guard (</24)",
+      "Tier 1 Broad-Prefix Guard (</24 v4 · </48 v6)",
       `${hits.length} broad prefix hit${hits.length === 1 ? "" : "s"} detected`,
       `<span class="tag ${hits.length === 0 ? "tag-good" : "tag-bad"}">${hits.length === 0 ? "PASS" : "TRIPPED"}</span>`,
       body
@@ -5698,7 +5698,7 @@ function renderScorecard() {
     ["bogons", "Zero-Bogon Hygiene", bogons === 0 ? "PASS" : "FAIL", bogons === 0 ? "tag-good" : "tag-bad", `${bogons} RFC1918 / CGNAT / ULA / Link-Local / Reserved leaks`],
     ["exclusivity", "Cross-List Mutual Exclusivity", exOk === ex.length ? "PASS" : "FAIL", exOk === ex.length ? "tag-good" : "tag-bad", `${exOk}/${ex.length} protected IPv4 & IPv6 pairs have 0 overlapping IPs`],
     ["breakers", "Anti-Poisoning Circuit Breakers", cb === 0 ? "PASS" : "FAIL", cb === 0 ? "tag-good" : "tag-bad", `${cb} tripped (entry + IP-count delta guards; 0 unsafe overwrites promoted)`],
-    ["tier1_guard", "Tier 1 Broad-Prefix Guard (</24)", t1Broad.length === 0 ? "PASS" : "FAIL", t1Broad.length === 0 ? "tag-good" : "tag-bad", `${t1Broad.length} guarded blocklist CIDR(s) broader than /24 inside Tier 1`],
+    ["tier1_guard", "Tier 1 Broad-Prefix Guard", t1Broad.length === 0 ? "PASS" : "FAIL", t1Broad.length === 0 ? "tag-good" : "tag-bad", `${t1Broad.length} guarded blocklist CIDR(s) </24 (v4) or </48 (v6) inside Tier 1`],
   ];
   if (critDom) {
     const cdOk = (critDom.fps || 0) === 0;

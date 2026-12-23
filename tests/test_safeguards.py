@@ -19,8 +19,10 @@ from validate_and_score import (
     STALE_RUN_THRESHOLD,
     annotate_source_anomalies,
     check_tier1_block_prefixes,
+    check_tier1_block_prefixes_v6,
     compute_blast_radius,
     validate_single_list,
+    validate_single_list_v6,
 )
 
 
@@ -156,6 +158,33 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
             with open(os.path.join(target_dir, "malware_threats_ipv4.txt"), encoding="utf-8") as f:
                 kept = [l.strip() for l in f if l.strip()]
             self.assertEqual(len(kept), 600)
+
+    def test_ipv6_never_block_and_tier1_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "malware_threats_ipv6.txt")
+            atomic_write_list(p, [ipaddress.IPv6Network("2606:4700:4700::1111/128")])
+            ok, errors, meta, _ = validate_single_list_v6(
+                name="malware_threats_ipv6",
+                path=p,
+                prev_path=None,
+                check_delta=False,
+                never_block_v6=[ipaddress.IPv6Network("2606:4700:4700::1111/128")],
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("IPv6 never_block overlap" in e for e in errors), errors)
+            self.assertEqual(meta["never_block_overlap"], 1)
+
+        loaded_v6 = {
+            "dc_tier1_high_credibility_ipv6": [ipaddress.IPv6Network("2606:4700::/32")],
+            "malware_threats_ipv6": [
+                ipaddress.IPv6Network("2606:4700:1::1/128"),  # allowed single /128
+                ipaddress.IPv6Network("2606:4700:2::/47"),    # broader than /48 -> MUST TRIP
+            ],
+        }
+        hits = check_tier1_block_prefixes_v6(loaded_v6)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["family"], "ipv6")
+        self.assertEqual(hits[0]["cidr"], "2606:4700:2::/47")
 
 
 if __name__ == "__main__":

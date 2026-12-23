@@ -29,9 +29,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY' > triage_comment.md
-          import glob, ipaddress, os, re, sys
+          import glob, ipaddress, json, os, re, sys
           sys.path.insert(0, "scripts")
-          from lib.iputils import parse_v4, parse_v6, IntervalIndex, IntervalIndexV6
+          from lib.iputils import parse_v4, parse_v6
 
           body = os.environ.get("ISSUE_BODY") or ""
           # Extract IP/CIDR safely from the issue body (supports Issue Form layout or free text).
@@ -69,6 +69,27 @@ jobs:
                   extra = f" (+{len(matched) - 5} more)" if len(matched) > 5 else ""
                   hits.append((name, sample + extra))
 
+          # Also check VPN provider provenance artifacts when present.
+          prov_path = (
+              "lists/provenance/ultimate_vpn_ipv6_providers.json"
+              if is_v6
+              else "lists/provenance/ultimate_vpn_ipv4_providers.json"
+          )
+          vpn_prov_hits = []
+          if os.path.exists(prov_path):
+              try:
+                  prov_doc = json.load(open(prov_path, encoding="utf-8"))
+                  for prov, cidrs in sorted((prov_doc.get("providers") or {}).items()):
+                      for c in cidrs:
+                          try:
+                              if ipaddress.ip_network(c, strict=False).overlaps(target_net):
+                                  vpn_prov_hits.append((prov, c))
+                                  break
+                          except ValueError:
+                              continue
+              except Exception:
+                  pass
+
           print(f"### Automated Lookup for `{target_net}`\n")
           if not hits:
               print("No matches found across published lists.")
@@ -77,6 +98,10 @@ jobs:
               print("| :--- | :--- |")
               for name, sample in hits:
                   print(f"| `{name}` | {sample} |")
+              if vpn_prov_hits:
+                  print("\n#### VPN Provider Provenance")
+                  for prov, cidr in vpn_prov_hits:
+                      print(f"- **{prov}** (`{cidr}`)")
               print("\n_If this is confirmed legitimate infrastructure, add it to `config/never_block.txt` or report upstream._")
           PY
           gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body-file triage_comment.md

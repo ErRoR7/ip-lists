@@ -685,11 +685,20 @@ def validate_single_list(
     return len(errors) == 0, errors, meta, collapsed
 
 
+ALLOW_OR_BOT_V6 = {
+    "dc_tier1_high_credibility_ipv6",
+    "allow_trusted_all_ipv6",
+    "good_bots_ipv6",
+    "ai_bots_ipv6",
+}
+
+
 def validate_single_list_v6(
     name: str,
     path: str,
     prev_path: str | None,
     check_delta: bool = True,
+    never_block_v6: list[ipaddress.IPv6Network] | None = None,
 ) -> tuple[bool, list[str], dict, list[ipaddress.IPv6Network]]:
     policy = LIST_POLICIES_V6.get(
         name,
@@ -716,6 +725,12 @@ def validate_single_list_v6(
     bogon_ov = overlap_count_v6(collapsed, BOGONS_V6) if collapsed else 0
     if bogon_ov > 0:
         errors.append(f"IPv6 bogon overlap detected: {bogon_ov} addresses")
+
+    nb_ov = 0
+    if name not in ALLOW_OR_BOT_V6 and never_block_v6 and collapsed:
+        nb_ov = overlap_count_v6(collapsed, never_block_v6)
+        if nb_ov > 0:
+            errors.append(f"IPv6 never_block overlap detected: {nb_ov} addresses")
 
     min_pl = min((n.prefixlen for n in collapsed), default=128)
     if collapsed and min_pl < policy["min_prefixlen"]:
@@ -746,6 +761,7 @@ def validate_single_list_v6(
         "broadest_cidr": f"/{min_pl}" if collapsed else "n/a",
         "bloat": bloat,
         "bogon_overlap": bogon_ov,
+        "never_block_overlap": nb_ov,
         "edl_cap": edl_badge(len(nets)),
         "valid": len(errors) == 0,
         "errors": errors,
@@ -1084,7 +1100,36 @@ def check_tier1_block_prefixes(
             if n.prefixlen < max_allowed_prefixlen:
                 ov = overlap_count([n], tier1)
                 if ov > 0:
-                    hits.append({"list": name, "cidr": str(n), "overlap_ips": ov})
+                    hits.append({"list": name, "cidr": str(n), "overlap_ips": ov, "family": "ipv4"})
+    return hits
+
+
+TIER1_GUARDED_LISTS_V6 = [
+    "malware_threats_ipv6",
+    "bad_bots_ipv6",
+    "tor_exit_nodes_ipv6",
+    "dc_tier3_low_reputability_ipv6",
+    "unannounced_ranges_ipv6",
+    "ultimate_vpn_ipv6",
+    "block_high_confidence_ipv6",
+    "block_strict_perimeter_ipv6",
+]
+
+
+def check_tier1_block_prefixes_v6(
+    loaded_v6: dict[str, list[ipaddress.IPv6Network]],
+    max_allowed_prefixlen: int = 48,
+) -> list[dict]:
+    """Flag any IPv6 blocklist CIDR broader than /max_allowed_prefixlen overlapping dc_tier1_high_credibility_ipv6."""
+    tier1 = loaded_v6.get("dc_tier1_high_credibility_ipv6", [])
+    if not tier1:
+        return []
+    hits: list[dict] = []
+    for name in TIER1_GUARDED_LISTS_V6:
+        nets = loaded_v6.get(name, [])
+        for n in nets:
+            if n.prefixlen < max_allowed_prefixlen and overlap_count_v6([n], tier1) > 0:
+                hits.append({"list": name, "cidr": str(n), "family": "ipv6"})
     return hits
 
 
@@ -1595,6 +1640,7 @@ def main() -> None:
     loaded_v6: dict[str, list[ipaddress.IPv6Network]] = {}
     v6_files = sorted(glob.glob(os.path.join(src_dir, "ipv6", "*.txt")))
     if v6_files:
+        never_block_v6 = load_overrides_v6("never_block.txt")
         print("\n=== IPv6 VALIDATION & CIRCUIT-BREAKER AUDIT ===")
         for path in v6_files:
             fname = os.path.basename(path)
@@ -1606,6 +1652,7 @@ def main() -> None:
                 path=path,
                 prev_path=prev_path,
                 check_delta=(not args.no_delta and bool(args.staging)),
+                never_block_v6=never_block_v6,
             )
 
             if args.promote and args.staging:
@@ -1627,7 +1674,7 @@ def main() -> None:
                     print(f"  [TRIP] ipv6/{fname:34} -> {'; '.join(errors)}", file=sys.stderr)
                     if os.path.exists(dest_path):
                         _, _, prev_meta, prev_c = validate_single_list_v6(
-                            name=name, path=dest_path, prev_path=None, check_delta=False
+                            name=name, path=dest_path, prev_path=None, check_delta=False, never_block_v6=never_block_v6
                         )
                         prev_meta["circuit_breaker"] = "tripped_kept_previous"
                         prev_meta["breaker_reason"] = "; ".join(errors)
@@ -1726,15 +1773,16 @@ def main() -> None:
         if prev_crit:
             scorecard["critical_domains"] = prev_crit
 
-    tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final)
+    tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
     if tier1_broad_overlaps:
-        print("\n=== TIER 1 BROAD-PREFIX GUARD (</24) ===", file=sys.stderr)
+        print("\n=== TIER 1 BROAD-PREFIX GUARD (</24 v4 · </48 v6) ===", file=sys.stderr)
         for hit in tier1_broad_overlaps:
-            msg = f"Tier 1 broad overlap in {hit['list']}: {hit['cidr']} ({hit['overlap_ips']:,} Tier 1 IPs)"
+            detail = f"{hit['overlap_ips']:,} Tier 1 IPs" if "overlap_ips" in hit else "IPv6 Tier 1 overlap"
+            msg = f"Tier 1 broad overlap in {hit['list']}: {hit['cidr']} ({detail})"
             print(f"  [TRIP] {msg}", file=sys.stderr)
             breakers_tripped.append(msg)
     else:
-        print("  Tier 1 guard:     PASS (0 blocklist CIDRs broader than /24 in Tier 1)")
+        print("  Tier 1 guard:     PASS (0 blocklist CIDRs </24 v4 or </48 v6 in Tier 1)")
 
     source_anomalies = annotate_source_anomalies(sources, prev_manifest, promote=bool(args.promote))
     if source_anomalies:
