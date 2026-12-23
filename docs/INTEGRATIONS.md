@@ -419,7 +419,7 @@ Every interactive view, modal, tab, filter, and tool on the live dashboard suppo
 | **Bulk lookup** | `?ips=<CSV_TOKENS>[&res=1]` (or `?mode=bulk`) | `?ips=1.1.1.1,8.8.8.8` |
 | **CIDR Tool** | `?mode=cidr[&cidr_p=<CIDR>&cidr_split=<0..4>&cidr_a=<CIDR>&cidr_b=<CIDR>]` | `?mode=cidr&cidr_p=198.51.100.0/24&cidr_split=2` |
 | **Diff Tool** | `?mode=diff&diff_a=<FAM:KEY>&diff_b=<FAM:KEY>[&diff_sha=<40HEX>][&diff_tab=overlap\|onlyA\|onlyB]` | `?mode=diff&diff_a=ipv6:dc_tier2_medium_questionable_ipv6&diff_b=ipv6:dc_tier2_medium_questionable_top100k_ipv6&diff_tab=onlyA` |
-| **Custom List Builder** | `?family=ipv4\|ipv6&lists=<KEYS>[&fmt=<FMT>][&bare=1][&excl=<CIDRS>]#builder` (or `?builder=ipv6#builder`) | `?family=ipv4&lists=dc_tier3_low_reputability,malware_threats_ipv4&fmt=nftables#builder` |
+| **Custom List Builder** | `?family=ipv4\|ipv6&lists=<KEYS>[&fmt=<FMT>][&bare=0\|1][&excl=<CIDRS>]#builder` (or `?family=ipv6#builder` / `?builder=ipv6#builder`) | `?family=ipv4&lists=dc_tier3_low_reputability,malware_threats_ipv4&fmt=nftables#builder` |
 | **Feed Catalog state** | `?tab=ipv4\|ipv6\|siem\|changes[&filter=all\|bad\|warn\|good\|changed\|edl50k\|edl100k][&q=<TERM>][&sort=<COL>&dir=asc\|desc]#catalog` | `?tab=ipv6&filter=warn&q=tier&sort=entries&dir=desc#catalog` |
 | **Device & SIEM Setup tab** | `?setup=<PLATFORM>#integrations` | `?setup=fail2ban#integrations` |
 | **List Details modal** | `?list=<KEY>` | `?list=ultimate_vpn_ipv4` |

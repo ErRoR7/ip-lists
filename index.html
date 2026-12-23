@@ -1131,9 +1131,12 @@
             <span><i class="dot dot-good"></i> <b>Green = Allow</b> (trusted cloud, CDNs, good bots)</span>
           </div>
         </div>
-        <div class="seg" id="builder-family-tabs" role="group" aria-label="Address family">
-          <button class="active" data-family="ipv4" aria-pressed="true">IPv4</button>
-          <button data-family="ipv6" aria-pressed="false">IPv6</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn btn-xs" id="btn-copy-builder-link" type="button" onclick="copyBuilderShareLink(this)" title="Copy shareable link to the current List Builder selection and options">Copy Link</button>
+          <div class="seg" id="builder-family-tabs" role="group" aria-label="Address family">
+            <button class="active" data-family="ipv4" aria-pressed="true">IPv4</button>
+            <button data-family="ipv6" aria-pressed="false">IPv6</button>
+          </div>
         </div>
       </div>
 
@@ -1888,6 +1891,7 @@ const VALID_DIFF_TABS = new Set(["overlap", "onlyA", "onlyB"]);
 let MODAL_DEEP_LINK = null;
 let IS_HYDRATING_LINK = false;
 let CATALOG_LINK_TIMER = null;
+let BUILDER_LINK_TIMER = null;
 let ENRICH_LINK_TIMER = null;
 const ASN_RAW_CACHE = new Map();
 let ASN_BREAKDOWN_CACHE = null;
@@ -1955,6 +1959,7 @@ function clearModalDeepLink() {
 
 function goHome() {
   clearTimeout(CATALOG_LINK_TIMER);
+  clearTimeout(BUILDER_LINK_TIMER);
   clearTimeout(ENRICH_LINK_TIMER);
   clearTimeout(MODAL_CIDR_TIMER);
   clearTimeout(ASN_MODAL_TIMER);
@@ -2180,6 +2185,7 @@ function showShortcutsModal() {
     ["?history=<KEY>", "Run History chart & delta table for a list"],
     ["?mode=cidr", "CIDR Tool (supports &cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=)"],
     ["?mode=diff", "Diff Tool (supports &diff_a=, &diff_b=, &diff_sha=, &diff_tab=)"],
+    ["?family=ipv4&lists=<KEYS>#builder", "Custom List Builder (auto-builds custom merges; supports &fmt=, &bare=0|1, &excl=)"],
     ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
     ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
     ["#sources", "Jump to and auto-expand Upstream Source Health"],
@@ -3403,14 +3409,17 @@ function selectBundle(bundleKey) {
   if (!b) return;
   selectedKeys = new Set(b.members);
   renderBuilder();
+  syncBuilderDeepLink();
 }
 function toggleKey(k, checked) {
   if (checked) selectedKeys.add(k); else selectedKeys.delete(k);
   renderBuilder();
+  syncBuilderDeepLink();
 }
 function clearSelection() {
   selectedKeys.clear();
   renderBuilder();
+  syncBuilderDeepLink();
 }
 
 function findMatchingLiveFile() {
@@ -3435,7 +3444,7 @@ function updateOutputPanel() {
   lastMergedPosture = "block";
 
   const hasSelection = selectedKeys.size > 0;
-  for (const id of ["btn-merge-now", "btn-share-builder", "btn-curl-unix", "btn-curl-win", "btn-clear-sel"]) {
+  for (const id of ["btn-merge-now", "btn-share-builder", "btn-copy-builder-link", "btn-curl-unix", "btn-curl-win", "btn-clear-sel"]) {
     const b = document.getElementById(id);
     if (b) b.disabled = !hasSelection;
   }
@@ -3811,6 +3820,8 @@ function syncBareIpControl() {
 }
 
 function onCustomExcludeInput() {
+  clearTimeout(BUILDER_LINK_TIMER);
+  BUILDER_LINK_TIMER = setTimeout(() => syncBuilderDeepLink(), 250);
   if (!lastMergedCidrs.length && !lastMergedText) return;
   lastMergedCidrs = [];
   lastMergedText = "";
@@ -3824,6 +3835,7 @@ function onCustomExcludeInput() {
 
 function refreshMergedFormat() {
   syncBareIpControl();
+  syncBuilderDeepLink();
   if (!lastMergedCidrs.length) return;
   const fmt = document.getElementById("opt-export-format").value || "txt";
   const bareSingle = fmt === "txt" && document.getElementById("opt-bare-ip").checked;
@@ -4099,13 +4111,13 @@ function buildBuilderShareUrl(cfg = getCurrentBuilderConfig()) {
   const url = new URL(window.location.href);
   url.search = "";
   url.searchParams.set("family", cfg.family === "ipv6" ? "ipv6" : "ipv4");
-  const listArr = Array.isArray(cfg.lists) ? cfg.lists.filter(Boolean) : [];
+  const listArr = Array.isArray(cfg.lists) ? [...new Set(cfg.lists.filter(Boolean))].sort() : [];
   if (listArr.length) url.searchParams.set("lists", listArr.join(","));
   const fmt = cfg.fmt || "txt";
   if (fmt !== "txt" && getValidExportFormats().has(fmt)) {
     url.searchParams.set("fmt", fmt);
   }
-  if (fmt === "txt" && cfg.bare) url.searchParams.set("bare", "1");
+  if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
   const exclClean = cleanExclForUrl(cfg.excl);
   let exclTruncated = false;
   if (exclClean) {
@@ -4114,6 +4126,19 @@ function buildBuilderShareUrl(cfg = getCurrentBuilderConfig()) {
   }
   url.hash = "builder";
   return { url: url.toString(), exclTruncated };
+}
+
+function syncBuilderDeepLink() {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
+  if (selectedKeys.size === 0) {
+    replaceUrlState(url => {
+      for (const k of ["family", "lists", "fmt", "bare", "excl", "builder"]) url.searchParams.delete(k);
+      if (url.hash === "#builder") url.hash = "";
+    });
+    return;
+  }
+  const { url } = buildBuilderShareUrl();
+  try { history.replaceState(null, "", url); } catch (_) {}
 }
 
 function copyBuilderShareLink(btn) {
@@ -9807,6 +9832,7 @@ document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
     builderFamily = btn.dataset.family;
     selectedKeys = new Set(PRESET_BUNDLES[builderFamily][0].members);
     renderBuilder();
+    syncBuilderDeepLink();
   });
 });
 // --- Bulk Allowlist / Firewall Diff Tool ---
@@ -10404,18 +10430,41 @@ function hydrateDeepLinks() {
 
     // 2. Custom List Builder
     if (qLists) {
+      const fam = params.get("family") === "ipv6" ? "ipv6" : "ipv4";
+      const bareRaw = (params.get("bare") || "").toLowerCase();
+      const bare = !(bareRaw === "0" || bareRaw === "false");
+      const rawTokens = qLists.split(",").map(s => s.trim()).filter(Boolean);
+      const exclText = (params.get("excl") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n");
+      const fmtVal = params.get("fmt") || "txt";
       const applied = applyBuilderConfig({
-        family: params.get("family") === "ipv6" ? "ipv6" : "ipv4",
-        lists: qLists.split(",").map(s => s.trim()).filter(Boolean),
-        fmt: params.get("fmt") || "txt",
-        bare: params.get("bare") === "1" || params.get("bare") === "true",
-        excl: (params.get("excl") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n"),
+        family: fam,
+        lists: rawTokens,
+        fmt: fmtVal,
+        bare,
+        excl: exclText,
       });
-      if (applied && !scrolled) {
-        document.getElementById("builder")?.scrollIntoView({ behavior: scrollBehavior() });
-        scrolled = true;
+      if (applied) {
+        const famMap = getFamilyMap(builderFamily);
+        const famBundles = PRESET_BUNDLES[builderFamily] || [];
+        const skipped = rawTokens.filter(tok => !famBundles.some(b => b.key === tok) && !(famMap[tok] && (META_INFO[tok]?.kind || "base") !== "bundle"));
+        const statsEl = document.getElementById("merge-stats");
+        const needsAutoBuild = !findMatchingLiveFile() || Boolean(exclText.trim()) || (fmtVal && fmtVal !== "txt" && getValidExportFormats().has(fmtVal));
+        const estCidrs = [...selectedKeys].reduce((a, k) => a + (famMap[k]?.entries || 0), 0);
+        if (needsAutoBuild) {
+          if (estCidrs <= 150000) {
+            runBrowserMerge();
+          } else if (statsEl) {
+            statsEl.textContent = "Shared custom selection loaded — click Merge & Export to build.";
+          }
+        } else if (skipped.length && statsEl) {
+          statsEl.textContent = `Ignored unknown list key(s): ${skipped.join(", ")}.`;
+        }
+        if (!scrolled) {
+          document.getElementById("builder")?.scrollIntoView({ behavior: scrollBehavior() });
+          scrolled = true;
+        }
       }
-    } else if (qBuilderFam === "ipv6") {
+    } else if (qBuilderFam === "ipv6" || params.get("family") === "ipv6") {
       builderFamily = "ipv6";
       selectedKeys = new Set(PRESET_BUNDLES.ipv6[0].members);
       document.querySelectorAll("#builder-family-tabs button").forEach(b => b.classList.toggle("active", b.dataset.family === "ipv6"));
