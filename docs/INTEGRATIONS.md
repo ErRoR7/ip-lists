@@ -49,7 +49,7 @@ UniFi gateways support up to **100,000 entries** per IP list, so `block_high_con
    - **IPv6 High-Confidence Block (~1k):** `https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt`
    - **Optional (VPNs only, ~28k):** `https://error7.github.io/ip-lists/lists/ultimate_vpn_ipv4.txt`
    - **Optional (Scanners / Log Noise, ~24k):** `https://error7.github.io/ip-lists/lists/internet_scanners_ipv4.txt`
-3. Set refresh interval to **6 hours** (or **Daily**).
+3. Set refresh interval to **3 hours** (or **Daily**).
 4. Create two Firewall Rules (**Internet In** → Source = List → **Drop**; **Internet Out** → Destination = List → **Drop**).
 
 ---
@@ -63,7 +63,7 @@ UniFi gateways support up to **100,000 entries** per IP list, so `block_high_con
 2. **Type:** `IP List`
 3. **Source:** `https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt`
 4. **Certificate Profile:** Select a profile trusting GitHub Pages / GitHub's root CA (Sectigo / DigiCert).
-5. **Check for Updates:** `Hourly` or `Every 6 Hours`.
+5. **Check for Updates:** `Hourly` or `Every 3 Hours`.
 6. Reference the EDL in **Policies** → **Security** (inbound Source = EDL → Deny; outbound Destination = EDL → Deny).
 7. For IPv6 policies, add separate EDLs pointing to `https://error7.github.io/ip-lists/lists/ipv6/*_ipv6.txt`.
 
@@ -75,7 +75,7 @@ UniFi gateways support up to **100,000 entries** per IP list, so `block_high_con
 
 1. Go to **Firewall** → **Aliases** → **Add**.
 2. **Type:** `URL Table (IPs)`
-3. **Refresh Frequency:** `0.25` days (6 hours) or `1` day.
+3. **Refresh Frequency:** `0.125` days (3 hours) or `1` day.
 4. **Content:** Paste IPv4 and IPv6 URLs in **separate** aliases:
    - IPv4 (~54k): `https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt`
    - IPv6 (~2.4k): `https://error7.github.io/ip-lists/lists/ipv6/block_strict_perimeter_ipv6.txt`
@@ -92,7 +92,7 @@ UniFi gateways support up to **100,000 entries** per IP list, so `block_high_con
 
 1. Go to **Security Fabric** → **External Connectors** → **Create New** → **IP Address**.
 2. **URI of external resource:** `https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt`
-3. **Refresh Rate:** `360` minutes (6 hours).
+3. **Refresh Rate:** `180` minutes (3 hours).
 4. Use the Threat Feed object as Source/Destination in Firewall Policies (Action: `DENY`).
 
 ---
@@ -125,7 +125,7 @@ table inet filter {
 }
 ```
 
-For IPv6, repeat with `hash:net family inet6` and an `ipv6_addr` set, using `ipv6/block_strict_perimeter_ipv6.txt`. Schedule the refresh with cron or a systemd timer every 6 hours; the atomic swap ensures a failed download never empties a live set.
+For IPv6, repeat with `hash:net family inet6` and an `ipv6_addr` set, using `ipv6/block_strict_perimeter_ipv6.txt`. Schedule the refresh with cron or a systemd timer every 3 hours; the atomic swap ensures a failed download never empties a live set.
 
 ---
 
@@ -143,7 +143,7 @@ RouterOS cannot turn a plain CIDR file into an address-list by itself, so genera
 ```
 
 ```routeros
-# On the router (schedule every 6h via /system scheduler):
+# On the router (schedule every 3h via /system scheduler):
 /tool fetch url="https://your-mirror.example/ip-lists-hc4.rsc" mode=https dst-path=ip-lists-hc4.rsc
 /import file-name=ip-lists-hc4.rsc
 
@@ -156,7 +156,7 @@ RouterOS cannot turn a plain CIDR file into an address-list by itself, so genera
 
 ## 7. Fail2ban (with nftables / ipset)
 
-Rather than stuffing tens of thousands of CIDRs into Fail2ban's ban DB, preload them into a dedicated `nftables` set (or `ipset`) every 6 hours alongside Fail2ban using [`scripts/sync_verified.sh`](../scripts/sync_verified.sh):
+Rather than stuffing tens of thousands of CIDRs into Fail2ban's ban DB, preload them into a dedicated `nftables` set (or `ipset`) every 3 hours alongside Fail2ban using [`scripts/sync_verified.sh`](../scripts/sync_verified.sh):
 
 ```bash
 ./scripts/sync_verified.sh --out-dir /etc/ip-lists \
@@ -298,7 +298,7 @@ index=firewall earliest=-24h
    - IPv6 (optional separate table `ip_lists_enrichment_v6`): `https://error7.github.io/ip-lists/lists/siem_enrichment_ipv6.csv`
 4. **Key Column:** `cidr` (enable CIDR / IP subnet matching).
 5. **Attribute Columns:** `category`, `risk`, `recommended_action`, `list_name`.
-6. **Refresh Schedule:** Every **6 hours**.
+6. **Refresh Schedule:** Every **3 hours**.
 
 ```text
 src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
@@ -307,7 +307,7 @@ src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
 
 ### Option B: Exabeam Advanced Analytics (Legacy Context Tables)
 
-1. Sync `siem_enrichment_ipv4.csv` every 6 hours (prefer `scripts/sync_verified.sh` for integrity verification):
+1. Sync `siem_enrichment_ipv4.csv` every 3 hours (prefer `scripts/sync_verified.sh` for integrity verification):
    ```bash
    curl -fsSL https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv \
      -o /opt/exabeam/data/context/ip_lists_enrichment.csv
@@ -319,7 +319,7 @@ src_ip IN CONTEXT("ip_lists_enrichment", "cidr", risk IN ("critical", "high"))
 
 ## 15. Elastic (Enrich Policy & ES|QL)
 
-Ingest `https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv` (and `siem_enrichment_ipv6.csv` for IPv6) as an Elastic **Enrich Policy** with match type `ip_range` (or via a Logstash CIDR translate filter), refreshed every 6 hours:
+Ingest `https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv` (and `siem_enrichment_ipv6.csv` for IPv6) as an Elastic **Enrich Policy** with match type `ip_range` (or via a Logstash CIDR translate filter), refreshed every 3 hours:
 
 ```esql
 source.ip : * AND ip_intel.risk : ("critical" or "high")
@@ -330,7 +330,7 @@ source.ip : * AND ip_intel.risk : ("critical" or "high")
 
 ## 16. CrowdStrike Falcon LogScale (Humio)
 
-Load `https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv` as a LogScale lookup file (refresh every 6h) and query with `cidr()` matching:
+Load `https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv` as a LogScale lookup file (refresh every 3h) and query with `cidr()` matching:
 
 ```text
 #event_simpleName=NetworkConnectIP4
@@ -343,7 +343,7 @@ Load `https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv` as a Log
 
 ## 17. IBM QRadar (Reference Set / Reference Table)
 
-Create a Reference Table or Reference Set via the QRadar REST API and bulk-load `siem_enrichment_ipv4.csv` (or individual CIDR lists) every 6 hours:
+Create a Reference Table or Reference Set via the QRadar REST API and bulk-load `siem_enrichment_ipv4.csv` (or individual CIDR lists) every 3 hours:
 
 ```bash
 # Example: create a Reference Set (for /32 IPs) or use a Reference Table for CIDR keys:

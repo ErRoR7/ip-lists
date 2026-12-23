@@ -313,6 +313,7 @@
       margin-bottom: 24px;
       scroll-margin-top: 76px;
     }
+    #sources-details { scroll-margin-top: 76px; }
     .panel-head {
       padding: 14px 18px; border-bottom: 1px solid var(--border);
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
@@ -800,7 +801,7 @@
         padding: 4px 10px;
         justify-content: center;
       }
-      .panel { scroll-margin-top: calc(48px + env(safe-area-inset-top)); }
+      .panel, #sources-details { scroll-margin-top: calc(48px + env(safe-area-inset-top)); }
       .wrap {
         padding-left: max(12px, env(safe-area-inset-left));
         padding-right: max(12px, env(safe-area-inset-right));
@@ -1145,15 +1146,13 @@
                     <input type="checkbox" id="cidr-collapse-force-mask" onchange="if (CIDR_COLLAPSE_FILE_TEXT || document.getElementById('cidr-collapse-input').value.trim()) runCidrCollapse()" />
                     Keep /32 &amp; /128
                   </label>
+                  <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" style="margin-left:auto;" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
                 </div>
               </div>
               <div id="cidr-collapse-out">
                 <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or click <b>Load File</b> for very large lists) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
               </div>
             </div>
-          </div>
-          <div style="display:flex;justify-content:flex-end;margin-top:8px;">
-            <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
           </div>
         </div>
 
@@ -1320,8 +1319,8 @@
               <div class="divider"></div>
               <div class="btn-row">
                 <button type="button" class="btn btn-xs" id="btn-share-builder" onclick="copyBuilderShareLink(this)">Copy Share Link</button>
-                <button type="button" class="btn btn-xs" id="btn-curl-unix" onclick="copyCurlCmd(this, 'unix')">Copy curl (Linux/macOS)</button>
-                <button type="button" class="btn btn-xs" id="btn-curl-win" onclick="copyCurlCmd(this, 'win')">Copy Windows (PowerShell)</button>
+                <button type="button" class="btn btn-xs" id="btn-curl-unix" onclick="copyCurlCmd(this, 'unix')" title="Copy curl command for Linux/macOS">Copy curl</button>
+                <button type="button" class="btn btn-xs" id="btn-curl-win" onclick="copyCurlCmd(this, 'win')" title="Copy PowerShell command for Windows">Copy PowerShell</button>
                 <button type="button" class="btn btn-xs" id="btn-clear-sel" onclick="clearSelection()">Clear Selection</button>
               </div>
             </div>
@@ -1343,7 +1342,7 @@
           <button class="btn btn-xs" id="btn-export-catalog-csv" type="button" onclick="exportCatalogReport('csv')" title="Export current filtered Feed Catalog table as CSV">Export CSV</button>
           <button class="btn btn-xs" id="btn-export-catalog-json" type="button" onclick="exportCatalogReport('json')" title="Export current filtered Feed Catalog metadata as JSON">Export JSON</button>
           <button type="button" class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
-          <input class="search-box" id="catalog-search" placeholder="Filter lists (e.g. vpn, allow, mullvad)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
+          <input class="search-box" id="catalog-search" style="min-width:min(238px,100%);" placeholder="Filter lists (vpn, allow, mullvad)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
           <div class="seg" id="catalog-tabs" role="group" aria-label="Catalog view">
             <button type="button" class="active" data-tab="ipv4" aria-pressed="true">IPv4</button>
             <button type="button" data-tab="ipv6" aria-pressed="false">IPv6</button>
@@ -1546,7 +1545,7 @@ const META_INFO = {
   block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Unannounced + Malware + Tor (IPv6)" },
   block_strict_perimeter_ipv6:      { label: "Strict Perimeter v6",         posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Unannounced + Malware + Tor + Bad Bots (IPv6)" },
   block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + VPNs (IPv6)" },
-  block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + Scanners (IPv6)" },
+  block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners\u00a0v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + Scanners (IPv6)" },
   challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
   allow_trusted_all_ipv6:           { label: "Trusted Allowlist v6",          posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 + Good Bots (IPv6)" },
   // IPv6 Base
@@ -1579,7 +1578,7 @@ const PRESET_BUNDLES = {
     { key: "block_high_confidence_ipv6",       title: "High-Confidence v6",    posture: "bad",  desc: "Tier 3, Unannounced, Malware & Tor", members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
     { key: "block_strict_perimeter_ipv6",      title: "Strict Perimeter v6", posture: "bad",  desc: "High-Confidence + Bad Bots",           members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "bad_bots_ipv6"] },
     { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + VPNs",               members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
-    { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners v6",posture:"bad", desc: "High-Confidence + Scanners",           members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
+    { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners\u00a0v6",posture:"bad", desc: "High-Confidence + Scanners",           members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
     { key: "challenge_tag_all_ipv6",           title: "Challenge / Tag v6",    posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay",     members: ["ultimate_vpn_ipv6", "dc_tier2_medium_questionable_ipv6", "internet_scanners_ipv6", "icloud_private_relay_ipv6"] },
     { key: "allow_trusted_all_ipv6",           title: "Trusted Allowlist v6",  posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",        members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
   ],
@@ -3095,7 +3094,7 @@ ${PAGES_BASE}/block_perimeter_plus_vpn_ipv4.txt
 ${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt`,
     },
     paloalto: {
-      intro: `<b>Objects → External Dynamic Lists → Add</b> (Type: <code>IP List</code>, Check for Updates: <code>Every 6 Hours</code>):`,
+      intro: `<b>Objects → External Dynamic Lists → Add</b> (Type: <code>IP List</code>, Check for Updates: <code>Every 3 Hours</code>):`,
       code: `# PA-400 / PA-800 / PA-1400 / VM-Series (50k EDL cap, ${hcV4}):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt
 
@@ -3113,7 +3112,7 @@ IPv6 (${strictV6}): ${PAGES_BASE}/ipv6/block_strict_perimeter_ipv6.txt`,
 ${PAGES_BASE}/block_high_confidence_ipv4.txt`,
     },
     cloudflare: {
-      intro: `Use the <b>List Builder</b> above and pick <b>Cloudflare WAF (expression)</b> to export ready-to-paste rule expressions, or sync CIDR blocks into a <b>Custom IP List</b> via the Cloudflare API (refresh every 6h):`,
+      intro: `Use the <b>List Builder</b> above and pick <b>Cloudflare WAF (expression)</b> to export ready-to-paste rule expressions, or sync CIDR blocks into a <b>Custom IP List</b> via the Cloudflare API (refresh every 3h):`,
       code: `# Fetch High-Confidence IPv4 (${hcV4}) and format for Cloudflare Custom Lists API:
 curl -fsSL ${PAGES_BASE}/block_high_confidence_ipv4.txt \\
   | jq -R -s 'split("\\n") | map(select(length > 0) | {ip: .})' > cf_block_v4.json
@@ -3125,7 +3124,7 @@ curl -fsSL ${PAGES_BASE}/block_high_confidence_ipv4.txt \\
     },
     mikrotik: {
       intro: `Fetch the published feed directly on RouterOS or use the <b>List Builder</b> export format <b>MikroTik RouterOS (.rsc)</b> to import <code>address-list</code> rules:`,
-      code: `# RouterOS v7 fetch + import (or schedule every 6h via /system scheduler):
+      code: `# RouterOS v7 fetch + import (or schedule every 3h via /system scheduler):
 /tool fetch url="${PAGES_BASE}/block_high_confidence_ipv4.txt" dst-path=ip_lists_hc.txt mode=https
 
 # Drop traffic from imported address-list:
@@ -3133,7 +3132,7 @@ curl -fsSL ${PAGES_BASE}/block_high_confidence_ipv4.txt \\
 /ipv6 firewall raw add chain=prerouting src-address-list=ip_lists_v6 action=drop comment="ErRoR7/ip-lists v6"`,
     },
     pfsense: {
-      intro: `Install <b>pfBlockerNG</b> or configure <b>Firewall → Aliases → URLs</b> (Type: <code>URL Table (IPs)</code>, Update Frequency: <code>1</code> day or cron every 6h):`,
+      intro: `Install <b>pfBlockerNG</b> or configure <b>Firewall → Aliases → URLs</b> (Type: <code>URL Table (IPs)</code>, Update Frequency: <code>1</code> day or cron every 3h):`,
       code: `# pfBlockerNG → IPv4 → Add (Format: Auto, State: Deny Both):
 ${PAGES_BASE}/block_high_confidence_ipv4.txt
 
@@ -3143,7 +3142,7 @@ ${PAGES_BASE}/ipv6/block_high_confidence_ipv6.txt
 # Or export native pfSense <alias> XML directly from the List Builder above.`,
     },
     exabeam: {
-      intro: `<b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 6h):`,
+      intro: `<b>Exabeam New-Scale SIEM / Fusion → Settings → Context Management → Add Context Table</b> (Key: <code>cidr</code>, Refresh: 3h):`,
       code: `# Context Table CSV (IPv4):
 ${PAGES_BASE}/siem_enrichment_ipv4.csv
 
@@ -3170,7 +3169,7 @@ CommonSecurityLog
     },
     elastic: {
       intro: `Ingest <code>siem_enrichment_ipv4.csv</code> as an Elastic <b>Enrich Policy</b> (match type: <code>ip_range</code>) or Logstash CIDR translate filter:`,
-      code: `# File / HTTP ingest source (refresh every 6h):
+      code: `# File / HTTP ingest source (refresh every 3h):
 ${PAGES_BASE}/siem_enrichment_ipv4.csv
 
 # ES|QL / KQL filter after enrichment:
@@ -3179,7 +3178,7 @@ source.ip : * AND ip_intel.risk : ("critical" or "high")
     },
     crowdstrike: {
       intro: `Load the CSV into <b>Falcon LogScale (Humio)</b> as a lookup file (CIDR match) or upload indicators via Falcon IOC API:`,
-      code: `# Falcon LogScale lookup file (refresh every 6h):
+      code: `# Falcon LogScale lookup file (refresh every 3h):
 ${PAGES_BASE}/siem_enrichment_ipv4.csv
 
 # LogScale query using cidr() matching:
@@ -3189,7 +3188,7 @@ ${PAGES_BASE}/siem_enrichment_ipv4.csv
 | groupBy([RemoteAddressIP4, category, risk, recommended_action])`,
     },
     aws_waf: {
-      intro: `AWS WAFv2 IP sets hold up to <b>10,000 CIDRs</b> per IPSet — sync smaller lists (e.g. <code>dc_tier3_low_reputability</code>, <code>tor_exit_nodes_ipv4</code>) or split larger feeds across multiple IPSets every 6h via AWS CLI:`,
+      intro: `AWS WAFv2 IP sets hold up to <b>10,000 CIDRs</b> per IPSet — sync smaller lists (e.g. <code>dc_tier3_low_reputability</code>, <code>tor_exit_nodes_ipv4</code>) or split larger feeds across multiple IPSets every 3h via AWS CLI:`,
       code: `# Create or update an IPv4 IPSet (max 10k CIDRs per set):
 IPS=$(curl -fsSL ${PAGES_BASE}/tor_exit_nodes_ipv4.txt | jq -R -s 'split("\\n") | map(select(length > 0) | if contains("/") then . else . + "/32" end)')
 TOKEN=$(aws wafv2 get-ip-set --name ip-lists-tor-v4 --scope REGIONAL --id <IPSET_ID> --query LockToken --output text)
@@ -3211,14 +3210,14 @@ aws wafv2 update-ip-set \\
 #   respond @blocked 403`,
     },
     fail2ban: {
-      intro: `Feed <code>block_high_confidence_ipv4.txt</code> into Fail2ban's <code>ignoreip</code>/<code>nftables</code> or preload an <b>ipset</b> / <b>nftables</b> set every 6h alongside Fail2ban:`,
+      intro: `Feed <code>block_high_confidence_ipv4.txt</code> into Fail2ban's <code>ignoreip</code>/<code>nftables</code> or preload an <b>ipset</b> / <b>nftables</b> set every 3h alongside Fail2ban:`,
       code: `# Sync verified list & reload nftables set atomically (no Fail2ban log bloat):
 ./scripts/sync_verified.sh --out-dir /etc/ip-lists \\
   --reload-cmd "python3 -c 'import pathlib; ips=\", \".join(pathlib.Path(\"/etc/ip-lists/block_high_confidence_ipv4.txt\").read_text().split()); print(f\"flush set inet filter iplists_v4\\nadd element inet filter iplists_v4 {{ {ips} }}\")' | nft -f -" \\
   block_high_confidence_ipv4.txt`,
     },
     suricata: {
-      intro: `Use Suricata <b>Datasets</b> or reference the verified files in <code>suricata.yaml</code> / rule variables (refresh every 6h with <code>suricatasc -c reload-rules</code>):`,
+      intro: `Use Suricata <b>Datasets</b> or reference the verified files in <code>suricata.yaml</code> / rule variables (refresh every 3h with <code>suricatasc -c reload-rules</code>):`,
       code: `# Download & verify high-confidence list:
 ./scripts/sync_verified.sh --out-dir /etc/suricata/ip-lists \\
   --reload-cmd "suricatasc -c reload-rules" \\
@@ -3241,7 +3240,7 @@ chown wazuh:wazuh /var/ossec/etc/lists/ip-lists-tor
 # <rule id="100501" level="10"><if_sid>5710</if_sid><list field="srcip" lookup="address_match_key">etc/lists/ip-lists-tor</list><description>Connection from Tor exit node</description></rule>`,
     },
     qradar: {
-      intro: `Import <code>block_high_confidence_ipv4.txt</code> or <code>siem_enrichment_ipv4.csv</code> into a QRadar <b>Reference Set</b> or <b>Reference Table</b> via the REST API (refresh every 6h):`,
+      intro: `Import <code>block_high_confidence_ipv4.txt</code> or <code>siem_enrichment_ipv4.csv</code> into a QRadar <b>Reference Set</b> or <b>Reference Table</b> via the REST API (refresh every 3h):`,
       code: `# Create a Reference Set once:
 #   POST /api/reference_data/sets?name=ip_lists_block_v4&element_type=IP
 # Bulk-load CIDRs/IPs (split to /32s or use Reference Table with CIDR key):
@@ -3841,7 +3840,7 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
     };
   }
   if (fmt === "paloalto") {
-    const hdr = `# Palo Alto PAN-OS CLI address objects (${cidrs.length} entries)\n# Tip: for dynamic 6h updates, prefer External Dynamic Lists (EDL) pointing at a plain .txt URL.\n`;
+    const hdr = `# Palo Alto PAN-OS CLI address objects (${cidrs.length} entries)\n# Tip: for dynamic 3h updates, prefer External Dynamic Lists (EDL) pointing at a plain .txt URL.\n`;
     if (!cidrs.length) return { ext: "txt", mime: "text/plain;charset=utf-8", text: hdr };
     const names = cidrs.map((_, i) => `ipl_${fam}_${i + 1}`);
     const lines = cidrs.map((c, i) => `set address ${names[i]} ip-netmask ${c}`);
@@ -4742,7 +4741,7 @@ function renderCatalog() {
         <td><b>${escHtml(item.feed)}</b></td>
         <td class="mono muted">${escHtml(item.format)}</td>
         <td class="mono">${escHtml(item.file)}</td>
-        <td><button type="button" class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button> <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank" rel="noopener noreferrer">Open</a></td>
+        <td><button type="button" class="btn btn-xs" data-copy="${escHtml(url)}">Copy URL</button> <a class="btn btn-xs" href="${escHtml(safeUrl(url) || "#")}" target="_blank" rel="noopener noreferrer">Open ↗</a></td>
       </tr>`;
     }).join("");
     const verifyCmd = `# Download & verify SHA-256 checksums before importing into your firewall/SIEM:
