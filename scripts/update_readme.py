@@ -65,6 +65,10 @@ def render_autogen_block(manifest: dict) -> str:
     src_ok = sum(1 for s in srcs if s.get("ok"))
     status_pill = "✅ All Checks Passing" if (not breakers and sc.get("overblock_fps", 0) == 0) else "⚠️ Attention Needed"
 
+    v4_prov = len(sc.get("vpn_probes", []) or [])
+    v6_prov = len(sc.get("vpn_ipv6_probes", []) or [])
+    vpn_label = f"{v4_prov} IPv4 + {v6_prov} IPv6 provider" if (v4_prov or v6_prov) else "live"
+
     lines: list[str] = [
         f"> **Last Updated:** `{updated}` · **Status:** {status_pill} · **Feeds:** `{len(v4)} IPv4 + {len(v6)} IPv6` · "
         f"**Sources:** `{src_ok}/{len(srcs)}` · **Overblock FPs:** `{sc.get('overblock_fps', 0)}/{sc.get('overblock_checks', 0)}` · "
@@ -72,7 +76,7 @@ def render_autogen_block(manifest: dict) -> str:
         "",
         "## Quick-Start Auto-Updating Bundles",
         "",
-        "Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full 13-provider VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.",
+        f"Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full {vpn_label} VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.",
         "",
         "| Bundle | CIDRs | EDL Cap | Auto-Updating URL | Contents |",
         "| :--- | ---: | :---: | :--- | :--- |",

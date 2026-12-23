@@ -5,14 +5,14 @@
 
 **🌐 Interactive Dashboard, List Builder & Live Scorecard:** **[https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)**
 
-Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds—refreshed every 6 hours via GitHub Actions and protected by anti-poisoning circuit breakers.
+Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds—refreshed every 3 hours via GitHub Actions (triggered on time by a Cloudflare Cron Worker) and protected by anti-poisoning circuit breakers.
 
 <!-- AUTOGEN:START -->
 > **Last Updated:** `2026-12-23 22:31 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `22 IPv4 + 20 IPv6` · **Sources:** `126/126` · **Overblock FPs:** `0/494` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `41/41`
 
 ## Quick-Start Auto-Updating Bundles
 
-Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full 13-provider VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.
+Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full live VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.
 
 | Bundle | CIDRs | EDL Cap | Auto-Updating URL | Contents |
 | :--- | ---: | :---: | :--- | :--- |
@@ -42,11 +42,26 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 - **Interactive Web Dashboard & Custom CIDR Merger:** [https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)
 - **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, nftables/ipset, MikroTik, Cloudflare WAF, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
 - **Dashboard Deep Links:** [`docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links`](docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links) — shareable URLs for lookups, tools, tabs, and modals.
-- **Manifest schema (v3):** [`docs/MANIFEST_SCHEMA.md`](docs/MANIFEST_SCHEMA.md) — every field in `lists/manifest.json`, plus how to pin a list to an immutable commit-SHA URL.
+- **Manifest schema (v3):** [`docs/MANIFEST_SCHEMA.md`](docs/MANIFEST_SCHEMA.md) — every field in `lists/manifest.json` and sidecars, plus how to pin a list to an immutable commit-SHA URL.
+- **VPN Intelligence Exports:** [`lists/vpn_intel/README.md`](lists/vpn_intel/README.md) — strictly disjoint Tier A/B/C novel-IP exports (checksummed in `SHA256SUMS.txt`).
+- **On-Time Scheduling & Weekly Reports:** [`cloudflare/cron-trigger/`](cloudflare/cron-trigger/README.md) triggers refreshes every 3h via `workflow_dispatch`; `.github/workflows/weekly-gap-report.yml` opens a weekly coverage-gap summary issue.
 - **Change notifications:** subscribe to the [Atom feed](https://error7.github.io/ip-lists/lists/feed.xml) (one entry per refresh, summarizing which lists changed and by how much) or read [`CHANGELOG.md`](CHANGELOG.md), which is generated from the same per-run diff data.
 - **Permanent Overrides:** [`config/never_block.txt`](config/never_block.txt) · [`config/force_block.txt`](config/force_block.txt) · [`config/reference_ips.json`](config/reference_ips.json)
 - **License & Upstream Attributions:** [`LICENSE`](LICENSE) (MIT) · [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md)
 - **Security policy:** [`SECURITY.md`](SECURITY.md) · **Contributing:** [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+### Verified Sync & Build Attestation
+
+Prefer atomic SHA-256 verification over bare `curl`:
+
+```bash
+./scripts/sync_verified.sh --out-dir /etc/ip-lists \
+  --reload-cmd "systemctl reload nginx" \
+  block_high_confidence_ipv4.txt ipv6/block_high_confidence_ipv6.txt
+
+# Optional: verify GitHub Actions build-provenance attestation on SHA256SUMS.txt
+gh attestation verify lists/SHA256SUMS.txt --repo ErRoR7/ip-lists
+```
 
 ### Override semantics: `force_block.txt` vs `never_block.txt`
 

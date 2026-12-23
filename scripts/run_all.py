@@ -235,6 +235,19 @@ def main() -> None:
             allow_fail=True,
         )
 
+        # 9e. Refresh SHA256SUMS.txt so newly written vpn_intel/*.txt files are included
+        #     before the workflow attests build provenance.
+        run_step(
+            "Refresh SHA256SUMS.txt with vpn_intel exports",
+            [
+                py,
+                os.path.join(scripts_dir, "validate_and_score.py"),
+                "--target",
+                args.target,
+                "--refresh-sums-only",
+            ],
+        )
+
         # 10. Dynamically update README.md
         run_step(
             "Update README.md from manifest.json",

@@ -123,7 +123,27 @@ assert.strictEqual(sandbox.validateAndParseQuery("01.2.3.4"), null);
 assert(sandbox.validateProfileObj({ name: "Test", family: "ipv4", lists: ["tor_exit_nodes_ipv4"], fmt: "txt", bare: false }));
 assert.strictEqual(sandbox.validateProfileObj({ name: "", family: "ipv4", lists: ["a"], fmt: "txt", bare: false }), null);
 
+// 6. Verify every SHELL_ASSETS entry in sw.js exists on disk (prevents atomic addAll failure)
+const swSrc = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+const swMatch = swSrc.match(/SHELL_ASSETS\s*=\s*\[([\s\S]*?)\]/);
+assert(swMatch, "SHELL_ASSETS array not found in sw.js");
+const swAssets = [...swMatch[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]);
+for (const asset of swAssets) {
+  const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
+  assert(fs.existsSync(path.join(ROOT, rel)), `sw.js SHELL_ASSETS entry missing on disk: ${asset}`);
+}
+
+// 7. Guard against stale 6h cadence strings sneaking back into docs/UI
+for (const rel of ["index.html", "README.md", "CONTRIBUTING.md"]) {
+  const txt = fs.readFileSync(path.join(ROOT, rel), "utf8");
+  const bad = txt.match(/every 6 hours|Every 6 Hours|Refresh Rate: <code>360<\/code> minutes|Refresh: <code>0\.25<\/code> days/g);
+  assert.strictEqual(bad, null, `Stale 6h cadence text found in ${rel}: ${bad && bad.join(", ")}`);
+}
+
+// 8. CIDR Collapser share URL respects safe 50-item cap
+assert.strictEqual(vm.runInContext("CIDR_LINK_MAX_ITEMS", sandbox), 50);
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
-  `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats.`
+  `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`
 );

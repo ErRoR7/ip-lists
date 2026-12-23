@@ -26,7 +26,8 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `sources` | array | Upstream source health: `{name, url, ok, raw_entries, error, fetched_at, consecutive_failures, raw_history, unchanged_runs, last_raw_entries}` per source, plus optional `spike_warning` / `stale_warning` strings when an anomaly triggers. |
 | `persistent_source_failures` | array | Names of sources that have failed 3+ consecutive runs. |
 | `circuit_breakers_tripped` | array | Lists rejected by validation in the last run (previous known-good file kept). Empty on a healthy run. |
-| `recent_changes` | array | Run-to-run change log, newest first, capped at 40 runs (see below). Drives `lists/feed.xml` and `CHANGELOG.md`. |
+| `recent_changes_file` | string | Path to the run-to-run change log sidecar relative to `lists/` (currently `recent_changes.json`, capped at 40 runs; `{schema_version, updated_utc, runs}`). Moved out of `manifest.json` to keep initial dashboard loads ~75% smaller. Drives `lists/feed.xml` and `CHANGELOG.md`. |
+| `recent_changes_count` | int | Number of recorded refresh runs inside `recent_changes.json`. |
 | `missing_lists` | array | Expected lists the pipeline did **not** produce: `{name, family, reason}`. Non-empty means a wired feed is silently empty upstream or a build step failed (fails `--strict-ci`). |
 | `enrichment_dataset` | object | The ASN/country dataset behind every per-list `enrichment` block: `{source, release_tag, vintage, downloaded_utc, files}` where `files` maps each DB-IP Lite CSV name to the SHA-256 actually used. Carried forward unchanged on runs where the enrichment step did not produce a fresh report. May be `null` on manifests written before enrichment existed. |
 | `overrides` | object | Read-only snapshot of active manual override entries from `config/never_block.txt` and `config/force_block.txt`: `{never_block: [...], force_block: [...]}`. |
@@ -196,4 +197,7 @@ Generated alongside `manifest.json` on pipeline refreshes (`scripts/analyze_resi
 | `lists/residential_cohort.json` | ~65–95 KB | Dedicated ~1% (~4,500 IP) daily bitmask cohort for `residential_proxies_ipv4`. |
 | `lists/vpn_observed_cache.json` | ~40–80 KB | 14-day TTL sticky seen-IP cache for rotating-DNS VPN sources (`Live_HideMe`, `Live_Surfshark`, `Live_AzireVPN`, `Live_FrootVPN`, `Live_Xeovo`, and IPv6 equivalents). |
 | `lists/vpn_intelligence.json` | ~15–30 KB | Confidence tiers (Tier A Verified vs Tier B Observed), sticky cache health, dedicated-VPN vs shared-hosting ASN classification, review-only Tier C dense clusters (not auto-blocked), exclusive export metadata (`exports`), and provider recall gap matrix. |
-| `lists/vpn_intel/*.txt` | ~50–150 KB total | 7 standalone plain-text exports strictly disjoint from `ultimate_vpn_*`, all existing published lists, bogons, and `never_block.txt` (Tier A/B unmerged new IPs plus Tier C dedicated/shared neighbor IPv4s and carved IPv6 sub-prefixes). Kept outside `lists/*.txt`. |
+| `lists/recent_changes.json` | ~840 KB raw | Run-to-run change log (`{schema_version, updated_utc, runs}`, capped at 40 runs), lazy-loaded by the dashboard's **Recent Changes** tab. |
+| `lists/vpn_intel/*.txt` | ~50–150 KB total | 7 standalone plain-text exports strictly disjoint from `ultimate_vpn_*`, all existing published lists, bogons, and `never_block.txt` (Tier A/B unmerged new IPs plus Tier C dedicated/shared neighbor IPv4s and carved IPv6 sub-prefixes). Kept outside `lists/*.txt` and checksummed in `lists/SHA256SUMS.txt`. |
+
+> **Legacy filename note:** `dc_tier1_high_credibility.txt`, `dc_tier2_medium_questionable.txt`, and `dc_tier3_low_reputability.txt` omit the `_ipv4` suffix used by newer IPv4 feeds. Those URLs remain unchanged so existing firewall consumers never break.

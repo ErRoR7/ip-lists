@@ -1157,6 +1157,8 @@ def write_sha256sums(target_dir: str) -> None:
             entries.append((sha256_file(csv_path), csv_name))
     for p in sorted(glob.glob(os.path.join(target_dir, "ipv6", "*.txt"))):
         entries.append((sha256_file(p), f"ipv6/{os.path.basename(p)}"))
+    for p in sorted(glob.glob(os.path.join(target_dir, "vpn_intel", "*.txt"))):
+        entries.append((sha256_file(p), f"vpn_intel/{os.path.basename(p)}"))
     out = os.path.join(target_dir, "SHA256SUMS.txt")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         for digest, rel in entries:
@@ -1188,7 +1190,13 @@ def main() -> None:
     parser.add_argument("--live-probes", action="store_true", help="Run live DNS recall probes in scorecard")
     parser.add_argument("--no-delta", action="store_true", help="Skip delta circuit-breaker checks")
     parser.add_argument("--strict-ci", action="store_true", help="Exit non-zero if any validation or scorecard check fails")
+    parser.add_argument("--refresh-sums-only", action="store_true", help="Regenerate SHA256SUMS.txt (including ipv6/ and vpn_intel/) and exit")
     args = parser.parse_args()
+
+    if args.refresh_sums_only:
+        write_sha256sums(args.target)
+        print(f"Refreshed {os.path.join(args.target, 'SHA256SUMS.txt')}")
+        return
 
     never_block = load_overrides("never_block.txt")
     src_dir = args.staging if args.staging else args.target
@@ -1632,8 +1640,22 @@ def main() -> None:
     # "initial snapshot" entry, and even then it covers only lists with no
     # previous manifest entry — never lists that merely predate the
     # recent_changes feature.
+    recent_changes_path = os.path.join(args.target, "recent_changes.json")
     is_initial_snapshot = bool(args.promote) and _is_initial_snapshot(prev_manifest)
-    recent_changes: list[dict] = list(prev_manifest.get("recent_changes", []))
+    recent_changes: list[dict] = []
+    if os.path.exists(recent_changes_path):
+        try:
+            with open(recent_changes_path, encoding="utf-8") as rcf:
+                rc_doc = json.load(rcf)
+            if isinstance(rc_doc, dict):
+                recent_changes = list(rc_doc.get("runs", []))
+            elif isinstance(rc_doc, list):
+                recent_changes = list(rc_doc)
+        except Exception as exc:
+            print(f"[WARN] Could not read {recent_changes_path}: {exc}", file=sys.stderr)
+            recent_changes = list(prev_manifest.get("recent_changes", []))
+    else:
+        recent_changes = list(prev_manifest.get("recent_changes", []))
     if args.promote:
         changed_lists: list[dict] = []
         for section_key, cur_map in (("lists", manifest_lists), ("ipv6_lists", manifest_v6)):
@@ -1769,11 +1791,18 @@ def main() -> None:
         "sources": sources,
         "persistent_source_failures": [s["name"] for s in persistent_failures],
         "circuit_breakers_tripped": breakers_tripped,
-        "recent_changes": recent_changes,
+        "recent_changes_file": "recent_changes.json",
+        "recent_changes_count": len(recent_changes),
         "missing_lists": missing_lists,
         "enrichment_dataset": enrichment_report.get("dataset")
         or prev_manifest.get("enrichment_dataset"),
         "overrides": load_override_summary(),
+    }
+
+    recent_changes_doc = {
+        "schema_version": 1,
+        "updated_utc": now_str,
+        "runs": recent_changes,
     }
 
     os.makedirs(args.target, exist_ok=True)
@@ -1781,7 +1810,9 @@ def main() -> None:
         json.dump(manifest, f, indent=2)
     with open(history_path, "w", encoding="utf-8") as hf:
         json.dump(history_doc, hf, indent=2)
-    print(f"\nWrote {manifest_path} and {history_path}")
+    with open(recent_changes_path, "w", encoding="utf-8") as rcf:
+        json.dump(recent_changes_doc, rcf, separators=(",", ":"))
+    print(f"\nWrote {manifest_path}, {history_path}, and {recent_changes_path}")
     if args.promote and args.report_dir:
         asn_src = os.path.join(args.report_dir, "asn_breakdown.json")
         if os.path.exists(asn_src):

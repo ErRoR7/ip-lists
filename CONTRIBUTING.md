@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for your interest. This is a small, automation-first project: the
-lists are rebuilt by GitHub Actions every 6 hours, so most contributions
+lists are rebuilt by GitHub Actions every 3 hours, so most contributions
 are to the **pipeline code, sources, or docs** — never to the generated
 list files themselves.
 

@@ -31,6 +31,8 @@ Examples:
   sync_verified.sh --out-dir /etc/pf/tables block_high_confidence_ipv4.txt
   sync_verified.sh --out-dir /etc/ip-lists --reload-cmd "systemctl reload nginx" \
     block_strict_perimeter_ipv4.txt ipv6/block_strict_perimeter_ipv6.txt
+  # Optional provenance check:
+  gh attestation verify /etc/ip-lists/SHA256SUMS.verified --repo ErRoR7/ip-lists
 USAGE
 }
 
@@ -97,8 +99,8 @@ FILTERED_SUMS="${TMP_DIR}/SHA256SUMS.selected"
 : > "$FILTERED_SUMS"
 
 for rel in "${LISTS[@]}"; do
-  # Reject path traversal or absolute paths
-  if [[ "$rel" = /* || "$rel" == *".."* ]]; then
+  # Only allow safe relative list paths (no traversal, absolute paths, or regex chars)
+  if [[ ! "$rel" =~ ^[a-zA-Z0-9/_.-]+$ || "$rel" = /* || "$rel" == *".."* ]]; then
     echo "Error: invalid list path '${rel}'" >&2
     exit 2
   fi
@@ -106,7 +108,7 @@ for rel in "${LISTS[@]}"; do
   echo "Downloading ${rel}..."
   curl -fsSL --retry 3 --retry-delay 2 "${BASE_URL}/${rel}" -o "${TMP_DIR}/${rel}"
 
-  line="$(grep -E "^[0-9a-fA-F]{64}  ${rel//./\\.}$" "${TMP_DIR}/SHA256SUMS.txt" || true)"
+  line="$(awk -v target="$rel" '$1 ~ /^[0-9a-fA-F]{64}$/ && $2 == target && NF == 2 { print; exit }' "${TMP_DIR}/SHA256SUMS.txt")"
   if [[ -z "$line" ]]; then
     echo "Error: checksum entry for '${rel}' not found in SHA256SUMS.txt" >&2
     exit 1

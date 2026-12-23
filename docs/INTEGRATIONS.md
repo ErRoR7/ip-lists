@@ -5,11 +5,22 @@ All lists are plain-text CIDRs (1 entry per line, no comments, no blank lines, n
 - **GitHub Pages (preferred for fleets & firewalls):** `https://error7.github.io/ip-lists/lists/<file>`
 - **GitHub Raw (identical bytes, 5-min cache / rate-limited):** `https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/<file>`
 
-> **Quick-start URL for most firewalls & home routers (block on sight, ~35k IPv4 entries):**
+> **Quick-start URL for most firewalls & home routers (block on sight, ~42k IPv4 entries):**
 > `https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt`
 >
 > **IPv6 counterpart (~1k entries):**
 > `https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt`
+
+## Device-Cap Quick-Pick Table
+
+| Device / Entry Limit | Recommended IPv4 Feed | Recommended IPv6 Feed | Notes |
+| :--- | :--- | :--- | :--- |
+| **≤10k** (e.g. AWS WAF IPSet) | `dc_tier3_low_reputability.txt` · `tor_exit_nodes_ipv4.txt` | `block_high_confidence_ipv6.txt` | Smallest high-confidence sets |
+| **≤50k** (Palo Alto EDL, FortiGate, UniFi) | `block_high_confidence_ipv4.txt` | `block_high_confidence_ipv6.txt` | Best default block-on-sight pair |
+| **≤100k** (UniFi, OPNsense/pfSense, nftables) | `block_perimeter_plus_vpn_ipv4.txt` | `block_perimeter_plus_vpn_ipv6.txt` | Strict Perimeter + commercial VPNs |
+| **Unlimited** (SIEM, Splunk, Sentinel, Elastic) | `siem_enrichment_ipv4.csv` | `siem_enrichment_ipv6.csv` | Single-table lookup across all lists |
+
+> **Legacy filename note:** `dc_tier1_high_credibility.txt`, `dc_tier2_medium_questionable.txt`, and `dc_tier3_low_reputability.txt` omit the `_ipv4` suffix used by newer IPv4 feeds. Those URLs are kept stable intentionally so live firewalls never break.
 
 ## Table of Contents
 
