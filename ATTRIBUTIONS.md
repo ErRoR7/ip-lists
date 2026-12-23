@@ -21,6 +21,7 @@ The build scripts, automation, configuration, and documentation in this reposito
 | [Tor Project (Exit List & Onionoo)](https://onionoo.torproject.org/) & [SecOps-Institute/Tor-IP-Addresses](https://github.com/SecOps-Institute/Tor-IP-Addresses) | `tor_exit_nodes` | Public / MIT |
 | [OpenFilters/internet-scanners](https://github.com/OpenFilters/internet-scanners) | `internet_scanners` | MIT |
 | Official Vendor Feeds (AWS, Microsoft Azure ServiceTags & Microsoft 365, Atlassian Cloud, Google/GCP, Oracle OCI, Cloudflare, Fastly, GitHub, Apple iCloud Private Relay, Stripe Webhooks, Bing, DuckDuckGo, OpenAI, Anthropic ClaudeBot & `.well-known/sail`, Perplexity, Mistral & MistralAI-Index, Google-Agent & UTF-Google, Ahrefs, UptimeRobot) | `dc_tier1`, `good_bots`, `ai_bots`, `icloud_private_relay` | Official public vendor feeds |
+| [Cloudflare RFC 8805 Geofeed](https://api.cloudflare.com/local-ip-ranges.csv) (minus Cloudflare CDN & Apple iCloud Private Relay) | `cloudflare_warp_egress` | Official public vendor feed |
 | [DB-IP Lite](https://db-ip.com/db/lite) (free ASN & country tables, republished as CSV by [sapics/ip-location-db](https://github.com/sapics/ip-location-db)) | Manifest `enrichment` aggregates, dashboard enrichment panels, weekly enrichment sidecar release | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — "IP Geolocation by DB-IP" |
 
 If you redistribute generated lists downstream, please retain upstream attributions (including CC BY-SA 4.0 attribution for IPLocate data via X4BNet).

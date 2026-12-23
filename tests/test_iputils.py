@@ -910,6 +910,40 @@ name = "empty-set"
         res = parse_v6(csv_sample, sep=",")
         self.assertEqual([str(n) for n in res], ["2001:db8::1/128", "2001:db8:1::/48"])
 
+    def test_cloudflare_warp_carveout_v4_and_v6(self) -> None:
+        import build_ipv6_lists
+        import build_special_lists
+
+        geofeed_v4 = [
+            ipaddress.IPv4Network("104.28.0.0/24"),   # Apple Private Relay -> excluded
+            ipaddress.IPv4Network("104.29.0.0/24"),   # WARP -> kept
+            ipaddress.IPv4Network("104.16.0.0/24"),   # CF CDN -> excluded
+            ipaddress.IPv4Network("198.51.100.0/24"), # bogon -> excluded
+            ipaddress.IPv4Network("198.18.0.0/24"),   # bogon -> excluded
+            ipaddress.IPv4Network("8.45.0.0/24"),     # never_block test -> excluded
+        ]
+        res_v4 = build_special_lists.carve_cloudflare_warp_v4(
+            geofeed_v4,
+            [ipaddress.IPv4Network("104.16.0.0/13")],
+            [ipaddress.IPv4Network("104.28.0.0/24")],
+            [ipaddress.IPv4Network("8.45.0.0/24")],
+        )
+        self.assertEqual([str(n) for n in res_v4], ["104.29.0.0/24"])
+
+        geofeed_v6 = [
+            ipaddress.IPv6Network("2a09:bac0::/48"),  # Apple Private Relay -> excluded
+            ipaddress.IPv6Network("2a09:bac1::/48"),  # WARP -> kept
+            ipaddress.IPv6Network("2606:4700::/48"),  # CF CDN -> excluded
+            ipaddress.IPv6Network("2001:db8::/48"),   # bogon -> excluded
+        ]
+        res_v6 = build_ipv6_lists.carve_cloudflare_warp_v6(
+            geofeed_v6,
+            [ipaddress.IPv6Network("2606:4700::/32")],
+            [ipaddress.IPv6Network("2a09:bac0::/48")],
+            [],
+        )
+        self.assertEqual([str(n) for n in res_v6], ["2a09:bac1::/48"])
+
 
 if __name__ == "__main__":
     unittest.main()

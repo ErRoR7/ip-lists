@@ -23,6 +23,8 @@ QUICK_BUNDLES_V4 = [
     ("block_perimeter_plus_vpn_ipv4", "**Perimeter + VPNs (IPv4)**", "Strict Perimeter + VPNs (`≤100k`)"),
     ("block_perimeter_plus_scanners_ipv4", "**Perimeter + Scanners (IPv4)**", "Strict Perimeter + Shodan/Censys/Scanners (`≤100k`)"),
     ("challenge_tag_all_ipv4", "**Challenge / Tag Tier (IPv4)**", "Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (WAF/SIEM)"),
+    ("icloud_private_relay_ipv4", "**Apple iCloud Private Relay (IPv4)**", "Amber/Tag — Official Apple Safari Private Relay egress (carved out of VPNs)"),
+    ("cloudflare_warp_egress_ipv4", "**Cloudflare WARP Egress (IPv4)**", "Amber/Optional — CF geofeed minus CF CDN & Apple Private Relay (also includes Zero Trust/Gateway)"),
     ("allow_trusted_all_ipv4", "**Trusted Allowlist (IPv4)**", "Tier 1 Hyperscalers/CDNs + Good Bots (do not block)"),
 ]
 
@@ -32,6 +34,8 @@ QUICK_BUNDLES_V6 = [
     ("block_perimeter_plus_vpn_ipv6", "**Perimeter + VPNs (IPv6)**", "High-Confidence + VPNs (IPv6)"),
     ("block_perimeter_plus_scanners_ipv6", "**Perimeter + Scanners (IPv6)**", "High-Confidence + Internet Scanners (IPv6)"),
     ("challenge_tag_all_ipv6", "**Challenge / Tag Tier (IPv6)**", "Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)"),
+    ("icloud_private_relay_ipv6", "**Apple iCloud Private Relay (IPv6)**", "Amber/Tag — Official Apple Safari Private Relay egress (IPv6)"),
+    ("cloudflare_warp_egress_ipv6", "**Cloudflare WARP Egress (IPv6)**", "Amber/Optional — CF geofeed minus CF CDN & Apple Private Relay (IPv6)"),
     ("allow_trusted_all_ipv6", "**Trusted Allowlist (IPv6)**", "Tier 1 Hyperscalers/CDNs + Good Bots (IPv6)"),
 ]
 

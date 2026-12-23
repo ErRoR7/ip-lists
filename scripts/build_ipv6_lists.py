@@ -14,8 +14,9 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   9. good_bots_ipv6.txt              (Googlebot, Google UTF/UTF-Google, Bingbot, Applebot, Ahrefs, UptimeRobot v6)
  10. ai_bots_ipv6.txt                (OpenAI, Anthropic, Perplexity, Mistral/MistralAI-Index, Google-Agent, Common Crawl CCBot)
  11. icloud_private_relay_ipv6.txt   (Official Apple IPv6 egress CSV)
- 12. bad_bots_ipv6.txt               (StopForumSpam listed IPv6, 7-day window — parity with bad_bots_ipv4)
- 13. block_strict_perimeter_ipv6.txt (Preset: Tier 3 + Malware + Tor + Bad Bots + force_block — parity
+ 12. cloudflare_warp_egress_ipv6.txt (Cloudflare RFC 8805 geofeed minus CF CDN & Apple Private Relay)
+ 13. bad_bots_ipv6.txt               (StopForumSpam listed IPv6, 7-day window — parity with bad_bots_ipv4)
+ 14. block_strict_perimeter_ipv6.txt (Preset: Tier 3 + Malware + Tor + Bad Bots + force_block — parity
                                       with block_strict_perimeter_ipv4)
 Plus <out_dir>/siem_enrichment_ipv6.csv for single-table SIEM lookups.
 Every intended output (written or skipped-empty) is recorded in
@@ -370,6 +371,53 @@ def build_private_relay_v6(
         return subtract_intervals_v6(nets, BOGONS_V6 + never_block_v6)
     except Exception as e:
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay_v6", url=url, ok=False, error=str(e)))
+        return []
+
+
+def carve_cloudflare_warp_v6(
+    geofeed_nets: list[ipaddress.IPv6Network],
+    cf_cdn_nets: list[ipaddress.IPv6Network],
+    private_relay_nets: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
+) -> list[ipaddress.IPv6Network]:
+    """Return IPv6 geofeed minus Cloudflare CDN, Apple Private Relay, bogons, and never_block."""
+    return subtract_intervals_v6(
+        geofeed_nets,
+        BOGONS_V6 + cf_cdn_nets + private_relay_nets + never_block_v6,
+    )
+
+
+def build_cloudflare_warp_egress_v6(
+    private_relay_v6: list[ipaddress.IPv6Network],
+    never_block_v6: list[ipaddress.IPv6Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv6Network]:
+    geofeed_url = "https://api.cloudflare.com/local-ip-ranges.csv"
+    cdn_url = "https://www.cloudflare.com/ips-v6"
+    if not private_relay_v6:
+        statuses.append(
+            SourceStatus(
+                name="Cloudflare_Geofeed_WARP_v6",
+                url=geofeed_url,
+                ok=False,
+                error="Apple Private Relay v6 empty; refusing to emit uncarved WARP egress",
+            )
+        )
+        return []
+    try:
+        geofeed_nets = parse_v6(curl_get(geofeed_url, timeout=60), sep=",")
+        geofeed_nets, _ = filter_max_prefix_v6(geofeed_nets, min_prefixlen=24, label="Cloudflare_Geofeed_WARP_v6")
+        if not geofeed_nets:
+            raise RuntimeError("0 IPv6 prefixes parsed from Cloudflare geofeed")
+        cf_cdn_nets = parse_v6(curl_get(cdn_url, timeout=30))
+        if not cf_cdn_nets:
+            raise RuntimeError("0 IPv6 prefixes parsed from Cloudflare ips-v6")
+        statuses.append(SourceStatus(name="Cloudflare_Geofeed_WARP_v6", url=geofeed_url, ok=True, raw_entries=len(geofeed_nets)))
+        annotate_source_overlap(statuses, {"Cloudflare_Geofeed_WARP_v6": geofeed_nets}, is_v6=True)
+        return carve_cloudflare_warp_v6(geofeed_nets, cf_cdn_nets, private_relay_v6, never_block_v6)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Cloudflare_Geofeed_WARP_v6", url=geofeed_url, ok=False, error=str(e)))
+        print(f"[WARN] Cloudflare_Geofeed_WARP_v6 failed: {e}", file=sys.stderr)
         return []
 
 
@@ -805,9 +853,17 @@ def main() -> None:
     good_bots_v6 = build_good_bots_v6(statuses)
     ai_bots_v6 = build_ai_bots_v6(good_bots_v6, statuses)
     private_relay_v6 = build_private_relay_v6(never_block_v6, statuses)
+    warp_v6 = build_cloudflare_warp_egress_v6(private_relay_v6, never_block_v6, statuses)
     tor_v6 = build_tor_v6(never_block_v6, statuses)
     malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses)
     vpn_v6, vpn_v6_provenance = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, never_block_v6, statuses)
+    if vpn_v6 and private_relay_v6:
+        vpn_v6 = subtract_intervals_v6(vpn_v6, private_relay_v6)
+        vpn_v6_provenance = {
+            prov: kept
+            for prov, pnets in vpn_v6_provenance.items()
+            if (kept := subtract_intervals_v6(pnets, private_relay_v6))
+        }
     tier2_v6 = build_tier2_v6(tier1_v6, tier3_v6, vpn_v6, good_bots_v6, ai_bots_v6, private_relay_v6, never_block_v6, statuses)
     scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
     bad_bots_v6 = build_bad_bots_v6(tier1_v6, cdn_guard_v6, good_bots_v6, ai_bots_v6, malware_v6, never_block_v6, statuses)
@@ -858,6 +914,7 @@ def main() -> None:
         ("good_bots_ipv6.txt", good_bots_v6),
         ("ai_bots_ipv6.txt", ai_bots_v6),
         ("icloud_private_relay_ipv6.txt", private_relay_v6),
+        ("cloudflare_warp_egress_ipv6.txt", warp_v6),
     ]
 
     print("=== IPv6 LISTS SUMMARY ===")
@@ -887,6 +944,7 @@ def main() -> None:
         ("internet_scanners_ipv6.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv6"),
         ("dc_tier2_medium_questionable_ipv6.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable_ipv6"),
         ("icloud_private_relay_ipv6.txt", "privacy_relay", "low", "tag_or_step_up", "icloud_private_relay_ipv6"),
+        ("cloudflare_warp_egress_ipv6.txt", "warp_egress", "low", "tag_or_challenge", "cloudflare_warp_egress_ipv6"),
         ("ai_bots_ipv6.txt", "ai_crawler", "info", "govern", "ai_bots_ipv6"),
         ("good_bots_ipv6.txt", "good_bot", "benign", "allow", "good_bots_ipv6"),
         ("dc_tier1_high_credibility_ipv6.txt", "datacenter_tier1", "benign", "allow_or_tag", "dc_tier1_high_credibility_ipv6"),

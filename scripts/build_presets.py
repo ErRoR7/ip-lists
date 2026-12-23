@@ -55,6 +55,21 @@ def main() -> None:
     scanners = load_list_file(os.path.join(out_dir, "internet_scanners_ipv4.txt"))
     private_relay = load_list_file(os.path.join(out_dir, "icloud_private_relay_ipv4.txt"))
 
+    # 0. Carve Apple iCloud Private Relay out of ultimate_vpn_ipv4 so blocking VPNs
+    #    does not hit Safari Private Relay consumer traffic.
+    if vpns and private_relay:
+        clean_vpns = subtract_intervals(vpns, private_relay)
+        if not clean_vpns:
+            raise RuntimeError("ultimate_vpn_ipv4 Private Relay carve-out produced an empty list")
+        if clean_vpns != vpns:
+            atomic_write_list(os.path.join(out_dir, "ultimate_vpn_ipv4.txt"), clean_vpns)
+            print(
+                f"[HYGIENE] ultimate_vpn_ipv4.txt: "
+                f"{len(vpns):,} -> {len(clean_vpns):,} CIDRs "
+                f"(carved out icloud_private_relay_ipv4)"
+            )
+            vpns = clean_vpns
+
     # 1. Final Tier 2 hygiene pass: ensure 0% overlap with Tier 1, Tier 3, Unannounced, VPNs, Bots, Private Relay
     if tier2:
         clean_tier2 = subtract_intervals(
@@ -129,6 +144,7 @@ def main() -> None:
         ("internet_scanners_ipv4.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv4"),
         ("dc_tier2_medium_questionable.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable"),
         ("icloud_private_relay_ipv4.txt", "privacy_relay", "low", "tag_or_step_up", "icloud_private_relay_ipv4"),
+        ("cloudflare_warp_egress_ipv4.txt", "warp_egress", "low", "tag_or_challenge", "cloudflare_warp_egress_ipv4"),
         ("ai_bots_ipv4.txt", "ai_crawler", "info", "govern", "ai_bots_ipv4"),
         ("good_bots_ipv4.txt", "good_bot", "benign", "allow", "good_bots_ipv4"),
         ("dc_tier1_high_credibility.txt", "datacenter_tier1", "benign", "allow_or_tag", "dc_tier1_high_credibility"),

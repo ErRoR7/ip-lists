@@ -1434,6 +1434,7 @@ const META_INFO = {
   dc_tier2_medium_questionable:     { label: "Datacenter Tier 2 (VPS/Host)",  posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (0% overlap with VPN/Good Bots)" },
   internet_scanners_ipv4:           { label: "Internet-Wide Scanners",        posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (Shodan, Censys, Shadowserver, etc.)" },
   icloud_private_relay_ipv4:        { label: "Apple iCloud Private Relay",    posture: "warn", tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple egress CSV)" },
+  cloudflare_warp_egress_ipv4:      { label: "Cloudflare WARP Egress",        posture: "warn", tag: "TAG",       kind: "base", action: "Optional challenge/tag — CF geofeed minus CF CDN & Apple Private Relay (also includes Zero Trust/Gateway)" },
   ai_bots_ipv4:                     { label: "AI Bots & Crawlers",            posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently (OpenAI, Anthropic, Perplexity, Mistral)" },
   residential_proxies_top100k_ipv4: { label: "Residential Proxies (Top 100k)",posture: "warn", tag: "CHALLENGE", kind: "base", action: "Short-TTL CAPTCHA / friction (fits 100k UniFi/EDL cap)" },
   residential_proxies_ipv4:         { label: "Residential Proxies (Full 24h)",posture: "warn", tag: "TAG",       kind: "base", action: "Short-TTL SIEM scoring / friction (>100k entries)" },
@@ -1458,6 +1459,7 @@ const META_INFO = {
   dc_tier2_medium_questionable_top100k_ipv6:{ label: "Datacenter Tier 2 (v6, Top 100k)", posture: "warn", tag: "CHALLENGE", kind: "base", action: "EDL-safe broadest ≤100k subset of Tier 2 IPv6 (fits UniFi/EDL caps)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
   icloud_private_relay_ipv6:        { label: "Apple iCloud Private Relay (v6)",posture: "warn",tag: "TAG",       kind: "base", action: "WAF step-up / SIEM tagging only (official Apple CSV)" },
+  cloudflare_warp_egress_ipv6:      { label: "Cloudflare WARP Egress (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Optional challenge/tag — CF geofeed minus CF CDN & Apple Private Relay (IPv6)" },
   dc_tier1_high_credibility_ipv6:   { label: "Datacenter Tier 1 (v6)",        posture: "good", tag: "ALLOW",     kind: "base", action: "Do not block — AWS, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, DNS" },
   good_bots_ipv6:                   { label: "Good Bots (v6)",                posture: "good", tag: "ALLOW",     kind: "base", action: "Allowlist / WAF bypass (Googlebot, UptimeRobot IPv6)" },
 };
@@ -1521,6 +1523,9 @@ const LIST_SOURCE_MAP = {
   icloud_private_relay_ipv4: [
     "Apple_iCloud_Private_Relay",
   ],
+  cloudflare_warp_egress_ipv4: [
+    "Cloudflare_Geofeed_WARP",
+  ],
   good_bots_ipv4: [
     "Googlebot", "Google_Special", "Google_UTF", "Google_UTF_Google", "Bingbot",
     "Applebot", "DuckDuckBot", "Ahrefs", "Stripe_Webhooks", "UptimeRobot",
@@ -1556,6 +1561,7 @@ const LIST_SOURCE_MAP = {
   bad_bots_ipv6: ["StopForumSpam_7d_v6"],
   internet_scanners_ipv6: ["OpenFilters_scanners_v6"],
   icloud_private_relay_ipv6: ["Apple_iCloud_Private_Relay_v6"],
+  cloudflare_warp_egress_ipv6: ["Cloudflare_Geofeed_WARP_v6"],
   good_bots_ipv6: [
     "Googlebot_v6", "Google_Special_v6", "Google_UTF_v6", "Google_UTF_Google_v6",
     "Bingbot_v6", "Applebot_v6", "Ahrefs_v6", "UptimeRobot_v6",
@@ -1646,6 +1652,16 @@ const FALLBACK_SOURCE_META = {
     url: "https://stripe.com/files/ips/ips_webhooks.json",
     scheduleTag: "SCHEDULED",
     note: "Official Stripe webhook source IPv4 addresses",
+  },
+  Cloudflare_Geofeed_WARP: {
+    url: "https://api.cloudflare.com/local-ip-ranges.csv",
+    scheduleTag: "SCHEDULED",
+    note: "Cloudflare RFC 8805 geofeed IPv4 minus Cloudflare CDN edge and Apple iCloud Private Relay",
+  },
+  Cloudflare_Geofeed_WARP_v6: {
+    url: "https://api.cloudflare.com/local-ip-ranges.csv",
+    scheduleTag: "SCHEDULED",
+    note: "Cloudflare RFC 8805 geofeed IPv6 minus Cloudflare CDN edge and Apple iCloud Private Relay",
   },
   MistralAI_Index: {
     url: "https://mistral.ai/mistralai-index-ips.json",
@@ -1831,10 +1847,11 @@ const LIST_DESCRIPTIONS = {
   unannounced_ranges_ipv4: "Unannounced / unrouted IPv4 netblocks (no origin AS in DB-IP Lite) split out from Tier 3 (Spamhaus DROP v4 / ET Firewall Block IPs). Still included inside High-Confidence Block and stricter perimeter presets so drop-in firewall coverage is unchanged.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
   bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
-  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs/DNS (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo). Hyperscaler/CDN ranges are subtracted so cloud services are never collateral-blocked.",
+  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs/DNS (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo). Hyperscaler/CDN and Apple iCloud Private Relay ranges are subtracted so cloud services and Safari Private Relay users are never collateral-blocked.",
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
+  cloudflare_warp_egress_ipv4: "Optional Amber egress list built live from Cloudflare's official RFC 8805 geofeed (api.cloudflare.com/local-ip-ranges.csv) minus Cloudflare CDN edge ranges (ips-v4) and Apple iCloud Private Relay. Caveat: Cloudflare's geofeed also includes Zero Trust / Gateway shared egress and some partner ranges — keep as TAG/CHALLENGE rather than high-confidence block.",
   ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User, AdsBot), Anthropic (ClaudeBot), Perplexity (PerplexityBot, Perplexity-User), Mistral, and Common Crawl (CCBot). Broad /16 cloud blocks (e.g. OpenAI's Azure 9.129.0.0/16) are filtered out by min_prefixlen=17 to prevent collateral throttling.",
   residential_proxies_top100k_ipv4: "EDL-safe (≤100,000 entries) subset of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies), prioritizing live-verified endpoints first with all datacenter, VPN, Tor, bot, and bogon ranges stripped.",
   residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies; refreshed daily once ≥20h old) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
@@ -1853,11 +1870,12 @@ const LIST_DESCRIPTIONS = {
   dc_tier3_low_reputability_ipv6: "Announced high-risk IPv6 netblocks (with an origin AS in DB-IP Lite) published in Spamhaus DROP v6. Unannounced/no-ASN IPv6 prefixes are split into unannounced_ranges_ipv6. Safe to block on sight.",
   unannounced_ranges_ipv6: "Unannounced / unrouted IPv6 netblocks (no origin AS in DB-IP Lite) split out from Tier 3 v6 (Spamhaus DROP v6). Still included inside High-Confidence Block v6 and stricter IPv6 perimeter presets.",
   tor_exit_nodes_ipv6: "Active IPv6 Tor exit nodes from SecOps-Institute.",
-  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds.",
+  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds. Apple iCloud Private Relay IPv6 ranges are subtracted defensively.",
   dc_tier2_medium_questionable_ipv6: "IPv6 VPS and unmanaged hosting ranges from X4BNet Datacenter v6, cleaned for 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   dc_tier2_medium_questionable_top100k_ipv6: "EDL-safe (≤100,000 entries) broadest-prefix subset of dc_tier2_medium_questionable_ipv6 for firewalls with a 100k entry cap (e.g. UniFi / PAN-OS).",
   internet_scanners_ipv6: "Known IPv6 internet-wide scanners from OpenFilters IPv6.",
   icloud_private_relay_ipv6: "Official Apple iCloud Private Relay IPv6 egress ranges from Apple's published CSV.",
+  cloudflare_warp_egress_ipv6: "Optional Amber IPv6 egress list built live from Cloudflare's official RFC 8805 geofeed minus Cloudflare CDN (ips-v6) and Apple iCloud Private Relay IPv6. Also includes Zero Trust / Gateway shared egress.",
   dc_tier1_high_credibility_ipv6: "Official IPv6 ranges of Tier 1 cloud providers, CDNs, GitHub, Apple, and Core DNS.",
   good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
 };

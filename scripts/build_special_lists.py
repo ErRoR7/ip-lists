@@ -14,6 +14,15 @@ Builds two specialized, pre-collapsed, pure-IPv4 firewall/SIEM lists:
      Shadowserver, BinaryEdge, LeakIX, Rapid7, ONYPHE, Driftnet, etc.)
      via OpenFilters/internet-scanners (cidr/scanners_v4.txt).
      Use for reducing firewall log noise and SIEM alert fatigue.
+
+  3. cloudflare_warp_egress_ipv4.txt:
+     Cloudflare consumer WARP / Zero Trust / Gateway egress IPv4 ranges derived
+     from Cloudflare's official RFC 8805 geofeed
+     (https://api.cloudflare.com/local-ip-ranges.csv), minus Cloudflare CDN edge
+     ranges (https://www.cloudflare.com/ips-v4) and Apple iCloud Private Relay
+     (https://mask-api.icloud.com/egress-ip-ranges.csv).
+     Use as an optional Amber tag/challenge list — NOT in block_high_confidence,
+     as the geofeed also covers Zero Trust/Gateway shared egress.
 """
 
 from __future__ import annotations
@@ -41,6 +50,19 @@ from lib.iputils import (
 )
 
 
+def carve_cloudflare_warp_v4(
+    geofeed_nets: list[ipaddress.IPv4Network],
+    cf_cdn_nets: list[ipaddress.IPv4Network],
+    private_relay_nets: list[ipaddress.IPv4Network],
+    never_block: list[ipaddress.IPv4Network],
+) -> list[ipaddress.IPv4Network]:
+    """Return geofeed minus Cloudflare CDN, Apple Private Relay, bogons, and never_block."""
+    return subtract_intervals(
+        geofeed_nets,
+        BOGONS + cf_cdn_nets + private_relay_nets + never_block,
+    )
+
+
 def build_icloud_private_relay(
     never_block: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
@@ -56,6 +78,32 @@ def build_icloud_private_relay(
     except Exception as e:
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay", url=url, ok=False, error=str(e)))
         raise RuntimeError(f"Apple_iCloud_Private_Relay fetch failed: {e}") from e
+
+
+def build_cloudflare_warp_egress(
+    private_relay: list[ipaddress.IPv4Network],
+    never_block: list[ipaddress.IPv4Network],
+    statuses: list[SourceStatus],
+) -> list[ipaddress.IPv4Network]:
+    if not private_relay:
+        raise RuntimeError("Refusing to build Cloudflare_Geofeed_WARP without Apple Private Relay exclusions")
+    geofeed_url = "https://api.cloudflare.com/local-ip-ranges.csv"
+    cdn_url = "https://www.cloudflare.com/ips-v4"
+    try:
+        geofeed_raw = curl_get(geofeed_url, timeout=60)
+        geofeed_nets = parse_v4(geofeed_raw, sep=",")
+        geofeed_nets, _ = filter_max_prefix(geofeed_nets, min_prefixlen=16, label="Cloudflare_Geofeed_WARP")
+        if not geofeed_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from Cloudflare geofeed")
+        cf_cdn_nets = parse_v4(curl_get(cdn_url, timeout=30))
+        if not cf_cdn_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from Cloudflare ips-v4")
+        statuses.append(SourceStatus(name="Cloudflare_Geofeed_WARP", url=geofeed_url, ok=True, raw_entries=len(geofeed_nets)))
+        annotate_source_overlap(statuses, {"Cloudflare_Geofeed_WARP": geofeed_nets})
+        return carve_cloudflare_warp_v4(geofeed_nets, cf_cdn_nets, private_relay, never_block)
+    except Exception as e:
+        statuses.append(SourceStatus(name="Cloudflare_Geofeed_WARP", url=geofeed_url, ok=False, error=str(e)))
+        raise RuntimeError(f"Cloudflare_Geofeed_WARP fetch failed: {e}") from e
 
 
 def build_internet_scanners(
@@ -81,7 +129,7 @@ def build_internet_scanners(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build iCloud Private Relay and Internet Scanners IPv4 lists.")
+    parser = argparse.ArgumentParser(description="Build iCloud Private Relay, Cloudflare WARP Egress, and Internet Scanners IPv4 lists.")
     parser.add_argument("out_dir", nargs="?", default="lists")
     parser.add_argument("--report-dir", default="")
     args = parser.parse_args()
@@ -92,9 +140,16 @@ def main() -> None:
     statuses: list[SourceStatus] = []
 
     outputs = []
+    pr_nets: list[ipaddress.IPv4Network] = []
     try:
         pr_nets = build_icloud_private_relay(never_block, statuses)
         outputs.append(("iCloud Private Relay (Tag/Step-Up)", os.path.join(args.out_dir, "icloud_private_relay_ipv4.txt"), pr_nets))
+    except Exception as e:
+        print(f"[WARN] {e}", file=sys.stderr)
+
+    try:
+        warp_nets = build_cloudflare_warp_egress(pr_nets, never_block, statuses)
+        outputs.append(("Cloudflare WARP Egress (Amber/Optional)", os.path.join(args.out_dir, "cloudflare_warp_egress_ipv4.txt"), warp_nets))
     except Exception as e:
         print(f"[WARN] {e}", file=sys.stderr)
 

@@ -119,6 +119,13 @@ LIST_POLICIES: dict[str, dict] = {
         "max_drop_ratio": 0.50,
         "max_spike_ratio": 3.0,
     },
+    "cloudflare_warp_egress_ipv4": {
+        "min_entries": 200,
+        "min_prefixlen": 16,
+        "enforce_never_block": True,
+        "max_drop_ratio": 0.50,
+        "max_spike_ratio": 3.0,
+    },
     "internet_scanners_ipv4": {
         "min_entries": 50,
         "min_prefixlen": 16,
@@ -215,6 +222,8 @@ EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
     ("good_bots_ipv4", "block_high_confidence_ipv4"),
     ("malware_threats_ipv4", "bad_bots_ipv4"),
     ("ultimate_vpn_ipv4", "tor_exit_nodes_ipv4"),
+    ("ultimate_vpn_ipv4", "icloud_private_relay_ipv4"),
+    ("cloudflare_warp_egress_ipv4", "icloud_private_relay_ipv4"),
     ("residential_proxies_ipv4", "dc_tier1_high_credibility"),
     ("residential_proxies_ipv4", "dc_tier2_medium_questionable"),
     ("residential_proxies_ipv4", "dc_tier3_low_reputability"),
@@ -240,6 +249,8 @@ EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
     ("malware_threats_ipv6", "bad_bots_ipv6"),
     ("good_bots_ipv6", "block_high_confidence_ipv6"),
     ("ultimate_vpn_ipv6", "tor_exit_nodes_ipv6"),
+    ("ultimate_vpn_ipv6", "icloud_private_relay_ipv6"),
+    ("cloudflare_warp_egress_ipv6", "icloud_private_relay_ipv6"),
 ]
 
 # Allow-vs-block overlap is REPORTED, not required to be zero: the trusted
@@ -304,6 +315,7 @@ LIST_POLICIES_V6: dict[str, dict] = {
     "good_bots_ipv6": {"min_entries": 50, "min_prefixlen": 48, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
     "ai_bots_ipv6": {"min_entries": 1, "min_prefixlen": 48, "max_drop_ratio": 0.60, "max_spike_ratio": 4.0},
     "icloud_private_relay_ipv6": {"min_entries": 100, "min_prefixlen": 29, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
+    "cloudflare_warp_egress_ipv6": {"min_entries": 1000, "min_prefixlen": 28, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
     "internet_scanners_ipv6": {"min_entries": 100, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
     "malware_threats_ipv6": {"min_entries": 50, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
     "bad_bots_ipv6": {"min_entries": 50, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
