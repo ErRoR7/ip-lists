@@ -466,112 +466,160 @@
         "uk-london-ca-version-2.expressnetw.com",
         "germany-frankfurt-1-ca-version-2.expressnetw.com",
         "netherlands-amsterdam-ca-version-2.expressnetw.com",
-        "japan-tokyo-ca-version-2.expressnetw.com"
+        "japan-tokyo-ca-version-2.expressnetw.com",
+        "canada-toronto-ca-version-2.expressnetw.com",
+        "france-paris-1-ca-version-2.expressnetw.com",
+        "singapore-jurong-ca-version-2.expressnetw.com"
       ],
       "IPVanish": [
         "nyc-a01.ipvanish.com",
         "chi-b01.ipvanish.com",
         "lon-a01.ipvanish.com",
         "fra-a02.ipvanish.com",
-        "ams-a01.ipvanish.com"
+        "ams-a01.ipvanish.com",
+        "atl-a01.ipvanish.com",
+        "ams-a02.ipvanish.com",
+        "lon-a02.ipvanish.com"
       ],
       "Windscribe": [
         "us-east.windscribe.com",
         "uk.windscribe.com",
         "nl.windscribe.com",
         "de.windscribe.com",
-        "jp.windscribe.com"
+        "jp.windscribe.com",
+        "us-central.windscribe.com",
+        "us-west.windscribe.com",
+        "fr.windscribe.com"
       ],
       "PrivateVPN": [
         "us-nyc.pvdata.host",
         "uk-lon.pvdata.host",
         "de-fra.pvdata.host",
         "nl-ams.pvdata.host",
-        "jp-tok.pvdata.host"
+        "jp-tok.pvdata.host",
+        "ca-tor.pvdata.host",
+        "fr-par.pvdata.host",
+        "se-sto.pvdata.host"
       ],
       "TorGuard": [
         "ny.usa.torguardvpnaccess.com",
         "uk.torguardvpnaccess.com",
         "nl.torguardvpnaccess.com",
         "ger.torguardvpnaccess.com",
-        "jp.torguardvpnaccess.com"
+        "jp.torguardvpnaccess.com",
+        "ca.torguardvpnaccess.com",
+        "fr.torguardvpnaccess.com",
+        "ch.torguardvpnaccess.com"
       ],
       "NordVPN": [
         "us-ca100.nordvpn.com",
         "de1550.nordvpn.com",
         "jp1208.nordvpn.com",
         "nl-onion8.nordvpn.com",
-        "se-onion1.nordvpn.com"
+        "se-onion1.nordvpn.com",
+        "us-ca101.nordvpn.com",
+        "de1551.nordvpn.com",
+        "jp1209.nordvpn.com"
       ],
       "Mullvad": [
         "ca-yyc-wg-201.relays.mullvad.net",
         "de-ber-wg-001.relays.mullvad.net",
         "jp-osa-wg-101.relays.mullvad.net",
         "nl-ams-wg-004.relays.mullvad.net",
-        "se-got-wg-001.relays.mullvad.net"
+        "se-got-wg-001.relays.mullvad.net",
+        "us-nyc-wg-301.relays.mullvad.net",
+        "gb-lon-wg-001.relays.mullvad.net",
+        "fr-par-wg-001.relays.mullvad.net"
       ],
       "Surfshark": [
         "ca-mon.prod.surfshark.com",
         "de-ber.prod.surfshark.com",
         "jp-tok-st014.prod.surfshark.com",
         "nl-ams-mp001.prod.surfshark.com",
-        "se-sto.prod.surfshark.com"
+        "se-sto.prod.surfshark.com",
+        "us-nyc.prod.surfshark.com",
+        "uk-lon.prod.surfshark.com",
+        "ch-zur.prod.surfshark.com"
       ],
       "ProtonVPN": [
         "node-ca-18.protonvpn.net",
         "node-de-26.protonvpn.net",
         "node-jp-14.protonvpn.net",
         "node-nl-165.protonvpn.net",
-        "node-se-05.protonvpn.net"
+        "node-se-05.protonvpn.net",
+        "node-nl-01.protonvpn.net",
+        "node-uk-10.protonvpn.net",
+        "node-ch-10.protonvpn.net"
       ],
       "CyberGhost": [
         "87-1-ca.cg-dialup.net",
         "87-1-de.cg-dialup.net",
         "87-1-jp.cg-dialup.net",
         "87-1-nl.cg-dialup.net",
-        "87-1-se.cg-dialup.net"
+        "87-1-se.cg-dialup.net",
+        "87-1-us.cg-dialup.net",
+        "87-1-fr.cg-dialup.net",
+        "87-1-ch.cg-dialup.net"
       ],
       "IVPN": [
         "ca-qc1.gw.ivpn.net",
         "de2.gw.ivpn.net",
         "jp2.gw.ivpn.net",
         "nl2.gw.ivpn.net",
-        "se1.gw.ivpn.net"
+        "se1.gw.ivpn.net",
+        "ch1.gw.ivpn.net",
+        "fr1.gw.ivpn.net",
+        "sg1.gw.ivpn.net"
       ],
       "AirVPN": [
         "ca.vpn.airdns.org",
         "de.vpn.airdns.org",
         "jp.vpn.airdns.org",
         "nl.vpn.airdns.org",
-        "se.vpn.airdns.org"
+        "se.vpn.airdns.org",
+        "gb.vpn.airdns.org",
+        "ch.vpn.airdns.org",
+        "no.vpn.airdns.org"
       ],
       "PureVPN": [
         "ca2-auto-udp-obf.ptoserver.com",
         "de2-obf-udp.ptoserver.com",
         "jp2-auto-udp-obf.ptoserver.com",
         "nl2-auto-udp-obf.ptoserver.com",
-        "se2-auto-udp-obf.ptoserver.com"
+        "se2-auto-udp-obf.ptoserver.com",
+        "us2-auto-udp-obf.ptoserver.com",
+        "uk2-auto-udp-obf.ptoserver.com",
+        "au2-auto-udp-obf.ptoserver.com"
       ],
       "PIA": [
         "us-new-york.pvt.site",
         "us-california.pvt.site",
         "uk-london.pvt.site",
         "de-berlin.pvt.site",
-        "netherlands.pvt.site"
+        "netherlands.pvt.site",
+        "us-chicago.pvt.site",
+        "us-texas.pvt.site",
+        "ca-toronto.pvt.site"
       ],
       "Hide.me": [
         "us-v4.hideservers.net",
         "uk-v4.hideservers.net",
         "de-v4.hideservers.net",
         "nl-v4.hideservers.net",
-        "jp-v4.hideservers.net"
+        "jp-v4.hideservers.net",
+        "ca-v4.hideservers.net",
+        "fr-v4.hideservers.net",
+        "ch-v4.hideservers.net"
       ],
       "VyprVPN": [
         "us1.vyprvpn.com",
         "uk1.vyprvpn.com",
         "de1.vyprvpn.com",
         "nl1.vyprvpn.com",
-        "jp1.vyprvpn.com"
+        "jp1.vyprvpn.com",
+        "fr1.vyprvpn.com",
+        "ch1.vyprvpn.com",
+        "ca1.vyprvpn.com"
       ],
       "OVPN": [
         "vpn18.prd.atlanta.ovpn.com",
@@ -579,6 +627,16 @@
         "vpn90.prd.erfurt.ovpn.com",
         "vpn28.prd.amsterdam.ovpn.com",
         "vpn57.prd.gothenburg.ovpn.com"
+      ],
+      "AzireVPN": [
+        "at-vie.azirevpn.net",
+        "au-mel.azirevpn.net",
+        "be-bru.azirevpn.net",
+        "ca-tor.azirevpn.net",
+        "ca-van.azirevpn.net",
+        "ch-zrh.azirevpn.net",
+        "us-dal.azirevpn.net",
+        "ar-bue.azirevpn.net"
       ]
     },
     "ultimate_vpn_ipv6": {
@@ -587,35 +645,55 @@
         "de-ber-wg-001.relays.mullvad.net",
         "jp-osa-wg-101.relays.mullvad.net",
         "nl-ams-wg-004.relays.mullvad.net",
-        "se-got-wg-001.relays.mullvad.net"
+        "se-got-wg-001.relays.mullvad.net",
+        "de-ber-wg-002.relays.mullvad.net",
+        "us-nyc-wg-301.relays.mullvad.net",
+        "gb-lon-wg-001.relays.mullvad.net",
+        "fr-par-wg-001.relays.mullvad.net",
+        "ch-zrh-wg-001.relays.mullvad.net"
       ],
       "AirVPN": [
         "us.ipv6.vpn.airdns.org",
         "ca.ipv6.vpn.airdns.org",
         "de.ipv6.vpn.airdns.org",
         "nl.ipv6.vpn.airdns.org",
-        "se.ipv6.vpn.airdns.org"
+        "se.ipv6.vpn.airdns.org",
+        "gb.ipv6.vpn.airdns.org",
+        "ch.ipv6.vpn.airdns.org",
+        "jp.ipv6.vpn.airdns.org",
+        "no.ipv6.vpn.airdns.org",
+        "europe.ipv6.vpn.airdns.org"
       ],
       "ProtonVPN": [
         "node-ca-18.protonvpn.net",
         "node-uk-10.protonvpn.net",
         "node-jp-14.protonvpn.net",
         "node-se-05.protonvpn.net",
-        "node-ch-10.protonvpn.net"
+        "node-ch-10.protonvpn.net",
+        "node-nl-01.protonvpn.net",
+        "node-es-10.protonvpn.net"
       ],
       "FrootVPN": [
         "se.frootvpn.com",
         "nl.frootvpn.com",
         "dk.frootvpn.com",
         "ch.frootvpn.com",
-        "cz.frootvpn.com"
+        "cz.frootvpn.com",
+        "pl.frootvpn.com",
+        "sg.frootvpn.com",
+        "au.frootvpn.com"
       ],
       "Hide.me": [
         "us-v6.hideservers.net",
         "uk-v6.hideservers.net",
         "de-v6.hideservers.net",
         "nl-v6.hideservers.net",
-        "jp-v6.hideservers.net"
+        "jp-v6.hideservers.net",
+        "ch-v6.hideservers.net",
+        "se-v6.hideservers.net",
+        "sg-v6.hideservers.net",
+        "ca-v6.hideservers.net",
+        "fi-v6.hideservers.net"
       ],
       "AzireVPN": [
         "au-mel.azirevpn.net",
@@ -626,7 +704,33 @@
         "de.gw.xeovo.com",
         "se.gw.xeovo.com",
         "uk.gw.xeovo.com",
-        "ch.gw.xeovo.com"
+        "ch.gw.xeovo.com",
+        "fr.gw.xeovo.com",
+        "ca.gw.xeovo.com",
+        "ro.gw.xeovo.com",
+        "es.gw.xeovo.com",
+        "sg.gw.xeovo.com"
+      ],
+      "CryptoStorm": [
+        "newyork.cstorm.is",
+        "chicago.cstorm.is",
+        "atlanta.cstorm.is",
+        "montreal.cstorm.is",
+        "frankfurt.cstorm.is",
+        "finland.cstorm.is",
+        "norway.cstorm.is",
+        "romania.cstorm.is",
+        "poland.cstorm.is",
+        "tokyo.cstorm.is"
+      ],
+      "VPNTunnel": [
+        "nl.vpntunnel.com",
+        "ch.vpntunnel.com",
+        "dk.vpntunnel.com",
+        "pl.vpntunnel.com",
+        "sg.vpntunnel.com",
+        "au.vpntunnel.com",
+        "us-ny.vpntunnel.com"
       ]
     }
   },
