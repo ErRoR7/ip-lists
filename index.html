@@ -5307,28 +5307,63 @@ async function showVpnIntelligenceModal() {
     <td>${r.uses_sticky_cache ? `<span class="tag tag-good" style="font-size:9.5px;padding:1px 5px;">STICKY 14d</span>` : `<span class="muted-xs">—</span>`}</td>
   </tr>`).join("");
 
+  const exports = Array.isArray(d.exports) ? d.exports : [];
+  const exportRows = exports.map(e => {
+    const rel = String(e.file || "").replace(/^lists\//, "");
+    const localHref = /^vpn_intel\/[a-z0-9_.-]+\.txt$/.test(rel) ? `./lists/${rel}` : "#";
+    const pagesUrl = `${PAGES_BASE}/${rel}`;
+    const rawUrl = `${RAW_BASE}/${rel}`;
+    const riskTag = e.key === "tier_c_shared_ipv4"
+      ? ` <span class="tag tag-bad" style="font-size:9px;padding:1px 4px;">HIGH RISK</span>`
+      : (e.key === "tier_c_dedicated_ipv4"
+        ? ` <span class="tag tag-good" style="font-size:9px;padding:1px 4px;">DEDICATED</span>`
+        : (e.key === "tier_c_clusters_ipv6" ? ` <span class="tag tag-warn" style="font-size:9px;padding:1px 4px;">REVIEW</span>` : ""));
+    const cntText = e.family === "ipv4" && typeof e.ips === "number"
+      ? `${Number(e.entries || 0).toLocaleString()} CIDRs<div class="muted-xs mono">${e.ips.toLocaleString()} IPs</div>`
+      : `${Number(e.entries || 0).toLocaleString()} ${e.key === "tier_c_clusters_ipv6" ? "/48s" : "CIDRs"}`;
+    const fname = String(e.file || "").split("/").pop() || "list.txt";
+    return `<tr>
+      <td class="wrap-cell"><b>${escHtml(e.label || e.key)}</b>${riskTag}<div class="muted-xs">${escHtml(e.note || "")}</div></td>
+      <td class="mono">${escHtml((e.family || "").toUpperCase())}</td>
+      <td class="mono">${cntText}</td>
+      <td class="mono">${fmtSize(e.size_bytes || 0)}</td>
+      <td style="white-space:nowrap;">
+        <a class="btn btn-xs" href="${escHtml(localHref)}" target="_blank" rel="noopener noreferrer" title="Open plain-text list in new tab">View ↗</a>
+        <a class="btn btn-xs" href="${escHtml(localHref)}" download="${escHtml(fname)}" title="Download ${escHtml(fname)}">Download</a>
+        <button type="button" class="btn btn-xs" data-copy="${escHtml(pagesUrl)}" title="Copy GitHub Pages URL: ${escHtml(pagesUrl)}">Copy URL</button>
+        <button type="button" class="btn btn-xs" data-copy="${escHtml(rawUrl)}" title="Copy raw GitHub URL: ${escHtml(rawUrl)}">Raw</button>
+      </td>
+    </tr>`;
+  }).join("");
+
   const body = `${backLinks}
     <div class="group-label" style="margin-bottom:6px;">1. Confidence Tiers</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${tierCards}</div>
 
-    <div class="group-label" style="margin-bottom:6px;">2. Sticky Rotating-DNS Cache (${sc.ttl_days || 14}-Day TTL · ${Number(sc.ipv4?.total_cached_ips || 0).toLocaleString()} v4 · ${Number(sc.ipv6?.total_cached_ips || 0).toLocaleString()} v6)</div>
+    <div class="group-label" style="margin-bottom:6px;">2. Exclusive Novel-IP Lists — Not On Other Lists Yet (${exports.length})</div>
+    <div class="muted-xs" style="margin-bottom:6px;">Separate plain-text exports under <code>lists/vpn_intel/</code> (kept out of production <code>lists/*.txt</code>). Single IPs are bare for direct UniFi/EDL compatibility.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>List</th><th>Family</th><th>Count</th><th>Size</th><th>Actions</th></tr></thead><tbody>${exportRows || `<tr><td colspan="5" class="muted" style="text-align:center;">Exports populate on the next pipeline refresh.</td></tr>`}</tbody></table>
+    </div>
+
+    <div class="group-label" style="margin-bottom:6px;">3. Sticky Rotating-DNS Cache (${sc.ttl_days || 14}-Day TTL · ${Number(sc.ipv4?.total_cached_ips || 0).toLocaleString()} v4 · ${Number(sc.ipv6?.total_cached_ips || 0).toLocaleString()} v6)</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:14px;">
       <table><thead><tr><th>Source</th><th>Family</th><th>Cached IPs</th><th>Multi-Hit</th><th>Median / Max Age</th></tr></thead><tbody>${scRows || `<tr><td colspan="5" class="muted" style="text-align:center;">Cache populates on the next live refresh.</td></tr>`}</tbody></table>
     </div>
 
-    <div class="group-label" style="margin-bottom:6px;">3. Dedicated VPN vs. Shared Hosting ASNs (DB-IP Lite)</div>
+    <div class="group-label" style="margin-bottom:6px;">4. Dedicated VPN vs. Shared Hosting ASNs (DB-IP Lite)</div>
     ${asnCls.dbip_available ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:14px;">
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;"><table><thead><tr><th>Dedicated ASN</th><th>Org</th><th>IPv4s</th><th>Type</th></tr></thead><tbody>${dedRows || `<tr><td colspan="4" class="muted">—</td></tr>`}</tbody></table></div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;"><table><thead><tr><th>Shared ASN</th><th>Org</th><th>IPv4s</th><th>Risk</th></tr></thead><tbody>${shRows || `<tr><td colspan="4" class="muted">—</td></tr>`}</tbody></table></div>
     </div>` : `<div class="muted-sm" style="margin-bottom:14px;">DB-IP Lite classification unavailable on last run.</div>`}
 
-    <div class="group-label" style="margin-bottom:6px;">4. Tier C Dense Clusters — Review Only (Not Auto-Blocked)</div>
+    <div class="group-label" style="margin-bottom:6px;">5. Tier C Dense Clusters — Review Only (Not Auto-Blocked)</div>
     <div class="muted-xs" style="margin-bottom:6px;">${escHtml(tc.note || "")}</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:210px;overflow-y:auto;margin-bottom:14px;">
       <table><thead><tr><th>Cluster</th><th>Family</th><th>Exits</th><th>Dominant ASN / Org</th><th>Subnet Risk</th></tr></thead><tbody>${tcRows || `<tr><td colspan="5" class="muted" style="text-align:center;">No clusters above threshold.</td></tr>`}</tbody></table>
     </div>
 
-    <div class="group-label" style="margin-bottom:6px;">5. Provider Recall &amp; Gap Matrix</div>
+    <div class="group-label" style="margin-bottom:6px;">6. Provider Recall &amp; Gap Matrix</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
       <table><thead><tr><th>Family</th><th>Provider</th><th>DNS Recall</th><th>Dynamic API</th><th>Cache</th></tr></thead><tbody>${gapRows || `<tr><td colspan="5" class="muted" style="text-align:center;">No probe data yet.</td></tr>`}</tbody></table>
     </div>

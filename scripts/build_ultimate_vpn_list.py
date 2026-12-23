@@ -624,6 +624,38 @@ def main() -> None:
         **cidr_feeds,
         **{k: v for k, v in live_feeds.items() if v},
     }
+    # Exclusive Tier A / Tier B sets vs third-party aggregates (X4BNet, az0)
+    # and vs each other — persisted for build_vpn_intelligence.py to further
+    # subtract all other published non-VPN lists and write lists/vpn_intel/*.txt.
+    tier_a_raw = [n for nets in gt_per_provider.values() for n in nets]
+    tier_b_raw: list[ipaddress.IPv4Network] = []
+    from lib.vpn_cache import SOURCE_CONFIDENCE_TIERS, ROTATING_DNS_SOURCES_V4
+
+    for fname, fnets in live_feeds.items():
+        if fname in ROTATING_DNS_SOURCES_V4:
+            tier_b_raw.extend(fnets)
+        elif SOURCE_CONFIDENCE_TIERS.get(fname) == "tier_a_verified":
+            tier_a_raw.extend(fnets)
+    agg_v4 = collapse_nets(n for nets in cidr_feeds.values() for n in nets)
+    tier_a_clean = _intersect_nets(subtract_intervals(collapse_nets(tier_a_raw), hard_exclusions), final_nets)
+    tier_b_clean = _intersect_nets(subtract_intervals(collapse_nets(tier_b_raw), hard_exclusions), final_nets)
+    tier_a_excl = subtract_intervals(tier_a_clean, agg_v4 + tier_b_clean)
+    tier_b_excl = subtract_intervals(tier_b_clean, agg_v4 + tier_a_clean)
+    tier_excl_path = os.path.join(cache_out_dir, "vpn_tier_exclusive_v4.json")
+    tier_excl_tmp = f"{tier_excl_path}.tmp.{os.getpid()}"
+    with open(tier_excl_tmp, "w", encoding="utf-8") as tf:
+        json.dump(
+            {
+                "basis": "vs_aggregates_and_other_lists",
+                "tier_a": [str(n) for n in tier_a_excl],
+                "tier_b": [str(n) for n in tier_b_excl],
+            },
+            tf,
+            indent=2,
+        )
+    os.replace(tier_excl_tmp, tier_excl_path)
+    print(f"  Exclusive vs aggs (v4): Tier A={len(tier_a_excl):,}, Tier B={len(tier_b_excl):,}")
+
     annotate_source_overlap(statuses, vpn_per_source)
     if args.report_dir:
         save_source_report(args.report_dir, "ultimate_vpn", statuses)

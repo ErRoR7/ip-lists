@@ -22,7 +22,21 @@ from datetime import date, datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.dbip import DbipTables, ensure_dataset
-from lib.iputils import repo_root
+from lib.iputils import (
+    BOGONS,
+    BOGONS_V6,
+    atomic_write_list,
+    collapse_nets,
+    collapse_nets_v6,
+    load_list_file,
+    load_overrides,
+    load_overrides_v6,
+    parse_v6,
+    repo_root,
+    sha256_file,
+    subtract_intervals,
+    subtract_intervals_v6,
+)
 from lib.vpn_cache import (
     DEFAULT_TTL_DAYS,
     ROTATING_DNS_SOURCES_V4,
@@ -36,6 +50,26 @@ from lib.vpn_cache import (
 MAX_ASN_ROWS = 15
 MAX_CLUSTER_ROWS = 15
 MIN_CLUSTER_HITS = 4
+
+# Lists that intentionally embed ultimate_vpn_* (must be excluded when checking
+# whether a Tier A / Tier B VPN IP appears on any *non-VPN* list).
+VPN_SUPERSET_V4 = frozenset(
+    {
+        "ultimate_vpn_ipv4.txt",
+        "block_perimeter_plus_vpn_ipv4.txt",
+        "challenge_tag_all_ipv4.txt",
+        "SHA256SUMS.txt",
+    }
+)
+VPN_SUPERSET_V6 = frozenset(
+    {
+        "ultimate_vpn_ipv6.txt",
+        "block_perimeter_plus_vpn_ipv6.txt",
+        "challenge_tag_all_ipv6.txt",
+    }
+)
+TIER_B_PROVIDERS_V4 = frozenset({"Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo"})
+TIER_B_PROVIDERS_V6 = frozenset({"Hide.me", "AzireVPN", "FrootVPN", "Xeovo", "CryptoStorm", "VPNTunnel"})
 
 
 def _load_json(path: str) -> dict:
@@ -321,6 +355,337 @@ def _build_provider_gap_matrix(manifest: dict) -> list[dict]:
     return rows
 
 
+def _load_v6_list(path: str) -> list[ipaddress.IPv6Network]:
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            return parse_v6(f.read())
+    except Exception:
+        return []
+
+
+def _write_export(
+    out_dir: str,
+    filename: str,
+    nets: list,
+    *,
+    key: str,
+    label: str,
+    family: str,
+    basis: str,
+    note: str,
+) -> dict:
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, filename)
+    atomic_write_list(path, nets, bare_host=True)
+    rel_path = f"lists/vpn_intel/{filename}"
+    ips_cnt = sum(n.num_addresses for n in nets) if family == "ipv4" else None
+    return {
+        "key": key,
+        "label": label,
+        "family": family,
+        "file": rel_path,
+        "entries": len(nets),
+        "ips": ips_cnt,
+        "size_bytes": os.path.getsize(path) if os.path.exists(path) else 0,
+        "sha256": sha256_file(path) if os.path.exists(path) else "",
+        "basis": basis,
+        "note": note,
+    }
+
+
+def _merge_iv(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not intervals:
+        return []
+    intervals.sort()
+    merged = [intervals[0]]
+    for lo, hi in intervals[1:]:
+        plo, phi = merged[-1]
+        if lo <= phi + 1:
+            if hi > phi:
+                merged[-1] = (plo, hi)
+        else:
+            merged.append((lo, hi))
+    return merged
+
+
+def _subtract_nets_by_iv(
+    base_nets: list,
+    excl_iv: list[tuple[int, int]],
+    *,
+    is_v6: bool = False,
+) -> list:
+    """Subtract pre-merged integer intervals from base_nets via bisect without
+    ever re-collapsing or summarizing the large exclusion union."""
+    import bisect
+
+    if not base_nets:
+        return []
+    if not excl_iv:
+        return (collapse_nets_v6 if is_v6 else collapse_nets)(base_nets)
+    addr_cls = ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address
+    starts = [iv[0] for iv in excl_iv]
+    out = []
+    base_iv = _merge_iv([(int(n.network_address), int(n.broadcast_address)) for n in base_nets])
+    for b_lo, b_hi in base_iv:
+        idx = max(0, bisect.bisect_right(starts, b_lo) - 1)
+        cur = b_lo
+        while idx < len(excl_iv) and excl_iv[idx][0] <= b_hi:
+            e_lo, e_hi = excl_iv[idx]
+            idx += 1
+            if e_hi < cur:
+                continue
+            if e_lo > cur:
+                out.extend(ipaddress.summarize_address_range(addr_cls(cur), addr_cls(e_lo - 1)))
+            cur = e_hi + 1
+            if cur > b_hi:
+                break
+        if cur <= b_hi:
+            out.extend(ipaddress.summarize_address_range(addr_cls(cur), addr_cls(b_hi)))
+    return (collapse_nets_v6 if is_v6 else collapse_nets)(out)
+
+
+def _nets_to_iv(nets: list) -> list[tuple[int, int]]:
+    return [(int(n.network_address), int(n.broadcast_address)) for n in nets]
+
+
+def _build_exclusive_exports(
+    lists_dir: str,
+    report_dir: str,
+    prov_v4: dict,
+    prov_v6: dict,
+    tier_c: dict,
+) -> list[dict]:
+    """Write novel/exclusive Tier A, Tier B, and Tier C IP/CIDR lists to lists/vpn_intel/.
+
+    - Tier A / Tier B exclusive: VPN IPs detected by our Tier A (APIs) or Tier B
+      (rotating DNS + sticky cache) pipelines that are NOT in third-party VPN
+      aggregates (when staging vpn_tier_exclusive_*.json is present), NOT in the
+      opposite tier, and NOT in any other published non-VPN list.
+    - Tier C dedicated / shared (IPv4): Unlisted neighbor IPs inside dense
+      Tier C /24 clusters minus ultimate_vpn_ipv4 and EVERY other published
+      list, bogon, and never_block.txt.
+    - Tier C clusters (IPv6): Candidate /48 cluster prefixes (never exploded).
+    """
+    out_dir = os.path.join(lists_dir, "vpn_intel")
+    os.makedirs(out_dir, exist_ok=True)
+
+    # Skip derived bundle/subset files whose members are already present as base lists.
+    skip_derived_v4 = {
+        "block_high_confidence_ipv4.txt",
+        "block_strict_perimeter_ipv4.txt",
+        "block_perimeter_plus_scanners_ipv4.txt",
+        "block_perimeter_plus_vpn_ipv4.txt",
+        "challenge_tag_all_ipv4.txt",
+        "allow_trusted_all_ipv4.txt",
+        "residential_proxies_top100k_ipv4.txt",
+        "malware_consensus_ipv4.txt",
+        "SHA256SUMS.txt",
+    }
+    skip_derived_v6 = {
+        "block_high_confidence_ipv6.txt",
+        "block_strict_perimeter_ipv6.txt",
+        "block_perimeter_plus_scanners_ipv6.txt",
+        "block_perimeter_plus_vpn_ipv6.txt",
+        "challenge_tag_all_ipv6.txt",
+        "allow_trusted_all_ipv6.txt",
+        "dc_tier2_medium_questionable_top100k_ipv6.txt",
+    }
+
+    # Build integer interval unions for IPv4 (fast even with 449k residential IPs)
+    other_iv_v4: list[tuple[int, int]] = []
+    vpn_iv_v4: list[tuple[int, int]] = []
+    for fname in sorted(os.listdir(lists_dir)):
+        if not fname.endswith(".txt") or fname in skip_derived_v4:
+            continue
+        fpath = os.path.join(lists_dir, fname)
+        if not os.path.isfile(fpath):
+            continue
+        nets = load_list_file(fpath)
+        iv = _nets_to_iv(nets)
+        if fname == "ultimate_vpn_ipv4.txt":
+            vpn_iv_v4.extend(iv)
+        else:
+            other_iv_v4.extend(iv)
+
+    never_v4 = load_overrides("never_block.txt")
+    never_v6 = load_overrides_v6("never_block.txt")
+    base_excl_v4 = _nets_to_iv(list(BOGONS) + list(never_v4))
+    other_excl_iv_v4 = _merge_iv(other_iv_v4 + base_excl_v4)
+    all_excl_iv_v4 = _merge_iv(other_excl_iv_v4 + vpn_iv_v4)
+
+    # Build integer interval unions for IPv6
+    v6_dir = os.path.join(lists_dir, "ipv6")
+    other_iv_v6: list[tuple[int, int]] = []
+    if os.path.isdir(v6_dir):
+        for fname in sorted(os.listdir(v6_dir)):
+            if not fname.endswith(".txt") or fname in skip_derived_v6 or fname == "ultimate_vpn_ipv6.txt":
+                continue
+            fpath = os.path.join(v6_dir, fname)
+            if not os.path.isfile(fpath):
+                continue
+            other_iv_v6.extend(_nets_to_iv(_load_v6_list(fpath)))
+    other_excl_iv_v6 = _merge_iv(other_iv_v6 + _nets_to_iv(list(BOGONS_V6) + list(never_v6)))
+
+    # Tier A & B IPv4 exclusive (prefer exact builder output vs X4BNet/az0)
+    cand_v4 = os.path.join(report_dir, "vpn_tier_exclusive_v4.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v4.json")
+    ex_v4 = _load_json(cand_v4)
+    if ex_v4 and isinstance(ex_v4.get("tier_a"), list) and isinstance(ex_v4.get("tier_b"), list):
+        basis_v4 = "vs_aggregates_and_other_lists"
+        ta_v4_raw = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["tier_a"]]
+        tb_v4_raw = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["tier_b"]]
+        note_v4 = "Absent from X4BNet_vpn, az0_vpn_ip, the opposite VPN tier, and all other published non-VPN lists."
+    else:
+        basis_v4 = "vs_other_lists_only"
+        ta_v4_raw = []
+        tb_v4_raw = []
+        for prov, cidrs in (prov_v4.get("providers") or {}).items():
+            target = tb_v4_raw if prov in TIER_B_PROVIDERS_V4 else ta_v4_raw
+            for c in cidrs:
+                try:
+                    target.append(ipaddress.IPv4Network(c, strict=False))
+                except ValueError:
+                    pass
+        tb_iv = _merge_iv(_nets_to_iv(tb_v4_raw))
+        ta_iv = _merge_iv(_nets_to_iv(ta_v4_raw))
+        ta_v4_raw = _subtract_nets_by_iv(ta_v4_raw, tb_iv)
+        tb_v4_raw = _subtract_nets_by_iv(tb_v4_raw, ta_iv)
+        note_v4 = "Direct-provider IPs absent from the opposite VPN tier and all other published non-VPN lists (third-party aggregate diff populates on next refresh)."
+
+    ta_v4_final = _subtract_nets_by_iv(ta_v4_raw, other_excl_iv_v4)
+    tb_v4_final = _subtract_nets_by_iv(tb_v4_raw, other_excl_iv_v4)
+
+    # Tier C IPv4 neighbor IPs inside dense /24 clusters minus ALL published lists
+    ded_c_nets: list[ipaddress.IPv4Network] = []
+    shr_c_nets: list[ipaddress.IPv4Network] = []
+    for row in tier_c.get("ipv4_candidates") or []:
+        try:
+            cnet = ipaddress.IPv4Network(row["cidr"], strict=False)
+        except Exception:
+            continue
+        if row.get("classification") == "dedicated_vpn":
+            ded_c_nets.append(cnet)
+        else:
+            shr_c_nets.append(cnet)
+    tc_ded_v4 = _subtract_nets_by_iv(ded_c_nets, all_excl_iv_v4) if ded_c_nets else []
+    tc_shr_v4 = _subtract_nets_by_iv(shr_c_nets, all_excl_iv_v4) if shr_c_nets else []
+
+    # Tier A & B IPv6 exclusive
+    cand_v6 = os.path.join(report_dir, "vpn_tier_exclusive_v6.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v6.json")
+    ex_v6 = _load_json(cand_v6)
+    if ex_v6 and isinstance(ex_v6.get("tier_a"), list) and isinstance(ex_v6.get("tier_b"), list):
+        basis_v6 = "vs_aggregates_and_other_lists"
+        ta_v6_raw = [ipaddress.IPv6Network(c, strict=False) for c in ex_v6["tier_a"]]
+        tb_v6_raw = [ipaddress.IPv6Network(c, strict=False) for c in ex_v6["tier_b"]]
+        note_v6 = "Absent from X4BNet_vpn_v6, the opposite VPN tier, and all other published non-VPN IPv6 lists."
+    else:
+        basis_v6 = "vs_other_lists_only"
+        ta_v6_raw = []
+        tb_v6_raw = []
+        for prov, cidrs in (prov_v6.get("providers") or {}).items():
+            target = tb_v6_raw if prov in TIER_B_PROVIDERS_V6 else ta_v6_raw
+            for c in cidrs:
+                try:
+                    target.append(ipaddress.IPv6Network(c, strict=False))
+                except ValueError:
+                    pass
+        tb6_iv = _merge_iv(_nets_to_iv(tb_v6_raw))
+        ta6_iv = _merge_iv(_nets_to_iv(ta_v6_raw))
+        ta_v6_raw = _subtract_nets_by_iv(ta_v6_raw, tb6_iv, is_v6=True)
+        tb_v6_raw = _subtract_nets_by_iv(tb_v6_raw, ta6_iv, is_v6=True)
+        note_v6 = "Direct-provider IPv6s absent from the opposite VPN tier and all other published non-VPN IPv6 lists (X4BNet diff populates on next refresh)."
+
+    ta_v6_final = _subtract_nets_by_iv(ta_v6_raw, other_excl_iv_v6, is_v6=True)
+    tb_v6_final = _subtract_nets_by_iv(tb_v6_raw, other_excl_iv_v6, is_v6=True)
+
+    # Tier C IPv6 candidate /48 prefixes (dedicated first; never exploded)
+    tc_v6_rows = sorted(
+        tier_c.get("ipv6_candidates") or [],
+        key=lambda r: (0 if r.get("classification") == "dedicated_vpn" else 1, -int(r.get("observed_entries") or 0)),
+    )
+    tc_v6_nets: list[ipaddress.IPv6Network] = []
+    for row in tc_v6_rows:
+        try:
+            tc_v6_nets.append(ipaddress.IPv6Network(row["cidr"], strict=False))
+        except Exception:
+            continue
+    tc_v6_final = subtract_intervals_v6(collapse_nets_v6(tc_v6_nets), list(BOGONS_V6) + list(never_v6)) if tc_v6_nets else []
+
+    return [
+        _write_export(
+            out_dir,
+            "tier_a_exclusive_ipv4.txt",
+            ta_v4_final,
+            key="tier_a_exclusive_ipv4",
+            label="Tier A Exclusive (IPv4)",
+            family="ipv4",
+            basis=basis_v4,
+            note=f"Official API / config exits. {note_v4}",
+        ),
+        _write_export(
+            out_dir,
+            "tier_b_exclusive_ipv4.txt",
+            tb_v4_final,
+            key="tier_b_exclusive_ipv4",
+            label="Tier B Exclusive (IPv4)",
+            family="ipv4",
+            basis=basis_v4,
+            note=f"Rotating DNS + sticky 14d cache exits. {note_v4}",
+        ),
+        _write_export(
+            out_dir,
+            "tier_c_dedicated_ipv4.txt",
+            tc_ded_v4,
+            key="tier_c_dedicated_ipv4",
+            label="Tier C Dedicated Neighbors (IPv4)",
+            family="ipv4",
+            basis="novel_unlisted_neighbors",
+            note="Unlisted neighbor IPs in dedicated-VPN /24 clusters — absent from ultimate_vpn_ipv4 and ALL other published lists.",
+        ),
+        _write_export(
+            out_dir,
+            "tier_c_shared_ipv4.txt",
+            tc_shr_v4,
+            key="tier_c_shared_ipv4",
+            label="Tier C Shared-Hosting Neighbors (IPv4)",
+            family="ipv4",
+            basis="novel_unlisted_neighbors_high_risk",
+            note="Review only — high collateral risk. Unlisted neighbor IPs in shared-hosting /24 clusters.",
+        ),
+        _write_export(
+            out_dir,
+            "tier_a_exclusive_ipv6.txt",
+            ta_v6_final,
+            key="tier_a_exclusive_ipv6",
+            label="Tier A Exclusive (IPv6)",
+            family="ipv6",
+            basis=basis_v6,
+            note=f"Official API / config IPv6 exits. {note_v6}",
+        ),
+        _write_export(
+            out_dir,
+            "tier_b_exclusive_ipv6.txt",
+            tb_v6_final,
+            key="tier_b_exclusive_ipv6",
+            label="Tier B Exclusive (IPv6)",
+            family="ipv6",
+            basis=basis_v6,
+            note=f"Rotating DNS + sticky 14d cache IPv6 exits. {note_v6}",
+        ),
+        _write_export(
+            out_dir,
+            "tier_c_clusters_ipv6.txt",
+            tc_v6_final,
+            key="tier_c_clusters_ipv6",
+            label="Tier C Candidate /48 Clusters (IPv6)",
+            family="ipv6",
+            basis="review_only_clusters",
+            note="Review only — candidate /48 prefixes containing ≥4 observed VPN IPv6 exits (not expanded, not auto-blocked).",
+        ),
+    ]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Merge sticky VPN cache and emit lists/vpn_intelligence.json")
     ap.add_argument("--lists-dir", default="lists")
@@ -357,8 +722,9 @@ def main() -> None:
 
     today = datetime.now(timezone.utc).date()
     asn_breakdown, tier_c = _analyze_provider_asns_and_clusters(prov_v4, prov_v6, tables)
+    exports = _build_exclusive_exports(lists_dir, args.report_dir, prov_v4, prov_v6, tier_c)
     doc = {
-        "schema_version": 1,
+        "schema_version": 2,
         "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "dbip_vintage": dbip_vintage,
         "confidence_tiers": _summarize_confidence_tiers(manifest),
@@ -369,6 +735,7 @@ def main() -> None:
         },
         "asn_classification": asn_breakdown,
         "tier_c_candidates": tier_c,
+        "exports": exports,
         "provider_gap_matrix": _build_provider_gap_matrix(manifest),
     }
 
@@ -377,8 +744,10 @@ def main() -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=2)
     os.replace(tmp, out_path)
+    total_exp_kb = sum(e["size_bytes"] for e in exports) / 1024
     print(
-        f"[VPN-INTEL] Wrote {out_path} ({os.path.getsize(out_path) / 1024:.1f} KB) | "
+        f"[VPN-INTEL] Wrote {out_path} ({os.path.getsize(out_path) / 1024:.1f} KB) + "
+        f"{len(exports)} lists in lists/vpn_intel/ ({total_exp_kb:.1f} KB) | "
         f"cache v4={doc['sticky_cache']['ipv4']['total_cached_ips']}, "
         f"v6={doc['sticky_cache']['ipv6']['total_cached_ips']}, "
         f"providers={len(doc['provider_gap_matrix'])}, "

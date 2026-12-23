@@ -440,6 +440,13 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
             self.assertIn("Hide.me", md)
             self.assertIn("4/8 (50.0%)", md)
 
+        from build_vpn_intelligence import _merge_iv, _subtract_nets_by_iv
+
+        excl = _merge_iv([(int(ipaddress.IPv4Address("198.51.100.10")), int(ipaddress.IPv4Address("198.51.100.12")))])
+        rem = _subtract_nets_by_iv([ipaddress.IPv4Network("198.51.100.0/24")], excl)
+        self.assertEqual(sum(n.num_addresses for n in rem), 253)
+        self.assertFalse(any(ipaddress.IPv4Address("198.51.100.11") in n for n in rem))
+
 
 if __name__ == "__main__":
     unittest.main()

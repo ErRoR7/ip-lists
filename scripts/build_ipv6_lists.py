@@ -872,6 +872,41 @@ def build_vpn_v6(
         kept = subtract_intervals_v6(cleaned, subtract_intervals_v6(cleaned, final))
         if kept:
             provenance[prov] = kept
+    # Exclusive Tier A / Tier B IPv6 sets vs X4BNet_vpn_v6 and vs each other.
+    if cache_out_dir:
+        from lib.vpn_cache import ROTATING_DNS_SOURCES_V6, SOURCE_CONFIDENCE_TIERS
+
+        tier_a_v6_raw = [
+            n
+            for sname, snets in per_source.items()
+            if SOURCE_CONFIDENCE_TIERS.get(sname) == "tier_a_verified"
+            for n in snets
+        ]
+        tier_b_v6_raw = [
+            n for sname, snets in per_source.items() if sname in ROTATING_DNS_SOURCES_V6 for n in snets
+        ]
+        agg_v6 = collapse_nets_v6(per_source.get("X4BNet_vpn_v6", []))
+        ta_c = subtract_intervals_v6(collapse_nets_v6(tier_a_v6_raw), hard_excl)
+        ta_c = subtract_intervals_v6(ta_c, subtract_intervals_v6(ta_c, final))
+        tb_c = subtract_intervals_v6(collapse_nets_v6(tier_b_v6_raw), hard_excl)
+        tb_c = subtract_intervals_v6(tb_c, subtract_intervals_v6(tb_c, final))
+        tier_a_v6_excl = subtract_intervals_v6(ta_c, agg_v6 + tb_c)
+        tier_b_v6_excl = subtract_intervals_v6(tb_c, agg_v6 + ta_c)
+        tier_excl_v6_path = os.path.join(cache_out_dir, "vpn_tier_exclusive_v6.json")
+        tier_excl_v6_tmp = f"{tier_excl_v6_path}.tmp.{os.getpid()}"
+        with open(tier_excl_v6_tmp, "w", encoding="utf-8") as tf:
+            json.dump(
+                {
+                    "basis": "vs_aggregates_and_other_lists",
+                    "tier_a": [str(n) for n in tier_a_v6_excl],
+                    "tier_b": [str(n) for n in tier_b_v6_excl],
+                },
+                tf,
+                indent=2,
+            )
+        os.replace(tier_excl_v6_tmp, tier_excl_v6_path)
+        print(f"  Exclusive vs aggs (v6): Tier A={len(tier_a_v6_excl):,}, Tier B={len(tier_b_v6_excl):,}")
+
     return final, provenance
 
 
