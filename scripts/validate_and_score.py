@@ -2065,7 +2065,7 @@ def main() -> None:
             f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")
 
     if args.strict_ci:
-        if breakers_tripped or scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps:
+        if breakers_tripped or scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps or missing_lists:
             sys.exit(1)
 
 
