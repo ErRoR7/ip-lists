@@ -176,33 +176,6 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 8b. Residential proxy deep analytics (churn cohort, dense /24 & CGNAT,
-        # cross-list overlaps, ISP/mobile/hosting mix, and feed precision comparison).
-        run_step(
-            "Analyze residential proxy IPs",
-            [
-                py,
-                os.path.join(scripts_dir, "analyze_residential_proxies.py"),
-                "--lists-dir",
-                args.target,
-                "--report-dir",
-                reports,
-            ],
-            allow_fail=True,
-        )
-
-        # 8c. Deep analytics for every published IPv4 and IPv6 list.
-        run_step(
-            "Analyze all published IPv4 & IPv6 lists",
-            [
-                py,
-                os.path.join(scripts_dir, "analyze_all_lists.py"),
-                "--lists-dir",
-                args.target,
-            ],
-            allow_fail=True,
-        )
-
         # 9. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
         val_cmd = [
             py,
@@ -220,6 +193,33 @@ def main() -> None:
         if args.no_delta:
             val_cmd.append("--no-delta")
         run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
+
+        # 9b. Residential proxy deep analytics (runs AFTER promote so it reads
+        # the freshly promoted lists, diffs, and manifest.json).
+        run_step(
+            "Analyze residential proxy IPs",
+            [
+                py,
+                os.path.join(scripts_dir, "analyze_residential_proxies.py"),
+                "--lists-dir",
+                args.target,
+                "--report-dir",
+                reports,
+            ],
+            allow_fail=True,
+        )
+
+        # 9c. Deep analytics for every published IPv4 and IPv6 list.
+        run_step(
+            "Analyze all published IPv4 & IPv6 lists",
+            [
+                py,
+                os.path.join(scripts_dir, "analyze_all_lists.py"),
+                "--lists-dir",
+                args.target,
+            ],
+            allow_fail=True,
+        )
 
         # 10. Dynamically update README.md
         run_step(

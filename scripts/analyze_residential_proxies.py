@@ -42,7 +42,7 @@ DENSE_24_THRESHOLD = 20
 MOBILE_RE = re.compile(
     r"\b(mobile|wireless|cellular|telecom\s*mobile|vodafone|t-?mobile|verizon\s*wireless|"
     r"at&t\s*mobility|jio|airtel|orange\s*mobile|telefonica\s*moviles|tim\s*brasil|"
-    r"telcel|claro\s*movil|mtn|airtel|sprint|rogers\s*wireless|bell\s*mobility|"
+    r"telcel|claro\s*movil|mtn|sprint|rogers\s*wireless|bell\s*mobility|"
     r"softbank\s*mobile|ntt\s*docomo|kddi|sk\s*telecom|kt\s*corp|china\s*mobile|"
     r"turkcell|avea|o2\b|three\b|ee\s*limited|megafon|beeline|mts\s*pjsc|tele2)\b",
     re.IGNORECASE,
@@ -54,8 +54,8 @@ HOSTING_RE = re.compile(
     r"oracle|amazon|aws|google|microsoft|azure|cloudflare|akamai|fastly|alibaba|aliyun|"
     r"tencent|huawei\s*cloud|scaleway|upcloud|kamatera|zenlayer|psychz|quadranet|"
     r"rackspace|softlayer|ibm|hostroyale|limestone|performive|frantech|buyvm|cdn77|"
-    r"packethub|vultr|hostwinds|namecheap|ionos|strato|aruba|gcore|netcup|serverius|"
-    r"stark\s*industries|aeza|datacenter|hosting\s*solutions|web\s*services)\b",
+    r"packethub|hostwinds|namecheap|ionos|strato|aruba|gcore|netcup|serverius|"
+    r"stark\s*industries|aeza|hosting\s*solutions|web\s*services)\b",
     re.IGNORECASE,
 )
 
@@ -70,7 +70,7 @@ BROADBAND_RE = re.compile(
     r"\b(telecom|telekom|communications|broadband|cable|fiber|fibre|isp|internet|"
     r"comcast|charter|spectrum|cox|verizon|at&t|centurylink|lumen|frontier|mediacom|"
     r"rostelecom|claro|vivo|oi\b|net\s*servicos|vnpt|fpt|viettel|telstra|bt\b|virgin\s*media|"
-    r"sky\b|talktalk|free\s*sas|bouygues|sfr|swisscom|kpn|ziggo|telia|telenor|prosimus|"
+    r"sky\b|talktalk|free\s*sas|bouygues|sfr|swisscom|kpn|ziggo|telia|telenor|"
     r"proximus|rogers|shaw|telus|bell\s*canada|maroc\s*telecom|te-?as|telecom\s*algeria|"
     r"turk\s*telekom|superonline|indihome|telkom\s*indonesia|ptcl|airtel|bsnl|hathway|"
     r"act\s*fibernet|netcologne|vodafone\s*kabel|unitymedia|deutsche\s*telekom|ntt|kddi|"
@@ -611,7 +611,7 @@ def main() -> None:
     # Load DB-IP Lite ASN + country tables (fail-open if offline/missing)
     tables: DbipTables | None = None
     dataset_vintage = None
-    ds_dir = args.dataset_dir or os.path.join(repo_root(), ".cache", "dbip")
+    ds_dir = args.dataset_dir or os.path.join(repo_root(), ".dbip-cache")
     try:
         ds = ensure_dataset(ds_dir, offline=args.offline_dbip)
         tables = DbipTables(ds_dir)

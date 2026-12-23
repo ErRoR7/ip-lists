@@ -186,7 +186,7 @@ jobs:
           subject-path: lists/SHA256SUMS.txt
 
       - name: Alert on workflow failure, circuit breaker, persistent source failure, or dead probe
-        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true' || steps.pipeline.outputs.tier1_broad_overlaps == 'true' || steps.pipeline.outputs.source_anomalies == 'true')
+        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true' || steps.pipeline.outputs.tier1_broad_overlaps == 'true' || steps.pipeline.outputs.source_anomalies == 'true' || steps.pipeline.outputs.vpn_regression_alerts == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
@@ -243,6 +243,13 @@ jobs:
               for item in dp:
                   hosts = ", ".join(item.get("hosts", []))
                   lines.append(f"- `{item.get('list')}` / **{item.get('provider')}**: `{hosts}`")
+              lines.append("")
+          va = m.get("scorecard", {}).get("vpn_regression_alerts", [])
+          if va:
+              lines.append("### VPN Recall Regressions / Low Scores")
+              for item in va:
+                  reasons = ", ".join(item.get("reasons", []))
+                  lines.append(f"- `{item.get('family')}` / **{item.get('provider')}**: `{item.get('recall_pct')}%` ({item.get('hits')}/{item.get('resolved')}) — {reasons}")
               lines.append("")
 
           lines.append(f"Workflow run: {os.environ.get('RUN_URL', '')}")

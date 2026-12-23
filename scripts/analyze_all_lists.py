@@ -491,7 +491,7 @@ def main() -> None:
         manifest = json.load(mf)
 
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    ds_dir = args.dataset_dir or os.path.join(repo_root(), ".cache", "dbip")
+    ds_dir = args.dataset_dir or os.path.join(repo_root(), ".dbip-cache")
     tables: DbipTables | None = None
     dataset_vintage = None
     try:

@@ -2423,6 +2423,7 @@ def main() -> None:
             f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
             f.write(f"tier1_broad_overlaps={'true' if tier1_broad_overlaps else 'false'}\n")
             f.write(f"source_anomalies={'true' if source_anomalies else 'false'}\n")
+            f.write(f"vpn_regression_alerts={'true' if scorecard.get('vpn_regression_alerts') else 'false'}\n")
             f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")
 
     if args.strict_ci:

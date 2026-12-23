@@ -425,6 +425,8 @@ Every interactive view, modal, tab, filter, and tool on the live dashboard suppo
 | **List Details modal** | `?list=<KEY>` | `?list=ultimate_vpn_ipv4` |
 | **Browse CIDRs modal + filter** | `?list=<KEY>&mtab=cidrs[&mq=<FILTER>]` | `?list=tor_exit_nodes_ipv4&mtab=cidrs&mq=/32` |
 | **Run History modal** | `?history=<KEY>` | `?history=dc_tier2_medium_questionable_ipv6` |
+| **List Analysis modal** | `?analysis=<KEY>` (or `?res_analysis=1` for full Residential Proxies) | `?analysis=ultimate_vpn_ipv4` |
+| **VPN Recall History modal** | `?vpn_history=ipv4\|ipv6` | `?vpn_history=ipv6` |
 | **Scorecard Detail modal** | `?scorecard=overblock\|recall\|bloat\|bogons\|exclusivity\|breakers\|tier1_guard\|critical_domains\|source_anomalies\|missing\|overlaps\|overrides\|dead_probes` | `?scorecard=exclusivity` |
 | **VPN Provider Probe modal** | `?vpn=<PROVIDER>[&vlist=ultimate_vpn_ipv4\|ultimate_vpn_ipv6]` | `?vpn=Mullvad&vlist=ultimate_vpn_ipv6` |
 | **Datacenter Tier modal** | `?dc=<TIER_KEY>[&provider=<NAME>]` | `?dc=dc_tier3_low_reputability_ipv6` |

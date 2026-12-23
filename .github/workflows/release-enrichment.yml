@@ -2,7 +2,7 @@ name: Release IP Enrichment Sidecar
 
 # Weekly: join the committed lists against the DB-IP Lite range tables and
 # publish the full per-CIDR enrichment sidecar as a GitHub Release asset
-# (too large for git). The 6-hourly update-lists workflow only computes
+# (too large for git). The 3-hourly update-lists workflow only computes
 # the per-list aggregates that land in lists/manifest.json; this workflow
 # publishes the complete joined dataset for SIEM consumers.
 on:
