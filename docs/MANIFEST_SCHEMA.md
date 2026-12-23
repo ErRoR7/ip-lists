@@ -194,3 +194,5 @@ Generated alongside `manifest.json` on pipeline refreshes (`scripts/analyze_resi
 | `lists/list_cohorts.json` | ~250–400 KB (watch at 750 KB) | Consistent-hash cohort bitmasks (`TARGET_COHORT_SIZE = 250`, 14 daily snapshots) powering 1d/3d/7d/14d retention decay. |
 | `lists/residential_analysis.json` | ~15 KB | Detailed analytics for `residential_proxies_ipv4` including feed-by-feed threat corroboration, hosting-noise %, and pairwise overlaps. |
 | `lists/residential_cohort.json` | ~65–95 KB | Dedicated ~1% (~4,500 IP) daily bitmask cohort for `residential_proxies_ipv4`. |
+| `lists/vpn_observed_cache.json` | ~40–80 KB | 14-day TTL sticky seen-IP cache for rotating-DNS VPN sources (`Live_HideMe`, `Live_Surfshark`, `Live_AzireVPN`, `Live_FrootVPN`, `Live_Xeovo`, and IPv6 equivalents). |
+| `lists/vpn_intelligence.json` | ~15–25 KB | Confidence tiers (Tier A Verified vs Tier B Observed), sticky cache health, dedicated-VPN vs shared-hosting ASN classification, review-only Tier C dense clusters (not auto-blocked), and provider recall gap matrix. |

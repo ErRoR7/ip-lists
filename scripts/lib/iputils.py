@@ -773,6 +773,8 @@ class IntervalIndexV6:
 DOH_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("cloudflare", "https://cloudflare-dns.com/dns-query"),
     ("google", "https://dns.google/resolve"),
+    ("dns_sb", "https://doh.dns.sb/dns-query"),
+    ("alidns", "https://dns.alidns.com/resolve"),
 )
 
 

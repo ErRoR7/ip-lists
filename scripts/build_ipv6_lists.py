@@ -53,9 +53,11 @@ from lib.iputils import (
     load_overrides_v6,
     multi_resolve_host,
     parse_v6,
+    repo_root,
     save_source_report,
     subtract_intervals_v6,
 )
+from lib.vpn_cache import load_vpn_cache, update_rotating_source_cache
 
 APPLE_V6 = [
     ipaddress.IPv6Network("2620:149::/32"),
@@ -647,6 +649,8 @@ def build_vpn_v6(
     ai_bots_v6: list[ipaddress.IPv6Network],
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
+    *,
+    cache_out_dir: str | None = None,
 ) -> tuple[list[ipaddress.IPv6Network], dict[str, list[ipaddress.IPv6Network]]]:
     """Returns (final VPN v6 nets, per-provider provenance nets).
 
@@ -820,6 +824,42 @@ def build_vpn_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="Live_VPNTunnel_v6", url=url, ok=False, error=str(e)))
 
+    # Sticky Seen-IP Cache (TTL decay for rotating-DNS IPv6 VPN providers).
+    # Keeps recently observed AAAA endpoints across runs while preserving
+    # source status raw_entries strictly as fresh observations.
+    v6_source_to_provider = {
+        "Live_HideMe_v6": "Hide.me",
+        "Live_AzireVPN_v6": "AzireVPN",
+        "Live_FrootVPN_v6": "FrootVPN",
+        "Live_Xeovo_v6": "Xeovo",
+        "Live_CryptoStorm_v6": "CryptoStorm",
+        "Live_VPNTunnel_v6": "VPNTunnel",
+    }
+    base_cache_path = os.path.join(repo_root(), "lists", "vpn_observed_cache.json")
+    prior_cache = load_vpn_cache(base_cache_path)
+    updated_v6_cache, merged_rotating_v6, cache_stats_v6 = update_rotating_source_cache(
+        prior_cache.get("ipv6", {}),
+        per_source,
+        family="ipv6",
+    )
+    for src_name, nets_merged in merged_rotating_v6.items():
+        if nets_merged:
+            per_source[src_name] = nets_merged
+            nets.extend(nets_merged)
+            prov_name = v6_source_to_provider.get(src_name)
+            if prov_name:
+                per_provider[prov_name] = list(collapse_nets_v6(per_provider.get(prov_name, []) + nets_merged))
+    total_ret = sum(s["cached_retained"] for s in cache_stats_v6.values())
+    total_exp = sum(s["expired"] for s in cache_stats_v6.values())
+    print(f"  Sticky DNS cache (v6):  +{total_ret:,} retained, -{total_exp:,} expired across {len(cache_stats_v6)} rotating sources")
+    if cache_out_dir:
+        os.makedirs(cache_out_dir, exist_ok=True)
+        cache_v6_path = os.path.join(cache_out_dir, "vpn_observed_cache_v6.json")
+        cache_v6_tmp = f"{cache_v6_path}.tmp.{os.getpid()}"
+        with open(cache_v6_tmp, "w", encoding="utf-8") as cf:
+            json.dump({"ipv6": updated_v6_cache, "stats": cache_stats_v6}, cf, indent=2, sort_keys=True)
+        os.replace(cache_v6_tmp, cache_v6_path)
+
     annotate_source_overlap(statuses, per_source, is_v6=True)
 
     hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
@@ -908,7 +948,15 @@ def main() -> None:
     warp_v6 = build_cloudflare_warp_egress_v6(private_relay_v6, never_block_v6, statuses)
     tor_v6 = build_tor_v6(never_block_v6, statuses)
     malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses)
-    vpn_v6, vpn_v6_provenance = build_vpn_v6(tier1_v6, tor_v6, good_bots_v6, ai_bots_v6, never_block_v6, statuses)
+    vpn_v6, vpn_v6_provenance = build_vpn_v6(
+        tier1_v6,
+        tor_v6,
+        good_bots_v6,
+        ai_bots_v6,
+        never_block_v6,
+        statuses,
+        cache_out_dir=args.report_dir or args.out_dir,
+    )
     if vpn_v6 and private_relay_v6:
         vpn_v6 = subtract_intervals_v6(vpn_v6, private_relay_v6)
         vpn_v6_provenance = {

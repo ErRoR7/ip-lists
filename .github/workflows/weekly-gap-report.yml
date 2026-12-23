@@ -1,0 +1,51 @@
+name: Weekly Gap & Feed Health Report
+
+on:
+  schedule:
+    # Mondays at 16:00 UTC (~8am PST / 9am PDT)
+    - cron: "0 16 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-gap-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Generate weekly gap & feed health brief
+        run: |
+          python3 scripts/generate_weekly_gap_report.py --lists-dir lists --out weekly_gap_report.md
+          cat weekly_gap_report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update rolling weekly-gap-report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create weekly-gap-report --color 0969da --description "Automated weekly gap & feed health triage brief" 2>/dev/null || true
+          EXISTING="$(gh issue list --label weekly-gap-report --state open --json number --jq '.[0].number // empty')"
+          BODY_FILE="$(mktemp)"
+          {
+            cat weekly_gap_report.md
+            printf '\n---\n_Generated automatically by `.github/workflows/weekly-gap-report.yml`._\n'
+            printf '_To review with AI: ask Antigravity to triage this issue on a feature branch (never edit published `lists/` directly)._\n'
+          } > "$BODY_FILE"
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --body-file "$BODY_FILE" --title "Weekly Gap & Feed Health Report"
+          else
+            gh issue create --title "Weekly Gap & Feed Health Report" --label weekly-gap-report --body-file "$BODY_FILE"
+          fi
+          rm -f "$BODY_FILE"

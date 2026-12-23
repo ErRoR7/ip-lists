@@ -379,6 +379,67 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
             ok_v6, errs_v6, _, _ = validate_single_list_v6("ai_bots_ipv6", v6_new, v6_prev, check_delta=True)
             self.assertTrue(ok_v6, errs_v6)
 
+    def test_vpn_sticky_cache_intel_and_weekly_report(self) -> None:
+        import json
+        from datetime import date
+
+        from generate_weekly_gap_report import build_report
+        from lib.iputils import DOH_ENDPOINTS
+        from lib.vpn_cache import classify_vpn_asn_org, update_rotating_source_cache
+
+        self.assertGreaterEqual(len(DOH_ENDPOINTS), 4)
+        self.assertEqual(classify_vpn_asn_org("31173 Services AB"), "dedicated_vpn")
+        self.assertEqual(classify_vpn_asn_org("Datacamp Limited"), "shared_hosting")
+
+        prior = {
+            "Live_HideMe": {
+                "121.127.44.40": {"first_seen": "2026-12-10", "last_seen": "2026-12-20", "hits": 3},
+                "121.127.44.99": {"first_seen": "2026-12-01", "last_seen": "2026-12-02", "hits": 1},
+            }
+        }
+        fresh = {
+            "Live_HideMe": [ipaddress.IPv4Network("121.127.44.41/32")],
+            "Live_NordVPN": [ipaddress.IPv4Network("185.200.1.1/32")],  # deterministic API -> ignored
+        }
+        updated, merged, stats = update_rotating_source_cache(
+            prior, fresh, family="ipv4", today=date(2026, 12, 23), ttl_days=14
+        )
+        self.assertNotIn("Live_NordVPN", updated)
+        self.assertIn("121.127.44.40", updated["Live_HideMe"])  # retained (3d old)
+        self.assertIn("121.127.44.41", updated["Live_HideMe"])  # fresh
+        self.assertNotIn("121.127.44.99", updated["Live_HideMe"])  # expired (21d old)
+        self.assertEqual(stats["Live_HideMe"]["fresh"], 1)
+        self.assertEqual(stats["Live_HideMe"]["cached_retained"], 1)
+        self.assertEqual(stats["Live_HideMe"]["expired"], 1)
+        self.assertEqual(len(merged["Live_HideMe"]), 2)
+
+        # Weekly gap report runs read-only on minimal JSON inputs
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "updated_utc": "2026-12-23 20:00 UTC",
+                        "scorecard": {
+                            "overblock_fps": 0,
+                            "overblock_checks": 100,
+                            "dead_probes": [],
+                            "vpn_regression_alerts": [],
+                            "live_dns_probes": {
+                                "ultimate_vpn_ipv4": {
+                                    "Hide.me": {"hits": 4, "resolved": 8, "recall_pct": 50.0}
+                                }
+                            },
+                        },
+                        "sources": [],
+                        "source_anomalies": [],
+                    },
+                    f,
+                )
+            md = build_report(tmp)
+            self.assertIn("Weekly Gap & Feed Health Brief", md)
+            self.assertIn("Hide.me", md)
+            self.assertIn("4/8 (50.0%)", md)
+
 
 if __name__ == "__main__":
     unittest.main()

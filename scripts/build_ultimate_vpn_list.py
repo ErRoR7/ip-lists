@@ -47,9 +47,11 @@ from lib.iputils import (
     multi_resolve_host,
     overlap_count,
     parse_v4,
+    repo_root,
     save_source_report,
     subtract_intervals,
 )
+from lib.vpn_cache import load_vpn_cache, update_rotating_source_cache
 
 GLUETUN_PROVIDERS = [
     "airvpn.json",
@@ -118,6 +120,7 @@ LIVE_PROVIDER_NAMES = {
     "Live_AzireVPN": "AzireVPN",
     "Live_FrootVPN": "FrootVPN",
     "Live_Xeovo": "Xeovo",
+    "Live_ProtonVPN": "Proton VPN",
 }
 
 
@@ -528,6 +531,42 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Xeovo", url=xe_url, ok=False, error=str(e)))
         print(f"[WARN] Live_Xeovo failed: {e}", file=sys.stderr)
+
+    # ProtonVPN (daily-refreshed exit+entry IPv4 list from tn3w/ProtonVPN-IPs)
+    pv_url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_ips.txt"
+    try:
+        pv_nets = [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global]
+        if not pv_nets:
+            raise RuntimeError("0 IPv4 entries parsed from ProtonVPN feed")
+        live_feeds["Live_ProtonVPN"] = pv_nets
+        statuses.append(SourceStatus(name="Live_ProtonVPN", url=pv_url, ok=True, raw_entries=len(pv_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_ProtonVPN", url=pv_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_ProtonVPN failed: {e}", file=sys.stderr)
+
+    # --- Sticky Seen-IP Cache (TTL decay for rotating-DNS providers) ---
+    # Keeps recently observed IPs from TTL=0 round-robin pools across runs
+    # while leaving source status counts strictly equal to fresh observations.
+    base_cache_path = os.path.join(repo_root(), "lists", "vpn_observed_cache.json")
+    prior_cache = load_vpn_cache(base_cache_path)
+    updated_v4_cache, merged_rotating, cache_stats = update_rotating_source_cache(
+        prior_cache.get("ipv4", {}),
+        live_feeds,
+        family="ipv4",
+    )
+    for src_name, nets_merged in merged_rotating.items():
+        if nets_merged:
+            live_feeds[src_name] = nets_merged
+    total_ret = sum(s["cached_retained"] for s in cache_stats.values())
+    total_exp = sum(s["expired"] for s in cache_stats.values())
+    print(f"  Sticky DNS cache (v4):  +{total_ret:,} retained, -{total_exp:,} expired across {len(cache_stats)} rotating sources")
+    cache_out_dir = args.report_dir or list_dir
+    os.makedirs(cache_out_dir, exist_ok=True)
+    cache_v4_path = os.path.join(cache_out_dir, "vpn_observed_cache_v4.json")
+    cache_v4_tmp = f"{cache_v4_path}.tmp.{os.getpid()}"
+    with open(cache_v4_tmp, "w", encoding="utf-8") as cf:
+        json.dump({"ipv4": updated_v4_cache, "stats": cache_stats}, cf, indent=2, sort_keys=True)
+    os.replace(cache_v4_tmp, cache_v4_path)
 
     # --- Layer 4: Strict Cloud / CDN / DNS / Tor / Good-Bot Guardrails ---
     hard_exclusions, hyperscalers = build_exclusions(list_dir)

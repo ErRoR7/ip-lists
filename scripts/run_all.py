@@ -221,6 +221,20 @@ def main() -> None:
             allow_fail=True,
         )
 
+        # 9d. Merge sticky rotating-DNS VPN caches & build VPN intelligence summary.
+        run_step(
+            "Build VPN intelligence & merge sticky seen-IP cache",
+            [
+                py,
+                os.path.join(scripts_dir, "build_vpn_intelligence.py"),
+                "--lists-dir",
+                args.target,
+                "--report-dir",
+                reports,
+            ],
+            allow_fail=True,
+        )
+
         # 10. Dynamically update README.md
         run_step(
             "Update README.md from manifest.json",
