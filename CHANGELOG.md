@@ -5,6 +5,28 @@ by `scripts/validate_and_score.py` on every refresh from the run-to-run
 entry diffs recorded in `lists/manifest.json` (`recent_changes`).
 Newest first; only the 40 most recent refreshes are kept.
 
+## 2026-12-23 19:27 UTC — 19 lists changed
+
+- `bad_bots_ipv4`: 20,738 entries (+0 / -1)
+- `block_high_confidence_ipv4`: 41,599 entries (+47 / -251)
+- `block_perimeter_plus_scanners_ipv4`: 79,405 entries (+47 / -251)
+- `block_perimeter_plus_vpn_ipv4`: 83,295 entries (+219 / -438)
+- `block_strict_perimeter_ipv4`: 61,629 entries (+47 / -251)
+- `challenge_tag_all_ipv4`: 66,418 entries (+16 / -14)
+- `dc_tier2_medium_questionable`: 90,783 entries (+550 / -591)
+- `malware_consensus_ipv4`: 13,948 entries (+4 / -15)
+- `malware_threats_ipv4`: 40,827 entries (+48 / -251)
+- `ultimate_vpn_ipv4`: 24,206 entries (+172 / -186)
+- `block_high_confidence_ipv6`: 1,502 entries (+1 / -3)
+- `block_perimeter_plus_scanners_ipv6`: 6,841 entries (+0 / -3)
+- `block_perimeter_plus_vpn_ipv6`: 3,629 entries (+77 / -99)
+- `block_strict_perimeter_ipv6`: 3,016 entries (+1 / -3)
+- `challenge_tag_all_ipv6`: 25,223 entries (+3 / -6)
+- `dc_tier2_medium_questionable_ipv6`: 107,469 entries (+3,736 / -4,513)
+- `dc_tier2_medium_questionable_top100k_ipv6`: 100,000 entries (+3,999 / -3,999)
+- `malware_threats_ipv6`: 848 entries (+1 / -3)
+- `ultimate_vpn_ipv6`: 3,060 entries (+76 / -96)
+
 ## 2026-12-23 19:22 UTC — 28 lists changed
 
 - `ai_bots_ipv4`: 487 entries (+4 / -0)
@@ -967,16 +989,3 @@ Newest first; only the 40 most recent refreshes are kept.
 - `block_strict_perimeter_ipv6`: 2,138 entries (+39 / -168)
 - `malware_threats_ipv6`: 378 entries (+19 / -12)
 - `tor_exit_nodes_ipv6`: 551 entries (+0 / -1)
-
-## 2026-12-18 22:54 UTC — 10 lists changed
-
-- `allow_trusted_all_ipv6`: 3,959 entries (+1 / -0)
-- `bad_bots_ipv6`: 1,271 entries (+1,271 / -0)
-- `block_high_confidence_ipv6`: 1,003 entries (+29 / -22)
-- `block_perimeter_plus_scanners_ipv6`: 6,356 entries (+26 / -20)
-- `block_perimeter_plus_vpn_ipv6`: 2,817 entries (+34 / -22)
-- `block_strict_perimeter_ipv6`: 2,267 entries (+2,267 / -0)
-- `challenge_tag_all_ipv6`: 24,188 entries (+189 / -0)
-- `dc_tier1_high_credibility_ipv6`: 3,881 entries (+1 / -0)
-- `malware_threats_ipv6`: 371 entries (+28 / -22)
-- `tor_exit_nodes_ipv6`: 552 entries (+1 / -0)
