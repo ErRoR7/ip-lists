@@ -5020,7 +5020,8 @@ async function showVpnRecallHistoryModal(family) {
   const hits = runs.map((r, i) => {
     const left = i === 0 ? PL : (xFor(i - 1) + xFor(i)) / 2;
     const right = i === runs.length - 1 ? W - PR : (xFor(i) + xFor(i + 1)) / 2;
-    return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(6, right - left).toFixed(1)}" height="${plotH}" fill="transparent"/>`;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${i + 1}`;
+    return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(6, right - left).toFixed(1)}" height="${plotH}" fill="transparent"><title>${escHtml(ts)}: ${Number(r.recall_pct).toFixed(1)}% (${r.hits}/${r.resolved})</title></rect>`;
   }).join("");
 
   const fmtPctDelta = diff => {
@@ -5072,29 +5073,32 @@ async function showVpnRecallHistoryModal(family) {
     : `<div class="muted-xs" style="margin-top:10px;">Note: DNS probes primarily measure provider <i>entry</i> IPs; multi-resolver DoH (Cloudflare + Google) runs on every build to capture rotating round-robin pools. Unbiased live-API relay sampling appears after the next scheduled refresh.</div>`;
 
   const body = `<div id="vpn-hist-modal-readout" class="hist-readout mono" aria-live="polite"></div>
-    <div class="hist-chart-card">
+    <div class="hist-chart-card" style="position:relative;">
       <div class="hist-chart-head">
         <b>Overall ${famLabel} VPN Recall %</b>
         <span class="mono muted-xs">Now <b>${cur.toFixed(1)}%</b> · Min ${min.toFixed(1)}% · Avg ${avg.toFixed(1)}% · Max ${max.toFixed(1)}% · Spread ${rawSpan.toFixed(1)} pts</span>
       </div>
-      <svg id="vpn-hist-modal-svg" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${famLabel} VPN recall history across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
-        <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-        <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-        <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
-        <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
-        <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMax}%</text>
-        <text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${yMid}%</text>
-        <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMin}%</text>
-        <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
-        ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
-        <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
-        ${areaPts ? `<polygon points="${areaPts}" fill="${colorVar}" opacity="0.12"/>` : ""}
-        ${pts.length >= 2 ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2" stroke-linejoin="round"/>` : ""}
-        <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="${colorVar}" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
-        <circle class="hist-active-dot" cx="0" cy="0" r="5.5" fill="${colorVar}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
-        ${dots}
-        ${hits}
-      </svg>
+      <div style="position:relative;">
+        <svg id="vpn-hist-modal-svg" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${famLabel} VPN recall history across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
+          <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+          <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+          <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+          <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
+          <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMax}%</text>
+          <text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${yMid}%</text>
+          <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMin}%</text>
+          <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
+          ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
+          <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
+          ${areaPts ? `<polygon points="${areaPts}" fill="${colorVar}" opacity="0.12"/>` : ""}
+          ${pts.length >= 2 ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2" stroke-linejoin="round"/>` : ""}
+          <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="${colorVar}" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
+          <circle class="hist-active-dot" cx="0" cy="0" r="5.5" fill="${colorVar}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+          ${dots}
+          ${hits}
+        </svg>
+        <div id="vpn-hist-tooltip" class="mono" style="display:none;position:absolute;pointer-events:none;z-index:10;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:11px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.14);white-space:nowrap;"></div>
+      </div>
     </div>
     ${alertsHtml}
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;margin-top:10px;">
@@ -5116,6 +5120,7 @@ async function showVpnRecallHistoryModal(family) {
   let activeIdx = runs.length - 1;
   const readout = document.getElementById("vpn-hist-modal-readout");
   const svg = document.getElementById("vpn-hist-modal-svg");
+  const tooltip = document.getElementById("vpn-hist-tooltip");
   const rowEls = [...document.querySelectorAll("#sources-modal-body .hist-row")];
 
   function updateActive(idx) {
@@ -5149,10 +5154,41 @@ async function showVpnRecallHistoryModal(family) {
     }
     for (const tr of rowEls) tr.classList.toggle("hist-active", Number(tr.getAttribute("data-idx")) === c);
   }
+  function showTooltipAt(idx, clientX, clientY) {
+    if (!tooltip || !svg || typeof svg.getBoundingClientRect !== "function") return;
+    const r = runs[idx];
+    const prev = idx > 0 ? runs[idx - 1] : null;
+    const diff = prev ? Math.round((r.recall_pct - prev.recall_pct) * 10) / 10 : null;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${idx + 1}`;
+    tooltip.innerHTML = `<div><b>${escHtml(ts)}</b></div><div>${famLabel}: <b>${Number(r.recall_pct).toFixed(1)}%</b> (${fmtPctDelta(diff)})</div><div class="muted">${r.hits}/${r.resolved} · ${r.providers} providers</div>`;
+    tooltip.style.display = "block";
+    const rect = svg.getBoundingClientRect();
+    const relX = clientX - rect.left;
+    const relY = clientY - rect.top;
+    const placeLeft = relX > rect.width * 0.62;
+    tooltip.style.left = placeLeft ? `${Math.max(4, relX - (tooltip.offsetWidth || 170) - 12)}px` : `${Math.min(Math.max(4, rect.width - 180), relX + 12)}px`;
+    tooltip.style.top = `${Math.max(4, Math.min(rect.height - 54, relY - 14))}px`;
+  }
   if (svg && typeof svg.querySelectorAll === "function") {
+    const nearestIdxFromEvent = e => {
+      if (runs.length <= 1 || typeof svg.getBoundingClientRect !== "function") return 0;
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return activeIdx;
+      const svgX = ((e.clientX - rect.left) / rect.width) * W;
+      const frac = Math.max(0, Math.min(1, (svgX - PL) / plotW));
+      return Math.round(frac * (runs.length - 1));
+    };
+    svg.addEventListener("mousemove", e => {
+      const idx = nearestIdxFromEvent(e);
+      updateActive(idx);
+      showTooltipAt(idx, e.clientX, e.clientY);
+    });
+    svg.addEventListener("mouseleave", () => {
+      if (tooltip) tooltip.style.display = "none";
+    });
     svg.querySelectorAll(".hist-hit").forEach(rect => {
       const idx = Number(rect.getAttribute("data-idx"));
-      rect.addEventListener("mouseenter", () => updateActive(idx));
+      rect.addEventListener("mouseenter", e => { updateActive(idx); showTooltipAt(idx, e.clientX, e.clientY); });
       rect.addEventListener("click", () => updateActive(idx));
     });
     svg.addEventListener("keydown", e => {
