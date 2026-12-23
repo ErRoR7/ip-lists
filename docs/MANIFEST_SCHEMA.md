@@ -66,7 +66,8 @@ This document describes schema **v3** (`"schema_version": 3`).
 | `recall_checks` / `recall_hits` / `recall_pct` | Expected-positive placements (known bad/scanner/cloud IPs must be in specific lists). |
 | `overblock_checks` / `overblock_fps` / `overblock_fp_pct` | False-positive checks: trusted IPs (and live `critical_domains` resolutions) must **not** appear in block lists. `overblock_fps` is expected to be `0`. |
 | `anchors` | Per-anchor detail: `{name, ip, category, must_be_in, checked_not_in, passed, missed, overblocked}`. |
-| `critical_domains` | Live collateral check across high-value domains (cloud identity, package registries, OS updates, payments, SaaS, government, NTP): `{domains_checked, domains_resolved, fps, hits}`. Populated on `--live-probes` runs and carried forward otherwise. |
+| `critical_domains` | Live collateral check across high-value domains (cloud identity, package registries, OS updates, payments, SaaS, government, NTP): `{domains_checked, domains_resolved, fps, hits, guarded_lists, checked}` where `checked` lists `{domain, category, ipv4, ipv6, resolved, fps}` per domain. Populated on `--live-probes` runs and carried forward otherwise. |
+| `tier1_guard` | Summary of what the Tier 1 Broad-Prefix Guard inspected: `{ipv4_threshold, ipv6_threshold, tier1_ipv4_cidrs, tier1_ipv6_cidrs, lists}` where each item in `lists` carries `{list, family, total_cidrs, broad_cidrs, hits}`. |
 | `live_dns_probes` | Per-provider live DNS recall probes for `ultimate_vpn_ipv4` (A records) and `ultimate_vpn_ipv6` (AAAA records), populated on scheduled/live-probe runs. |
 | `dead_probes` | Array of `{list, provider, hosts}` for any live DNS probe provider whose hostnames all failed to resolve (`resolved === 0`). Empty when all probe providers resolve. |
 | `dynamic_api_probes` | Unbiased relay sample tested directly from live VPN APIs (`Mullvad`, `NordVPN`, `IVPN`, `AirVPN`) on `--live-probes` runs; carried forward otherwise. |

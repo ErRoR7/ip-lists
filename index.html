@@ -6028,21 +6028,68 @@ function showScorecardDetail(kind) {
 
   if (kind === "tier1_guard") {
     const hits = Array.isArray(MANIFEST.tier1_broad_overlaps) ? MANIFEST.tier1_broad_overlaps : [];
-    const rows = hits.map(h => `<tr>
-      <td><b>${escHtml(META_INFO[h.list]?.label || h.list)}</b><div class="mono muted-xs">${escHtml(h.list)}</div></td>
+    const tg = sc.tier1_guard || null;
+    const v4Thresh = tg?.ipv4_threshold || 24;
+    const v6Thresh = tg?.ipv6_threshold || 48;
+    const hitRows = hits.map(h => `<tr>
+      <td><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(h.list)}"><b>${escHtml(META_INFO[h.list]?.label || h.list)}</b></button><div class="mono muted-xs">${escHtml(h.list)}</div></td>
       <td class="mono">${escHtml(h.cidr)}</td>
       <td class="mono">${typeof h.overlap_ips === "number" ? h.overlap_ips.toLocaleString() : "n/a (v6)"}</td>
     </tr>`).join("");
-    const body = `<div class="modal-explain">Checks every guarded blocklist against Tier 1 infrastructure for any CIDR broader than <code>/24</code> (IPv4) or <code>/48</code> (IPv6). Individual compromised cloud <code>/32</code>s are expected; a broader prefix inside AWS, Azure, GCP, Cloudflare, Fastly, Akamai, GitHub, Apple, or Core DNS trips a hard breaker.</div>
-    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+
+    // Fall back to canonical guarded lists + manifest entry counts on older manifests.
+    const fallbackLists = [
+      ...["malware_threats_ipv4", "malware_consensus_ipv4", "bad_bots_ipv4", "tor_exit_nodes_ipv4", "dc_tier3_low_reputability", "unannounced_ranges_ipv4", "ultimate_vpn_ipv4", "block_high_confidence_ipv4", "block_strict_perimeter_ipv4"]
+        .filter(k => (MANIFEST.lists || {})[k])
+        .map(k => ({ list: k, family: "ipv4", total_cidrs: (MANIFEST.lists[k] || {}).entries ?? null, broad_cidrs: null, hits: hits.filter(h => h.list === k).length })),
+      ...["malware_threats_ipv6", "bad_bots_ipv6", "tor_exit_nodes_ipv6", "dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "ultimate_vpn_ipv6", "block_high_confidence_ipv6", "block_strict_perimeter_ipv6"]
+        .filter(k => (MANIFEST.ipv6_lists || {})[k])
+        .map(k => ({ list: k, family: "ipv6", total_cidrs: (MANIFEST.ipv6_lists[k] || {}).entries ?? null, broad_cidrs: null, hits: hits.filter(h => h.list === k).length })),
+    ];
+    const checkedLists = Array.isArray(tg?.lists) && tg.lists.length ? tg.lists : fallbackLists;
+    const t1v4 = typeof tg?.tier1_ipv4_cidrs === "number" ? tg.tier1_ipv4_cidrs : ((MANIFEST.lists || {}).dc_tier1_high_credibility?.entries ?? null);
+    const t1v6 = typeof tg?.tier1_ipv6_cidrs === "number" ? tg.tier1_ipv6_cidrs : ((MANIFEST.ipv6_lists || {}).dc_tier1_high_credibility_ipv6?.entries ?? null);
+    const refPoolNote = (t1v4 !== null || t1v6 !== null)
+      ? `Checked against <button type="button" class="asn-link mono" data-action="show-list" data-key="dc_tier1_high_credibility">dc_tier1_high_credibility</button> (${t1v4 !== null ? t1v4.toLocaleString() : "—"} v4 CIDRs) &amp; <button type="button" class="asn-link mono" data-action="show-list" data-key="dc_tier1_high_credibility_ipv6">dc_tier1_high_credibility_ipv6</button> (${t1v6 !== null ? t1v6.toLocaleString() : "—"} v6 CIDRs).`
+      : "";
+    const checkedRows = checkedLists.map(r => {
+      const lbl = META_INFO[r.list]?.label || r.list;
+      const isV6 = r.family === "ipv6";
+      const ok = !r.hits;
+      const broadCell = typeof r.broad_cidrs === "number"
+        ? r.broad_cidrs.toLocaleString()
+        : `<span class="muted-xs">—</span>`;
+      return `<tr>
+        <td><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(r.list)}"><b>${escHtml(lbl)}</b></button><div class="mono muted-xs">${escHtml(r.list)}</div></td>
+        <td class="mono">${isV6 ? `IPv6 (&lt;/${v6Thresh})` : `IPv4 (&lt;/${v4Thresh})`}</td>
+        <td class="mono">${typeof r.total_cidrs === "number" ? r.total_cidrs.toLocaleString() : "—"}</td>
+        <td class="mono">${broadCell}</td>
+        <td><span class="tag ${ok ? "tag-good" : "tag-bad"}">${ok ? "PASS" : `${r.hits} HIT`}</span></td>
+      </tr>`;
+    }).join("");
+    const totalBroad = checkedLists.every(r => typeof r.broad_cidrs === "number")
+      ? checkedLists.reduce((s, r) => s + r.broad_cidrs, 0)
+      : null;
+
+    const body = `<div class="modal-explain">Checks every guarded blocklist against Tier 1 infrastructure for any CIDR broader than <code>/${v4Thresh}</code> (IPv4) or <code>/${v6Thresh}</code> (IPv6). Individual compromised cloud <code>/32</code>s are expected; a broader prefix inside AWS, Azure, GCP, Cloudflare, Fastly, Akamai, GitHub, Apple, or Core DNS trips a hard breaker.${refPoolNote ? `<div style="margin-top:6px;">${refPoolNote}</div>` : ""}</div>
+    ${hits.length ? `<div class="group-label" style="margin-bottom:6px;">Broad-Prefix Hits (${hits.length})</div>
+    <div class="table-wrap" style="border:1px solid var(--bad-border);border-radius:6px;margin-bottom:14px;">
       <table>
         <thead><tr><th>Blocklist</th><th>CIDR</th><th>Overlapping Tier 1 IPs</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="3" class="muted" style="text-align:center;">0 blocklist prefixes broader than /24 (IPv4) or /48 (IPv6) overlap Tier 1 infrastructure.</td></tr>`}</tbody>
+        <tbody>${hitRows}</tbody>
       </table>
-    </div>`;
+    </div>` : ""}
+    <div class="group-label" style="margin-bottom:6px;">Guarded Lists Checked (${checkedLists.length}${totalBroad !== null ? ` · ${totalBroad.toLocaleString()} broad prefixes inspected` : ""})</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:360px;overflow-y:auto;">
+      <table>
+        <thead><tr><th>Blocklist</th><th>Rule</th><th>Total CIDRs</th><th>Broad CIDRs</th><th>Status</th></tr></thead>
+        <tbody>${checkedRows}</tbody>
+      </table>
+    </div>
+    ${totalBroad === null ? `<div class="muted-xs" style="margin-top:6px;">Per-list broad-prefix counts will populate on the next validation refresh.</div>` : ""}`;
     openDetailModal(
-      "Tier 1 Broad-Prefix Guard (</24 v4 · </48 v6)",
-      `${hits.length} broad prefix hit${hits.length === 1 ? "" : "s"} detected`,
+      `Tier 1 Broad-Prefix Guard (</${v4Thresh} v4 · </${v6Thresh} v6)`,
+      `${checkedLists.length} guarded lists checked · ${hits.length} broad prefix hit${hits.length === 1 ? "" : "s"} detected`,
       `<span class="tag ${hits.length === 0 ? "tag-good" : "tag-bad"}">${hits.length === 0 ? "PASS" : "TRIPPED"}</span>`,
       body
     );
@@ -6050,27 +6097,95 @@ function showScorecardDetail(kind) {
   }
 
   if (kind === "critical_domains") {
-    const cd = (MANIFEST.scorecard || {}).critical_domains || { domains_checked: 0, domains_resolved: 0, fps: 0, hits: [] };
+    const cd = sc.critical_domains || { domains_checked: 0, domains_resolved: 0, fps: 0, hits: [] };
     const hits = Array.isArray(cd.hits) ? cd.hits : [];
-    const rows = hits.map(h => `<tr>
+    const guarded = Array.isArray(cd.guarded_lists) && cd.guarded_lists.length
+      ? cd.guarded_lists
+      : [
+          "block_high_confidence_ipv4",
+          "block_strict_perimeter_ipv4",
+          "dc_tier3_low_reputability",
+          "unannounced_ranges_ipv4",
+          "block_high_confidence_ipv6",
+          "block_strict_perimeter_ipv6",
+          "dc_tier3_low_reputability_ipv6",
+          "unannounced_ranges_ipv6",
+        ].filter(k => (MANIFEST.lists || {})[k] || (MANIFEST.ipv6_lists || {})[k]);
+    const guardedChips = guarded.map(k => {
+      const lbl = META_INFO[k]?.label || k;
+      return `<button type="button" class="tag tag-neutral" style="cursor:pointer;" data-action="show-list" data-key="${escHtml(k)}" title="${escHtml(k)}">${escHtml(lbl)}</button>`;
+    }).join(" ");
+    const hitRows = hits.map(h => `<tr>
       <td class="mono"><b>${escHtml(h.domain)}</b></td>
       <td class="mono">${escHtml(h.ip)}</td>
       <td class="mono">${escHtml((h.family || "").toUpperCase())}</td>
       <td class="wrap-cell mono">${escHtml((h.lists || []).join(", "))}</td>
     </tr>`).join("");
-    const body = `<div class="modal-explain">Resolves high-value domains (cloud identity, package registries, OS updates, payments, SaaS, government, NTP) during live refreshes and verifies 0 resolved IPs appear in <code>block_high_confidence</code>, <code>block_strict_perimeter</code>, <code>dc_tier3</code>, or <code>unannounced_ranges</code>.</div>
-    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+    const checkedDomains = Array.isArray(cd.checked) ? cd.checked : [];
+    const fmtCat = c => String(c || "—").replace(/_/g, " ");
+    const renderDomRows = (list, hasLiveIps) => list.map(d => {
+      const v4 = Array.isArray(d.ipv4) ? d.ipv4 : [];
+      const v6 = Array.isArray(d.ipv6) ? d.ipv6 : [];
+      const allIps = [...v4, ...v6];
+      const ipsHtml = hasLiveIps
+        ? (allIps.length
+          ? allIps.slice(0, 6).map(ip => `<button type="button" class="asn-link mono" style="font-size:11px;margin-right:6px;" data-action="lookup-modal" data-ip="${escHtml(ip)}" title="Check ${escHtml(ip)}">${escHtml(ip)}</button>`).join("")
+            + (allIps.length > 6 ? `<span class="muted-xs mono">+${allIps.length - 6} more</span>` : "")
+          : `<span class="muted-xs">No A/AAAA returned</span>`)
+        : `<span class="muted-xs">Pending next live refresh</span>`;
+      const badge = hasLiveIps
+        ? (d.fps > 0
+          ? `<span class="tag tag-bad">${d.fps} FP</span>`
+          : (d.resolved ? `<span class="tag tag-good">PASS</span>` : `<span class="tag tag-warn">UNRES</span>`))
+        : `<span class="tag tag-neutral">LISTED</span>`;
+      return `<tr>
+        <td class="mono"><b>${escHtml(d.domain)}</b></td>
+        <td class="muted-sm" style="text-transform:capitalize;">${escHtml(fmtCat(d.category))}</td>
+        <td class="wrap-cell">${ipsHtml}</td>
+        <td>${badge}</td>
+      </tr>`;
+    }).join("");
+    const domCount = checkedDomains.length || cd.domains_checked || 0;
+    const body = `<div class="modal-explain">Resolves high-value domains (cloud identity, package registries, OS updates, payments, SaaS, government, NTP) during live refreshes and verifies 0 resolved IPv4/IPv6 addresses appear in the guarded blocklists below.</div>
+    <div class="group-label" style="margin-bottom:6px;">Guarded Lists Checked (${guarded.length})</div>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px;">${guardedChips}</div>
+    ${hits.length ? `<div class="group-label" style="margin-bottom:6px;">Collateral Hits (${hits.length})</div>
+    <div class="table-wrap" style="border:1px solid var(--bad-border);border-radius:6px;margin-bottom:14px;">
       <table>
         <thead><tr><th>Domain</th><th>IP</th><th>Family</th><th>Matched Lists</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="4" class="muted" style="text-align:center;">${cd.domains_resolved || 0}/${cd.domains_checked || 0} critical domains resolved cleanly with 0 collateral hits.</td></tr>`}</tbody>
+        <tbody>${hitRows}</tbody>
       </table>
-    </div>`;
+    </div>` : ""}
+    <div class="group-label" style="margin-bottom:6px;">Domains Checked (${domCount})</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:360px;overflow-y:auto;">
+      <table>
+        <thead><tr><th>Domain</th><th>Category</th><th>Resolved IPs</th><th>Status</th></tr></thead>
+        <tbody id="crit-dom-tbody">${checkedDomains.length ? renderDomRows(checkedDomains, true) : `<tr><td colspan="4" class="muted" style="text-align:center;">Loading domain list from config/reference_ips.json…</td></tr>`}</tbody>
+      </table>
+    </div>
+    ${!checkedDomains.length ? `<div class="muted-xs" style="margin-top:6px;">Per-domain resolved IPv4/IPv6 addresses will populate on the next live refresh (latest run resolved ${cd.domains_resolved || 0}/${cd.domains_checked || 0} with ${cd.fps || 0} collateral hits).</div>` : ""}`;
     openDetailModal(
       "Critical Domain Collateral Check",
-      `${cd.domains_resolved || 0}/${cd.domains_checked || 0} domains resolved · ${cd.fps || 0} false positives`,
+      `${cd.domains_resolved || 0}/${cd.domains_checked || 0} domains resolved · ${guarded.length} guarded lists · ${cd.fps || 0} false positives`,
       `<span class="tag ${(cd.fps || 0) === 0 ? "tag-good" : "tag-bad"}">${(cd.fps || 0) === 0 ? "PASS" : `${cd.fps} FP`}</span>`,
       body
     );
+    if (!checkedDomains.length && typeof fetch === "function") {
+      fetch("./config/reference_ips.json", { cache: "no-cache" })
+        .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+        .then(ref => {
+          const tb = document.getElementById("crit-dom-tbody");
+          if (!tb) return;
+          const list = Array.isArray(ref?.critical_domains) ? ref.critical_domains : [];
+          tb.innerHTML = list.length
+            ? renderDomRows(list, false)
+            : `<tr><td colspan="4" class="muted" style="text-align:center;">${cd.domains_resolved || 0}/${cd.domains_checked || 0} critical domains resolved cleanly with 0 collateral hits.</td></tr>`;
+        })
+        .catch(() => {
+          const tb = document.getElementById("crit-dom-tbody");
+          if (tb) tb.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center;">${cd.domains_resolved || 0}/${cd.domains_checked || 0} critical domains resolved cleanly with 0 collateral hits.</td></tr>`;
+        });
+    }
     return;
   }
 

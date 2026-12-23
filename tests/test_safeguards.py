@@ -86,6 +86,15 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
         self.assertEqual(hits[0]["list"], "malware_threats_ipv4")
         self.assertEqual(hits[0]["cidr"], "104.16.8.0/22")
         self.assertEqual(hits[0]["overlap_ips"], 1024)
+        from lib.scorecard import summarize_tier1_guard
+        summary = summarize_tier1_guard(loaded, {}, hits)
+        self.assertEqual(summary["tier1_ipv4_cidrs"], 1)
+        self.assertEqual(summary["ipv4_threshold"], 24)
+        self.assertEqual(summary["ipv6_threshold"], 48)
+        self.assertEqual(len(summary["lists"]), 1)
+        self.assertEqual(summary["lists"][0]["total_cidrs"], 2)
+        self.assertEqual(summary["lists"][0]["broad_cidrs"], 1)
+        self.assertEqual(summary["lists"][0]["hits"], 1)
 
     def test_blast_radius_reports_overlap_and_top_asns(self) -> None:
         loaded = {

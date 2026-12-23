@@ -336,6 +336,59 @@ def check_tier1_block_prefixes_v6(
     return hits
 
 
+def summarize_tier1_guard(
+    loaded_v4: dict[str, list[ipaddress.IPv4Network]],
+    loaded_v6: dict[str, list[ipaddress.IPv6Network]],
+    hits: list[dict],
+    *,
+    v4_max_prefixlen: int = 24,
+    v6_max_prefixlen: int = 48,
+) -> dict:
+    """Summarize what Tier 1 Broad-Prefix Guard actually inspected (reference
+    pool sizes plus per-list total, broad-prefix, and hit counts)."""
+    hit_counts: dict[str, int] = {}
+    for h in hits:
+        ln = h.get("list", "")
+        if ln:
+            hit_counts[ln] = hit_counts.get(ln, 0) + 1
+    rows: list[dict] = []
+    for name in TIER1_GUARDED_LISTS:
+        nets = loaded_v4.get(name, [])
+        if not nets:
+            continue
+        broad = sum(1 for n in nets if n.prefixlen < v4_max_prefixlen)
+        rows.append(
+            {
+                "list": name,
+                "family": "ipv4",
+                "total_cidrs": len(nets),
+                "broad_cidrs": broad,
+                "hits": hit_counts.get(name, 0),
+            }
+        )
+    for name in TIER1_GUARDED_LISTS_V6:
+        nets_v6 = loaded_v6.get(name, [])
+        if not nets_v6:
+            continue
+        broad_v6 = sum(1 for n in nets_v6 if n.prefixlen < v6_max_prefixlen)
+        rows.append(
+            {
+                "list": name,
+                "family": "ipv6",
+                "total_cidrs": len(nets_v6),
+                "broad_cidrs": broad_v6,
+                "hits": hit_counts.get(name, 0),
+            }
+        )
+    return {
+        "ipv4_threshold": v4_max_prefixlen,
+        "ipv6_threshold": v6_max_prefixlen,
+        "tier1_ipv4_cidrs": len(loaded_v4.get("dc_tier1_high_credibility", [])),
+        "tier1_ipv6_cidrs": len(loaded_v6.get("dc_tier1_high_credibility_ipv6", [])),
+        "lists": rows,
+    }
+
+
 def annotate_source_anomalies(
     sources: list[dict],
     prev_manifest: dict,

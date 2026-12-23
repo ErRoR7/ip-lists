@@ -60,6 +60,7 @@ from lib.scorecard import (
     STALE_DYNAMIC_SOURCES,
     STALE_RUN_THRESHOLD,
     TIER1_GUARDED_LISTS,
+    TIER1_GUARDED_LISTS_V6,
     TIER3_FEED_SPECS,
     _next_vpn_recall_history,
     _parse_dshield_block_txt,
@@ -72,6 +73,7 @@ from lib.scorecard import (
     compute_tier3_audit_v6,
     detect_vpn_regressions,
     run_dynamic_api_probes,
+    summarize_tier1_guard,
 )
 
 LIST_POLICIES: dict[str, dict] = {
@@ -1023,6 +1025,7 @@ def run_scorecard(
             if n in indices_v6
         ]
         dom_fps: list[dict] = []
+        dom_checked_rows: list[dict] = []
         dom_checked = 0
         dom_resolved = 0
 
@@ -1044,6 +1047,7 @@ def run_scorecard(
             for entry, v4_ips, v6_ips in ex.map(_resolve_crit, crit_domains):
                 dom_checked += 1
                 host = entry.get("domain", "")
+                dom_hit_cnt = 0
                 if v4_ips or v6_ips:
                     dom_resolved += 1
                 for ip in v4_ips:
@@ -1051,19 +1055,33 @@ def run_scorecard(
                     hit_lists = [ln for ln in guard_v4 if indices[ln].contains(ip)]
                     if hit_lists:
                         fp_hits += 1
+                        dom_hit_cnt += 1
                         dom_fps.append({"domain": host, "ip": ip, "family": "ipv4", "lists": hit_lists})
                 for ip in v6_ips:
                     fp_checks += 1
                     hit_lists = [ln for ln in guard_v6 if indices_v6[ln].contains(ip)]
                     if hit_lists:
                         fp_hits += 1
+                        dom_hit_cnt += 1
                         dom_fps.append({"domain": host, "ip": ip, "family": "ipv6", "lists": hit_lists})
+                dom_checked_rows.append(
+                    {
+                        "domain": host,
+                        "category": entry.get("category", ""),
+                        "ipv4": v4_ips,
+                        "ipv6": v6_ips,
+                        "resolved": bool(v4_ips or v6_ips),
+                        "fps": dom_hit_cnt,
+                    }
+                )
 
         critical_domain_results = {
             "domains_checked": dom_checked,
             "domains_resolved": dom_resolved,
             "fps": len(dom_fps),
             "hits": dom_fps,
+            "guarded_lists": guard_v4 + guard_v6,
+            "checked": dom_checked_rows,
         }
 
     out_sc = {
@@ -1442,6 +1460,7 @@ def main() -> None:
             scorecard["vpn_regression_alerts"] = prev_alerts
 
     tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
+    scorecard["tier1_guard"] = summarize_tier1_guard(loaded_final, loaded_v6, tier1_broad_overlaps)
     if tier1_broad_overlaps:
         print("\n=== TIER 1 BROAD-PREFIX GUARD (</24 v4 · </48 v6) ===", file=sys.stderr)
         for hit in tier1_broad_overlaps:
