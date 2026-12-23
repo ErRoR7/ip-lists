@@ -102,7 +102,7 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
     print("=== GOOD BOT SOURCES ===")
     for name, url in json_sources:
         try:
-            s_nets = parse_json_prefixes(curl_get(url))
+            s_nets = parse_json_prefixes(curl_get(url, timeout=60))
             # Reject abnormally broad prefixes (< /17) in bot allowlists
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
             nets.extend(s_nets)

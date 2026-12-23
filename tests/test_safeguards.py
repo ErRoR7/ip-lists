@@ -26,6 +26,7 @@ from validate_and_score import (
     check_tier1_block_prefixes_v6,
     compute_blast_radius,
     detect_vpn_regressions,
+    effective_delta_thresholds,
     validate_single_list,
     validate_single_list_v6,
 )
@@ -315,6 +316,59 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
         self.assertEqual(an6["density"]["unique_48s"], 1)
         self.assertEqual(an6["cross_list_overlap"][0]["overlap_entries"], 2)
         self.assertEqual(ch6["unit"], "CIDRs")
+
+    def test_size_aware_and_consolidation_breakers(self) -> None:
+        # Size-aware scaling widens ratios for small lists, keeps large lists tight.
+        d_small, s_small, min_v4 = effective_delta_thresholds(20, {"max_drop_ratio": 0.50, "max_spike_ratio": 3.0})
+        d_mid, s_mid, _ = effective_delta_thresholds(100, {"max_drop_ratio": 0.50, "max_spike_ratio": 3.0})
+        d_big, s_big, _ = effective_delta_thresholds(1000, {"max_drop_ratio": 0.50, "max_spike_ratio": 3.0})
+        self.assertEqual(min_v4, 25)
+        self.assertGreater(d_small, d_mid)
+        self.assertGreater(d_mid, d_big)
+        self.assertEqual((d_big, s_big), (0.50, 3.0))
+        self.assertGreater(s_small, s_mid)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Small IPv4 list (30 -> 10, delta=20 < 25 floor) does NOT trip.
+            p_prev = os.path.join(tmp, "prev_s.txt")
+            p_new = os.path.join(tmp, "new_s.txt")
+            s30 = [ipaddress.IPv4Network(f"198.51.10.{i * 2}/32") for i in range(30)]
+            atomic_write_list(p_prev, s30)
+            atomic_write_list(p_new, s30[:10])
+            ok, errs, _, _ = validate_single_list("ai_bots_ipv4", p_new, p_prev, [], check_delta=True)
+            self.assertTrue(ok, errs)
+
+            # 2. Pure CIDR consolidation (512 non-collapsed-looking? Use 512 /32s + 1 /16 -> 1 /23 + 1 /16, <2% IP change)
+            c_prev = os.path.join(tmp, "c_prev.txt")
+            c_new = os.path.join(tmp, "c_new.txt")
+            # 300 odd /32s (300 IPs) + 198.51.128.0/17 (32,768 IPs) -> 301 entries, 33,068 IPs
+            base_nets = [ipaddress.IPv4Network(f"198.51.{i // 128}.{(i % 128) * 2}/32") for i in range(300)] + [ipaddress.IPv4Network("198.51.128.0/17")]
+            # Drop 200 /32s (301 -> 101 entries = -66.4% entries!), but IPs only change 200/33,068 = 0.60% (<2%!)
+            reduced_nets = [ipaddress.IPv4Network(f"198.51.{i // 128}.{(i % 128) * 2}/32") for i in range(100)] + [ipaddress.IPv4Network("198.51.128.0/17")]
+            atomic_write_list(c_prev, base_nets)
+            atomic_write_list(c_new, reduced_nets)
+
+            # Without failed source -> tolerated as consolidation!
+            ok_cons, errs_cons, _, _ = validate_single_list(
+                "good_bots_ipv4", c_new, c_prev, [], check_delta=True, has_failed_source=False
+            )
+            self.assertTrue(ok_cons, errs_cons)
+
+            # With failed source (e.g. DuckDuckBot timeout!) -> MUST still trip!
+            ok_fail, errs_fail, _, _ = validate_single_list(
+                "good_bots_ipv4", c_new, c_prev, [], check_delta=True, has_failed_source=True
+            )
+            self.assertFalse(ok_fail)
+            self.assertTrue(any("entries dropped" in e for e in errs_fail), errs_fail)
+
+            # 3. Tiny IPv6 list (18 -> 6, delta=12 < 15 floor) does NOT trip.
+            v6_prev = os.path.join(tmp, "v6_prev.txt")
+            v6_new = os.path.join(tmp, "v6_new.txt")
+            v6_18 = [ipaddress.IPv6Network(f"2606:4700:{i * 2:x}::/48") for i in range(18)]
+            atomic_write_list(v6_prev, v6_18)
+            atomic_write_list(v6_new, v6_18[:6])
+            ok_v6, errs_v6, _, _ = validate_single_list_v6("ai_bots_ipv6", v6_new, v6_prev, check_delta=True)
+            self.assertTrue(ok_v6, errs_v6)
 
 
 if __name__ == "__main__":

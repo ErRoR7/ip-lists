@@ -789,12 +789,36 @@ def edl_badge(entries: int) -> str:
     return ">100k"
 
 
+MIN_ABS_ENTRY_DELTA_V4 = 25
+MIN_ABS_ENTRY_DELTA_V6 = 15
+MIN_ABS_IP_DELTA_V4 = 512
+
+
+def effective_delta_thresholds(
+    prev_n: int,
+    policy: dict,
+    *,
+    is_v6: bool = False,
+) -> tuple[float, float, int]:
+    """Scale drop/spike ratio limits smoothly for smaller lists and enforce an
+    absolute delta floor so tiny counts (e.g. 2->1 or 12->5) don't false-trip."""
+    base_drop = float(policy.get("max_drop_ratio", 0.65 if is_v6 else 0.60))
+    base_spike = float(policy.get("max_spike_ratio", 3.5 if is_v6 else 3.0))
+    min_abs = MIN_ABS_ENTRY_DELTA_V6 if is_v6 else MIN_ABS_ENTRY_DELTA_V4
+    if prev_n < 50:
+        return min(0.85, base_drop + 0.20), min(6.0, base_spike + 1.5), min_abs
+    if prev_n < 250:
+        return min(0.80, base_drop + 0.10), min(5.0, base_spike + 0.5), min_abs
+    return base_drop, base_spike, min_abs
+
+
 def validate_single_list(
     name: str,
     path: str,
     prev_path: str | None,
     never_block: list[ipaddress.IPv4Network],
     check_delta: bool = True,
+    has_failed_source: bool = False,
 ) -> tuple[bool, list[str], dict, list[ipaddress.IPv4Network]]:
     policy = LIST_POLICIES.get(
         name,
@@ -845,22 +869,31 @@ def validate_single_list(
         prev_nets, _ = parse_strict_list(prev_path)
         prev_n = len(prev_nets)
         prev_ips = sum(n.num_addresses for n in prev_nets)
-        if prev_n >= policy["min_entries"]:
+        eff_drop, eff_spike, min_abs = effective_delta_thresholds(prev_n, policy, is_v6=False)
+        ip_delta_ratio = (abs(ips - prev_ips) / prev_ips) if prev_ips > 0 else 1.0
+        # Pure CIDR consolidation shrinks entry counts while preserving IP coverage.
+        # Only widen entry-drop tolerance when no upstream source for this list failed.
+        if not has_failed_source and prev_ips > 0 and ip_delta_ratio < 0.02:
+            eff_drop = min(0.85, eff_drop + 0.30)
+
+        abs_entry_delta = abs(len(nets) - prev_n)
+        if prev_n >= policy["min_entries"] and abs_entry_delta >= min_abs:
             drop_ratio = (prev_n - len(nets)) / prev_n
             spike_ratio = len(nets) / prev_n
-            if drop_ratio > policy["max_drop_ratio"]:
+            if drop_ratio > eff_drop:
                 errors.append(
                     f"circuit breaker: entries dropped {drop_ratio * 100:.1f}% "
-                    f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_drop_ratio'] * 100:.0f}%)"
+                    f"({prev_n:,} -> {len(nets):,}, max allowed {eff_drop * 100:.0f}%)"
                 )
-            if spike_ratio > policy["max_spike_ratio"]:
+            if spike_ratio > eff_spike:
                 errors.append(
                     f"circuit breaker: entries spiked {spike_ratio:.2f}x "
-                    f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_spike_ratio']:.1f}x)"
+                    f"({prev_n:,} -> {len(nets):,}, max allowed {eff_spike:.1f}x)"
                 )
         max_ip_drop = float(policy.get("max_ip_drop_ratio", 0.70))
         max_ip_spike = float(policy.get("max_ip_spike_ratio", 3.5))
-        if prev_ips >= 256:
+        abs_ip_delta = abs(ips - prev_ips)
+        if prev_ips >= 256 and abs_ip_delta >= MIN_ABS_IP_DELTA_V4:
             ip_drop_ratio = (prev_ips - ips) / prev_ips
             ip_spike_ratio = ips / prev_ips
             if ip_drop_ratio > max_ip_drop:
@@ -945,18 +978,20 @@ def validate_single_list_v6(
     if check_delta and prev_path and os.path.exists(prev_path) and nets:
         prev_nets, _ = parse_strict_list_v6(prev_path)
         prev_n = len(prev_nets)
-        if prev_n >= 10:
+        eff_drop, eff_spike, min_abs = effective_delta_thresholds(prev_n, policy, is_v6=True)
+        abs_entry_delta = abs(len(nets) - prev_n)
+        if prev_n >= max(10, policy["min_entries"]) and abs_entry_delta >= min_abs:
             drop_ratio = (prev_n - len(nets)) / prev_n
             spike_ratio = len(nets) / prev_n
-            if drop_ratio > policy["max_drop_ratio"]:
+            if drop_ratio > eff_drop:
                 errors.append(
                     f"IPv6 circuit breaker: dropped {drop_ratio * 100:.1f}% "
-                    f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_drop_ratio'] * 100:.0f}%)"
+                    f"({prev_n:,} -> {len(nets):,}, max allowed {eff_drop * 100:.0f}%)"
                 )
-            if spike_ratio > policy["max_spike_ratio"]:
+            if spike_ratio > eff_spike:
                 errors.append(
                     f"IPv6 circuit breaker: spiked {spike_ratio:.2f}x "
-                    f"({prev_n:,} -> {len(nets):,}, max allowed {policy['max_spike_ratio']:.1f}x)"
+                    f"({prev_n:,} -> {len(nets):,}, max allowed {eff_spike:.1f}x)"
                 )
 
     meta = {
@@ -1779,11 +1814,45 @@ def main() -> None:
     entry_diffs: dict[str, tuple[int, int]] = {}
     entry_diff_samples: dict[str, tuple[list[str], list[str]]] = {}
 
+    # Check per-builder source reports so consolidation-aware entry-drop
+    # tolerance never masks a timed-out upstream feed (e.g. DuckDuckBot).
+    LIST_REPORT_GROUP = {
+        "good_bots_ipv4": "threat_and_bot_lists",
+        "ai_bots_ipv4": "threat_and_bot_lists",
+        "malware_threats_ipv4": "threat_and_bot_lists",
+        "malware_consensus_ipv4": "threat_and_bot_lists",
+        "bad_bots_ipv4": "threat_and_bot_lists",
+        "dc_tier1_high_credibility": "datacenter_tiers",
+        "dc_tier2_medium_questionable": "datacenter_tiers",
+        "dc_tier3_low_reputability": "datacenter_tiers",
+        "unannounced_ranges_ipv4": "datacenter_tiers",
+        "ultimate_vpn_ipv4": "ultimate_vpn",
+        "tor_exit_nodes_ipv4": "tor_exit_list",
+        "internet_scanners_ipv4": "special_lists",
+        "icloud_private_relay_ipv4": "special_lists",
+        "cloudflare_warp_egress_ipv4": "special_lists",
+        "residential_proxies_ipv4": "residential_proxies",
+        "residential_proxies_top100k_ipv4": "residential_proxies",
+    }
+    group_has_failure: dict[str, bool] = {}
+    if args.report_dir and os.path.isdir(args.report_dir):
+        for rname in os.listdir(args.report_dir):
+            if rname.startswith("sources_") and rname.endswith(".json"):
+                grp = rname.removeprefix("sources_").removesuffix(".json")
+                try:
+                    with open(os.path.join(args.report_dir, rname), encoding="utf-8") as rf:
+                        rows = json.load(rf)
+                    group_has_failure[grp] = any(isinstance(s, dict) and not s.get("ok", True) for s in rows)
+                except Exception:
+                    pass
+
     print("=== IPv4 VALIDATION & CIRCUIT-BREAKER AUDIT ===")
     for path in list_files:
         fname = os.path.basename(path)
         name = fname.replace(".txt", "")
         prev_path = os.path.join(args.target, fname) if args.staging else None
+        grp = LIST_REPORT_GROUP.get(name)
+        has_fail = group_has_failure.get(grp, False) if grp else False
 
         ok, errors, meta, collapsed = validate_single_list(
             name=name,
@@ -1791,6 +1860,7 @@ def main() -> None:
             prev_path=prev_path,
             never_block=never_block,
             check_delta=(not args.no_delta and bool(args.staging)),
+            has_failed_source=has_fail,
         )
 
         if args.promote and args.staging:
