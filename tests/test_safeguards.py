@@ -16,7 +16,9 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import build_threat_and_bot_lists as bt
 from lib.iputils import atomic_write_list
 from validate_and_score import (
+    MAX_VPN_RECALL_HISTORY,
     STALE_RUN_THRESHOLD,
+    _next_vpn_recall_history,
     annotate_source_anomalies,
     check_tier1_block_prefixes,
     check_tier1_block_prefixes_v6,
@@ -185,6 +187,43 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["family"], "ipv6")
         self.assertEqual(hits[0]["cidr"], "2606:4700:2::/47")
+
+    def test_vpn_recall_history_tracking(self) -> None:
+        probes = {
+            "ultimate_vpn_ipv4": {
+                "Mullvad": {"hits": 8, "resolved": 8},
+                "Hide.me": {"hits": 3, "resolved": 8},
+            },
+            "ultimate_vpn_ipv6": {
+                "Mullvad": {"hits": 10, "resolved": 10},
+            },
+        }
+        # First promote+live run appends point 1
+        hist = _next_vpn_recall_history({}, probes, "2026-12-23 19:00 UTC", record=True)
+        self.assertEqual(len(hist), 1)
+        self.assertEqual(hist[0]["ipv4"], {"hits": 11, "resolved": 16, "recall_pct": 68.8, "providers": 2})
+        self.assertEqual(hist[0]["ipv6"], {"hits": 10, "resolved": 10, "recall_pct": 100.0, "providers": 1})
+
+        # Non-promote / validation run carries forward untouched
+        carried = _next_vpn_recall_history({"vpn_recall": hist}, probes, "2026-12-23 19:05 UTC", record=False)
+        self.assertEqual(carried, hist)
+
+        # Same run_utc overwrites instead of duplicating
+        updated = _next_vpn_recall_history(
+            {"vpn_recall": hist},
+            {"ultimate_vpn_ipv4": {"Mullvad": {"hits": 7, "resolved": 8}}},
+            "2026-12-23 19:00 UTC",
+            record=True,
+        )
+        self.assertEqual(len(updated), 1)
+        self.assertEqual(updated[0]["ipv4"]["recall_pct"], 87.5)
+        self.assertNotIn("ipv6", updated[0])
+
+        # Capped at MAX_VPN_RECALL_HISTORY
+        long_prev = {"vpn_recall": [{"run_utc": f"t-{i}"} for i in range(MAX_VPN_RECALL_HISTORY + 5)]}
+        capped = _next_vpn_recall_history(long_prev, probes, "2026-12-23 22:00 UTC", record=True)
+        self.assertEqual(len(capped), MAX_VPN_RECALL_HISTORY)
+        self.assertEqual(capped[-1]["run_utc"], "2026-12-23 22:00 UTC")
 
 
 if __name__ == "__main__":

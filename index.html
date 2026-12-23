@@ -574,6 +574,9 @@
     .hist-svg { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
     .hist-svg:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
     .hist-row.hist-active td { background: var(--surface-2); }
+    .vpn-hist-legend { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .vpn-hist-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+    .vpn-hist-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
 
     pre {
       background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
@@ -1314,6 +1317,7 @@
             <div id="vpn-v6-bars"></div>
           </div>
         </div>
+        <div id="vpn-recall-history-wrap" style="display:none;margin-top:12px;"></div>
         <div id="dc-tier-section" style="margin-top:16px;display:none;">
           <h3 class="subhead" style="margin-bottom:4px;">Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)</h3>
           <div class="muted-sm">Verifies well-known cloud, VPS, and high-risk providers land in their expected tier with 0 cross-tier leaks.</div>
@@ -4884,6 +4888,211 @@ async function loadHistoryData() {
   return HISTORY_DATA_CACHE;
 }
 
+function summarizeVpnProbeMap(providerMap) {
+  if (!providerMap || typeof providerMap !== "object") return null;
+  let hits = 0, resolved = 0, providers = 0;
+  for (const data of Object.values(providerMap)) {
+    if (!data || typeof data !== "object") continue;
+    providers += 1;
+    hits += Number(data.hits || 0);
+    resolved += Number(data.resolved || 0);
+  }
+  if (resolved <= 0) return null;
+  return {
+    hits,
+    resolved,
+    recall_pct: Math.round((hits / resolved) * 1000) / 10,
+    providers,
+  };
+}
+
+let VPN_RECALL_HIST_REQ_ID = 0;
+async function renderVpnRecallHistory(sc) {
+  const wrap = document.getElementById("vpn-recall-history-wrap");
+  if (!wrap) return;
+  const reqId = ++VPN_RECALL_HIST_REQ_ID;
+  const histDoc = await loadHistoryData();
+  if (reqId !== VPN_RECALL_HIST_REQ_ID) return;
+
+  let runs = Array.isArray(histDoc?.vpn_recall)
+    ? histDoc.vpn_recall.filter(r => r && (r.ipv4 || r.ipv6))
+    : [];
+
+  // Fallback before the first post-deploy refresh records vpn_recall in history.json.
+  if (!runs.length) {
+    const probes = sc?.live_dns_probes || {};
+    const v4 = summarizeVpnProbeMap(probes.ultimate_vpn_ipv4);
+    const v6 = summarizeVpnProbeMap(probes.ultimate_vpn_ipv6);
+    if (v4 || v6) {
+      runs = [{ run_utc: String(MANIFEST?.updated_utc || ""), ipv4: v4, ipv6: v6 }];
+    }
+  }
+  if (!runs.length) {
+    wrap.style.display = "none";
+    wrap.innerHTML = "";
+    return;
+  }
+
+  const v4Vals = runs.map(r => (r.ipv4 && typeof r.ipv4.recall_pct === "number") ? Number(r.ipv4.recall_pct) : null);
+  const v6Vals = runs.map(r => (r.ipv6 && typeof r.ipv6.recall_pct === "number") ? Number(r.ipv6.recall_pct) : null);
+  const allValid = [...v4Vals, ...v6Vals].filter(v => typeof v === "number");
+  if (!allValid.length) {
+    wrap.style.display = "none";
+    wrap.innerHTML = "";
+    return;
+  }
+
+  const rawMin = Math.min(...allValid);
+  const rawMax = Math.max(...allValid);
+  const rawSpan = rawMax - rawMin;
+  const yMin = Math.max(0, Math.floor((rawMin - (rawSpan < 4 ? 5 : rawSpan * 0.2)) / 5) * 5);
+  const yMax = Math.min(100, Math.ceil((rawMax + (rawSpan < 4 ? 2 : rawSpan * 0.15)) / 5) * 5);
+  const span = Math.max(1, yMax - yMin);
+  const yMid = Math.round(((yMin + yMax) / 2) * 10) / 10;
+
+  const W = 720, H = 152, PL = 56, PR = 20, PT = 14, PB = 26;
+  const plotW = W - PL - PR;
+  const plotH = H - PT - PB;
+  const xFor = i => runs.length === 1 ? PL + plotW / 2 : PL + (i / (runs.length - 1)) * plotW;
+  const yFor = v => PT + plotH - ((v - yMin) / span) * plotH;
+  const midY = (PT + plotH / 2).toFixed(1);
+
+  const buildSeries = (vals, colorVar, cls, label) => {
+    const pts = [];
+    vals.forEach((v, i) => {
+      if (typeof v === "number") pts.push({ i, x: xFor(i), y: yFor(v), v });
+    });
+    if (!pts.length) return { line: "", dots: "", stats: "" };
+    const valid = pts.map(p => p.v);
+    const min = Math.min(...valid);
+    const max = Math.max(...valid);
+    const avg = Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 10) / 10;
+    const cur = valid[valid.length - 1];
+    const linePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const line = pts.length >= 2
+      ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+      : "";
+    const dots = pts.map(p => {
+      const ts = runs[p.i].run_utc ? fmtUtcAndLocal(runs[p.i].run_utc) : `Run #${p.i + 1}`;
+      return `<circle class="hist-dot ${cls}" data-idx="${p.i}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="${colorVar}" stroke="var(--bg)" stroke-width="1.2"><title>${escHtml(ts)} · ${label}: ${p.v.toFixed(1)}%</title></circle>`;
+    }).join("");
+    const stats = `<span class="vpn-hist-legend-item"><i class="vpn-hist-swatch" style="background:${colorVar};"></i><b style="color:var(--text);">${label}</b> <span class="mono">${cur.toFixed(1)}%</span>${valid.length > 1 ? ` <span class="mono muted-xs">(min ${min.toFixed(1)} · avg ${avg.toFixed(1)} · max ${max.toFixed(1)})</span>` : ""}</span>`;
+    return { line, dots, stats };
+  };
+
+  const sV4 = buildSeries(v4Vals, "var(--link)", "vpn-dot-v4", "IPv4");
+  const sV6 = buildSeries(v6Vals, "var(--warn)", "vpn-dot-v6", "IPv6");
+
+  const firstLbl = runs[0].run_utc ? fmtShortLocalAxisTime(runs[0].run_utc) : "Oldest";
+  const midIdx = Math.floor((runs.length - 1) / 2);
+  const midLbl = runs.length >= 3 && runs[midIdx].run_utc ? fmtShortLocalAxisTime(runs[midIdx].run_utc) : "";
+  const lastLbl = runs[runs.length - 1].run_utc ? fmtShortLocalAxisTime(runs[runs.length - 1].run_utc) : "Latest";
+
+  const hits = runs.map((r, i) => {
+    const left = i === 0 ? PL : (xFor(i - 1) + xFor(i)) / 2;
+    const right = i === runs.length - 1 ? W - PR : (xFor(i) + xFor(i + 1)) / 2;
+    return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(6, right - left).toFixed(1)}" height="${plotH}" fill="transparent"/>`;
+  }).join("");
+
+  const note = runs.length === 1
+    ? "1 baseline run recorded · updates automatically every 3h refresh"
+    : `${runs.length}-run rolling trend · hover or use arrow keys`;
+
+  wrap.style.display = "block";
+  wrap.innerHTML = `<div class="hist-chart-card" style="margin-bottom:0;">
+    <div class="hist-chart-head">
+      <div><b>Overall VPN Recall History (IPv4 &amp; IPv6)</b> <span class="muted-xs">· ${escHtml(note)}</span></div>
+      <div class="vpn-hist-legend">${sV4.stats}${sV6.stats}</div>
+    </div>
+    <div id="vpn-hist-readout" class="hist-readout mono" style="margin-bottom:6px;padding:6px 10px;min-height:32px;font-size:11.5px;" aria-live="polite"></div>
+    <svg id="vpn-hist-svg" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="Overall IPv4 and IPv6 VPN recall percentage history across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
+      <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+      <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+      <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+      <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
+      <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMax}%</text>
+      <text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${yMid}%</text>
+      <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMin}%</text>
+      <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
+      ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
+      <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
+      ${sV4.line}${sV6.line}
+      <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
+      <circle class="vpn-active-dot-v4" cx="0" cy="0" r="5.2" fill="var(--link)" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+      <circle class="vpn-active-dot-v6" cx="0" cy="0" r="5.2" fill="var(--warn)" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+      ${sV4.dots}${sV6.dots}
+      ${hits}
+    </svg>
+  </div>`;
+
+  const readout = document.getElementById("vpn-hist-readout");
+  const svg = document.getElementById("vpn-hist-svg");
+  let activeIdx = runs.length - 1;
+
+  const fmtPctDelta = (curObj, prevObj) => {
+    if (!curObj || !prevObj || typeof curObj.recall_pct !== "number" || typeof prevObj.recall_pct !== "number") return "";
+    const diff = Math.round((curObj.recall_pct - prevObj.recall_pct) * 10) / 10;
+    const cls = diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-flat";
+    const s = diff === 0 ? "±0.0%" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)}%`;
+    return ` <span class="${cls}">(${s})</span>`;
+  };
+
+  function updateActive(idx) {
+    const clamped = Math.max(0, Math.min(runs.length - 1, idx));
+    activeIdx = clamped;
+    const r = runs[clamped];
+    const prev = clamped > 0 ? runs[clamped - 1] : null;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${clamped + 1}`;
+    const latestMark = clamped === runs.length - 1 ? " (latest)" : "";
+
+    if (readout) {
+      const parts = [];
+      if (r.ipv4 && typeof r.ipv4.recall_pct === "number") {
+        parts.push(`<span style="color:var(--link);">IPv4:</span> <b>${r.ipv4.recall_pct.toFixed(1)}%</b> <span class="muted">(${r.ipv4.hits}/${r.ipv4.resolved} · ${r.ipv4.providers} providers)</span>${fmtPctDelta(r.ipv4, prev?.ipv4)}`);
+      }
+      if (r.ipv6 && typeof r.ipv6.recall_pct === "number") {
+        parts.push(`<span style="color:var(--warn);">IPv6:</span> <b>${r.ipv6.recall_pct.toFixed(1)}%</b> <span class="muted">(${r.ipv6.hits}/${r.ipv6.resolved} · ${r.ipv6.providers} providers)</span>${fmtPctDelta(r.ipv6, prev?.ipv6)}`);
+      }
+      readout.innerHTML = `<span><b>${escHtml(ts)}</b><span class="muted">${latestMark}</span></span><span style="display:flex;flex-wrap:wrap;gap:14px;">${parts.join("")}</span>`;
+    }
+
+    if (svg && typeof svg.querySelector === "function") {
+      const ch = svg.querySelector(".hist-crosshair");
+      const d4 = svg.querySelector(`.vpn-dot-v4[data-idx="${clamped}"]`);
+      const d6 = svg.querySelector(`.vpn-dot-v6[data-idx="${clamped}"]`);
+      const a4 = svg.querySelector(".vpn-active-dot-v4");
+      const a6 = svg.querySelector(".vpn-active-dot-v6");
+      const cx = (d4 || d6)?.getAttribute("cx");
+      if (ch && cx) {
+        ch.setAttribute("x1", cx);
+        ch.setAttribute("x2", cx);
+        ch.setAttribute("opacity", "0.7");
+      }
+      if (a4) {
+        if (d4) { a4.setAttribute("cx", d4.getAttribute("cx")); a4.setAttribute("cy", d4.getAttribute("cy")); a4.setAttribute("opacity", "1"); }
+        else a4.setAttribute("opacity", "0");
+      }
+      if (a6) {
+        if (d6) { a6.setAttribute("cx", d6.getAttribute("cx")); a6.setAttribute("cy", d6.getAttribute("cy")); a6.setAttribute("opacity", "1"); }
+        else a6.setAttribute("opacity", "0");
+      }
+    }
+  }
+
+  if (svg && typeof svg.querySelectorAll === "function") {
+    svg.querySelectorAll(".hist-hit").forEach(rect => {
+      const idx = Number(rect.getAttribute("data-idx"));
+      rect.addEventListener("mouseenter", () => updateActive(idx));
+      rect.addEventListener("click", () => updateActive(idx));
+    });
+    svg.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft") { e.preventDefault(); updateActive(activeIdx - 1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); updateActive(activeIdx + 1); }
+    });
+  }
+  updateActive(runs.length - 1);
+}
+
 async function showHistoryModal(listKey) {
   const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
   if (!meta) return;
@@ -5770,6 +5979,9 @@ function renderScorecard() {
     } else {
       vpnV6Wrap.style.display = "none";
     }
+  }
+  if (typeof renderVpnRecallHistory === "function") {
+    renderVpnRecallHistory(sc);
   }
 
   // Datacenter Tier Accuracy Spot-Check (Tier 1 / Tier 2 / Tier 3)

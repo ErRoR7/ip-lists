@@ -434,6 +434,59 @@ def _next_history_runs(
     return runs[-14:]
 
 
+MAX_VPN_RECALL_HISTORY = 60
+
+
+def _summarize_vpn_probes(provider_map: dict) -> dict | None:
+    """Aggregate per-provider live DNS probe results into overall recall metrics."""
+    if not isinstance(provider_map, dict) or not provider_map:
+        return None
+    hits = 0
+    resolved = 0
+    providers = 0
+    for data in provider_map.values():
+        if not isinstance(data, dict):
+            continue
+        providers += 1
+        hits += int(data.get("hits", 0))
+        resolved += int(data.get("resolved", 0))
+    if resolved <= 0:
+        return None
+    return {
+        "hits": hits,
+        "resolved": resolved,
+        "recall_pct": round((hits / resolved) * 100, 1),
+        "providers": providers,
+    }
+
+
+def _next_vpn_recall_history(
+    prev_history_doc: dict,
+    live_dns_probes: dict,
+    run_utc: str,
+    *,
+    record: bool,
+) -> list[dict]:
+    """Rolling overall VPN live-probe recall history (up to the last 60 runs).
+    Only appends when `record` is True (promote runs that executed fresh live
+    DNS probes); validation-only runs carry the existing series forward."""
+    runs = [dict(r) for r in prev_history_doc.get("vpn_recall", []) if isinstance(r, dict)]
+    if record and isinstance(live_dns_probes, dict):
+        v4 = _summarize_vpn_probes(live_dns_probes.get("ultimate_vpn_ipv4", {}))
+        v6 = _summarize_vpn_probes(live_dns_probes.get("ultimate_vpn_ipv6", {}))
+        if v4 or v6:
+            point: dict = {"run_utc": run_utc}
+            if v4:
+                point["ipv4"] = v4
+            if v6:
+                point["ipv6"] = v6
+            if runs and runs[-1].get("run_utc") == run_utc:
+                runs[-1] = point
+            else:
+                runs.append(point)
+    return runs[-MAX_VPN_RECALL_HISTORY:]
+
+
 def _counted(n: int, singular: str) -> str:
     """'1 list' / '35 lists' — generated copy knows the count, so pluralize."""
     return f"{n} {singular}" if n == 1 else f"{n} {singular}s"
@@ -1916,6 +1969,13 @@ def main() -> None:
                 meta["enrichment"] = rep_entry["enrichment"]
             elif prev_meta.get("enrichment"):
                 meta["enrichment"] = prev_meta["enrichment"]
+
+    history_doc["vpn_recall"] = _next_vpn_recall_history(
+        prev_history_doc,
+        scorecard.get("live_dns_probes", {}),
+        now_str,
+        record=bool(args.promote and args.live_probes),
+    )
 
     # Run-to-run change log (promote runs only): which lists' content changed
     # in this refresh. Drives lists/feed.xml and CHANGELOG.md. Only a true
