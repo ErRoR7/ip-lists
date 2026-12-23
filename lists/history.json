@@ -3,11 +3,6 @@
   "lists": {
     "ai_bots_ipv4": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 414,
-        "unique_ipv4": 11692
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 414,
         "unique_ipv4": 11692
@@ -69,17 +64,17 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 487,
+        "unique_ipv4": 79696
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 487,
         "unique_ipv4": 79696
       }
     ],
     "allow_trusted_all_ipv4": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 3903,
-        "unique_ipv4": 226448285
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 3903,
         "unique_ipv4": 226448285
@@ -143,14 +138,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 3786,
         "unique_ipv4": 227859553
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 3787,
+        "unique_ipv4": 227859809
       }
     ],
     "bad_bots_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 20414,
-        "unique_ipv4": 176623
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 20413,
@@ -215,14 +210,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 20797,
         "unique_ipv4": 176732
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 20796,
+        "unique_ipv4": 176732
       }
     ],
     "block_high_confidence_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 36820,
-        "unique_ipv4": 10991844
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 37199,
@@ -287,14 +282,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 41282,
         "unique_ipv4": 10997226
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 41244,
+        "unique_ipv4": 10997261
       }
     ],
     "block_perimeter_plus_scanners_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 74568,
-        "unique_ipv4": 11228925
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 74948,
@@ -359,14 +354,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 78689,
         "unique_ipv4": 11233393
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 78882,
+        "unique_ipv4": 11233643
       }
     ],
     "block_perimeter_plus_vpn_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 81609,
-        "unique_ipv4": 14350103
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 81993,
@@ -431,14 +426,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 86341,
         "unique_ipv4": 14358588
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 86301,
+        "unique_ipv4": 14358602
       }
     ],
     "block_strict_perimeter_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 56559,
-        "unique_ipv4": 11167526
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 56939,
@@ -503,14 +498,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 61388,
         "unique_ipv4": 11173032
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 61351,
+        "unique_ipv4": 11173067
       }
     ],
     "challenge_tag_all_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 66412,
-        "unique_ipv4": 185641778
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 66417,
@@ -575,14 +570,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 66418,
         "unique_ipv4": 184937872
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 66423,
+        "unique_ipv4": 184937617
       }
     ],
     "dc_tier1_high_credibility": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 3743,
-        "unique_ipv4": 226437825
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 3743,
@@ -647,14 +642,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 3626,
         "unique_ipv4": 227849093
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 3627,
+        "unique_ipv4": 227849349
       }
     ],
     "dc_tier2_medium_questionable": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 90666,
-        "unique_ipv4": 182302079
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 90636,
@@ -719,14 +714,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 90735,
         "unique_ipv4": 181525302
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 90691,
+        "unique_ipv4": 181525064
       }
     ],
     "dc_tier3_low_reputability": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 936,
-        "unique_ipv4": 1980675
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 935,
@@ -791,14 +786,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 939,
         "unique_ipv4": 1981699
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 939,
+        "unique_ipv4": 1981699
       }
     ],
     "good_bots_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 866,
-        "unique_ipv4": 47419
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 866,
@@ -861,17 +856,17 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 917,
+        "unique_ipv4": 55498
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 917,
         "unique_ipv4": 55498
       }
     ],
     "icloud_private_relay_ipv4": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 3381,
-        "unique_ipv4": 105777
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 3381,
         "unique_ipv4": 105777
@@ -933,17 +928,17 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 3381,
+        "unique_ipv4": 105777
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 3381,
         "unique_ipv4": 105777
       }
     ],
     "internet_scanners_ipv4": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 24337,
-        "unique_ipv4": 75738
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 24337,
         "unique_ipv4": 75738
@@ -1007,14 +1002,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 24337,
         "unique_ipv4": 75738
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 24337,
+        "unique_ipv4": 75738
       }
     ],
     "malware_threats_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 36185,
-        "unique_ipv4": 50438
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 36406,
@@ -1079,14 +1074,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 40647,
         "unique_ipv4": 55787
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 40605,
+        "unique_ipv4": 55836
       }
     ],
     "residential_proxies_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 444416,
-        "unique_ipv4": 448309
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 444416,
@@ -1149,17 +1144,17 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 446109,
+        "unique_ipv4": 450075
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 446109,
         "unique_ipv4": 450075
       }
     ],
     "residential_proxies_top100k_ipv4": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 100000,
-        "unique_ipv4": 103876
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 100000,
         "unique_ipv4": 103876
@@ -1223,14 +1218,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 99996,
         "unique_ipv4": 103947
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 99996,
+        "unique_ipv4": 103947
       }
     ],
     "tor_exit_nodes_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 779,
-        "unique_ipv4": 1388
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 782,
@@ -1295,14 +1290,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 784,
         "unique_ipv4": 1395
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 784,
+        "unique_ipv4": 1395
       }
     ],
     "ultimate_vpn_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 27499,
-        "unique_ipv4": 3279027
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 27494,
@@ -1367,14 +1362,14 @@
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 27571,
         "unique_ipv4": 3283445
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 27555,
+        "unique_ipv4": 3283428
       }
     ],
     "unannounced_ranges_ipv4": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 719,
-        "unique_ipv4": 8963840
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 719,
@@ -1437,6 +1432,11 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 719,
+        "unique_ipv4": 8963840
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 719,
         "unique_ipv4": 8963840
       }
@@ -1445,10 +1445,6 @@
   "ipv6_lists": {
     "ai_bots_ipv6": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 1
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 1
       },
@@ -1499,13 +1495,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 2
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 2
       }
     ],
     "allow_trusted_all_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 4301
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 4141
@@ -1557,13 +1553,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 3742
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 3742
       }
     ],
     "bad_bots_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 1530
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 1543
@@ -1615,13 +1611,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 1414
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 1451
       }
     ],
     "block_high_confidence_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 1189
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 1552
@@ -1673,13 +1669,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 1512
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 1506
       }
     ],
     "block_perimeter_plus_scanners_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 6558
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 6920
@@ -1731,13 +1727,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 6856
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 6848
       }
     ],
     "block_perimeter_plus_vpn_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 3329
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 3699
@@ -1789,13 +1785,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 3630
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 3628
       }
     ],
     "block_strict_perimeter_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 2714
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 3090
@@ -1847,13 +1843,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 2922
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 2953
       }
     ],
     "challenge_tag_all_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 23853
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 27160
@@ -1905,13 +1901,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 25223
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 25224
       }
     ],
     "dc_tier1_high_credibility_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 4223
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 4063
@@ -1963,13 +1959,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 3664
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 3664
       }
     ],
     "dc_tier2_medium_questionable_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 106639
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 109926
@@ -2021,13 +2017,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 106906
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 107077
       }
     ],
     "dc_tier2_medium_questionable_top100k_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 100000
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 100000
@@ -2078,15 +2074,15 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 100000
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 100000
       }
     ],
     "dc_tier3_low_reputability_ipv6": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 36
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 36
       },
@@ -2136,15 +2132,15 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 36
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 36
       }
     ],
     "good_bots_ipv6": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 272
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 272
       },
@@ -2194,15 +2190,15 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 320
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 320
       }
     ],
     "icloud_private_relay_ipv6": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 10582
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 10582
       },
@@ -2252,15 +2248,15 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 10582
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 10582
       }
     ],
     "internet_scanners_ipv6": [
       {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 5423
-      },
-      {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 5423
       },
@@ -2311,13 +2307,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 5423
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 5423
       }
     ],
     "malware_threats_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 558
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 896
@@ -2369,13 +2365,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 858
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 851
       }
     ],
     "tor_exit_nodes_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 552
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 577
@@ -2427,13 +2423,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 574
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 575
       }
     ],
     "ultimate_vpn_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 3071
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 3080
@@ -2485,13 +2481,13 @@
       {
         "run_utc": "2026-12-23 07:28 UTC",
         "entries": 3051
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
+        "entries": 3055
       }
     ],
     "unannounced_ranges_ipv6": [
-      {
-        "run_utc": "2026-12-21 20:55 UTC",
-        "entries": 49
-      },
       {
         "run_utc": "2026-12-21 23:09 UTC",
         "entries": 49
@@ -2542,6 +2538,10 @@
       },
       {
         "run_utc": "2026-12-23 07:28 UTC",
+        "entries": 49
+      },
+      {
+        "run_utc": "2026-12-23 10:27 UTC",
         "entries": 49
       }
     ]
