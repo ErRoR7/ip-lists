@@ -574,6 +574,12 @@
     .hist-svg { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
     .hist-svg:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
     .hist-row.hist-active td { background: var(--surface-2); }
+    .hist-tooltip {
+      display: none; position: absolute; pointer-events: none; z-index: 10;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      padding: 6px 9px; font-size: 11px; line-height: 1.4;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14); white-space: nowrap;
+    }
     .vpn-hist-legend { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .vpn-hist-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
     .vpn-hist-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
@@ -2210,6 +2216,8 @@ function showShortcutsModal() {
     ["?asn=AS13335", "ASN Lookup modal (all announced/collapsed CIDRs, breakdown & copy)"],
     ["?list=<KEY>", "List Details modal (add &mtab=cidrs&mq=<FILTER> to browse CIDRs)"],
     ["?history=<KEY>", "Run History chart & delta table for a list"],
+    ["?analysis=<KEY>", "Deep List Analysis modal (or ?res_analysis=1 for full Residential Proxies)"],
+    ["?vpn_history=ipv4|ipv6", "VPN Recall History chart, alerts & dynamic API-probe table"],
     ["?mode=cidr", "CIDR Tool (supports &cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=)"],
     ["?mode=diff", "Diff Tool (supports &diff_a=, &diff_b=, &diff_sha=, &diff_tab=)"],
     ["?family=ipv4&lists=<KEYS>#builder", "Custom List Builder (auto-builds custom merges; supports &fmt=, &bare=0|1, &excl=)"],
@@ -2228,7 +2236,7 @@ function showShortcutsModal() {
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:8px;">
       <table><thead><tr><th>Pattern</th><th>Opens</th></tr></thead><tbody>${linkRows}</tbody></table>
     </div>
-    <div class="muted-xs">Full 17-row reference (including Scorecard, VPN, DC tier, Enrichment &amp; Builder modal links): <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md#20 ↗</a></div>`;
+    <div class="muted-xs">Full 19-row reference (including Scorecard, VPN, DC tier, Enrichment &amp; Builder modal links): <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md#20 ↗</a></div>`;
 
   openDetailModal(
     "Shortcuts & Deep Links",
@@ -5565,7 +5573,9 @@ async function showHistoryModal(listKey) {
     const hits = runs.map((r, i) => {
       const left = i === 0 ? PL : (xFor(i - 1) + xFor(i)) / 2;
       const right = i === runs.length - 1 ? W - PR : (xFor(i) + xFor(i + 1)) / 2;
-      return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(4, right - left).toFixed(1)}" height="${plotH}" fill="transparent"/>`;
+      const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${i + 1}`;
+      const val = typeof values[i] === "number" ? `${values[i].toLocaleString()} ${unitLabel}` : "—";
+      return `<rect class="hist-hit" data-idx="${i}" x="${left.toFixed(1)}" y="${PT}" width="${Math.max(4, right - left).toFixed(1)}" height="${plotH}" fill="transparent"><title>${escHtml(ts)}: ${escHtml(val)}</title></rect>`;
     }).join("");
 
     return `<div class="hist-chart-card">
@@ -5573,24 +5583,27 @@ async function showHistoryModal(listKey) {
         <b>${escHtml(title)}</b>
         <span class="mono muted-xs">Now <b>${cur.toLocaleString()}</b> · Min ${min.toLocaleString()} · Avg ${avg.toLocaleString()} · Max ${max.toLocaleString()} · Spread ${span.toLocaleString()}</span>
       </div>
-      <svg id="${chartId}" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${escHtml(title)} trend chart across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
-        <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-        <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
-        <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
-        <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
-        <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${max.toLocaleString()}</text>
-        ${span > 0 ? `<text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${midVal.toLocaleString()}</text>` : ""}
-        <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${min.toLocaleString()}</text>
-        <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
-        ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
-        <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
-        ${areaPts ? `<polygon points="${areaPts}" fill="${colorVar}" opacity="0.12"/>` : ""}
-        ${linePts ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2"/>` : ""}
-        <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="${colorVar}" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
-        <circle class="hist-active-dot" cx="0" cy="0" r="5.5" fill="${colorVar}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
-        ${dots}
-        ${hits}
-      </svg>
+      <div style="position:relative;">
+        <svg id="${chartId}" class="hist-svg" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${escHtml(title)} trend chart across ${runs.length} runs. Hover or use left and right arrow keys to inspect each run.">
+          <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+          <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+          <line x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+          <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
+          <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${max.toLocaleString()}</text>
+          ${span > 0 ? `<text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="var(--mono)" opacity="0.85">${midVal.toLocaleString()}</text>` : ""}
+          <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${min.toLocaleString()}</text>
+          <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
+          ${midLbl ? `<text x="${xFor(midIdx).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(midLbl)}</text>` : ""}
+          <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
+          ${areaPts ? `<polygon points="${areaPts}" fill="${colorVar}" opacity="0.12"/>` : ""}
+          ${linePts ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2"/>` : ""}
+          <line class="hist-crosshair" x1="0" y1="${PT}" x2="0" y2="${PT + plotH}" stroke="${colorVar}" stroke-width="1.2" stroke-dasharray="3,2" opacity="0"/>
+          <circle class="hist-active-dot" cx="0" cy="0" r="5.5" fill="${colorVar}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+          ${dots}
+          ${hits}
+        </svg>
+        <div class="hist-tooltip mono" id="${chartId}-tooltip"></div>
+      </div>
     </div>`;
   }
 
@@ -5637,7 +5650,7 @@ async function showHistoryModal(listKey) {
   );
   setModalDeepLink({ history: listKey });
 
-  // Wire synchronized hover + keyboard focus indicator across charts and table rows.
+  // Wire synchronized hover + floating tooltip + keyboard focus across charts and table rows.
   let activeIdx = runs.length - 1;
   const readout = document.getElementById("hist-readout");
   const svgEls = ["hist-svg-entries", "hist-svg-ips"]
@@ -5692,10 +5705,56 @@ async function showHistoryModal(listKey) {
     }
   }
 
+  function showHistTooltipAt(svg, idx, clientX, clientY) {
+    const tip = document.getElementById(`${svg.id}-tooltip`);
+    if (!tip || typeof svg.getBoundingClientRect !== "function") return;
+    const r = runs[idx];
+    const prev = idx > 0 ? runs[idx - 1] : null;
+    const eDiff = prev ? r.entries - prev.entries : null;
+    const ipDiff = (prev && typeof r.unique_ipv4 === "number" && typeof prev.unique_ipv4 === "number")
+      ? r.unique_ipv4 - prev.unique_ipv4
+      : null;
+    const ts = r.run_utc ? fmtUtcAndLocal(r.run_utc) : `Run #${idx + 1}`;
+    const isIpChart = svg.id === "hist-svg-ips";
+    const metricLine = isIpChart
+      ? `IPs: <b>${typeof r.unique_ipv4 === "number" ? r.unique_ipv4.toLocaleString() : "—"}</b>${typeof r.unique_ipv4 === "number" ? ` (${fmtDeltaHtml(ipDiff)})` : ""}`
+      : `CIDRs: <b>${r.entries.toLocaleString()}</b> (${fmtDeltaHtml(eDiff)})`;
+    tip.innerHTML = `<div><b>${escHtml(ts)}</b></div><div>${metricLine}</div>`;
+    tip.style.display = "block";
+    const rect = svg.getBoundingClientRect();
+    const relX = clientX - rect.left;
+    const relY = clientY - rect.top;
+    const placeLeft = relX > rect.width * 0.62;
+    tip.style.left = placeLeft ? `${Math.max(4, relX - (tip.offsetWidth || 165) - 12)}px` : `${Math.min(Math.max(4, rect.width - 175), relX + 12)}px`;
+    tip.style.top = `${Math.max(4, Math.min(rect.height - 46, relY - 12))}px`;
+  }
+
+  const hideAllHistTooltips = () => {
+    for (const svg of svgEls) {
+      const tip = document.getElementById(`${svg.id}-tooltip`);
+      if (tip) tip.style.display = "none";
+    }
+  };
+
   for (const svg of svgEls) {
+    const plotW = 720 - 94 - 20;
+    const nearestIdxFromEvent = e => {
+      if (runs.length <= 1 || typeof svg.getBoundingClientRect !== "function") return 0;
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return activeIdx;
+      const svgX = ((e.clientX - rect.left) / rect.width) * 720;
+      const frac = Math.max(0, Math.min(1, (svgX - 94) / plotW));
+      return Math.round(frac * (runs.length - 1));
+    };
+    svg.addEventListener("mousemove", e => {
+      const idx = nearestIdxFromEvent(e);
+      updateActive(idx);
+      showHistTooltipAt(svg, idx, e.clientX, e.clientY);
+    });
+    svg.addEventListener("mouseleave", hideAllHistTooltips);
     svg.querySelectorAll(".hist-hit").forEach(rect => {
       const idx = Number(rect.getAttribute("data-idx"));
-      rect.addEventListener("mouseenter", () => updateActive(idx));
+      rect.addEventListener("mouseenter", e => { updateActive(idx); showHistTooltipAt(svg, idx, e.clientX, e.clientY); });
       rect.addEventListener("click", () => updateActive(idx));
     });
     svg.addEventListener("keydown", e => {

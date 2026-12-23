@@ -41,7 +41,8 @@ from analyze_residential_proxies import (
 from lib.dbip import DbipTables, ensure_dataset
 from lib.iputils import IntervalIndexV6, load_list_file, overlap_count, repo_root
 
-TARGET_COHORT_SIZE = 400
+TARGET_COHORT_SIZE = 250
+COHORT_WARN_BYTES = 750 * 1024
 MAX_OVERLAP_ROWS = 12
 TOP_CLUSTERS_24_48 = 10
 TOP_CLUSTERS_16_32 = 5
@@ -659,9 +660,16 @@ def main() -> None:
         )
     os.replace(tmp_o, out_path)
     elapsed = time.monotonic() - t0
+    cohorts_bytes = os.path.getsize(cohorts_path) if os.path.exists(cohorts_path) else 0
+    if cohorts_bytes > COHORT_WARN_BYTES:
+        print(
+            f"[ALL-ANALYSIS] [WARN] {cohorts_path} is {cohorts_bytes / 1024:.1f} KB "
+            f"(exceeds {COHORT_WARN_BYTES // 1024} KB watch threshold); consider lowering TARGET_COHORT_SIZE",
+            file=sys.stderr,
+        )
     print(
         f"[ALL-ANALYSIS] Wrote {out_path} ({os.path.getsize(out_path) / 1024:.1f} KB) "
-        f"and {cohorts_path} ({os.path.getsize(cohorts_path) / 1024:.1f} KB) | "
+        f"and {cohorts_path} ({cohorts_bytes / 1024:.1f} KB) | "
         f"{len(out_lists)} lists in {elapsed:.1f}s"
     )
 

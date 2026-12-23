@@ -182,3 +182,14 @@ the `sha256` recorded in the manifest at that same commit
 Pinned URLs never change, which makes them suitable for change-controlled
 environments — at the cost of never receiving updates, so review and bump
 the SHA on your own schedule.
+
+## Companion analytics artifacts
+
+Generated alongside `manifest.json` on pipeline refreshes (`scripts/analyze_residential_proxies.py` and `scripts/analyze_all_lists.py`) to power the dashboard's **Analysis ↗** modal without bloating `manifest.json`:
+
+| File | Steady-State Size | Purpose |
+| :--- | :--- | :--- |
+| `lists/list_analysis.json` | ~205 KB | Compact per-list churn, prefix/cluster density, cross-list overlap, and DB-IP Lite network-class breakdown for 41 IPv4/IPv6 lists. |
+| `lists/list_cohorts.json` | ~250–400 KB (watch at 750 KB) | Consistent-hash cohort bitmasks (`TARGET_COHORT_SIZE = 250`, 14 daily snapshots) powering 1d/3d/7d/14d retention decay. |
+| `lists/residential_analysis.json` | ~15 KB | Detailed analytics for `residential_proxies_ipv4` including feed-by-feed threat corroboration, hosting-noise %, and pairwise overlaps. |
+| `lists/residential_cohort.json` | ~65–95 KB | Dedicated ~1% (~4,500 IP) daily bitmask cohort for `residential_proxies_ipv4`. |
