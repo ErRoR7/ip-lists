@@ -8,7 +8,7 @@
 Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds—refreshed every 3 hours via GitHub Actions (triggered on time by a Cloudflare Cron Worker) and protected by anti-poisoning circuit breakers.
 
 <!-- AUTOGEN:START -->
-> **Last Updated:** `2026-12-24 10:30 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `22 IPv4 + 20 IPv6` · **Sources:** `126/126` · **Overblock FPs:** `0/494` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `41/41`
+> **Last Updated:** `2026-12-24 13:30 UTC` · **Status:** ✅ All Checks Passing · **Feeds:** `22 IPv4 + 20 IPv6` · **Sources:** `126/126` · **Overblock FPs:** `0/497` · **CIDR Bloat / Bogons:** `0 / 0` · **Exclusivity:** `41/41`
 
 ## Quick-Start Auto-Updating Bundles
 
@@ -16,19 +16,19 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 
 | Bundle | CIDRs | EDL Cap | Auto-Updating URL | Contents |
 | :--- | ---: | :---: | :--- | :--- |
-| **High-Confidence Block (IPv4)** | `39,065` | ✅ ≤50k | [`block_high_confidence_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt) | Tier 3 + Unannounced + Malware + Tor — block on sight (`≤50k` EDL) |
-| **Malware Consensus 2+ (IPv4)** | `14,298` | ✅ ≤50k | [`malware_consensus_ipv4.txt`](https://error7.github.io/ip-lists/lists/malware_consensus_ipv4.txt) | Ultra-low-FP — IPs corroborated by `≥2` independent threat feeds |
-| **Strict Perimeter (IPv4)** | `59,108` | ✅ ≤100k | [`block_strict_perimeter_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt) | Tier 3 + Unannounced + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL) |
-| **Perimeter + VPNs (IPv4)** | `81,569` | ✅ ≤100k | [`block_perimeter_plus_vpn_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt) | Strict Perimeter + VPNs (`≤100k`) |
-| **Perimeter + Scanners (IPv4)** | `76,643` | ✅ ≤100k | [`block_perimeter_plus_scanners_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_scanners_ipv4.txt) | Strict Perimeter + Shodan/Censys/Scanners (`≤100k`) |
-| **Challenge / Tag Tier (IPv4)** | `66,506` | ✅ ≤100k | [`challenge_tag_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/challenge_tag_all_ipv4.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (WAF/SIEM) |
+| **High-Confidence Block (IPv4)** | `38,553` | ✅ ≤50k | [`block_high_confidence_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_high_confidence_ipv4.txt) | Tier 3 + Unannounced + Malware + Tor — block on sight (`≤50k` EDL) |
+| **Malware Consensus 2+ (IPv4)** | `14,711` | ✅ ≤50k | [`malware_consensus_ipv4.txt`](https://error7.github.io/ip-lists/lists/malware_consensus_ipv4.txt) | Ultra-low-FP — IPs corroborated by `≥2` independent threat feeds |
+| **Strict Perimeter (IPv4)** | `59,004` | ✅ ≤100k | [`block_strict_perimeter_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_strict_perimeter_ipv4.txt) | Tier 3 + Unannounced + Malware + Tor + Bad Bots (`≤100k` UniFi/EDL) |
+| **Perimeter + VPNs (IPv4)** | `81,515` | ✅ ≤100k | [`block_perimeter_plus_vpn_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_vpn_ipv4.txt) | Strict Perimeter + VPNs (`≤100k`) |
+| **Perimeter + Scanners (IPv4)** | `76,839` | ✅ ≤100k | [`block_perimeter_plus_scanners_ipv4.txt`](https://error7.github.io/ip-lists/lists/block_perimeter_plus_scanners_ipv4.txt) | Strict Perimeter + Shodan/Censys/Scanners (`≤100k`) |
+| **Challenge / Tag Tier (IPv4)** | `66,509` | ✅ ≤100k | [`challenge_tag_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/challenge_tag_all_ipv4.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (WAF/SIEM) |
 | **Apple iCloud Private Relay (IPv4)** | `3,381` | ✅ ≤50k | [`icloud_private_relay_ipv4.txt`](https://error7.github.io/ip-lists/lists/icloud_private_relay_ipv4.txt) | Amber/Tag — Official Apple Safari Private Relay egress (carved out of VPNs) |
-| **Cloudflare WARP Egress (IPv4)** | `2,187` | ✅ ≤50k | [`cloudflare_warp_egress_ipv4.txt`](https://error7.github.io/ip-lists/lists/cloudflare_warp_egress_ipv4.txt) | Amber/Optional — CF geofeed minus CF CDN & Apple Private Relay (also includes Zero Trust/Gateway) |
-| **Trusted Allowlist (IPv4)** | `3,844` | ✅ ≤50k | [`allow_trusted_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/allow_trusted_all_ipv4.txt) | Tier 1 Hyperscalers/CDNs + Good Bots (do not block) |
-| **High-Confidence Block (IPv6)** | `1,206` | ✅ ≤50k | [`block_high_confidence_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt) | Tier 3 + Unannounced + Malware + Tor (IPv6) |
-| **Strict Perimeter (IPv6)** | `2,676` | ✅ ≤50k | [`block_strict_perimeter_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_strict_perimeter_ipv6.txt) | High-Confidence + Bad Bots (IPv6) |
-| **Perimeter + VPNs (IPv6)** | `3,657` | ✅ ≤50k | [`block_perimeter_plus_vpn_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_vpn_ipv6.txt) | High-Confidence + VPNs (IPv6) |
-| **Perimeter + Scanners (IPv6)** | `6,534` | ✅ ≤50k | [`block_perimeter_plus_scanners_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_scanners_ipv6.txt) | High-Confidence + Internet Scanners (IPv6) |
+| **Cloudflare WARP Egress (IPv4)** | `2,188` | ✅ ≤50k | [`cloudflare_warp_egress_ipv4.txt`](https://error7.github.io/ip-lists/lists/cloudflare_warp_egress_ipv4.txt) | Amber/Optional — CF geofeed minus CF CDN & Apple Private Relay (also includes Zero Trust/Gateway) |
+| **Trusted Allowlist (IPv4)** | `3,843` | ✅ ≤50k | [`allow_trusted_all_ipv4.txt`](https://error7.github.io/ip-lists/lists/allow_trusted_all_ipv4.txt) | Tier 1 Hyperscalers/CDNs + Good Bots (do not block) |
+| **High-Confidence Block (IPv6)** | `1,197` | ✅ ≤50k | [`block_high_confidence_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_high_confidence_ipv6.txt) | Tier 3 + Unannounced + Malware + Tor (IPv6) |
+| **Strict Perimeter (IPv6)** | `2,696` | ✅ ≤50k | [`block_strict_perimeter_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_strict_perimeter_ipv6.txt) | High-Confidence + Bad Bots (IPv6) |
+| **Perimeter + VPNs (IPv6)** | `3,675` | ✅ ≤50k | [`block_perimeter_plus_vpn_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_vpn_ipv6.txt) | High-Confidence + VPNs (IPv6) |
+| **Perimeter + Scanners (IPv6)** | `6,528` | ✅ ≤50k | [`block_perimeter_plus_scanners_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/block_perimeter_plus_scanners_ipv6.txt) | High-Confidence + Internet Scanners (IPv6) |
 | **Challenge / Tag Tier (IPv6)** | `25,238` | ✅ ≤50k | [`challenge_tag_all_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/challenge_tag_all_ipv6.txt) | Amber tier — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6) |
 | **Apple iCloud Private Relay (IPv6)** | `10,582` | ✅ ≤50k | [`icloud_private_relay_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/icloud_private_relay_ipv6.txt) | Amber/Tag — Official Apple Safari Private Relay egress (IPv6) |
 | **Cloudflare WARP Egress (IPv6)** | `27,963` | ✅ ≤50k | [`cloudflare_warp_egress_ipv6.txt`](https://error7.github.io/ip-lists/lists/ipv6/cloudflare_warp_egress_ipv6.txt) | Amber/Optional — CF geofeed minus CF CDN & Apple Private Relay (IPv6) |
