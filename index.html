@@ -1085,7 +1085,7 @@
         </div>
 
         <div id="lookup-bulk-wrap" style="display:none;">
-          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;" aria-label="Bulk IP addresses, CIDRs, or domains to look up" placeholder="Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated)…"></textarea>
+          <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Bulk IP addresses, CIDRs, or domains to look up" placeholder="Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated)…"></textarea>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <button type="button" class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All</button>
@@ -1138,7 +1138,7 @@
             </div>
             <div class="diff-cols">
               <div>
-                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;" aria-label="IP addresses or CIDRs to collapse" oninput="onCidrCollapseInput()" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…"></textarea>
+                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="IP addresses or CIDRs to collapse" oninput="onCidrCollapseInput()" onpaste="onCidrCollapsePaste(event)" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…"></textarea>
                 <input type="file" id="cidr-collapse-file" accept=".txt,.csv,.list,.log,text/plain" style="display:none;" onchange="loadCidrCollapseFile(this)" />
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                   <button type="button" class="btn btn-primary btn-xs" id="cidr-collapse-btn" onclick="runCidrCollapse()">Collapse</button>
@@ -1169,7 +1169,7 @@
                   <option value="">Paste custom CIDRs / IPs…</option>
                 </select>
               </div>
-              <textarea id="diff-input-a" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:0;" aria-label="Set A IP addresses or CIDRs" placeholder="Paste IPv4 or IPv6 addresses / CIDRs (one per line, # comments allowed)…"></textarea>
+              <textarea id="diff-input-a" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:0;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Set A IP addresses or CIDRs" placeholder="Paste IPv4 or IPv6 addresses / CIDRs (one per line, # comments allowed)…"></textarea>
             </div>
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
@@ -1275,7 +1275,7 @@
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
               <details id="custom-exclude-details" style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs or CIDRs (optional)</summary>
-                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated, # comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated, # comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
               </details>
               <details id="saved-profiles-details" style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);" id="saved-profiles-summary">Saved Profiles (0)</summary>
@@ -10734,6 +10734,33 @@ function onCidrCollapseCheckKeydown(e, el) {
   }
 }
 
+function onCidrCollapsePaste(e) {
+  const text = e?.clipboardData?.getData("text/plain") || "";
+  if (text.length <= 150000) return;
+  e.preventDefault();
+  CIDR_COLLAPSE_SEQ++;
+  LAST_COLLAPSED_CIDRS = [];
+  LAST_COLLAPSED_INDEX = null;
+  LAST_COLLAPSE_CHECK_QUERY = "";
+  LAST_COLLAPSE_CHECK_MATCH = null;
+  CIDR_COLLAPSE_UNDO = [];
+  CIDR_COLLAPSE_FILE_TEXT = text;
+  CIDR_COLLAPSE_FILE_NAME = "pasted list";
+  const fi = document.getElementById("cidr-collapse-file");
+  if (fi) fi.value = "";
+  const ta = document.getElementById("cidr-collapse-input");
+  const lines = text.split(/\r?\n/).length;
+  const kb = (text.length / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  if (ta) {
+    ta.value = "";
+    ta.placeholder = `Pasted ~${lines.toLocaleString()} lines (${kb} KB) in memory — click Collapse or toggle Keep /32 & /128. Type or paste here to replace.`;
+  }
+  const out = document.getElementById("cidr-collapse-out");
+  if (out) {
+    out.innerHTML = `<div class="muted-sm mono" style="padding:10px 0;">Pasted ~${lines.toLocaleString()} lines (${kb} KB) in memory for instant speed — click <b>Collapse</b> to process.</div>`;
+  }
+}
+
 function onCidrCollapseInput() {
   CIDR_COLLAPSE_FILE_TEXT = "";
   CIDR_COLLAPSE_FILE_NAME = "";
@@ -10821,7 +10848,7 @@ function renderCollapsedOutput(state, out, opts = {}) {
     <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
       <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check, add, or remove one or more IPs / CIDRs in this collapsed list</label>
       <div style="display:flex;gap:6px;align-items:flex-start;">
-        <textarea id="cidr-collapse-check-input" class="url-field mono" rows="2" style="flex:1;min-width:0;resize:vertical;line-height:1.4;font-size:12px;" placeholder="One or more IPv4/IPv6 IPs or CIDRs (comma, space, or newline separated; # comments &amp; defanged ok; Ctrl/⌘ + Enter to check)" aria-label="IP addresses or CIDRs to check, add, or remove against collapsed list" onkeydown="onCidrCollapseCheckKeydown(event, this)" oninput="onCidrCollapseCheckInput(this)">${escHtml(LAST_COLLAPSE_CHECK_QUERY)}</textarea>
+        <textarea id="cidr-collapse-check-input" class="url-field mono" rows="2" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" style="flex:1;min-width:0;resize:vertical;line-height:1.4;font-size:12px;" placeholder="One or more IPv4/IPv6 IPs or CIDRs (comma, space, or newline separated; # comments &amp; defanged ok; Ctrl/⌘ + Enter to check)" aria-label="IP addresses or CIDRs to check, add, or remove against collapsed list" onkeydown="onCidrCollapseCheckKeydown(event, this)" oninput="onCidrCollapseCheckInput(this)">${escHtml(LAST_COLLAPSE_CHECK_QUERY)}</textarea>
         <button type="button" class="btn btn-xs" style="flex-shrink:0;" onclick="runCidrCollapseCheck()">Check</button>
       </div>
       <div id="cidr-collapse-check-out" style="margin-top:6px;">${opts.checkHtml || ""}</div>
