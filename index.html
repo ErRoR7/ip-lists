@@ -1107,7 +1107,7 @@
             <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
               <h3 class="subhead" style="margin-bottom:8px;">CIDR Calculator &amp; Subnet Splitter</h3>
               <form onsubmit="event.preventDefault(); runCidrCalc();" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
-                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 1.1.1.0/24 or 2606:4700:4700::/48" value="1.1.1.0/24" aria-label="CIDR to calculate or split" oninput="scheduleCidrDeepLinkSync()" />
+                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 1.1.1.0/24 or 2606:4700:4700::/48" value="1.1.1.0/24" aria-label="CIDR to calculate or split" oninput="scheduleCidrDeepLinkSync({ paramsOnly: true })" />
                 <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" aria-label="Subnet split amount" onchange="runCidrCalc()">
                   <option value="0">No split</option>
                   <option value="1">Split +1 bit (2×)</option>
@@ -1123,8 +1123,8 @@
               <h3 class="subhead" style="margin-bottom:8px;">Subnet Overlap &amp; Containment Checker</h3>
               <form onsubmit="event.preventDefault(); runCidrOverlap();" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 1.1.0.0/22)" value="1.1.0.0/22" aria-label="First CIDR to compare" oninput="scheduleCidrDeepLinkSync()" />
-                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 1.1.1.0/24)" value="1.1.1.0/24" aria-label="Second CIDR to compare" oninput="scheduleCidrDeepLinkSync()" />
+                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 1.1.0.0/22)" value="1.1.0.0/22" aria-label="First CIDR to compare" oninput="scheduleCidrDeepLinkSync({ paramsOnly: true })" />
+                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 1.1.1.0/24)" value="1.1.1.0/24" aria-label="Second CIDR to compare" oninput="scheduleCidrDeepLinkSync({ paramsOnly: true })" />
                   <button type="submit" class="btn btn-primary btn-xs">Compare</button>
                 </div>
               </form>
@@ -2175,6 +2175,10 @@ const URL_LIST_MAX_ITEMS = 50;
 const URL_LIST_MAX_CHARS = 1500;
 const CIDR_LINK_MAX_ITEMS = URL_LIST_MAX_ITEMS;
 const CIDR_LINK_MAX_CHARS = URL_LIST_MAX_CHARS;
+const HASH_Z_AUTO_MAX_ITEMS = 250;
+const HASH_Z_AUTO_MAX_RAW_CHARS = 12000;
+const HASH_Z_ENCODE_MAX_ITEMS = 10000;
+const HASH_Z_ENCODE_MAX_RAW_CHARS = 200000;
 const HASH_Z_WARN_CHARS = 4000;
 const HASH_Z_MAX_CHARS = 16000;
 const HASH_Z_MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024;
@@ -2354,16 +2358,20 @@ async function _inflateRaw(bytes) {
   return out;
 }
 
-function parseListTokensForShare(raw) {
+function parseListTokensForShare(raw, hardCap = HASH_Z_ENCODE_MAX_ITEMS) {
   const txt = String(raw || "").trim();
-  if (!txt) return [];
+  if (!txt) return { tokens: [], capped: false };
   const tokens = [];
   for (const line of txt.split(/\r?\n/)) {
     const clean = line.split("#")[0].trim();
     if (!clean) continue;
-    for (const tok of clean.split(/[\s,;]+/)) if (tok) tokens.push(tok);
+    for (const tok of clean.split(/[\s,;]+/)) {
+      if (!tok) continue;
+      tokens.push(tok);
+      if (tokens.length > hardCap) return { tokens, capped: true };
+    }
   }
-  return tokens;
+  return { tokens, capped: false };
 }
 
 function parseHashZ() {
@@ -2372,9 +2380,28 @@ function parseHashZ() {
   return m ? m[1] : "";
 }
 
-async function encodeListSharePayload(raw) {
-  const tokens = parseListTokensForShare(raw);
+function _replaceHistoryIfChanged(full) {
+  if (full && full !== window.location.href) {
+    try { history.replaceState(null, "", full); } catch (_) {}
+  }
+}
+
+async function encodeListSharePayload(raw, opts = {}) {
+  const str = String(raw || "");
+  if (!str.trim()) return { mode: "none", plain: "", z: "", note: "", skippedReason: "" };
+  const maxRaw = opts.explicit ? HASH_Z_ENCODE_MAX_RAW_CHARS : HASH_Z_AUTO_MAX_RAW_CHARS;
+  const maxItems = opts.explicit ? HASH_Z_ENCODE_MAX_ITEMS : HASH_Z_AUTO_MAX_ITEMS;
+  if (str.length > maxRaw) {
+    if (!opts.explicit) return { mode: "skip_bg", plain: "", z: "", note: "", skippedReason: "" };
+    const kb = (str.length / 1024).toFixed(0);
+    return { mode: "over", plain: "", z: "", note: "", skippedReason: `list (${kb} KB) is too large for a URL — share via Load File / Download instead` };
+  }
+  const { tokens, capped } = parseListTokensForShare(str, maxItems);
   if (!tokens.length) return { mode: "none", plain: "", z: "", note: "", skippedReason: "" };
+  if (capped) {
+    if (!opts.explicit) return { mode: "skip_bg", plain: "", z: "", note: "", skippedReason: "" };
+    return { mode: "over", plain: "", z: "", note: "", skippedReason: `list exceeds ${maxItems.toLocaleString()} items — share via Load File / Download instead` };
+  }
   const plain = tokens.join(",");
   if (tokens.length <= URL_PLAIN_MAX_ITEMS && plain.length <= URL_PLAIN_MAX_CHARS) {
     return { mode: "plain", plain, z: "", note: "", skippedReason: "" };
@@ -2422,6 +2449,7 @@ async function decodeListFromHash(z) {
 function extractUrlTokenPayload(raw, maxItems = URL_LIST_MAX_ITEMS, maxChars = URL_LIST_MAX_CHARS) {
   const txt = String(raw || "").trim();
   if (!txt) return { value: "", skippedReason: "" };
+  if (txt.length > maxChars * 4) return { value: "", skippedReason: `input exceeds the ${maxChars.toLocaleString()}-char URL limit` };
   const tokens = [];
   for (const line of txt.split(/\r?\n/)) {
     const clean = line.split("#")[0].trim();
@@ -2470,7 +2498,9 @@ function extractCidrCollapseLinkPayload() {
   if (CIDR_COLLAPSE_FILE_TEXT) {
     return { value: "", skippedReason: "loaded file is too large for a URL" };
   }
-  return extractUrlTokenPayload(document.getElementById("cidr-collapse-input")?.value || "");
+  const raw = document.getElementById("cidr-collapse-input")?.value || "";
+  if (raw.length > URL_PLAIN_MAX_CHARS * 2) return { value: "", skippedReason: "" };
+  return extractUrlTokenPayload(raw, URL_PLAIN_MAX_ITEMS, URL_PLAIN_MAX_CHARS);
 }
 
 function buildSingleShareUrl() {
@@ -2535,14 +2565,20 @@ function buildBulkShareUrl(metaOut, preEncoded) {
   return url.toString();
 }
 
-async function syncBulkDeepLink(metaOut) {
+async function syncBulkDeepLink(metaOut, opts = {}) {
   if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return buildBulkShareUrl(metaOut);
-  const enc = await encodeListSharePayload(document.getElementById("bulk-input")?.value || "");
+  const explicit = Boolean(opts.explicit);
+  if (opts.paramsOnly) {
+    const full = buildBulkShareUrl(metaOut);
+    if (document.getElementById("lookup-bulk-wrap")?.style.display !== "none") _replaceHistoryIfChanged(full);
+    return full;
+  }
+  if (explicit && BULK_LINK_TIMER) { clearTimeout(BULK_LINK_TIMER); BULK_LINK_TIMER = 0; }
+  const enc = await encodeListSharePayload(document.getElementById("bulk-input")?.value || "", { explicit });
+  if (enc.mode === "skip_bg") return buildBulkShareUrl(metaOut);
   LAST_HASH_Z.bulk = enc.mode === "z" ? enc.z : "";
   const full = buildBulkShareUrl(metaOut, enc);
-  if (document.getElementById("lookup-bulk-wrap")?.style.display !== "none") {
-    try { history.replaceState(null, "", full); } catch (_) {}
-  }
+  if (document.getElementById("lookup-bulk-wrap")?.style.display !== "none") _replaceHistoryIfChanged(full);
   return full;
 }
 
@@ -2551,9 +2587,9 @@ function scheduleBulkDeepLinkSync() {
   BULK_LINK_TIMER = setTimeout(() => {
     BULK_LINK_TIMER = 0;
     if (document.getElementById("lookup-bulk-wrap")?.style.display !== "none") {
-      syncBulkDeepLink().catch(() => {});
+      syncBulkDeepLink(null, { explicit: false }).catch(() => {});
     }
-  }, 240);
+  }, 300);
 }
 
 function getCidrCollapseRawForShare() {
@@ -2590,7 +2626,7 @@ function buildCidrShareUrl(metaOut, preEncoded) {
   }
   const col = extractCidrCollapseLinkPayload();
   if (metaOut && typeof metaOut === "object") metaOut.skippedReason = col.skippedReason;
-  if (col.value && parseListTokensForShare(col.value).length <= URL_PLAIN_MAX_ITEMS && col.value.length <= URL_PLAIN_MAX_CHARS) {
+  if (col.value && col.value.length <= URL_PLAIN_MAX_CHARS && parseListTokensForShare(col.value, URL_PLAIN_MAX_ITEMS).tokens.length <= URL_PLAIN_MAX_ITEMS) {
     url.searchParams.set("cidr_col", col.value);
     if (keepMask) url.searchParams.set("cidr_keep", "1");
     url.hash = "";
@@ -2603,24 +2639,30 @@ function buildCidrShareUrl(metaOut, preEncoded) {
   return url.toString();
 }
 
-function scheduleCidrDeepLinkSync() {
+function scheduleCidrDeepLinkSync(opts = {}) {
   if (CIDR_LINK_TIMER) clearTimeout(CIDR_LINK_TIMER);
   CIDR_LINK_TIMER = setTimeout(() => {
     CIDR_LINK_TIMER = 0;
     if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") {
-      syncCidrDeepLink().catch(() => {});
+      syncCidrDeepLink(null, { explicit: false, paramsOnly: Boolean(opts.paramsOnly) }).catch(() => {});
     }
-  }, 240);
+  }, 300);
 }
 
-async function syncCidrDeepLink(metaOut) {
+async function syncCidrDeepLink(metaOut, opts = {}) {
   if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return buildCidrShareUrl(metaOut);
-  const enc = await encodeListSharePayload(getCidrCollapseRawForShare());
+  const explicit = Boolean(opts.explicit);
+  if (opts.paramsOnly || (!explicit && CIDR_COLLAPSE_FILE_TEXT)) {
+    const full = buildCidrShareUrl(metaOut);
+    if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") _replaceHistoryIfChanged(full);
+    return full;
+  }
+  if (explicit && CIDR_LINK_TIMER) { clearTimeout(CIDR_LINK_TIMER); CIDR_LINK_TIMER = 0; }
+  const enc = await encodeListSharePayload(getCidrCollapseRawForShare(), { explicit });
+  if (enc.mode === "skip_bg") return buildCidrShareUrl(metaOut);
   LAST_HASH_Z.cidr = enc.mode === "z" ? enc.z : "";
   const full = buildCidrShareUrl(metaOut, enc);
-  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") {
-    try { history.replaceState(null, "", full); } catch (_) {}
-  }
+  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") _replaceHistoryIfChanged(full);
   return full;
 }
 
@@ -2653,20 +2695,26 @@ function buildDiffShareUrl(metaOut, preEncoded) {
   return url.toString();
 }
 
-async function syncDiffDeepLink(metaOut) {
+async function syncDiffDeepLink(metaOut, opts = {}) {
   if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return buildDiffShareUrl(metaOut);
+  const explicit = Boolean(opts.explicit);
   const a = document.getElementById("diff-preset-a")?.value || "";
+  if (opts.paramsOnly && !a) {
+    const full = buildDiffShareUrl(metaOut);
+    if (document.getElementById("lookup-diff-wrap")?.style.display !== "none") _replaceHistoryIfChanged(full);
+    return full;
+  }
   let enc = null;
+  if (explicit && DIFF_LINK_TIMER) { clearTimeout(DIFF_LINK_TIMER); DIFF_LINK_TIMER = 0; }
   if (!a) {
-    enc = await encodeListSharePayload(document.getElementById("diff-input-a")?.value || "");
+    enc = await encodeListSharePayload(document.getElementById("diff-input-a")?.value || "", { explicit });
+    if (enc.mode === "skip_bg") return buildDiffShareUrl(metaOut);
     LAST_HASH_Z.diff = enc.mode === "z" ? enc.z : "";
   } else {
     LAST_HASH_Z.diff = "";
   }
   const full = buildDiffShareUrl(metaOut, enc);
-  if (document.getElementById("lookup-diff-wrap")?.style.display !== "none") {
-    try { history.replaceState(null, "", full); } catch (_) {}
-  }
+  if (document.getElementById("lookup-diff-wrap")?.style.display !== "none") _replaceHistoryIfChanged(full);
   return full;
 }
 
@@ -2675,9 +2723,9 @@ function scheduleDiffDeepLinkSync() {
   DIFF_LINK_TIMER = setTimeout(() => {
     DIFF_LINK_TIMER = 0;
     if (document.getElementById("lookup-diff-wrap")?.style.display !== "none") {
-      syncDiffDeepLink().catch(() => {});
+      syncDiffDeepLink(null, { explicit: false }).catch(() => {});
     }
-  }, 240);
+  }, 300);
 }
 
 function setSectionHash(hash) {
@@ -3026,21 +3074,21 @@ document.addEventListener("click", e => {
   else if (a === "copy-single-link") { const u = buildSingleShareUrl(); try { history.replaceState(null, "", u); } catch (_) {} copyText(u, el); }
   else if (a === "copy-bulk-link") {
     const meta = {};
-    syncBulkDeepLink(meta).then(u => {
+    syncBulkDeepLink(meta, { explicit: true }).then(u => {
       copyText(u, el);
       showLinkLimitNote("bulk-link-limit-note", el, meta.skippedReason, "batch input", meta.infoNote);
     });
   }
   else if (a === "copy-cidr-link") {
     const meta = {};
-    syncCidrDeepLink(meta).then(u => {
+    syncCidrDeepLink(meta, { explicit: true }).then(u => {
       copyText(u, el);
       showLinkLimitNote("cidr-link-limit-note", el, meta.skippedReason, "Collapser input", meta.infoNote);
     });
   }
   else if (a === "copy-diff-link") {
     const meta = {};
-    syncDiffDeepLink(meta).then(u => {
+    syncDiffDeepLink(meta, { explicit: true }).then(u => {
       copyText(u, el);
       showLinkLimitNote("diff-link-limit-note", el, meta.skippedReason, "custom Set A", meta.infoNote);
     });
@@ -9932,10 +9980,10 @@ function setLookupMode(mode, keepResults = false) {
   if (mode === "cidr") {
     runCidrCalc();
     runCidrOverlap();
-    syncCidrDeepLink();
+    syncCidrDeepLink(null, { paramsOnly: true });
   } else if (mode === "diff") {
     populateDiffSelectors();
-    syncDiffDeepLink();
+    syncDiffDeepLink(null, { paramsOnly: true });
   } else if (mode === "bulk" && !IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
     replaceUrlState(url => {
       url.searchParams.delete("ip");
@@ -10579,7 +10627,7 @@ function runCidrCalc() {
     <table><tbody>${rowsHtml}</tbody></table>
   </div>${splitHtml}
   <div style="margin-top:8px;"><button type="button" class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(netStr)}/${pl}">Check ${escHtml(netStr)}/${pl} against Lists ↗</button></div>`;
-  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
+  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink(null, { paramsOnly: true });
 }
 
 function runCidrOverlap() {
@@ -10606,7 +10654,7 @@ function runCidrOverlap() {
       <span class="tag tag-good">DISJOINT (NO OVERLAP)</span>
       <div class="muted" style="margin-top:5px;"><code class="mono">${escHtml(a.query)}</code> and <code class="mono">${escHtml(b.query)}</code> share <b>0</b> IP addresses.</div>
     </div>`;
-    if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
+    if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink(null, { paramsOnly: true });
     return;
   }
 
@@ -10622,7 +10670,7 @@ function runCidrOverlap() {
     <span class="tag tag-warn">${relation}</span>
     <div style="margin-top:6px;">Overlap range: <code class="mono">${escHtml(fmt(ovStart))} – ${escHtml(fmt(ovEnd))}</code> (<b>${sizeStr}</b>)</div>
   </div>`;
-  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink();
+  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") syncCidrDeepLink(null, { paramsOnly: true });
 }
 
 let LAST_COLLAPSED_CIDRS = [];
@@ -10719,7 +10767,6 @@ async function loadCidrCollapseFile(input) {
       }
     }
     runCidrCollapse();
-    scheduleCidrDeepLinkSync();
   } catch (err) {
     if (mySeq !== CIDR_COLLAPSE_SEQ) return;
     if (out) out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Failed to read file: ${escHtml(err.message)}</div>`;
@@ -11677,7 +11724,7 @@ function downloadDiffBucket(tab) {
 function switchDiffResultTab(tab) {
   DIFF_ACTIVE_TAB = VALID_DIFF_TABS.has(tab) ? tab : "overlap";
   renderDiffOutput();
-  syncDiffDeepLink();
+  syncDiffDeepLink(null, { paramsOnly: true });
 }
 
 function renderDiffOutput() {
@@ -11839,7 +11886,7 @@ async function runDiffTool() {
       : (LAST_DIFF_DATA.overlap.length ? "overlap" : "onlyA");
     window.__INIT_DIFF_TAB = null;
     renderDiffOutput();
-    syncDiffDeepLink();
+    syncDiffDeepLink(null, { paramsOnly: true });
   } catch (err) {
     out.innerHTML = `<div class="muted" style="color:var(--bad);">Diff error: ${escHtml(err.message)}</div>`;
   } finally {
@@ -11867,10 +11914,10 @@ document.getElementById("diff-preset-a")?.addEventListener("change", e => {
 document.getElementById("lookup-input")?.addEventListener("input", () => scheduleSingleDeepLinkSync());
 document.getElementById("lookup-include-res")?.addEventListener("change", () => scheduleSingleDeepLinkSync());
 document.getElementById("bulk-input")?.addEventListener("input", () => scheduleBulkDeepLinkSync());
-document.getElementById("bulk-include-res")?.addEventListener("change", () => scheduleBulkDeepLinkSync());
+document.getElementById("bulk-include-res")?.addEventListener("change", () => syncBulkDeepLink(null, { paramsOnly: true }));
 document.getElementById("diff-input-a")?.addEventListener("input", () => scheduleDiffDeepLinkSync());
-document.getElementById("diff-select-b")?.addEventListener("change", () => syncDiffDeepLink());
-document.getElementById("diff-commit-select")?.addEventListener("change", () => syncDiffDeepLink());
+document.getElementById("diff-select-b")?.addEventListener("change", () => syncDiffDeepLink(null, { paramsOnly: true }));
+document.getElementById("diff-commit-select")?.addEventListener("change", () => syncDiffDeepLink(null, { paramsOnly: true }));
 
 document.getElementById("catalog-search")?.addEventListener("input", () => {
   clearTimeout(CATALOG_LINK_TIMER);
