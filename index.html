@@ -9434,7 +9434,7 @@ function fmtUtcAndLocal(utcStr) {
   return local ? `${base} (${local})` : base;
 }
 
-// Scheduled refresh boundaries matching .github/workflows/update-lists.yml (cron: "23 1,4,7,10,13,16,19,22 * * *").
+// Scheduled refresh boundaries matching the Cloudflare Worker cron (every 3h at :23 UTC).
 const SCHEDULE_HOURS_UTC = [1, 4, 7, 10, 13, 16, 19, 22];
 const SCHEDULE_MINUTE_UTC = 23;
 

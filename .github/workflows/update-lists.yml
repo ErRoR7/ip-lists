@@ -2,8 +2,9 @@ name: Update IP Lists
 
 on:
   schedule:
-    # Off-peak minute (:23 on every 3rd hour) avoids GitHub Actions' top-of-the-hour queue spikes.
-    - cron: "23 1,4,7,10,13,16,19,22 * * *"
+    # Once-daily safety net at 01:53 UTC — 30 minutes after the 01:23 UTC Cloudflare
+    # Worker run. Skips automatically below if Cloudflare already refreshed the lists.
+    - cron: "53 1 * * *"
   workflow_dispatch:
     inputs:
       skip_residential:
@@ -38,9 +39,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # GitHub's built-in `schedule:` acts as a safety net behind the Cloudflare
-      # Worker cron trigger. When Cloudflare already refreshed the lists within
-      # the last 2 hours, exit cleanly in seconds instead of rebuilding twice.
+      # GitHub's built-in `schedule:` acts as a once-daily safety net behind the
+      # Cloudflare Worker cron trigger. When Cloudflare already refreshed the lists
+      # within the last 2.5 hours, exit cleanly in seconds instead of rebuilding twice
+      # (tolerates ~2h of GitHub cron delay while still firing if 01:23 UTC was missed,
+      # since the prior 22:23 UTC run would be ~3.4h old).
       - name: Check whether scheduled fallback run is needed
         id: gate
         run: |
@@ -59,7 +62,7 @@ jobs:
               else:
                   dt = datetime.strptime(ts, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
                   age_h = (time.time() - dt.timestamp()) / 3600.0
-                  if age_h < 2.0:
+                  if age_h < 2.5:
                       print(f"Lists already refreshed {age_h:.1f}h ago ({ts}); skipping redundant scheduled fallback.", file=sys.stderr)
                       print("skip=true")
                   else:
