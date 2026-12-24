@@ -140,14 +140,15 @@ for (const rel of ["index.html", "README.md", "CONTRIBUTING.md"]) {
   assert.strictEqual(bad, null, `Stale 6h cadence text found in ${rel}: ${bad && bad.join(", ")}`);
 }
 
-// 8. CIDR Collapser share URL respects safe 50-item cap & Gist/Raw URL allowlist rejects unsafe hosts
-assert.strictEqual(vm.runInContext("CIDR_LINK_MAX_ITEMS", sandbox), 50);
-assert.strictEqual(sandbox.validateAllowedListSourceUrl("https://gist.github.com/octocat/0123456789abcdef").ok, true);
-assert.strictEqual(sandbox.validateAllowedListSourceUrl("https://gist.githubusercontent.com/octocat/id/raw/list.txt").ok, true);
-assert.strictEqual(sandbox.validateAllowedListSourceUrl("https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/tor_exit_nodes_ipv4.txt").ok, true);
-assert.strictEqual(sandbox.validateAllowedListSourceUrl("http://raw.githubusercontent.com/a/b/c").ok, false);
-assert.strictEqual(sandbox.validateAllowedListSourceUrl("https://evil.example/list.txt").ok, false);
-assert.strictEqual(sandbox.validateAllowedListSourceUrl("https://user:pass@raw.githubusercontent.com/a/b/c").ok, false);
+// 8. Automatic #z= compression thresholds & binary delta-varint round-trip
+assert.strictEqual(vm.runInContext("URL_PLAIN_MAX_ITEMS", sandbox), 10);
+assert.strictEqual(vm.runInContext("HASH_Z_MAX_CHARS", sandbox), 16000);
+const mixedIps = ["198.51.100.1", "10.0.0.0/8", "1.1.1.1", "2606:4700:4700::1111", "2001:db8::/32"];
+const packed = sandbox._packIpTokensBinary(mixedIps);
+assert(ArrayBuffer.isView(packed) && packed.length > 5, "Binary IP packing failed");
+const unpacked = sandbox._unpackIpTokensBinary(packed);
+assert.strictEqual(JSON.stringify([...unpacked].sort()), JSON.stringify([...mixedIps].sort()));
+assert.strictEqual(sandbox._packIpTokensBinary(["1.1.1.1", "example.com"]), null);
 
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +

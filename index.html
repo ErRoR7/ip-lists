@@ -468,13 +468,6 @@
       font-family: var(--mono); font-size: 11.5px; margin-bottom: 8px;
     }
     .btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .src-share-box {
-      display: none; margin-top: 8px; padding: 9px 11px;
-      border: 1px dashed var(--border-strong); border-radius: 6px; background: var(--bg);
-      font-size: 12px;
-    }
-    .src-share-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
-    .src-share-row input { flex: 1 1 220px; min-width: 0; font-size: 12px; }
     .divider { height: 1px; background: var(--border); margin: 14px 0; }
 
     /* Tables */
@@ -1098,7 +1091,7 @@
               <button type="button" class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All</button>
               <button type="button" class="btn" onclick="loadBulkSample()">Load Sample Batch</button>
               <button type="button" class="btn" id="bulk-clear-btn" onclick="clearBulkLookup()">Clear</button>
-              <button type="button" class="btn" id="bulk-copy-link-btn" data-action="copy-bulk-link" title="Copy shareable link to this bulk lookup batch (up to 50 items)">Copy Link</button>
+              <button type="button" class="btn" id="bulk-copy-link-btn" data-action="copy-bulk-link" title="Copy shareable link (plain ≤10 items; auto-compresses to #z= fragment for larger batches)">Copy Link</button>
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
                 <input type="checkbox" id="bulk-include-res" />
                 <span>Include full 24h Residential Proxies (<span data-res-size>7.3 MB</span>)</span>
@@ -1107,18 +1100,6 @@
             <div class="muted-sm">Auto-refangs, dedupes &amp; consolidates CIDRs · Supports IPv4, IPv6, CIDRs, IP:port, # comments &amp; domains (DoH)</div>
           </div>
           <div id="bulk-link-limit-note" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:6px;"></div>
-          <div id="bulk-src-share" class="src-share-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span><b>Share &gt;50 items via GitHub Gist / Raw URL</b> <span class="muted-xs">(max 10 MB · gist.github.com, gist.githubusercontent.com, raw.githubusercontent.com)</span></span>
-              <button type="button" class="btn btn-xs" onclick="copyAndOpenGist('bulk', this)">Copy list + open Gist ↗</button>
-            </div>
-            <div class="src-share-row">
-              <input type="text" id="bulk-src-url" class="search-box mono" placeholder="https://gist.github.com/user/id or raw.githubusercontent.com/…" aria-label="GitHub Gist or raw URL for Bulk Lookup" onkeydown="if(event.key==='Enter'){event.preventDefault();applyExternalListSource('bulk',this.value,document.getElementById('bulk-src-apply-btn'));}" />
-              <button type="button" class="btn btn-xs btn-primary" id="bulk-src-apply-btn" onclick="applyExternalListSource('bulk', document.getElementById('bulk-src-url').value, this)">Use &amp; Copy Link</button>
-              <button type="button" class="btn btn-xs" onclick="clearExternalListSource('bulk')">Clear URL</button>
-            </div>
-            <div id="bulk-src-status" class="muted-xs" role="status" aria-live="polite" style="margin-top:4px;display:none;"></div>
-          </div>
         </div>
 
         <div id="lookup-cidr-wrap" style="display:none;">
@@ -1171,18 +1152,6 @@
                   <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" style="margin-left:auto;" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
                 </div>
                 <div id="cidr-link-limit-note" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:6px;"></div>
-                <div id="cidr-src-share" class="src-share-box">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span><b>Share &gt;50 items via GitHub Gist / Raw URL</b> <span class="muted-xs">(max 10 MB · GitHub hosts only)</span></span>
-                    <button type="button" class="btn btn-xs" onclick="copyAndOpenGist('cidr', this)">Copy list + open Gist ↗</button>
-                  </div>
-                  <div class="src-share-row">
-                    <input type="text" id="cidr-src-url" class="search-box mono" placeholder="https://gist.github.com/user/id or raw.githubusercontent.com/…" aria-label="GitHub Gist or raw URL for CIDR Collapser" onkeydown="if(event.key==='Enter'){event.preventDefault();applyExternalListSource('cidr',this.value,document.getElementById('cidr-src-apply-btn'));}" />
-                    <button type="button" class="btn btn-xs btn-primary" id="cidr-src-apply-btn" onclick="applyExternalListSource('cidr', document.getElementById('cidr-src-url').value, this)">Use &amp; Copy Link</button>
-                    <button type="button" class="btn btn-xs" onclick="clearExternalListSource('cidr')">Clear URL</button>
-                  </div>
-                  <div id="cidr-src-status" class="muted-xs" role="status" aria-live="polite" style="margin-top:4px;display:none;"></div>
-                </div>
               </div>
               <div id="cidr-collapse-out">
                 <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or click <b>Load File</b> for very large lists) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
@@ -1222,21 +1191,9 @@
                 <button type="button" class="btn btn-primary" id="diff-run-btn" onclick="runDiffTool()">Compare</button>
                 <button type="button" class="btn" onclick="loadDiffSample()">Load Sample</button>
                 <button type="button" class="btn" onclick="clearDiffTool()">Clear</button>
-                <button type="button" class="btn" id="diff-copy-link-btn" data-action="copy-diff-link" title="Copy shareable link to this list comparison (custom Set A up to 50 items)">Copy Link</button>
+                <button type="button" class="btn" id="diff-copy-link-btn" data-action="copy-diff-link" title="Copy shareable link (auto-compresses large custom Set A lists to #z= fragment)">Copy Link</button>
               </div>
               <div id="diff-link-limit-note" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:6px;"></div>
-              <div id="diff-src-share" class="src-share-box">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span><b>Share &gt;50 items via GitHub Gist / Raw URL</b> <span class="muted-xs">(max 10 MB · GitHub hosts only)</span></span>
-                  <button type="button" class="btn btn-xs" onclick="copyAndOpenGist('diff', this)">Copy list + open Gist ↗</button>
-                </div>
-                <div class="src-share-row">
-                  <input type="text" id="diff-src-url" class="search-box mono" placeholder="https://gist.github.com/user/id or raw.githubusercontent.com/…" aria-label="GitHub Gist or raw URL for Diff Tool Set A" onkeydown="if(event.key==='Enter'){event.preventDefault();applyExternalListSource('diff',this.value,document.getElementById('diff-src-apply-btn'));}" />
-                  <button type="button" class="btn btn-xs btn-primary" id="diff-src-apply-btn" onclick="applyExternalListSource('diff', document.getElementById('diff-src-url').value, this)">Use &amp; Copy Link</button>
-                  <button type="button" class="btn btn-xs" onclick="clearExternalListSource('diff')">Clear URL</button>
-                </div>
-                <div id="diff-src-status" class="muted-xs" role="status" aria-live="polite" style="margin-top:4px;display:none;"></div>
-              </div>
             </div>
           </div>
           <div id="diff-out" style="margin-top:12px;"></div>
@@ -2212,174 +2169,254 @@ function syncSetupDeepLink(key = activeSetupTab) {
   try { history.replaceState(null, "", full); } catch (_) {}
 }
 
+const URL_PLAIN_MAX_ITEMS = 10;
+const URL_PLAIN_MAX_CHARS = 150;
 const URL_LIST_MAX_ITEMS = 50;
 const URL_LIST_MAX_CHARS = 1500;
 const CIDR_LINK_MAX_ITEMS = URL_LIST_MAX_ITEMS;
 const CIDR_LINK_MAX_CHARS = URL_LIST_MAX_CHARS;
+const HASH_Z_WARN_CHARS = 4000;
+const HASH_Z_MAX_CHARS = 16000;
+const HASH_Z_MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024;
+const HAS_DEFLATE_RAW = typeof CompressionStream === "function" && typeof DecompressionStream === "function";
 let SINGLE_LINK_TIMER = 0;
 let BULK_LINK_TIMER = 0;
 let CIDR_LINK_TIMER = 0;
 let DIFF_LINK_TIMER = 0;
-let BULK_SRC_URL = "";
-let CIDR_SRC_URL = "";
-let DIFF_SRC_URL = "";
-const ALLOWED_LIST_SRC_HOSTS = new Set(["gist.github.com", "gist.githubusercontent.com", "raw.githubusercontent.com"]);
-const MAX_EXTERNAL_LIST_BYTES = 10 * 1024 * 1024;
+const LAST_HASH_Z = { bulk: "", cidr: "", diff: "" };
 
-function validateAllowedListSourceUrl(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return { ok: false, error: "Enter a GitHub Gist or raw.githubusercontent.com URL." };
-  let u;
-  try { u = new URL(s); } catch (_) { return { ok: false, error: "Invalid URL format." }; }
-  if (u.protocol !== "https:") return { ok: false, error: "Only HTTPS URLs are allowed." };
-  if (u.username || u.password) return { ok: false, error: "URLs with embedded credentials are not allowed." };
-  if (u.port && u.port !== "443") return { ok: false, error: "Non-default ports are not allowed." };
-  const host = u.hostname.toLowerCase();
-  if (!ALLOWED_LIST_SRC_HOSTS.has(host)) {
-    return { ok: false, error: `Host "${host}" is not allowed. Use gist.github.com, gist.githubusercontent.com, or raw.githubusercontent.com.` };
+function _encodeVarint(n, out) {
+  let v = typeof n === "bigint" ? n : BigInt(n);
+  if (v < 0n) throw new Error("negative varint");
+  while (v >= 0x80n) {
+    out.push(Number((v & 0x7fn) | 0x80n));
+    v >>= 7n;
   }
-  const cleanUrl = `${u.origin}${u.pathname}`;
-  if (host === "gist.github.com") {
-    const parts = u.pathname.split("/").filter(Boolean);
-    const id = parts.length === 1 ? parts[0] : (parts.length >= 2 ? parts[1] : "");
-    if (!/^[a-f0-9]{8,64}$/i.test(id)) {
-      return { ok: false, error: "Expected a Gist URL like https://gist.github.com/<user>/<id>." };
-    }
-    return { ok: true, kind: "gist", id, canonicalUrl: `https://gist.github.com/${parts.slice(0, 2).join("/")}` };
+  out.push(Number(v));
+}
+
+function _decodeVarint(bytes, state) {
+  let result = 0n, shift = 0n;
+  while (state.i < bytes.length) {
+    const b = bytes[state.i++];
+    result |= BigInt(b & 0x7f) << shift;
+    if ((b & 0x80) === 0) return result;
+    shift += 7n;
+    if (shift > 140n) throw new Error("varint overflow");
   }
-  return { ok: true, kind: "raw", fetchUrl: cleanUrl, canonicalUrl: cleanUrl };
+  throw new Error("truncated varint");
 }
 
-async function fetchExternalListText(rawUrl) {
-  const v = validateAllowedListSourceUrl(rawUrl);
-  if (!v.ok) throw new Error(v.error);
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
-  try {
-    let fetchUrl = v.fetchUrl;
-    if (v.kind === "gist") {
-      const metaResp = await fetch(`https://api.github.com/gists/${v.id}`, {
-        headers: { "Accept": "application/vnd.github+json" },
-        signal: ctrl.signal,
-      });
-      if (!metaResp.ok) throw new Error(`GitHub Gist API returned HTTP ${metaResp.status}.`);
-      const meta = await metaResp.json();
-      const files = Object.values(meta?.files || {});
-      if (!files.length) throw new Error("Gist contains no files.");
-      const picked = files.find(f => f && !f.truncated && typeof f.content === "string" && /text|csv|plain/i.test(String(f.type || "text/plain")))
-        || files.find(f => f && typeof f.raw_url === "string")
-        || files[0];
-      if (picked && !picked.truncated && typeof picked.content === "string") {
-        if (picked.content.length > MAX_EXTERNAL_LIST_BYTES) {
-          throw new Error("List exceeds the 10 MB safety limit.");
-        }
-        return { text: picked.content, canonicalUrl: v.canonicalUrl, filename: picked.filename || "gist.txt" };
-      }
-      const rawCandidate = String(picked?.raw_url || "");
-      const rv = validateAllowedListSourceUrl(rawCandidate);
-      if (!rv.ok) throw new Error("Gist raw file URL failed host validation.");
-      fetchUrl = rv.fetchUrl;
-    }
-    const resp = await fetch(fetchUrl, { signal: ctrl.signal });
-    if (!resp.ok) throw new Error(`Fetch failed: HTTP ${resp.status}.`);
-    const cl = Number(resp.headers.get("content-length") || 0);
-    if (cl > MAX_EXTERNAL_LIST_BYTES) throw new Error("Remote file exceeds the 10 MB safety limit.");
-    const text = await resp.text();
-    if (text.length > MAX_EXTERNAL_LIST_BYTES) throw new Error("Remote file exceeds the 10 MB safety limit.");
-    return { text, canonicalUrl: v.canonicalUrl, filename: fetchUrl.split("/").pop() || "list.txt" };
-  } finally {
-    clearTimeout(timer);
+function _bytesToBase64Url(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function getToolShareCfg(tool) {
-  if (tool === "bulk") return { boxId: "bulk-src-share", inputId: "bulk-src-url", statusId: "bulk-src-status", noteId: "bulk-link-limit-note", taId: "bulk-input", copyBtnId: "bulk-copy-link-btn", buildUrl: buildBulkShareUrl, setSrc: u => { BULK_SRC_URL = u; }, getSrc: () => BULK_SRC_URL };
-  if (tool === "cidr") return { boxId: "cidr-src-share", inputId: "cidr-src-url", statusId: "cidr-src-status", noteId: "cidr-link-limit-note", taId: "cidr-collapse-input", copyBtnId: "cidr-copy-link-btn", buildUrl: buildCidrShareUrl, setSrc: u => { CIDR_SRC_URL = u; }, getSrc: () => CIDR_SRC_URL };
-  return { boxId: "diff-src-share", inputId: "diff-src-url", statusId: "diff-src-status", noteId: "diff-link-limit-note", taId: "diff-input-a", copyBtnId: "diff-copy-link-btn", buildUrl: buildDiffShareUrl, setSrc: u => { DIFF_SRC_URL = u; }, getSrc: () => DIFF_SRC_URL };
+function _base64UrlToBytes(b64u) {
+  const b64 = String(b64u || "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
+  const bin = atob(b64 + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
 
-function setSrcStatus(statusId, msg, isErr = false) {
-  const el = document.getElementById(statusId);
-  if (!el) return;
-  if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
-  el.textContent = msg;
-  el.style.color = isErr ? "var(--bad)" : "var(--muted)";
-  el.style.display = "block";
+function _prefixLenFromRange(start, end, isV6) {
+  const bits = isV6 ? 128 : 32;
+  let count = end - start + 1n;
+  let hostBits = 0;
+  while (count > 1n) { count >>= 1n; hostBits++; }
+  return bits - hostBits;
 }
 
-function copyAndOpenGist(tool, btnEl) {
-  const cfg = getToolShareCfg(tool);
-  const text = (tool === "cidr" && CIDR_COLLAPSE_FILE_TEXT)
-    ? CIDR_COLLAPSE_FILE_TEXT
-    : (document.getElementById(cfg.taId)?.value || "");
-  if (text.trim()) {
-    copyText(text, btnEl);
-    setSrcStatus(cfg.statusId, "List copied to clipboard. Paste it into the new Gist (Secret or Public), then paste the Gist URL below.", false);
-  } else {
-    setSrcStatus(cfg.statusId, "Paste your list first or open Gist directly, then paste the Gist URL below.", false);
-  }
-  try { window.open("https://gist.github.com/", "_blank", "noopener,noreferrer"); } catch (_) {}
-}
-
-async function applyExternalListSource(tool, rawUrl, btnEl, opts = {}) {
-  const cfg = getToolShareCfg(tool);
-  const box = document.getElementById(cfg.boxId);
-  const inp = document.getElementById(cfg.inputId);
-  if (box) box.style.display = "block";
-  if (btnEl) btnEl.disabled = true;
-  setSrcStatus(cfg.statusId, "Validating and loading list from GitHub…", false);
-  try {
-    const loaded = await fetchExternalListText(rawUrl);
-    cfg.setSrc(loaded.canonicalUrl);
-    if (inp) inp.value = loaded.canonicalUrl;
-    const ta = document.getElementById(cfg.taId);
-    if (tool === "cidr") {
-      CIDR_COLLAPSE_FILE_TEXT = loaded.text;
-      CIDR_COLLAPSE_FILE_NAME = loaded.filename;
-      if (ta) {
-        if (loaded.text.length <= 150000) ta.value = loaded.text;
-        else ta.value = `# Loaded from GitHub (${loaded.filename}, ${(loaded.text.length / 1024).toFixed(1)} KB). Kept out of textarea DOM for responsiveness.`;
-      }
-      runCidrCollapse();
-    } else if (tool === "bulk") {
-      if (ta) ta.value = loaded.text;
-      if (opts.autoRun) runBulkLookup();
-    } else if (tool === "diff") {
-      const selA = document.getElementById("diff-preset-a");
-      if (selA) selA.value = "";
-      if (ta) { ta.value = loaded.text; ta.disabled = false; ta.style.opacity = "1"; }
-      if (opts.autoRun && document.getElementById("diff-select-b")?.value) runDiffTool();
-    }
-    const shareUrl = cfg.buildUrl();
-    const limNote = document.getElementById(cfg.noteId);
-    if (limNote) { limNote.style.display = "none"; limNote.textContent = ""; }
-    if (!opts.skipHistory) {
-      try { history.replaceState(null, "", shareUrl); } catch (_) {}
-    }
-    if (!opts.skipCopy) {
-      copyText(shareUrl, btnEl || document.getElementById(cfg.copyBtnId));
-      setSrcStatus(cfg.statusId, `Loaded ${loaded.filename} (${(loaded.text.length / 1024).toFixed(1)} KB) and copied shareable link.`, false);
+function _packIpTokensBinary(tokens) {
+  const v4S = [], v4C = [], v6S = [], v6C = [];
+  for (const tok of tokens) {
+    if (!/^[\da-fA-F.:/]+$/.test(tok)) return null;
+    const p = validateAndParseQuery(tok);
+    if (!p) return null;
+    const pl = _prefixLenFromRange(p.start, p.end, p.isV6);
+    if (p.isV6) {
+      if (pl === 128) v6S.push(p.start);
+      else v6C.push([p.start, pl]);
     } else {
-      setSrcStatus(cfg.statusId, `Loaded ${loaded.filename} (${(loaded.text.length / 1024).toFixed(1)} KB) from GitHub.`, false);
+      if (pl === 32) v4S.push(p.start);
+      else v4C.push([p.start, pl]);
     }
-  } catch (err) {
-    setSrcStatus(cfg.statusId, String(err?.message || err), true);
-  } finally {
-    if (btnEl) btnEl.disabled = false;
   }
+  const sortUniqNum = arr => {
+    arr.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const out = [];
+    for (const x of arr) if (!out.length || out[out.length - 1] !== x) out.push(x);
+    return out;
+  };
+  const sortUniqCidr = arr => {
+    arr.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
+    const out = [];
+    for (const x of arr) if (!out.length || out[out.length - 1][0] !== x[0] || out[out.length - 1][1] !== x[1]) out.push(x);
+    return out;
+  };
+  const s4 = sortUniqNum(v4S), c4 = sortUniqCidr(v4C), s6 = sortUniqNum(v6S), c6 = sortUniqCidr(v6C);
+  const out = [0x01];
+  _encodeVarint(s4.length, out);
+  let prev = 0n;
+  for (const ip of s4) { _encodeVarint(ip - prev, out); prev = ip; }
+  _encodeVarint(c4.length, out);
+  prev = 0n;
+  for (const [ip, pl] of c4) { _encodeVarint(ip - prev, out); out.push(pl); prev = ip; }
+  _encodeVarint(s6.length, out);
+  prev = 0n;
+  for (const ip of s6) { _encodeVarint(ip - prev, out); prev = ip; }
+  _encodeVarint(c6.length, out);
+  prev = 0n;
+  for (const [ip, pl] of c6) { _encodeVarint(ip - prev, out); out.push(pl); prev = ip; }
+  return new Uint8Array(out);
 }
 
-function clearExternalListSource(tool) {
-  const cfg = getToolShareCfg(tool);
-  cfg.setSrc("");
-  const inp = document.getElementById(cfg.inputId);
-  if (inp) inp.value = "";
-  setSrcStatus(cfg.statusId, "", false);
-  const box = document.getElementById(cfg.boxId);
-  if (box) box.style.display = "none";
-  if (tool === "bulk") syncBulkDeepLink();
-  else if (tool === "cidr") syncCidrDeepLink();
-  else syncDiffDeepLink();
+function _unpackIpTokensBinary(bytes) {
+  if (!bytes || bytes.length < 5 || bytes[0] !== 0x01) throw new Error("Unsupported binary payload version.");
+  const st = { i: 1 };
+  const tokens = [];
+  const guardTotal = () => { if (tokens.length > 200000) throw new Error("Too many items in compressed link."); };
+  const n4s = Number(_decodeVarint(bytes, st));
+  let prev = 0n;
+  for (let i = 0; i < n4s; i++) {
+    prev += _decodeVarint(bytes, st);
+    if (prev > 0xffffffffn) throw new Error("Invalid IPv4 value.");
+    tokens.push(fmtIPv4(prev));
+    guardTotal();
+  }
+  const n4c = Number(_decodeVarint(bytes, st));
+  prev = 0n;
+  for (let i = 0; i < n4c; i++) {
+    prev += _decodeVarint(bytes, st);
+    if (st.i >= bytes.length) throw new Error("Truncated IPv4 prefix.");
+    const pl = bytes[st.i++];
+    if (prev > 0xffffffffn || pl > 32) throw new Error("Invalid IPv4 CIDR.");
+    tokens.push(`${fmtIPv4(prev)}/${pl}`);
+    guardTotal();
+  }
+  const n6s = Number(_decodeVarint(bytes, st));
+  prev = 0n;
+  for (let i = 0; i < n6s; i++) {
+    prev += _decodeVarint(bytes, st);
+    if (prev >= (1n << 128n)) throw new Error("Invalid IPv6 value.");
+    tokens.push(fmtIPv6(prev));
+    guardTotal();
+  }
+  const n6c = Number(_decodeVarint(bytes, st));
+  prev = 0n;
+  for (let i = 0; i < n6c; i++) {
+    prev += _decodeVarint(bytes, st);
+    if (st.i >= bytes.length) throw new Error("Truncated IPv6 prefix.");
+    const pl = bytes[st.i++];
+    if (prev >= (1n << 128n) || pl > 128) throw new Error("Invalid IPv6 CIDR.");
+    tokens.push(`${fmtIPv6(prev)}/${pl}`);
+    guardTotal();
+  }
+  return tokens;
+}
+
+async function _deflateRaw(bytes) {
+  const cs = new CompressionStream("deflate-raw");
+  const w = cs.writable.getWriter();
+  w.write(bytes);
+  w.close();
+  const buf = await new Response(cs.readable).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+async function _inflateRaw(bytes) {
+  const ds = new DecompressionStream("deflate-raw");
+  const w = ds.writable.getWriter();
+  w.write(bytes);
+  w.close();
+  const reader = ds.readable.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > HASH_Z_MAX_DECOMPRESSED_BYTES) {
+      await reader.cancel();
+      throw new Error("Compressed link exceeds 2 MB decompressed safety limit.");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return out;
+}
+
+function parseListTokensForShare(raw) {
+  const txt = String(raw || "").trim();
+  if (!txt) return [];
+  const tokens = [];
+  for (const line of txt.split(/\r?\n/)) {
+    const clean = line.split("#")[0].trim();
+    if (!clean) continue;
+    for (const tok of clean.split(/[\s,;]+/)) if (tok) tokens.push(tok);
+  }
+  return tokens;
+}
+
+function parseHashZ() {
+  const h = window.location.hash || "";
+  const m = h.match(/^#z=([bt]1\.[A-Za-z0-9_-]+)$/);
+  return m ? m[1] : "";
+}
+
+async function encodeListSharePayload(raw) {
+  const tokens = parseListTokensForShare(raw);
+  if (!tokens.length) return { mode: "none", plain: "", z: "", note: "", skippedReason: "" };
+  const plain = tokens.join(",");
+  if (tokens.length <= URL_PLAIN_MAX_ITEMS && plain.length <= URL_PLAIN_MAX_CHARS) {
+    return { mode: "plain", plain, z: "", note: "", skippedReason: "" };
+  }
+  if (!HAS_DEFLATE_RAW) {
+    if (tokens.length <= URL_LIST_MAX_ITEMS && plain.length <= URL_LIST_MAX_CHARS) {
+      return { mode: "plain", plain, z: "", note: "", skippedReason: "" };
+    }
+    return { mode: "over", plain: "", z: "", note: "", skippedReason: `${tokens.length.toLocaleString()} items exceeds the browser URL limit` };
+  }
+  const binRaw = _packIpTokensBinary(tokens);
+  let z = "";
+  if (binRaw) {
+    const comp = await _deflateRaw(binRaw);
+    z = `b1.${_bytesToBase64Url(comp)}`;
+  } else {
+    const utf8 = new TextEncoder().encode(tokens.join("\n"));
+    const comp = await _deflateRaw(utf8);
+    z = `t1.${_bytesToBase64Url(comp)}`;
+  }
+  if (z.length > HASH_Z_MAX_CHARS) {
+    const kb = (z.length / 1024).toFixed(1);
+    return { mode: "over", plain: "", z: "", note: "", skippedReason: `compressed payload (${kb} KB) exceeds the 16 KB link limit — share via Load File / Download instead` };
+  }
+  const sizeLbl = z.length < 1024 ? `${z.length} B` : `${(z.length / 1024).toFixed(1)} KB`;
+  const note = z.length > HASH_Z_WARN_CHARS
+    ? `Compressed link (${sizeLbl}) — works in modern browsers; some chat apps truncate links >4 KB.`
+    : `Compressed ${tokens.length.toLocaleString()} items into a ${sizeLbl} client-side #z link (nothing sent to any server).`;
+  return { mode: "z", plain: "", z, note, skippedReason: "" };
+}
+
+async function decodeListFromHash(z) {
+  if (!z || z.length > 65536) throw new Error("Invalid compressed link payload.");
+  if (!HAS_DEFLATE_RAW) throw new Error("Your browser does not support DecompressionStream.");
+  const dot = z.indexOf(".");
+  if (dot <= 0) throw new Error("Malformed compressed link payload.");
+  const kind = z.slice(0, dot);
+  const bytes = _base64UrlToBytes(z.slice(dot + 1));
+  const raw = await _inflateRaw(bytes);
+  if (kind === "b1") return _unpackIpTokensBinary(raw).join("\n");
+  if (kind === "t1") return new TextDecoder("utf-8").decode(raw);
+  throw new Error(`Unknown compressed link format: ${kind}`);
 }
 
 function extractUrlTokenPayload(raw, maxItems = URL_LIST_MAX_ITEMS, maxChars = URL_LIST_MAX_CHARS) {
@@ -2404,31 +2441,28 @@ function extractUrlTokenPayload(raw, maxItems = URL_LIST_MAX_ITEMS, maxChars = U
   return { value: joined, skippedReason: "" };
 }
 
-function showLinkLimitNote(noteElId, btnEl, skippedReason, label, shareBoxId) {
+function showLinkLimitNote(noteElId, btnEl, skippedReason, label, infoNote = "") {
   const note = document.getElementById(noteElId);
-  const box = shareBoxId ? document.getElementById(shareBoxId) : null;
   if (skippedReason) {
     const origTitle = btnEl?.getAttribute("title") || "";
     if (btnEl) {
-      btnEl.setAttribute("title", `Copied URL without ${label} (${skippedReason}). Use GitHub Gist / Raw URL below to share large lists.`);
+      btnEl.setAttribute("title", `Copied URL without ${label} (${skippedReason}).`);
       setTimeout(() => btnEl.setAttribute("title", origTitle), 4000);
     }
     if (note) {
-      note.textContent = `Inline URL limit hit (${skippedReason}). Link copied without ${label} — use the GitHub Gist / Raw URL box below to share the full list.`;
+      note.style.color = "var(--warn)";
+      note.textContent = `Link copied without ${label} (${skippedReason}).`;
       note.style.display = "block";
+      setTimeout(() => { note.style.display = "none"; }, 7000);
     }
-    if (box) box.style.display = "block";
-  } else {
-    if (note) {
-      note.style.display = "none";
-      note.textContent = "";
-    }
-    if (box) {
-      const hasSrc = (shareBoxId === "bulk-src-share" && BULK_SRC_URL)
-        || (shareBoxId === "cidr-src-share" && CIDR_SRC_URL)
-        || (shareBoxId === "diff-src-share" && DIFF_SRC_URL);
-      if (!hasSrc) box.style.display = "none";
-    }
+  } else if (infoNote && note) {
+    note.style.color = "var(--muted)";
+    note.textContent = infoNote;
+    note.style.display = "block";
+    setTimeout(() => { note.style.display = "none"; }, 6000);
+  } else if (note) {
+    note.style.display = "none";
+    note.textContent = "";
   }
 }
 
@@ -2466,33 +2500,50 @@ function scheduleSingleDeepLinkSync() {
   }, 220);
 }
 
-function buildBulkShareUrl(metaOut) {
+function buildBulkShareUrl(metaOut, preEncoded) {
   const url = new URL(window.location.href);
   url.search = "";
   const incRes = Boolean(document.getElementById("bulk-include-res")?.checked);
-  if (BULK_SRC_URL) {
-    url.searchParams.set("mode", "bulk");
-    url.searchParams.set("ips_src", BULK_SRC_URL);
-    if (incRes) url.searchParams.set("res", "1");
-    if (metaOut && typeof metaOut === "object") metaOut.skippedReason = "";
-  } else {
-    const payload = extractUrlTokenPayload(document.getElementById("bulk-input")?.value || "");
-    if (metaOut && typeof metaOut === "object") metaOut.skippedReason = payload.skippedReason;
-    if (payload.value) {
-      url.searchParams.set("ips", payload.value);
+  const enc = preEncoded || null;
+  if (enc) {
+    if (metaOut && typeof metaOut === "object") { metaOut.skippedReason = enc.skippedReason; metaOut.infoNote = enc.note; }
+    if (enc.mode === "plain") {
+      url.searchParams.set("ips", enc.plain);
       if (incRes) url.searchParams.set("res", "1");
+      url.hash = "";
+    } else if (enc.mode === "z") {
+      url.searchParams.set("mode", "bulk");
+      if (incRes) url.searchParams.set("res", "1");
+      url.hash = `z=${enc.z}`;
     } else {
       url.searchParams.set("mode", "bulk");
+      url.hash = "";
     }
+    return url.toString();
   }
-  url.hash = "";
+  const payload = extractUrlTokenPayload(document.getElementById("bulk-input")?.value || "", URL_PLAIN_MAX_ITEMS, URL_PLAIN_MAX_CHARS);
+  if (metaOut && typeof metaOut === "object") metaOut.skippedReason = payload.skippedReason;
+  if (payload.value) {
+    url.searchParams.set("ips", payload.value);
+    if (incRes) url.searchParams.set("res", "1");
+    url.hash = "";
+  } else {
+    url.searchParams.set("mode", "bulk");
+    if (incRes) url.searchParams.set("res", "1");
+    url.hash = LAST_HASH_Z.bulk ? `z=${LAST_HASH_Z.bulk}` : "";
+  }
   return url.toString();
 }
 
-function syncBulkDeepLink() {
-  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
-  const full = buildBulkShareUrl();
-  try { history.replaceState(null, "", full); } catch (_) {}
+async function syncBulkDeepLink(metaOut) {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return buildBulkShareUrl(metaOut);
+  const enc = await encodeListSharePayload(document.getElementById("bulk-input")?.value || "");
+  LAST_HASH_Z.bulk = enc.mode === "z" ? enc.z : "";
+  const full = buildBulkShareUrl(metaOut, enc);
+  if (document.getElementById("lookup-bulk-wrap")?.style.display !== "none") {
+    try { history.replaceState(null, "", full); } catch (_) {}
+  }
+  return full;
 }
 
 function scheduleBulkDeepLinkSync() {
@@ -2500,12 +2551,17 @@ function scheduleBulkDeepLinkSync() {
   BULK_LINK_TIMER = setTimeout(() => {
     BULK_LINK_TIMER = 0;
     if (document.getElementById("lookup-bulk-wrap")?.style.display !== "none") {
-      syncBulkDeepLink();
+      syncBulkDeepLink().catch(() => {});
     }
-  }, 220);
+  }, 240);
 }
 
-function buildCidrShareUrl(metaOut) {
+function getCidrCollapseRawForShare() {
+  if (CIDR_COLLAPSE_FILE_TEXT) return CIDR_COLLAPSE_FILE_TEXT;
+  return document.getElementById("cidr-collapse-input")?.value || "";
+}
+
+function buildCidrShareUrl(metaOut, preEncoded) {
   const url = new URL(window.location.href);
   url.search = "";
   url.searchParams.set("mode", "cidr");
@@ -2518,17 +2574,32 @@ function buildCidrShareUrl(metaOut) {
   if (split && split !== "0") url.searchParams.set("cidr_split", split);
   if (a) url.searchParams.set("cidr_a", a.slice(0, 64));
   if (b) url.searchParams.set("cidr_b", b.slice(0, 64));
-  if (CIDR_SRC_URL) {
-    url.searchParams.set("cidr_col_src", CIDR_SRC_URL);
-    if (keepMask) url.searchParams.set("cidr_keep", "1");
-    if (metaOut && typeof metaOut === "object") metaOut.skippedReason = "";
-  } else {
-    const col = extractCidrCollapseLinkPayload();
-    if (metaOut && typeof metaOut === "object") metaOut.skippedReason = col.skippedReason;
-    if (col.value) url.searchParams.set("cidr_col", col.value);
-    if (col.value && keepMask) url.searchParams.set("cidr_keep", "1");
+  if (preEncoded) {
+    if (metaOut && typeof metaOut === "object") { metaOut.skippedReason = preEncoded.skippedReason; metaOut.infoNote = preEncoded.note; }
+    if (preEncoded.mode === "plain") {
+      url.searchParams.set("cidr_col", preEncoded.plain);
+      if (keepMask) url.searchParams.set("cidr_keep", "1");
+      url.hash = "";
+    } else if (preEncoded.mode === "z") {
+      if (keepMask) url.searchParams.set("cidr_keep", "1");
+      url.hash = `z=${preEncoded.z}`;
+    } else {
+      url.hash = "";
+    }
+    return url.toString();
   }
-  url.hash = "";
+  const col = extractCidrCollapseLinkPayload();
+  if (metaOut && typeof metaOut === "object") metaOut.skippedReason = col.skippedReason;
+  if (col.value && parseListTokensForShare(col.value).length <= URL_PLAIN_MAX_ITEMS && col.value.length <= URL_PLAIN_MAX_CHARS) {
+    url.searchParams.set("cidr_col", col.value);
+    if (keepMask) url.searchParams.set("cidr_keep", "1");
+    url.hash = "";
+  } else if (LAST_HASH_Z.cidr) {
+    if (keepMask) url.searchParams.set("cidr_keep", "1");
+    url.hash = `z=${LAST_HASH_Z.cidr}`;
+  } else {
+    url.hash = "";
+  }
   return url.toString();
 }
 
@@ -2537,46 +2608,66 @@ function scheduleCidrDeepLinkSync() {
   CIDR_LINK_TIMER = setTimeout(() => {
     CIDR_LINK_TIMER = 0;
     if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") {
-      syncCidrDeepLink();
+      syncCidrDeepLink().catch(() => {});
     }
-  }, 220);
+  }, 240);
 }
 
-function syncCidrDeepLink() {
-  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
-  const full = buildCidrShareUrl();
-  try { history.replaceState(null, "", full); } catch (_) {}
+async function syncCidrDeepLink(metaOut) {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return buildCidrShareUrl(metaOut);
+  const enc = await encodeListSharePayload(getCidrCollapseRawForShare());
+  LAST_HASH_Z.cidr = enc.mode === "z" ? enc.z : "";
+  const full = buildCidrShareUrl(metaOut, enc);
+  if (document.getElementById("lookup-cidr-wrap")?.style.display !== "none") {
+    try { history.replaceState(null, "", full); } catch (_) {}
+  }
+  return full;
 }
 
-function buildDiffShareUrl(metaOut) {
+function buildDiffShareUrl(metaOut, preEncoded) {
   const url = new URL(window.location.href);
   url.search = "";
   url.searchParams.set("mode", "diff");
   const a = document.getElementById("diff-preset-a")?.value || "";
   const b = document.getElementById("diff-select-b")?.value || "";
   const sha = document.getElementById("diff-commit-select")?.value || "";
-  let skippedReason = "";
+  let skippedReason = "", infoNote = "";
+  url.hash = "";
   if (a) {
     url.searchParams.set("diff_a", a);
-  } else if (DIFF_SRC_URL) {
-    url.searchParams.set("diff_raw_src", DIFF_SRC_URL);
+  } else if (preEncoded) {
+    skippedReason = preEncoded.skippedReason;
+    infoNote = preEncoded.note;
+    if (preEncoded.mode === "plain") url.searchParams.set("diff_raw", preEncoded.plain);
+    else if (preEncoded.mode === "z") url.hash = `z=${preEncoded.z}`;
   } else {
-    const rawA = extractUrlTokenPayload(document.getElementById("diff-input-a")?.value || "");
+    const rawA = extractUrlTokenPayload(document.getElementById("diff-input-a")?.value || "", URL_PLAIN_MAX_ITEMS, URL_PLAIN_MAX_CHARS);
     skippedReason = rawA.skippedReason;
     if (rawA.value) url.searchParams.set("diff_raw", rawA.value);
+    else if (LAST_HASH_Z.diff) url.hash = `z=${LAST_HASH_Z.diff}`;
   }
-  if (metaOut && typeof metaOut === "object") metaOut.skippedReason = skippedReason;
+  if (metaOut && typeof metaOut === "object") { metaOut.skippedReason = skippedReason; metaOut.infoNote = infoNote; }
   if (b) url.searchParams.set("diff_b", b);
   if (sha && /^[0-9a-f]{40}$/i.test(sha)) url.searchParams.set("diff_sha", sha);
   if (DIFF_ACTIVE_TAB && VALID_DIFF_TABS.has(DIFF_ACTIVE_TAB)) url.searchParams.set("diff_tab", DIFF_ACTIVE_TAB);
-  url.hash = "";
   return url.toString();
 }
 
-function syncDiffDeepLink() {
-  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
-  const full = buildDiffShareUrl();
-  try { history.replaceState(null, "", full); } catch (_) {}
+async function syncDiffDeepLink(metaOut) {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return buildDiffShareUrl(metaOut);
+  const a = document.getElementById("diff-preset-a")?.value || "";
+  let enc = null;
+  if (!a) {
+    enc = await encodeListSharePayload(document.getElementById("diff-input-a")?.value || "");
+    LAST_HASH_Z.diff = enc.mode === "z" ? enc.z : "";
+  } else {
+    LAST_HASH_Z.diff = "";
+  }
+  const full = buildDiffShareUrl(metaOut, enc);
+  if (document.getElementById("lookup-diff-wrap")?.style.display !== "none") {
+    try { history.replaceState(null, "", full); } catch (_) {}
+  }
+  return full;
 }
 
 function scheduleDiffDeepLinkSync() {
@@ -2584,9 +2675,9 @@ function scheduleDiffDeepLinkSync() {
   DIFF_LINK_TIMER = setTimeout(() => {
     DIFF_LINK_TIMER = 0;
     if (document.getElementById("lookup-diff-wrap")?.style.display !== "none") {
-      syncDiffDeepLink();
+      syncDiffDeepLink().catch(() => {});
     }
-  }, 220);
+  }, 240);
 }
 
 function setSectionHash(hash) {
@@ -2673,8 +2764,8 @@ function showShortcutsModal() {
     ["?analysis=<KEY>", "Deep List Analysis modal (or ?res_analysis=1 for full Residential Proxies)"],
     ["?vpn_history=ipv4|ipv6", "VPN Recall History chart, alerts & dynamic API-probe table"],
     ["?vpn_intel=1", "VPN Intelligence (tiers, sticky DNS cache, ASN mix & Tier C review clusters)"],
-    ["?mode=cidr", "CIDR Tool (&cidr_p=, &cidr_split=, &cidr_a=, &cidr_b=, &cidr_col= ≤50 items or &cidr_col_src=<GIST/RAW>, &cidr_keep=1)"],
-    ["?mode=diff", "Diff Tool (&diff_a=, &diff_raw= ≤50 items or &diff_raw_src=<GIST/RAW>, &diff_b=, &diff_sha=, &diff_tab=)"],
+    ["?mode=cidr", "CIDR Tool (plain ≤10 items; auto-upgrades to compressed #z= fragment up to 16 KB)"],
+    ["?mode=diff", "Diff Tool (&diff_a= preset or &diff_raw= / compressed #z= custom Set A, &diff_b=, &diff_sha=, &diff_tab=)"],
     ["?family=ipv4&lists=<KEYS>#builder", "Custom List Builder (auto-builds custom merges; supports &fmt=, &bare=0|1, &excl=)"],
     ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
     ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
@@ -2935,24 +3026,24 @@ document.addEventListener("click", e => {
   else if (a === "copy-single-link") { const u = buildSingleShareUrl(); try { history.replaceState(null, "", u); } catch (_) {} copyText(u, el); }
   else if (a === "copy-bulk-link") {
     const meta = {};
-    const u = buildBulkShareUrl(meta);
-    try { history.replaceState(null, "", u); } catch (_) {}
-    copyText(u, el);
-    showLinkLimitNote("bulk-link-limit-note", el, meta.skippedReason, "batch input", "bulk-src-share");
+    syncBulkDeepLink(meta).then(u => {
+      copyText(u, el);
+      showLinkLimitNote("bulk-link-limit-note", el, meta.skippedReason, "batch input", meta.infoNote);
+    });
   }
   else if (a === "copy-cidr-link") {
     const meta = {};
-    const u = buildCidrShareUrl(meta);
-    try { history.replaceState(null, "", u); } catch (_) {}
-    copyText(u, el);
-    showLinkLimitNote("cidr-link-limit-note", el, meta.skippedReason, "Collapser input", "cidr-src-share");
+    syncCidrDeepLink(meta).then(u => {
+      copyText(u, el);
+      showLinkLimitNote("cidr-link-limit-note", el, meta.skippedReason, "Collapser input", meta.infoNote);
+    });
   }
   else if (a === "copy-diff-link") {
     const meta = {};
-    const u = buildDiffShareUrl(meta);
-    try { history.replaceState(null, "", u); } catch (_) {}
-    copyText(u, el);
-    showLinkLimitNote("diff-link-limit-note", el, meta.skippedReason, "custom Set A", "diff-src-share");
+    syncDiffDeepLink(meta).then(u => {
+      copyText(u, el);
+      showLinkLimitNote("diff-link-limit-note", el, meta.skippedReason, "custom Set A", meta.infoNote);
+    });
   }
 });
 
@@ -9854,33 +9945,31 @@ function setLookupMode(mode, keepResults = false) {
       url.searchParams.delete("cidr_b");
       url.searchParams.delete("cidr_col");
       url.searchParams.delete("cidr_keep");
-      url.searchParams.delete("cidr_col_src");
       url.searchParams.delete("diff_a");
       url.searchParams.delete("diff_raw");
-      url.searchParams.delete("diff_raw_src");
       url.searchParams.delete("diff_b");
       url.searchParams.delete("diff_sha");
       url.searchParams.delete("diff_tab");
-      if (!url.searchParams.get("ips") && !url.searchParams.get("ips_src")) url.searchParams.set("mode", "bulk");
+      if (!url.searchParams.get("ips")) url.searchParams.set("mode", "bulk");
       url.hash = "";
+      LAST_HASH_Z.cidr = ""; LAST_HASH_Z.diff = "";
     });
   } else if (mode === "single" && !IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
     replaceUrlState(url => {
       url.searchParams.delete("mode");
-      url.searchParams.delete("ips_src");
       url.searchParams.delete("cidr_p");
       url.searchParams.delete("cidr_split");
       url.searchParams.delete("cidr_a");
       url.searchParams.delete("cidr_b");
       url.searchParams.delete("cidr_col");
       url.searchParams.delete("cidr_keep");
-      url.searchParams.delete("cidr_col_src");
       url.searchParams.delete("diff_a");
       url.searchParams.delete("diff_raw");
-      url.searchParams.delete("diff_raw_src");
       url.searchParams.delete("diff_b");
       url.searchParams.delete("diff_sha");
       url.searchParams.delete("diff_tab");
+      if ((url.hash || "").startsWith("#z=")) url.hash = "";
+      LAST_HASH_Z.bulk = ""; LAST_HASH_Z.cidr = ""; LAST_HASH_Z.diff = "";
     });
   }
 }
@@ -10600,7 +10689,6 @@ function onCidrCollapseCheckKeydown(e, el) {
 function onCidrCollapseInput() {
   CIDR_COLLAPSE_FILE_TEXT = "";
   CIDR_COLLAPSE_FILE_NAME = "";
-  CIDR_SRC_URL = "";
   const fi = document.getElementById("cidr-collapse-file");
   if (fi) fi.value = "";
   scheduleCidrDeepLinkSync();
@@ -10631,6 +10719,7 @@ async function loadCidrCollapseFile(input) {
       }
     }
     runCidrCollapse();
+    scheduleCidrDeepLinkSync();
   } catch (err) {
     if (mySeq !== CIDR_COLLAPSE_SEQ) return;
     if (out) out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">Failed to read file: ${escHtml(err.message)}</div>`;
@@ -11766,7 +11855,6 @@ document.getElementById("diff-preset-a")?.addEventListener("change", e => {
     ta.style.opacity = val ? "0.55" : "1";
   }
   if (val) {
-    DIFF_SRC_URL = "";
     const famA = val.split(":")[0];
     const selB = document.getElementById("diff-select-b");
     if (selB && selB.value && !selB.value.startsWith(famA + ":")) {
@@ -11778,9 +11866,9 @@ document.getElementById("diff-preset-a")?.addEventListener("change", e => {
 });
 document.getElementById("lookup-input")?.addEventListener("input", () => scheduleSingleDeepLinkSync());
 document.getElementById("lookup-include-res")?.addEventListener("change", () => scheduleSingleDeepLinkSync());
-document.getElementById("bulk-input")?.addEventListener("input", () => { BULK_SRC_URL = ""; scheduleBulkDeepLinkSync(); });
+document.getElementById("bulk-input")?.addEventListener("input", () => scheduleBulkDeepLinkSync());
 document.getElementById("bulk-include-res")?.addEventListener("change", () => scheduleBulkDeepLinkSync());
-document.getElementById("diff-input-a")?.addEventListener("input", () => { DIFF_SRC_URL = ""; scheduleDiffDeepLinkSync(); });
+document.getElementById("diff-input-a")?.addEventListener("input", () => scheduleDiffDeepLinkSync());
 document.getElementById("diff-select-b")?.addEventListener("change", () => syncDiffDeepLink());
 document.getElementById("diff-commit-select")?.addEventListener("change", () => syncDiffDeepLink());
 
@@ -11943,6 +12031,7 @@ function hydrateSectionHash(hash) {
 function hydrateDeepLinks() {
   const params = new URLSearchParams(window.location.search);
   const hash = window.location.hash || "";
+  const hashZ = parseHashZ();
   const qIp = params.get("ip");
   const qIps = params.get("ips");
   const qIpsToks = qIps ? qIps.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean) : [];
@@ -12002,27 +12091,28 @@ function hydrateDeepLinks() {
       document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
       scrolled = true;
       runBulkLookup();
-    } else if (params.get("ips_src")) {
-      cancelPrefill = true;
-      visitorPrefillCancelled = true;
+    } else if (qMode === "bulk") {
       setLookupMode("bulk");
       if (params.get("res") === "1" || params.get("res") === "true") {
         document.getElementById("bulk-include-res").checked = true;
       }
       document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
       scrolled = true;
-      applyExternalListSource("bulk", params.get("ips_src"), null, { autoRun: true, skipCopy: true, skipHistory: true });
-    } else if (qMode === "bulk") {
-      setLookupMode("bulk");
-      document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
-      scrolled = true;
+      if (hashZ) {
+        cancelPrefill = true;
+        visitorPrefillCancelled = true;
+        LAST_HASH_Z.bulk = hashZ;
+        decodeListFromHash(hashZ).then(text => {
+          document.getElementById("bulk-input").value = text;
+          runBulkLookup();
+        }).catch(err => showLinkLimitNote("bulk-link-limit-note", null, String(err?.message || err), "batch input"));
+      }
     } else if (qMode === "cidr") {
       const cp = params.get("cidr_p");
       const csplit = params.get("cidr_split");
       const ca = params.get("cidr_a");
       const cb = params.get("cidr_b");
       const ccol = params.get("cidr_col");
-      const ccolSrc = params.get("cidr_col_src");
       const ckeep = params.get("cidr_keep");
       if (cp) document.getElementById("cidr-calc-input").value = cp.slice(0, 64);
       if (csplit && ["0", "1", "2", "3", "4"].includes(csplit)) {
@@ -12040,8 +12130,18 @@ function hydrateDeepLinks() {
         if (ta && toks.length) ta.value = toks.join("\n");
       }
       setLookupMode("cidr");
-      if (ccolSrc) {
-        applyExternalListSource("cidr", ccolSrc, null, { autoRun: true, skipCopy: true, skipHistory: true });
+      if (hashZ) {
+        LAST_HASH_Z.cidr = hashZ;
+        decodeListFromHash(hashZ).then(text => {
+          CIDR_COLLAPSE_FILE_TEXT = text.length > 150000 ? text : "";
+          const ta = document.getElementById("cidr-collapse-input");
+          if (ta) {
+            ta.value = text.length > 150000
+              ? `# Loaded from compressed #z link (${(text.length / 1024).toFixed(1)} KB). Kept out of textarea DOM for responsiveness.`
+              : text;
+          }
+          runCidrCollapse();
+        }).catch(err => showLinkLimitNote("cidr-link-limit-note", null, String(err?.message || err), "Collapser input"));
       } else if (ccol && document.getElementById("cidr-collapse-input")?.value.trim()) {
         runCidrCollapse();
       }
@@ -12050,7 +12150,6 @@ function hydrateDeepLinks() {
     } else if (qMode === "diff") {
       const da = params.get("diff_a") || "";
       const draw = params.get("diff_raw") || "";
-      const drawSrc = params.get("diff_raw_src") || "";
       const db = params.get("diff_b") || "";
       const dsha = params.get("diff_sha") || "";
       const dtabRaw = (params.get("diff_tab") || "").toLowerCase();
@@ -12095,8 +12194,16 @@ function hydrateDeepLinks() {
       }
       document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
       scrolled = true;
-      if (drawSrc && !da) {
-        applyExternalListSource("diff", drawSrc, null, { autoRun: Boolean(db && selB && [...selB.options].some(o => o.value === db)), skipCopy: true, skipHistory: true });
+      if (hashZ && !da) {
+        LAST_HASH_Z.diff = hashZ;
+        decodeListFromHash(hashZ).then(text => {
+          if (ta) {
+            ta.value = text;
+            ta.disabled = false;
+            ta.style.opacity = "1";
+          }
+          if (db && selB && [...selB.options].some(o => o.value === db)) runDiffTool();
+        }).catch(err => showLinkLimitNote("diff-link-limit-note", null, String(err?.message || err), "custom Set A"));
       } else if (readyToRun) {
         runDiffTool();
       }
