@@ -704,6 +704,7 @@ def main() -> None:
                 "basis": "vs_aggregates_and_other_lists",
                 "tier_a": [str(n) for n in tier_a_excl],
                 "tier_b": [str(n) for n in tier_b_excl],
+                "curated_live_new": [str(n) for n in tier_b_excl],
             },
             tf,
             indent=2,

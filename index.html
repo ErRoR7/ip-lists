@@ -6219,7 +6219,7 @@ async function showVpnIntelligenceModal() {
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${tierCards}</div>
 
     <div class="group-label" style="margin-bottom:6px;">2. Strictly New / Unlisted IPs — Not On Any Existing List (${populatedExports.length} active${emptyExports.length ? ` · ${emptyExports.length} empty` : ""})</div>
-    <div class="muted-xs" style="margin-bottom:6px;">Separate plain-text exports under <code>lists/vpn_intel/</code> strictly disjoint from <code>ultimate_vpn_*</code>, all existing published lists, bogons, and <code>never_block.txt</code>. Single IPs are bare for direct UniFi/EDL compatibility.</div>
+    <div class="muted-xs" style="margin-bottom:6px;">Exports under <code>lists/vpn_intel/</code>. <code>curated_live_new_ipv4.txt</code> holds only the net-new live rotating-DNS VPN IPs not in external aggregates/Gluetun/Tier A APIs (and feeds into <code>ultimate_vpn_ipv4.txt</code>); the remaining <code>tier_*</code> exports are strictly absent from <code>ultimate_vpn_*</code> and all other lists. Single IPs are bare for direct UniFi/EDL compatibility.</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table class="intel-exports-table"><thead><tr><th>List</th><th>Family</th><th>Count</th><th>Size</th><th>Actions</th></tr></thead><tbody>${exportRows || `<tr><td colspan="5" class="muted" style="text-align:center;">No pending unlisted IPs outside existing lists.</td></tr>`}</tbody></table>
     </div>

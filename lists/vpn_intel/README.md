@@ -9,6 +9,10 @@ Every file here is **strictly disjoint** from:
 
 Single IPv4/IPv6 hosts are written bare (without `/32` or `/128`) for direct firewall/UniFi/EDL compatibility. All files are checksummed in `lists/SHA256SUMS.txt`.
 
+## Export files
+
+- `curated_live_new_ipv4.txt` — **Net-new live-detected VPN IPs** from our own rotating-DNS + 14d sticky-cache probes (`CyberGhost`, `PureVPN`, `ExpressVPN`, `Surfshark`, `Hide.me`, `AzireVPN`, `FrootVPN`, `Xeovo`) that are **not** in `X4BNet_vpn`, `az0_vpn_ip`, `Gluetun_23_VPNs`, Tier A APIs, or any non-VPN list. These feed into `lists/ultimate_vpn_ipv4.txt`.
+
 ## Why some files are `0` bytes (this is healthy)
 
 - `tier_a_exclusive_ipv4.txt` / `tier_a_exclusive_ipv6.txt` — **0 bytes** means every valid Tier A (verified API/config) IP is already merged into `ultimate_vpn_*`.

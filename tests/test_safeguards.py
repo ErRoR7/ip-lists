@@ -556,6 +556,35 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             self.assertIn(src_name, LIVE_PROVIDER_NAMES)
             self.assertEqual(SOURCE_CONFIDENCE_TIERS.get(src_name), "tier_b_observed")
 
+    def test_curated_live_new_export_feeds_ultimate_vpn(self) -> None:
+        import json
+        from build_vpn_intelligence import _build_exclusive_exports
+
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "ipv6"))
+            # .1 is in curated_live_new AND ultimate_vpn_ipv4 (must stay in curated_live_new_ipv4.txt, 0 in tier_b_exclusive)
+            # .2 is in curated_live_new AND malware_threats_ipv4 (must be excluded from curated_live_new_ipv4.txt)
+            with open(os.path.join(tmp, "ultimate_vpn_ipv4.txt"), "w") as f:
+                f.write("45.33.32.1\n")
+            with open(os.path.join(tmp, "malware_threats_ipv4.txt"), "w") as f:
+                f.write("45.33.32.2\n")
+            with open(os.path.join(tmp, "vpn_tier_exclusive_v4.json"), "w") as f:
+                json.dump(
+                    {
+                        "tier_a": [],
+                        "tier_b": ["45.33.32.1/32"],
+                        "curated_live_new": ["45.33.32.1/32", "45.33.32.2/32"],
+                    },
+                    f,
+                )
+            exports = _build_exclusive_exports(tmp, tmp, {}, {}, {})
+            by_key = {e["key"]: e for e in exports}
+            self.assertEqual(by_key["curated_live_new_ipv4"]["entries"], 1)
+            self.assertEqual(by_key["curated_live_new_ipv4"]["basis"], "net_new_feeds_ultimate_vpn")
+            self.assertEqual(by_key["tier_b_exclusive_ipv4"]["entries"], 0)
+            with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
+                self.assertEqual(f.read().strip(), "45.33.32.1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -68,7 +68,7 @@ VPN_SUPERSET_V6 = frozenset(
         "challenge_tag_all_ipv6.txt",
     }
 )
-TIER_B_PROVIDERS_V4 = frozenset({"Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo"})
+TIER_B_PROVIDERS_V4 = frozenset({"Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo", "CyberGhost", "PureVPN", "ExpressVPN"})
 TIER_B_PROVIDERS_V6 = frozenset({"Hide.me", "AzireVPN", "FrootVPN", "Xeovo", "CryptoStorm", "VPNTunnel"})
 
 
@@ -552,6 +552,15 @@ def _build_exclusive_exports(
                     pass
     ta_v4_final = _subtract_nets_by_iv(ta_v4_raw, all_excl_iv_v4)
     tb_v4_final = _subtract_nets_by_iv(tb_v4_raw, all_excl_iv_v4)
+    # Net-new live rotating-DNS + sticky-cache IPs not in X4BNet, az0, Gluetun,
+    # Tier A APIs, or any non-VPN list — these FEED into ultimate_vpn_ipv4.txt,
+    # so subtract other_excl_iv_v4 (NOT all_excl_iv_v4).
+    curated_raw_v4: list[ipaddress.IPv4Network] = []
+    if ex_v4 and isinstance(ex_v4.get("curated_live_new"), list):
+        curated_raw_v4 = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["curated_live_new"]]
+    elif ex_v4 and isinstance(ex_v4.get("tier_b"), list):
+        curated_raw_v4 = tb_v4_raw
+    curated_live_new_v4 = _subtract_nets_by_iv(curated_raw_v4, other_excl_iv_v4) if curated_raw_v4 else []
     basis_v4 = "novel_not_in_any_list"
     note_v4 = "Strictly absent from ultimate_vpn_ipv4 and ALL existing lists (0 when already merged into ultimate_vpn_ipv4)."
 
@@ -605,6 +614,16 @@ def _build_exclusive_exports(
     tc_v6_final = _subtract_nets_by_iv(tc_v6_nets, all_excl_iv_v6, is_v6=True) if tc_v6_nets else []
 
     return [
+        _write_export(
+            out_dir,
+            "curated_live_new_ipv4.txt",
+            curated_live_new_v4,
+            key="curated_live_new_ipv4",
+            label="Curated Live Net-New (IPv4)",
+            family="ipv4",
+            basis="net_new_feeds_ultimate_vpn",
+            note="Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt.",
+        ),
         _write_export(
             out_dir,
             "tier_a_exclusive_ipv4.txt",
