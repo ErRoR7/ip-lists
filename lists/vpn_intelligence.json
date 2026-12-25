@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-12-24 22:31 UTC",
+  "updated_utc": "2026-12-25 01:33 UTC",
   "dbip_vintage": "",
   "confidence_tiers": {
     "tier_a_verified": {
@@ -8,8 +8,8 @@
       "description": "Official provider APIs, direct entry/exit inventories (near-0 false-positive risk).",
       "sources": 12,
       "ok": 12,
-      "raw_entries": 35148,
-      "unique_entries": 8152,
+      "raw_entries": 34982,
+      "unique_entries": 8011,
       "source_names": [
         "Live_Mullvad_v6",
         "Live_IVPN_v6",
@@ -30,8 +30,8 @@
       "description": "Multi-resolver rotating DNS with 14-day TTL cache plus third-party VPN aggregates.",
       "sources": 14,
       "ok": 14,
-      "raw_entries": 29067,
-      "unique_entries": 18651,
+      "raw_entries": 29108,
+      "unique_entries": 18671,
       "source_names": [
         "X4BNet_vpn_v6",
         "Live_HideMe_v6",
@@ -53,7 +53,7 @@
   "sticky_cache": {
     "ttl_days": 14,
     "ipv4": {
-      "total_cached_ips": 2732,
+      "total_cached_ips": 2745,
       "sources": [
         {
           "source": "Live_AzireVPN",
@@ -73,18 +73,18 @@
         },
         {
           "source": "Live_HideMe",
-          "cached_ips": 633,
-          "multi_hit_ips": 472,
-          "median_age_days": 0,
-          "max_age_days": 1,
+          "cached_ips": 646,
+          "multi_hit_ips": 500,
+          "median_age_days": 1,
+          "max_age_days": 2,
           "oldest_first_seen": "2026-12-23"
         },
         {
           "source": "Live_Surfshark",
           "cached_ips": 2000,
-          "multi_hit_ips": 1692,
+          "multi_hit_ips": 1710,
           "median_age_days": 0,
-          "max_age_days": 0,
+          "max_age_days": 1,
           "oldest_first_seen": "2026-12-23"
         },
         {
@@ -98,7 +98,7 @@
       ]
     },
     "ipv6": {
-      "total_cached_ips": 676,
+      "total_cached_ips": 691,
       "sources": [
         {
           "source": "Live_AzireVPN_v6",
@@ -126,10 +126,10 @@
         },
         {
           "source": "Live_HideMe_v6",
-          "cached_ips": 613,
-          "multi_hit_ips": 453,
-          "median_age_days": 0,
-          "max_age_days": 1,
+          "cached_ips": 628,
+          "multi_hit_ips": 488,
+          "median_age_days": 1,
+          "max_age_days": 2,
           "oldest_first_seen": "2026-12-23"
         },
         {
@@ -156,23 +156,23 @@
     "v4_class_shares": [
       {
         "class": "shared_hosting",
-        "ips": 13778,
-        "share_pct": 53.01
+        "ips": 13801,
+        "share_pct": 53.41
       },
       {
         "class": "other",
-        "ips": 9463,
-        "share_pct": 36.41
+        "ips": 9292,
+        "share_pct": 35.96
       },
       {
         "class": "dedicated_vpn",
         "ips": 2320,
-        "share_pct": 8.93
+        "share_pct": 8.98
       },
       {
         "class": "unknown",
         "ips": 428,
-        "share_pct": 1.65
+        "share_pct": 1.66
       }
     ],
     "top_dedicated_asns": [
@@ -280,7 +280,7 @@
       {
         "asn": 212238,
         "org": "Datacamp Limited",
-        "ips": 6808,
+        "ips": 6830,
         "providers": [
           "CyberGhost",
           "ExpressVPN",
@@ -296,7 +296,7 @@
       {
         "asn": 9009,
         "org": "M247 Europe SRL",
-        "ips": 3392,
+        "ips": 3398,
         "providers": [
           "AirVPN",
           "CyberGhost",
@@ -312,7 +312,7 @@
       {
         "asn": 62240,
         "org": "Clouvider Limited",
-        "ips": 1501,
+        "ips": 1481,
         "providers": [
           "ExpressVPN",
           "Hide.me",
@@ -328,7 +328,7 @@
       {
         "asn": 60068,
         "org": "Datacamp Limited",
-        "ips": 754,
+        "ips": 755,
         "providers": [
           "AirVPN",
           "AzireVPN",
@@ -360,7 +360,7 @@
       {
         "asn": 21859,
         "org": "Zenlayer Inc",
-        "ips": 256,
+        "ips": 263,
         "providers": [
           "ExpressVPN",
           "Hide.me",
@@ -376,7 +376,7 @@
       {
         "asn": 203020,
         "org": "HostRoyale Technologies Pvt Ltd",
-        "ips": 124,
+        "ips": 130,
         "providers": [
           "HideMyAss",
           "IPVanish",
@@ -469,7 +469,7 @@
       {
         "asn": 24940,
         "org": "Hetzner Online GmbH",
-        "ips": 28,
+        "ips": 30,
         "providers": [
           "Hide.me"
         ],
@@ -480,7 +480,7 @@
       {
         "asn": 39486,
         "org": "HostRoyale Technologies Pvt Ltd",
-        "ips": 27,
+        "ips": 30,
         "providers": [
           "PureVPN",
           "Surfshark"
@@ -848,6 +848,19 @@
         "not_auto_blocked": true
       },
       {
+        "cidr": "2a0b:21c0:a003::/48",
+        "observed_entries": 31,
+        "providers": [
+          "Hide.me"
+        ],
+        "provider_count": 1,
+        "asn": 21859,
+        "org": "Zenlayer Inc",
+        "classification": "shared_hosting",
+        "risk": "high_shared_hosting",
+        "not_auto_blocked": true
+      },
+      {
         "cidr": "2001:ac8:28::/48",
         "observed_entries": 30,
         "providers": [
@@ -859,19 +872,6 @@
         "provider_count": 4,
         "asn": 9009,
         "org": "M247 Europe SRL",
-        "classification": "shared_hosting",
-        "risk": "high_shared_hosting",
-        "not_auto_blocked": true
-      },
-      {
-        "cidr": "2a0b:21c0:a003::/48",
-        "observed_entries": 30,
-        "providers": [
-          "Hide.me"
-        ],
-        "provider_count": 1,
-        "asn": 21859,
-        "org": "Zenlayer Inc",
         "classification": "shared_hosting",
         "risk": "high_shared_hosting",
         "not_auto_blocked": true
@@ -948,9 +948,9 @@
       "family": "ipv4",
       "file": "lists/vpn_intel/tier_c_shared_ipv4.txt",
       "entries": 415,
-      "ips": 764,
-      "size_bytes": 5537,
-      "sha256": "f99b1a681049ed84a62099df796ef8c82baad43edfad6d8823aa74bfdcff0e6f",
+      "ips": 763,
+      "size_bytes": 5536,
+      "sha256": "a26bc81c9aab034cc125cee36170f85a97e1eeebdb26f05e672af539ff26e8d8",
       "basis": "novel_unlisted_neighbors_high_risk",
       "note": "Review only \u2014 high collateral risk. Unlisted neighbor IPs in shared-hosting /24 clusters, absent from ALL existing lists."
     },
@@ -994,35 +994,33 @@
   "provider_gap_matrix": [
     {
       "family": "ipv4",
-      "provider": "PureVPN",
-      "dns_hits": 4,
-      "dns_resolved": 8,
-      "dns_recall_pct": 50.0,
+      "provider": "Surfshark",
+      "dns_hits": 11,
+      "dns_resolved": 14,
+      "dns_recall_pct": 78.6,
       "api_hits": null,
       "api_resolved": null,
       "api_recall_pct": null,
-      "uses_sticky_cache": false,
+      "uses_sticky_cache": true,
       "missed_sample": [
-        "jp2-auto-udp-obf.ptoserver.com",
-        "se2-auto-udp-obf.ptoserver.com",
-        "uk2-auto-udp-obf.ptoserver.com",
-        "au2-auto-udp-obf.ptoserver.com"
+        "us-nyc.prod.surfshark.com",
+        "uk-lon.prod.surfshark.com",
+        "ch-zur.prod.surfshark.com"
       ]
     },
     {
       "family": "ipv4",
-      "provider": "ExpressVPN",
-      "dns_hits": 18,
-      "dns_resolved": 25,
-      "dns_recall_pct": 72.0,
+      "provider": "PIA",
+      "dns_hits": 32,
+      "dns_resolved": 38,
+      "dns_recall_pct": 84.2,
       "api_hits": null,
       "api_resolved": null,
       "api_recall_pct": null,
       "uses_sticky_cache": false,
       "missed_sample": [
-        "uk-london-ca-version-2.expressnetw.com",
-        "japan-tokyo-ca-version-2.expressnetw.com",
-        "canada-toronto-ca-version-2.expressnetw.com"
+        "uk-london.pvt.site",
+        "us-texas.pvt.site"
       ]
     },
     {
@@ -1041,53 +1039,10 @@
     },
     {
       "family": "ipv4",
-      "provider": "Hide.me",
-      "dns_hits": 7,
-      "dns_resolved": 8,
-      "dns_recall_pct": 87.5,
-      "api_hits": null,
-      "api_resolved": null,
-      "api_recall_pct": null,
-      "uses_sticky_cache": true,
-      "missed_sample": [
-        "nl-v4.hideservers.net"
-      ]
-    },
-    {
-      "family": "ipv4",
-      "provider": "PIA",
-      "dns_hits": 34,
-      "dns_resolved": 38,
-      "dns_recall_pct": 89.5,
-      "api_hits": null,
-      "api_resolved": null,
-      "api_recall_pct": null,
-      "uses_sticky_cache": false,
-      "missed_sample": [
-        "uk-london.pvt.site",
-        "us-texas.pvt.site"
-      ]
-    },
-    {
-      "family": "ipv6",
-      "provider": "Hide.me",
-      "dns_hits": 9,
-      "dns_resolved": 10,
-      "dns_recall_pct": 90.0,
-      "api_hits": null,
-      "api_resolved": null,
-      "api_recall_pct": null,
-      "uses_sticky_cache": true,
-      "missed_sample": [
-        "de-v6.hideservers.net"
-      ]
-    },
-    {
-      "family": "ipv4",
       "provider": "CyberGhost",
-      "dns_hits": 74,
+      "dns_hits": 69,
       "dns_resolved": 80,
-      "dns_recall_pct": 92.5,
+      "dns_recall_pct": 86.2,
       "api_hits": null,
       "api_resolved": null,
       "api_recall_pct": null,
@@ -1095,22 +1050,36 @@
       "missed_sample": [
         "87-1-nl.cg-dialup.net",
         "87-1-se.cg-dialup.net",
-        "87-1-us.cg-dialup.net",
-        "87-1-fr.cg-dialup.net"
+        "87-1-us.cg-dialup.net"
       ]
     },
     {
       "family": "ipv4",
-      "provider": "Surfshark",
-      "dns_hits": 13,
-      "dns_resolved": 14,
-      "dns_recall_pct": 92.9,
+      "provider": "PureVPN",
+      "dns_hits": 7,
+      "dns_resolved": 8,
+      "dns_recall_pct": 87.5,
       "api_hits": null,
       "api_resolved": null,
       "api_recall_pct": null,
-      "uses_sticky_cache": true,
+      "uses_sticky_cache": false,
       "missed_sample": [
-        "uk-lon.prod.surfshark.com"
+        "nl2-auto-udp-obf.ptoserver.com"
+      ]
+    },
+    {
+      "family": "ipv4",
+      "provider": "ExpressVPN",
+      "dns_hits": 23,
+      "dns_resolved": 26,
+      "dns_recall_pct": 88.5,
+      "api_hits": null,
+      "api_resolved": null,
+      "api_recall_pct": null,
+      "uses_sticky_cache": false,
+      "missed_sample": [
+        "uk-london-ca-version-2.expressnetw.com",
+        "japan-tokyo-ca-version-2.expressnetw.com"
       ]
     },
     {
@@ -1142,6 +1111,18 @@
     {
       "family": "ipv4",
       "provider": "AzireVPN",
+      "dns_hits": 8,
+      "dns_resolved": 8,
+      "dns_recall_pct": 100.0,
+      "api_hits": null,
+      "api_resolved": null,
+      "api_recall_pct": null,
+      "uses_sticky_cache": true,
+      "missed_sample": []
+    },
+    {
+      "family": "ipv4",
+      "provider": "Hide.me",
       "dns_hits": 8,
       "dns_resolved": 8,
       "dns_recall_pct": 100.0,
@@ -1274,8 +1255,8 @@
     {
       "family": "ipv6",
       "provider": "AirVPN",
-      "dns_hits": 10,
-      "dns_resolved": 10,
+      "dns_hits": 9,
+      "dns_resolved": 9,
       "dns_recall_pct": 100.0,
       "api_hits": 8,
       "api_resolved": 8,
@@ -1298,6 +1279,18 @@
     {
       "family": "ipv6",
       "provider": "CryptoStorm",
+      "dns_hits": 10,
+      "dns_resolved": 10,
+      "dns_recall_pct": 100.0,
+      "api_hits": null,
+      "api_resolved": null,
+      "api_recall_pct": null,
+      "uses_sticky_cache": true,
+      "missed_sample": []
+    },
+    {
+      "family": "ipv6",
+      "provider": "Hide.me",
       "dns_hits": 10,
       "dns_resolved": 10,
       "dns_recall_pct": 100.0,
