@@ -503,6 +503,25 @@ def _load_feed_ip_sets(
         except Exception as e:
             print(f"[WARN] fetch IPLocate failed: {e}", file=sys.stderr)
 
+        # Proxifly (5-min verified HTTP/HTTPS/SOCKS4/SOCKS5 proxies; GPL-3.0)
+        try:
+            txt = curl_get("https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/all/data.txt", timeout=60)
+            s = set()
+            r_cnt = 0
+            for line in txt.splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "://" in line:
+                    line = line.split("://", 1)[1]
+                ip_s = line.split(":", 1)[0]
+                r_cnt += 1
+                _try(ip_s, s)
+            per_source["Proxifly_5m_proxies"] = s
+            raw_counts["Proxifly_5m_proxies"] = r_cnt
+        except Exception as e:
+            print(f"[WARN] fetch Proxifly failed: {e}", file=sys.stderr)
+
     return per_source, raw_counts
 
 

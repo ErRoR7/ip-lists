@@ -9,8 +9,8 @@ datacenter, cloud, VPN, Tor, Good/AI Bot, iCloud Private Relay, and bogon ranges
      Full 24h collapsed residential proxy set (~445k entries).
   2. residential_proxies_top100k_ipv4.txt:
      EDL-cap-safe 100,000-entry subset (fits Palo Alto / UniFi / OPNsense 100k
-     caps), prioritizing live-verified Monosans + IPLocate endpoints first, then
-     highest-density collapsed Avastel ranges.
+     caps), prioritizing live-verified Monosans, IPLocate, and Proxifly
+     (GPL-3.0) endpoints first, then highest-density collapsed Avastel ranges.
 """
 
 from __future__ import annotations
@@ -123,7 +123,7 @@ def main() -> None:
     raw_counts: dict[str, int] = {}
     kept_counts: dict[str, int] = {}
     per_source: dict[str, set[int]] = {}
-    priority_ips: set[int] = set()  # Monosans + IPLocate (live-verified within 30m-60m)
+    priority_ips: set[int] = set()  # Monosans + IPLocate + Proxifly (live-verified within 5m-60m)
     avastel_ips: set[int] = set()
     dropped_dc_or_vpn = 0
     dropped_asn_kw = 0
@@ -216,6 +216,30 @@ def main() -> None:
         statuses.append(SourceStatus(name="IPLocate_30m_proxies", url=url, ok=False, error=str(e)))
         print(f"[WARN] IPLocate failed: {e}", file=sys.stderr)
 
+    # 4. proxifly/free-proxy-list (5-min verified HTTP/HTTPS/SOCKS4/SOCKS5 proxies; GPL-3.0)
+    url = "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/all/data.txt"
+    try:
+        txt = curl_get(url, timeout=60)
+        r_cnt = k_cnt = 0
+        pfx_ips: set[int] = set()
+        for line in txt.splitlines():
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            if "://" in s:
+                s = s.split("://", 1)[1]
+            ip_s = s.split(":", 1)[0]
+            r_cnt += 1
+            if try_add(ip_s, priority_ips, src_set=pfx_ips):
+                k_cnt += 1
+        raw_counts["Proxifly_5m_proxies"] = r_cnt
+        kept_counts["Proxifly_5m_proxies"] = k_cnt
+        per_source["Proxifly_5m_proxies"] = pfx_ips
+        statuses.append(SourceStatus(name="Proxifly_5m_proxies", url=url, ok=True, raw_entries=r_cnt))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Proxifly_5m_proxies", url=url, ok=False, error=str(e)))
+        print(f"[WARN] Proxifly failed: {e}", file=sys.stderr)
+
     all_ips = priority_ips | avastel_ips
     if not all_ips:
         raise RuntimeError("Refusing to write empty residential_proxies_ipv4.txt: all sources failed")
@@ -224,7 +248,7 @@ def main() -> None:
     atomic_write_list(out_full, collapsed)
 
     # Build EDL-cap-safe top-100k subset:
-    # Keep all priority (live-verified Monosans + IPLocate) CIDRs, plus highest-density
+    # Keep all priority (live-verified Monosans + IPLocate + Proxifly) CIDRs, plus highest-density
     # (smallest prefixlen) collapsed CIDRs from the remaining set up to EDL_CAP.
     if len(collapsed) <= EDL_CAP:
         top100k = collapsed

@@ -16,7 +16,16 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import analyze_all_lists as aal
 import analyze_residential_proxies as arp
 import build_threat_and_bot_lists as bt
-from lib.iputils import atomic_write_list, parse_doh_answers
+from lib.iputils import IntervalIndex, atomic_write_list, parse_doh_answers
+from lib.scorecard import (
+    MAX_EXTERNAL_RECALL_HISTORY,
+    _next_external_recall_history,
+    _parse_external_ipv4_lines,
+    _parse_sans_isc_ips,
+    detect_external_recall_regressions,
+    evaluate_external_recall_feed,
+    run_external_recall_benchmarks,
+)
 from validate_and_score import (
     MAX_VPN_RECALL_HISTORY,
     STALE_RUN_THRESHOLD,
@@ -446,6 +455,87 @@ class TestPoisonedInputSafeguards(unittest.TestCase):
         rem = _subtract_nets_by_iv([ipaddress.IPv4Network("198.51.100.0/24")], excl)
         self.assertEqual(sum(n.num_addresses for n in rem), 253)
         self.assertFalse(any(ipaddress.IPv4Address("198.51.100.11") in n for n in rem))
+
+
+class TestExternalRecallBenchmarks(unittest.TestCase):
+    def test_parsers_filter_bogons_and_dedupe(self) -> None:
+        sans = _parse_sans_isc_ips(
+            '[{"ip":"45.33.32.156"},{"ip":"45.33.32.156"},{"ip":"10.0.0.1"},{"ip":"2001:db8::1"},{"ip":"bad"}]'
+        )
+        self.assertEqual(sans, [int(ipaddress.IPv4Address("45.33.32.156"))])
+
+        plain = _parse_external_ipv4_lines("# comment\n; skip\n1.2.3.4\n1.2.3.4\n192.168.1.1\n5.6.7.8\n")
+        self.assertEqual(plain, [int(ipaddress.IPv4Address("1.2.3.4")), int(ipaddress.IPv4Address("5.6.7.8"))])
+
+        csv_ips = _parse_external_ipv4_lines("#ip,ioc\n8.8.4.4,CobaltStrike\n0.0.0.2,Bad\n9.9.9.10,CS\n", csv_first_col=True)
+        self.assertEqual(csv_ips, [int(ipaddress.IPv4Address("8.8.4.4")), int(ipaddress.IPv4Address("9.9.9.10"))])
+
+    def test_evaluate_runner_alerts_and_history(self) -> None:
+        from datetime import datetime, timezone
+
+        indices = {
+            "malware_threats_ipv4": IntervalIndex([ipaddress.IPv4Network("45.33.32.1/32")]),
+            "residential_proxies_ipv4": IntervalIndex([ipaddress.IPv4Network("45.33.32.2/32")]),
+            "dc_tier2_medium_questionable": IntervalIndex([ipaddress.IPv4Network("45.33.32.3/32")]),
+            "allow_trusted_all_ipv4": IntervalIndex([ipaddress.IPv4Network("45.33.32.4/32")]),
+            "block_high_confidence_ipv4": IntervalIndex([ipaddress.IPv4Network("45.33.32.1/32")]),
+        }
+        # 5 IPs: .1 core/high_conf, .2 residential(any_block), .3 dc_tier2, .4 allow_excluded, .5 unlisted
+        ips = [int(ipaddress.IPv4Address(f"45.33.32.{i}")) for i in range(1, 6)]
+        res = evaluate_external_recall_feed(
+            {"id": "sans_isc_top500", "label": "SANS ISC Top 500", "category": "Active Scanners", "role": "canary"},
+            ips,
+            indices,
+            resolved_url="https://example.com/sans",
+            checked_utc="2026-12-25 06:00 UTC",
+        )
+        self.assertEqual(res["total"], 5)
+        self.assertEqual(res["allow_excluded"], 1)
+        self.assertEqual(res["blockable"], 4)
+        self.assertEqual(res["core_hits"], 1)
+        self.assertEqual(res["core_pct"], 20.0)
+        self.assertEqual(res["blockable_core_pct"], 25.0)
+        self.assertEqual(res["any_block_hits"], 2)
+        self.assertEqual(res["blockable_any_block_pct"], 50.0)
+        self.assertEqual(res["dc_tier2_hits"], 1)
+        self.assertEqual(res["unlisted"], 1)
+        self.assertEqual(res["sample_unlisted"], ["45.33.32.5"])
+
+        def fake_fetcher(url: str, timeout: int = 30) -> str:
+            if "isc.sans.edu" in url:
+                return '[{"ip":"45.33.32.1"},{"ip":"45.33.32.4"}]'
+            if "borestad" in url:
+                raise RuntimeError("HTTP 429")
+            return "#ip,ioc\n45.33.32.5,CS\n"
+
+        out = run_external_recall_benchmarks(
+            indices,
+            now_dt=datetime(2026, 12, 25, 6, 0, tzinfo=timezone.utc),
+            fetcher=fake_fetcher,
+        )
+        self.assertTrue(out["sans_isc_top500"]["ok"])
+        self.assertEqual(out["sans_isc_top500"]["blockable_core_pct"], 100.0)
+        self.assertFalse(out["abuseipdb_s100_1d"]["ok"])
+        self.assertTrue(out["c2intelfeeds_30d"]["ok"])
+        self.assertEqual(out["c2intelfeeds_30d"]["blockable_core_pct"], 0.0)
+
+        # Informational C2 feed at 0% must NEVER trigger an alert; canary drop triggers alert.
+        prev_runs = [{"run_utc": "2026-12-24 06:00 UTC", "feeds": {"sans_isc_top500": {"blockable_core_pct": 95.0}}}]
+        out_drop = dict(out)
+        out_drop["sans_isc_top500"] = dict(out["sans_isc_top500"], blockable_core_pct=80.0)
+        alerts = detect_external_recall_regressions(out_drop, prev_runs)
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["id"], "sans_isc_top500")
+
+        hist = _next_external_recall_history({}, out, "2026-12-25 06:00 UTC", record=True)
+        self.assertEqual(len(hist), 1)
+        self.assertIn("sans_isc_top500", hist[0]["feeds"])
+        self.assertNotIn("abuseipdb_s100_1d", hist[0]["feeds"])
+        carried = _next_external_recall_history({"external_recall": hist}, out, "2026-12-25 09:00 UTC", record=False)
+        self.assertEqual(len(carried), 1)
+        long_prev = {"external_recall": [{"run_utc": f"t-{i}", "feeds": {}} for i in range(MAX_EXTERNAL_RECALL_HISTORY + 5)]}
+        capped = _next_external_recall_history(long_prev, out, "2026-12-25 12:00 UTC", record=True)
+        self.assertEqual(len(capped), MAX_EXTERNAL_RECALL_HISTORY)
 
 
 if __name__ == "__main__":

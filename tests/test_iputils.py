@@ -503,7 +503,8 @@ class TestOverridesAndLiveProbes(unittest.TestCase):
             loaded_v4 = {"ultimate_vpn_ipv4": [ipaddress.IPv4Network("198.51.100.0/24")]}
             loaded_v6 = {"ultimate_vpn_ipv6": [ipaddress.IPv6Network("2a03:1b20:b:f011::/64")]}
             with mock.patch("validate_and_score.config_path", return_value=tmp_ref), \
-                 mock.patch("validate_and_score.socket.getaddrinfo", side_effect=fake_getaddrinfo):
+                 mock.patch("validate_and_score.socket.getaddrinfo", side_effect=fake_getaddrinfo), \
+                 mock.patch("validate_and_score.run_external_recall_benchmarks", return_value={}):
                 sc = run_scorecard(loaded_v4, loaded_v6, live_probes=True)
         finally:
             os.unlink(tmp_ref)

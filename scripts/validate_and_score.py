@@ -62,6 +62,7 @@ from lib.scorecard import (
     TIER1_GUARDED_LISTS,
     TIER1_GUARDED_LISTS_V6,
     TIER3_FEED_SPECS,
+    _next_external_recall_history,
     _next_vpn_recall_history,
     _parse_dshield_block_txt,
     _summarize_vpn_probes,
@@ -71,8 +72,10 @@ from lib.scorecard import (
     compute_blast_radius,
     compute_tier3_audit,
     compute_tier3_audit_v6,
+    detect_external_recall_regressions,
     detect_vpn_regressions,
     run_dynamic_api_probes,
+    run_external_recall_benchmarks,
     summarize_tier1_guard,
 )
 
@@ -1108,6 +1111,9 @@ def run_scorecard(
         )
         if dyn_probes:
             out_sc["dynamic_api_probes"] = dyn_probes
+        ext_recall = run_external_recall_benchmarks(indices)
+        if ext_recall:
+            out_sc["external_recall"] = ext_recall
     return out_sc
 
 
@@ -1466,6 +1472,25 @@ def main() -> None:
         prev_alerts = prev_manifest.get("scorecard", {}).get("vpn_regression_alerts")
         if prev_alerts is not None:
             scorecard["vpn_regression_alerts"] = prev_alerts
+    if not args.live_probes and "external_recall" not in scorecard:
+        prev_ext = prev_manifest.get("scorecard", {}).get("external_recall")
+        if prev_ext:
+            scorecard["external_recall"] = prev_ext
+    if not args.live_probes and "external_recall_alerts" not in scorecard:
+        prev_ext_alerts = prev_manifest.get("scorecard", {}).get("external_recall_alerts")
+        if prev_ext_alerts is not None:
+            scorecard["external_recall_alerts"] = prev_ext_alerts
+    if args.live_probes and scorecard.get("external_recall"):
+        print("  External threat recall (read-only):")
+        for fid, fd in sorted(scorecard["external_recall"].items()):
+            if fd.get("ok"):
+                print(
+                    f"    - {fd['label']:22}: core={fd['core_pct']}% "
+                    f"(non-cloud={fd['blockable_core_pct']}%) | any={fd['any_block_pct']}% | "
+                    f"dc2={fd['dc_tier2_pct']}% | unlisted={fd['unlisted_pct']}% ({fd['total']:,} IPs)"
+                )
+            else:
+                print(f"    - {fd['label']:22}: skipped ({fd.get('error', 'error')})")
 
     tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
     scorecard["tier1_guard"] = summarize_tier1_guard(loaded_final, loaded_v6, tier1_broad_overlaps)
@@ -1634,6 +1659,28 @@ def main() -> None:
         record=bool(args.promote and args.live_probes),
     )
 
+    if args.live_probes and scorecard.get("external_recall"):
+        ext_alerts = detect_external_recall_regressions(
+            scorecard["external_recall"],
+            prev_history_doc.get("external_recall", []),
+        )
+        scorecard["external_recall_alerts"] = ext_alerts
+        if ext_alerts:
+            print(f"  [WARN] External threat recall regressions ({len(ext_alerts)}):", file=sys.stderr)
+            for al in ext_alerts:
+                print(
+                    f"    - {al['label']}: {al['blockable_core_pct']}% non-cloud core "
+                    f"— {', '.join(al['reasons'])}",
+                    file=sys.stderr,
+                )
+
+    history_doc["external_recall"] = _next_external_recall_history(
+        prev_history_doc,
+        scorecard.get("external_recall", {}),
+        now_str,
+        record=bool(args.promote and args.live_probes),
+    )
+
     # Run-to-run change log (promote runs only): which lists' content changed
     # in this refresh. Drives lists/feed.xml and CHANGELOG.md. Only a true
     # first run (previous manifest has no per-list entries at all) seeds an
@@ -1758,7 +1805,7 @@ def main() -> None:
     if args.promote:
         write_sha256sums(args.target)
 
-    res_src_names = {"Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies"}
+    res_src_names = {"Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies", "Proxifly_5m_proxies"}
     res_built_ok = any(s.get("name") in res_src_names and s.get("ok") for s in sources)
     res_refreshed_utc = (
         now_str

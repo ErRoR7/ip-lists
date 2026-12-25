@@ -1415,6 +1415,14 @@
             <div class="dc-tier-grid" id="dc-tier-grid-v6" style="margin-top:0;"></div>
           </div>
         </div>
+        <div id="ext-recall-section" style="margin-top:16px;display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+            <h3 class="subhead" style="margin:0;">External Threat Recall Benchmarks (Read-Only)</h3>
+            <span id="ext-recall-meta" class="mono muted-xs"></span>
+          </div>
+          <div class="muted-sm">Independent external feeds tested against your published lists on each refresh (never redistributed into <code>lists/</code>). Primary headline % excludes Tier-1 cloud/allowlisted IPs.</div>
+          <div class="dc-tier-grid" id="ext-recall-grid"></div>
+        </div>
         <div id="blast-radius-section" style="margin-top:16px;display:none;">
           <h3 class="subhead" style="margin-bottom:4px;">Blocklist Blast-Radius Summary</h3>
           <div class="muted-sm" style="margin-bottom:8px;">Exact IPv4 footprint, broadest prefix, Tier 1 overlap, and top ASNs per blocklist for transparent risk review.</div>
@@ -1647,10 +1655,10 @@ const LIST_SOURCE_MAP = {
     "Mistral_AI", "MistralAI_Index", "Google_Agent", "CommonCrawl_CCBot",
   ],
   residential_proxies_ipv4: [
-    "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies",
+    "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies", "Proxifly_5m_proxies",
   ],
   residential_proxies_top100k_ipv4: [
-    "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies",
+    "Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies", "Proxifly_5m_proxies",
   ],
   // IPv6 base lists
   dc_tier1_high_credibility_ipv6: [
@@ -1966,8 +1974,8 @@ const LIST_DESCRIPTIONS = {
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
   cloudflare_warp_egress_ipv4: "Optional Amber egress list built live from Cloudflare's official RFC 8805 geofeed (api.cloudflare.com/local-ip-ranges.csv) minus Cloudflare CDN edge ranges (ips-v4) and Apple iCloud Private Relay. Caveat: Cloudflare's geofeed also includes Zero Trust / Gateway shared egress and some partner ranges — keep as TAG/CHALLENGE rather than high-confidence block.",
   ai_bots_ipv4: "Official crawler and fetcher IP ranges published by OpenAI (GPTBot, SearchBot, ChatGPT-User, AdsBot), Anthropic (ClaudeBot), Perplexity (PerplexityBot, Perplexity-User), Mistral, and Common Crawl (CCBot). Broad /16 cloud blocks (e.g. OpenAI's Azure 9.129.0.0/16) are filtered out by min_prefixlen=17 to prevent collateral throttling.",
-  residential_proxies_top100k_ipv4: "EDL-safe (≤100,000 entries) subset of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies), prioritizing live-verified endpoints first with all datacenter, VPN, Tor, bot, and bogon ranges stripped.",
-  residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies; refreshed daily once ≥20h old) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
+  residential_proxies_top100k_ipv4: "EDL-safe (≤100,000 entries) subset of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies, Proxifly 5-minute verified proxies [GPL-3.0]), prioritizing live-verified endpoints first with all datacenter, VPN, Tor, bot, and bogon ranges stripped.",
+  residential_proxies_ipv4: "Full 24-hour aggregation of live-verified residential & mobile proxy feeds (Avastel 1-day proxy bots, Monosans hourly proxies, IPLocate 30-minute verified proxies, Proxifly 5-minute verified proxies [GPL-3.0]; refreshed daily once ≥20h old) with all datacenter, cloud, VPN, Tor, bot, and bogon ranges stripped. Best for SIEM enrichment, fraud scoring, and short-TTL WAF friction.",
   dc_tier1_high_credibility: "Official IP ranges of major hyperscalers, CDNs, and core internet infrastructure (AWS, Azure, GCP, OCI, Cloudflare, Fastly, Akamai, GitHub, Apple, Public DNS). Guaranteed 0% overlap with Tier 2 and Tier 3.",
   good_bots_ipv4: "Officially published crawler and monitoring IP ranges for Googlebot, Bingbot, Applebot, DuckDuckBot, Ahrefs, and UptimeRobot. Strictly excluded from all blocklists and safe for WAF bypass/allowlisting.",
   // IPv6 Bundles & Base
@@ -3057,6 +3065,7 @@ document.addEventListener("click", e => {
   else if (a === "inline-asn-sort") sortInlineAsnTable(el.getAttribute("data-col"));
   else if (a === "show-history") showHistoryModal(el.getAttribute("data-key"));
   else if (a === "vpn-history") showVpnRecallHistoryModal(el.getAttribute("data-family"));
+  else if (a === "ext-recall") showExternalRecallModal(el.getAttribute("data-id"));
   else if (a === "vpn-intel") showVpnIntelligenceModal();
   else if (a === "res-analysis") showResidentialAnalysisModal();
   else if (a === "list-analysis") showListAnalysisModal(el.getAttribute("data-key"));
@@ -5869,6 +5878,196 @@ async function loadAllListAnalysis() {
   return LIST_ANALYSIS_CACHE;
 }
 
+const EXT_RECALL_ORDER = ["sans_isc_top500", "abuseipdb_s100_1d", "c2intelfeeds_30d"];
+let EXT_RECALL_REQ_ID = 0;
+
+function _extRecallPosture(fd) {
+  if (!fd || !fd.ok) return "warn";
+  if (fd.role === "informational") return "warn";
+  const p = Number(fd.blockable_core_pct || 0);
+  if (fd.id === "sans_isc_top500") return p >= 85 ? "good" : (p >= 70 ? "warn" : "bad");
+  if (fd.id === "abuseipdb_s100_1d") return p >= 40 ? "good" : (p >= 25 ? "warn" : "bad");
+  return "warn";
+}
+
+function renderExternalRecallSection(sc) {
+  const sec = document.getElementById("ext-recall-section");
+  const grid = document.getElementById("ext-recall-grid");
+  const metaEl = document.getElementById("ext-recall-meta");
+  if (!sec || !grid) return;
+
+  const ext = sc?.external_recall || {};
+  const keys = EXT_RECALL_ORDER.filter(k => ext[k]).concat(
+    Object.keys(ext).filter(k => !EXT_RECALL_ORDER.includes(k))
+  );
+  if (!keys.length) {
+    sec.style.display = "none";
+    return;
+  }
+  sec.style.display = "block";
+  const alerts = Array.isArray(sc?.external_recall_alerts) ? sc.external_recall_alerts : [];
+  if (metaEl) {
+    const okCnt = keys.filter(k => ext[k]?.ok).length;
+    metaEl.textContent = alerts.length
+      ? `${okCnt}/${keys.length} ok · ${alerts.length} alert(s)`
+      : `${okCnt}/${keys.length} feeds checked`;
+  }
+
+  grid.innerHTML = keys.map(fid => {
+    const fd = ext[fid];
+    if (!fd) return "";
+    const posture = _extRecallPosture(fd);
+    const roleTag = fd.role === "canary"
+      ? `<span class="tag tag-neutral" style="font-size:10.5px;padding:1px 5px;">CANARY</span>`
+      : `<span class="tag tag-warn" style="font-size:10.5px;padding:1px 5px;">INFO</span>`;
+    if (!fd.ok) {
+      return `<div class="dc-tier-card posture-warn">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+          <b style="font-size:12px;">${escHtml(fd.label || fid)}</b>${roleTag}
+        </div>
+        <div class="muted-sm">Skipped on latest run: ${escHtml(fd.error || "unavailable")}</div>
+      </div>`;
+    }
+    const al = alerts.find(a => a.id === fid);
+    const alDot = al ? `<span class="dot dot-bad" style="width:6px;height:6px;display:inline-block;margin-right:4px;" title="${escHtml((al.reasons || []).join(", "))}"></span>` : "";
+    const tagCls = posture === "good" ? "tag-good" : (posture === "bad" ? "tag-bad" : "tag-warn");
+    const headline = `${Number(fd.blockable_core_pct || 0).toFixed(1)}%`;
+    return `<div class="dc-tier-card posture-${posture}" style="cursor:pointer;" data-action="ext-recall" data-id="${escHtml(fid)}" tabindex="0" role="button" title="Click to inspect ${escHtml(fd.label || fid)} breakdown and trend">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+        <b style="font-size:12px;">${alDot}${escHtml(fd.label || fid)} <span class="muted" style="font-weight:400;">↗</span></b>
+        <span class="tag ${tagCls}">${headline}</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+        <span class="muted-xs">${escHtml(fd.category || "")} · ${(fd.total || 0).toLocaleString()} IPs</span>
+        <span style="display:inline-flex;align-items:center;gap:4px;">${roleTag}<span id="ext-spark-${escHtml(fid)}"></span></span>
+      </div>
+      <div class="mono muted-xs" style="display:flex;flex-wrap:wrap;gap:4px 10px;">
+        <span>Core <b>${Number(fd.core_pct || 0).toFixed(1)}%</b></span>
+        <span>Any <b>${Number(fd.any_block_pct || 0).toFixed(1)}%</b></span>
+        <span>Tier2 <b>${Number(fd.dc_tier2_pct || 0).toFixed(1)}%</b></span>
+        <span>Cloud <b>${Number(fd.allow_excluded_pct || 0).toFixed(1)}%</b></span>
+        <span>Unlisted <b>${Number(fd.unlisted_pct || 0).toFixed(1)}%</b></span>
+      </div>
+    </div>`;
+  }).join("");
+
+  const reqId = ++EXT_RECALL_REQ_ID;
+  loadHistoryData().then(histDoc => {
+    if (reqId !== EXT_RECALL_REQ_ID) return;
+    const runs = Array.isArray(histDoc?.external_recall) ? histDoc.external_recall : [];
+    for (const fid of keys) {
+      const el = document.getElementById(`ext-spark-${fid}`);
+      if (!el) continue;
+      const vals = runs
+        .map(r => (r?.feeds?.[fid] && typeof r.feeds[fid].blockable_core_pct === "number") ? Number(r.feeds[fid].blockable_core_pct) : null)
+        .filter(v => typeof v === "number");
+      if (!vals.length && ext[fid]?.ok) vals.push(Number(ext[fid].blockable_core_pct || 0));
+      if (vals.length) {
+        const col = _extRecallPosture(ext[fid]) === "good" ? "var(--good)" : (_extRecallPosture(ext[fid]) === "bad" ? "var(--bad)" : "var(--warn)");
+        el.innerHTML = buildMiniVpnSparkSvg(vals, col);
+      }
+    }
+  }).catch(() => {});
+}
+
+async function showExternalRecallModal(feedId) {
+  const sc = MANIFEST?.scorecard || {};
+  const fd = (sc.external_recall || {})[feedId];
+  if (!fd || !fd.ok) return;
+  const histDoc = await loadHistoryData().catch(() => ({}));
+  let runs = (Array.isArray(histDoc?.external_recall) ? histDoc.external_recall : [])
+    .filter(r => r?.feeds?.[feedId] && typeof r.feeds[feedId].blockable_core_pct === "number")
+    .map(r => ({ run_utc: String(r.run_utc || ""), ...r.feeds[feedId] }));
+  if (!runs.length) {
+    runs = [{
+      run_utc: String(fd.checked_utc || MANIFEST?.updated_utc || ""),
+      total: fd.total,
+      blockable: fd.blockable,
+      core_pct: fd.core_pct,
+      any_block_pct: fd.any_block_pct,
+      blockable_core_pct: fd.blockable_core_pct,
+      blockable_any_block_pct: fd.blockable_any_block_pct,
+      dc_tier2_pct: fd.dc_tier2_pct,
+      unlisted_pct: fd.unlisted_pct,
+    }];
+  }
+
+  const vals = runs.map(r => Number(r.blockable_core_pct));
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const rawSpan = max - min;
+  const yMin = Math.max(0, Math.floor((min - (rawSpan < 4 ? 5 : rawSpan * 0.2)) / 5) * 5);
+  const yMax = Math.min(100, Math.ceil((max + (rawSpan < 4 ? 2 : rawSpan * 0.15)) / 5) * 5);
+  const span = Math.max(1, yMax - yMin);
+  const yMid = Math.round(((yMin + yMax) / 2) * 10) / 10;
+  const W = 720, H = 152, PL = 58, PR = 20, PT = 14, PB = 26;
+  const plotW = W - PL - PR, plotH = H - PT - PB;
+  const xFor = i => runs.length === 1 ? PL + plotW / 2 : PL + (i / (runs.length - 1)) * plotW;
+  const yFor = v => PT + plotH - ((v - yMin) / span) * plotH;
+  const midY = (PT + plotH / 2).toFixed(1);
+  const colorVar = _extRecallPosture(fd) === "good" ? "var(--good)" : (_extRecallPosture(fd) === "bad" ? "var(--bad)" : "var(--warn)");
+  const pts = vals.map((v, i) => ({ i, x: xFor(i), y: yFor(v), v }));
+  const linePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const dots = pts.map(p => {
+    const ts = runs[p.i].run_utc ? fmtUtcAndLocal(runs[p.i].run_utc) : `Run #${p.i + 1}`;
+    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${colorVar}" stroke="var(--bg)" stroke-width="1.2"><title>${escHtml(ts)}: non-cloud core ${p.v.toFixed(1)}% (raw ${Number(runs[p.i].core_pct || 0).toFixed(1)}%)</title></circle>`;
+  }).join("");
+  const firstLbl = runs[0].run_utc ? fmtShortLocalAxisTime(runs[0].run_utc) : "Oldest";
+  const lastLbl = runs[runs.length - 1].run_utc ? fmtShortLocalAxisTime(runs[runs.length - 1].run_utc) : "Latest";
+
+  const topRows = (fd.top_lists || []).map(tl =>
+    `<tr><td class="mono"><button type="button" class="link-btn" data-action="show-list" data-key="${escHtml(tl.list)}">${escHtml(tl.list)}</button></td><td class="mono">${(tl.hits || 0).toLocaleString()}</td><td class="mono">${Number(tl.pct || 0).toFixed(1)}%</td></tr>`
+  ).join("") || `<tr><td colspan="3" class="muted-sm">No matching lists recorded.</td></tr>`;
+
+  const missedHtml = (Array.isArray(fd.sample_unlisted) && fd.sample_unlisted.length)
+    ? `<div style="margin-top:12px;"><div class="group-label" style="margin-bottom:4px;">Sample Completely Unlisted IPs</div><div class="mono muted-sm" style="word-break:break-all;">${fd.sample_unlisted.map(escHtml).join(", ")}</div></div>`
+    : "";
+  const safePage = /^https:\/\//.test(String(fd.source_page || "")) ? fd.source_page : "";
+  const srcLink = safePage ? ` · <a href="${escHtml(safePage)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : "";
+
+  const body = `<div class="muted-sm" style="margin-bottom:10px;">${escHtml(fd.note || "")}${fd.updated_hint ? ` · <span class="mono">${escHtml(fd.updated_hint)}</span>` : ""}${srcLink}</div>
+    <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:12px;">
+      <div class="dc-tier-card posture-${_extRecallPosture(fd)}"><div class="muted-xs">Non-cloud Core</div><div class="mono" style="font-size:16px;font-weight:700;">${Number(fd.blockable_core_pct || 0).toFixed(1)}%</div><div class="muted-xs mono">${(fd.blockable_core_hits || 0).toLocaleString()} / ${(fd.blockable || 0).toLocaleString()}</div></div>
+      <div class="dc-tier-card"><div class="muted-xs">Raw Core</div><div class="mono" style="font-size:16px;font-weight:700;">${Number(fd.core_pct || 0).toFixed(1)}%</div><div class="muted-xs mono">${(fd.core_hits || 0).toLocaleString()} / ${(fd.total || 0).toLocaleString()}</div></div>
+      <div class="dc-tier-card"><div class="muted-xs">Any Block / Challenge</div><div class="mono" style="font-size:16px;font-weight:700;">${Number(fd.any_block_pct || 0).toFixed(1)}%</div><div class="muted-xs mono">non-cloud ${Number(fd.blockable_any_block_pct || 0).toFixed(1)}%</div></div>
+      <div class="dc-tier-card"><div class="muted-xs">Hosting (dc_tier2)</div><div class="mono" style="font-size:16px;font-weight:700;">${Number(fd.dc_tier2_pct || 0).toFixed(1)}%</div><div class="muted-xs mono">${(fd.dc_tier2_hits || 0).toLocaleString()} IPs</div></div>
+      <div class="dc-tier-card"><div class="muted-xs">Cloud / Allow Excl.</div><div class="mono" style="font-size:16px;font-weight:700;">${Number(fd.allow_excluded_pct || 0).toFixed(1)}%</div><div class="muted-xs mono">${(fd.allow_excluded || 0).toLocaleString()} IPs</div></div>
+      <div class="dc-tier-card"><div class="muted-xs">Completely Unlisted</div><div class="mono" style="font-size:16px;font-weight:700;">${Number(fd.unlisted_pct || 0).toFixed(1)}%</div><div class="muted-xs mono">${(fd.unlisted || 0).toLocaleString()} IPs</div></div>
+    </div>
+    <div class="hist-chart-card">
+      <div class="hist-chart-head">
+        <b>Non-cloud Core Recall Trend (${runs.length} run${runs.length === 1 ? "" : "s"})</b>
+        <span class="mono muted-xs">Now ${Number(fd.blockable_core_pct || 0).toFixed(1)}% · Min ${min.toFixed(1)}% · Max ${max.toFixed(1)}%</span>
+      </div>
+      <svg class="hist-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(fd.label || feedId)} recall trend">
+        <line x1="${PL}" y1="${PT}" x2="${PL}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+        <line x1="${PL}" y1="${PT + plotH}" x2="${W - PR}" y2="${PT + plotH}" stroke="var(--border)" stroke-width="1"/>
+        <line x1="${PL}" y1="${midY}" x2="${W - PR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="2,4" stroke-width="1" opacity="0.6"/>
+        <text x="${PL - 8}" y="${PT + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMax}%</text>
+        <text x="${PL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMid}%</text>
+        <text x="${PL - 8}" y="${PT + plotH}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${yMin}%</text>
+        <text x="${PL}" y="${H - 8}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(firstLbl)}</text>
+        <text x="${W - PR}" y="${H - 8}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--mono)">${escHtml(lastLbl)}</text>
+        ${pts.length >= 2 ? `<polyline points="${linePts}" fill="none" stroke="${colorVar}" stroke-width="2" stroke-linejoin="round"/>` : ""}
+        ${dots}
+      </svg>
+    </div>
+    <div style="margin-top:12px;">
+      <div class="group-label" style="margin-bottom:5px;">Top Matching Lists (raw % of ${(fd.total || 0).toLocaleString()} IPs)</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table><thead><tr><th>List</th><th>Hits</th><th>% of Feed</th></tr></thead><tbody>${topRows}</tbody></table>
+      </div>
+    </div>
+    ${missedHtml}`;
+
+  openDetailModal(
+    `${fd.label || feedId} — External Recall`,
+    `${fd.category || "Benchmark"} · ${fd.role === "canary" ? "Canary (alerts on drops)" : "Informational blind-spot tracker"} · Checked ${fd.checked_utc || "—"}`,
+    fd.role === "canary" ? `<span class="tag tag-neutral">READ-ONLY CANARY</span>` : `<span class="tag tag-warn">BLIND-SPOT INFO</span>`,
+    body
+  );
+}
+
 let VPN_INTEL_CACHE = null;
 async function loadVpnIntelligence() {
   if (VPN_INTEL_CACHE) return VPN_INTEL_CACHE;
@@ -7481,6 +7680,7 @@ function renderScorecard() {
     dcV6Wrap.style.display = "none";
   }
 
+  renderExternalRecallSection(sc);
   renderSourcesHealthTable();
 }
 

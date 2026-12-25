@@ -9,7 +9,8 @@ from __future__ import annotations
 import ipaddress
 import json
 import sys
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 from lib.iputils import (
     BOGONS,
@@ -722,3 +723,386 @@ def compute_tier3_audit_v6(
                 entry[k] = prev_feed[k]
 
     return {"bleed_audit": bleed_audit, "upstream_feeds": [entry]}
+
+
+# ---------------------------------------------------------------------------
+# Read-only External Threat Recall Benchmarks (never redistributed into lists/)
+# ---------------------------------------------------------------------------
+
+MAX_EXTERNAL_RECALL_HISTORY = 60
+
+EXTERNAL_RECALL_CORE_LISTS: tuple[str, ...] = (
+    "malware_threats_ipv4",
+    "bad_bots_ipv4",
+    "internet_scanners_ipv4",
+    "tor_exit_nodes_ipv4",
+    "dc_tier3_low_reputability",
+    "unannounced_ranges_ipv4",
+)
+EXTERNAL_RECALL_ANY_BLOCK_LISTS: tuple[str, ...] = EXTERNAL_RECALL_CORE_LISTS + (
+    "ultimate_vpn_ipv4",
+    "residential_proxies_ipv4",
+    "cloudflare_warp_egress_ipv4",
+)
+EXTERNAL_RECALL_ALLOW_LISTS: tuple[str, ...] = (
+    "allow_trusted_all_ipv4",
+    "good_bots_ipv4",
+    "ai_bots_ipv4",
+    "icloud_private_relay_ipv4",
+)
+EXTERNAL_RECALL_TRACKED_LISTS: tuple[str, ...] = (
+    "malware_threats_ipv4",
+    "malware_consensus_ipv4",
+    "bad_bots_ipv4",
+    "internet_scanners_ipv4",
+    "tor_exit_nodes_ipv4",
+    "dc_tier3_low_reputability",
+    "unannounced_ranges_ipv4",
+    "ultimate_vpn_ipv4",
+    "residential_proxies_ipv4",
+    "cloudflare_warp_egress_ipv4",
+    "dc_tier2_medium_questionable",
+    "dc_tier1_high_credibility",
+    "allow_trusted_all_ipv4",
+    "block_high_confidence_ipv4",
+    "block_strict_perimeter_ipv4",
+    "block_perimeter_plus_scanners_ipv4",
+    "block_perimeter_plus_vpn_ipv4",
+)
+
+EXTERNAL_RECALL_FEEDS: tuple[dict, ...] = (
+    {
+        "id": "sans_isc_top500",
+        "label": "SANS ISC Top 500",
+        "category": "Active Scanners",
+        "role": "canary",
+        "parser": "sans_isc",
+        "url_template": "https://isc.sans.edu/api/sources/attacks/500/{yesterday_utc}?json",
+        "source_page": "https://isc.sans.edu/api/",
+        "note": "Prior-day top 500 honeypot attackers (official JSON API; includes DShield Top 20 overlap).",
+        "min_core_pct": 70.0,
+        "max_drop_pts": 10.0,
+    },
+    {
+        "id": "abuseipdb_s100_1d",
+        "label": "AbuseIPDB s100 (1d)",
+        "category": "Broad Attackers",
+        "role": "canary",
+        "parser": "lines",
+        "url": "https://raw.githubusercontent.com/borestad/blocklist-abuseipdb/main/abuseipdb-s100-1d.ipv4",
+        "source_page": "https://github.com/borestad/blocklist-abuseipdb",
+        "note": "100%-confidence 24h attackers via third-party mirror. Read-only canary; never redistributed.",
+        "min_core_pct": 25.0,
+        "max_drop_pts": 10.0,
+    },
+    {
+        "id": "c2intelfeeds_30d",
+        "label": "C2IntelFeeds (30d)",
+        "category": "Quiet C2",
+        "role": "informational",
+        "parser": "csv",
+        "url": "https://raw.githubusercontent.com/drb-ra/C2IntelFeeds/master/feeds/IPC2s-30day.csv",
+        "source_page": "https://github.com/drb-ra/C2IntelFeeds",
+        "note": "Suspected Cobalt Strike C2s (CC BY-NC-SA 4.0). Informational blind-spot tracker; never redistributed.",
+        "min_core_pct": None,
+        "max_drop_pts": None,
+    },
+)
+
+
+def _parse_sans_isc_ips(text: str) -> list[int]:
+    data = json.loads(text)
+    if not isinstance(data, list):
+        return []
+    seen: set[int] = set()
+    out: list[int] = []
+    for row in data:
+        if not isinstance(row, dict):
+            continue
+        raw_ip = str(row.get("ip") or "").strip()
+        if not raw_ip or ":" in raw_ip:
+            continue
+        try:
+            ip = ipaddress.IPv4Address(raw_ip)
+        except ValueError:
+            continue
+        if not ip.is_global:
+            continue
+        ip_int = int(ip)
+        if ip_int not in seen:
+            seen.add(ip_int)
+            out.append(ip_int)
+    return out
+
+
+def _parse_external_ipv4_lines(text: str, *, csv_first_col: bool = False) -> list[int]:
+    seen: set[int] = set()
+    out: list[int] = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith(";"):
+            continue
+        token = s.split(",", 1)[0].strip() if csv_first_col else s.split()[0].strip()
+        if ":" in token:
+            continue
+        try:
+            ip = ipaddress.IPv4Address(token)
+        except ValueError:
+            continue
+        if not ip.is_global:
+            continue
+        ip_int = int(ip)
+        if ip_int not in seen:
+            seen.add(ip_int)
+            out.append(ip_int)
+    return out
+
+
+def _extract_feed_updated_hint(text: str, fallback: str = "") -> str:
+    for line in text.splitlines()[:15]:
+        s = line.strip()
+        if not (s.startswith("#") or s.startswith(";")):
+            continue
+        low = s.lower()
+        if "last updated" in low or "updated:" in low or "file date" in low:
+            return s.lstrip("#; ").strip()[:80]
+    return fallback
+
+
+def _pct(num: int, den: int) -> float:
+    return round((num / den) * 100.0, 1) if den > 0 else 0.0
+
+
+def evaluate_external_recall_feed(
+    spec: dict,
+    ip_ints: list[int],
+    indices_v4: dict[str, IntervalIndex],
+    *,
+    resolved_url: str,
+    checked_utc: str,
+    updated_hint: str = "",
+) -> dict:
+    """Evaluate a deduplicated list of global IPv4 ints against current list indices."""
+    total = len(ip_ints)
+    core_idx = [indices_v4[k] for k in EXTERNAL_RECALL_CORE_LISTS if k in indices_v4]
+    any_idx = [indices_v4[k] for k in EXTERNAL_RECALL_ANY_BLOCK_LISTS if k in indices_v4]
+    allow_idx = [indices_v4[k] for k in EXTERNAL_RECALL_ALLOW_LISTS if k in indices_v4]
+    dc2_idx = indices_v4.get("dc_tier2_medium_questionable")
+    high_conf_idx = indices_v4.get("block_high_confidence_ipv4")
+    tracked_idx = [(k, indices_v4[k]) for k in EXTERNAL_RECALL_TRACKED_LISTS if k in indices_v4]
+
+    hit_counts: Counter[str] = Counter()
+    core_hits = 0
+    any_hits = 0
+    dc2_hits = 0
+    allow_excluded = 0
+    blockable_core_hits = 0
+    blockable_any_hits = 0
+    unlisted = 0
+    sample_unlisted: list[str] = []
+
+    for v in ip_ints:
+        in_core = any(idx.contains_int(v) for idx in core_idx)
+        in_any = in_core or any(idx.contains_int(v) for idx in any_idx)
+        in_dc2 = bool(dc2_idx and dc2_idx.contains_int(v))
+        in_allow = any(idx.contains_int(v) for idx in allow_idx)
+
+        if in_core:
+            core_hits += 1
+        if in_any:
+            any_hits += 1
+        if in_dc2:
+            dc2_hits += 1
+        if in_allow:
+            allow_excluded += 1
+        else:
+            if in_core:
+                blockable_core_hits += 1
+            if in_any:
+                blockable_any_hits += 1
+            if not in_any and not in_dc2:
+                unlisted += 1
+                if len(sample_unlisted) < 8:
+                    sample_unlisted.append(str(ipaddress.IPv4Address(v)))
+
+        for k, idx in tracked_idx:
+            if idx.contains_int(v):
+                hit_counts[k] += 1
+
+    blockable = max(0, total - allow_excluded)
+    high_conf_hits = hit_counts.get("block_high_confidence_ipv4", 0) if high_conf_idx else 0
+    top_lists = [
+        {"list": k, "hits": cnt, "pct": _pct(cnt, total)}
+        for k, cnt in sorted(
+            ((k, c) for k, c in hit_counts.items() if not k.startswith("block_") and c > 0),
+            key=lambda kv: (-kv[1], kv[0]),
+        )[:6]
+    ]
+
+    return {
+        "id": spec["id"],
+        "label": spec["label"],
+        "category": spec["category"],
+        "role": spec["role"],
+        "url": resolved_url,
+        "source_page": spec.get("source_page", resolved_url),
+        "note": spec.get("note", ""),
+        "ok": True,
+        "checked_utc": checked_utc,
+        "updated_hint": updated_hint,
+        "total": total,
+        "allow_excluded": allow_excluded,
+        "allow_excluded_pct": _pct(allow_excluded, total),
+        "blockable": blockable,
+        "core_hits": core_hits,
+        "core_pct": _pct(core_hits, total),
+        "blockable_core_hits": blockable_core_hits,
+        "blockable_core_pct": _pct(blockable_core_hits, blockable),
+        "any_block_hits": any_hits,
+        "any_block_pct": _pct(any_hits, total),
+        "blockable_any_block_hits": blockable_any_hits,
+        "blockable_any_block_pct": _pct(blockable_any_hits, blockable),
+        "high_conf_hits": high_conf_hits,
+        "high_conf_pct": _pct(high_conf_hits, total),
+        "dc_tier2_hits": dc2_hits,
+        "dc_tier2_pct": _pct(dc2_hits, total),
+        "unlisted": unlisted,
+        "unlisted_pct": _pct(unlisted, total),
+        "top_lists": top_lists,
+        "sample_unlisted": sample_unlisted,
+    }
+
+
+def run_external_recall_benchmarks(
+    indices_v4: dict[str, IntervalIndex],
+    *,
+    now_dt: datetime | None = None,
+    fetcher=curl_get,
+    timeout: int = 30,
+) -> dict[str, dict]:
+    """Fetch read-only external threat feeds and measure IPv4 recall (soft-skipping errors)."""
+    dt = now_dt or datetime.now(timezone.utc)
+    checked_utc = dt.strftime("%Y-%m-%d %H:%M UTC")
+    yesterday_utc = (dt - timedelta(days=1)).strftime("%Y-%m-%d")
+    results: dict[str, dict] = {}
+
+    for spec in EXTERNAL_RECALL_FEEDS:
+        fid = spec["id"]
+        url = spec.get("url") or spec["url_template"].format(yesterday_utc=yesterday_utc)
+        try:
+            text = fetcher(url, timeout=timeout)
+            parser = spec.get("parser", "lines")
+            if parser == "sans_isc":
+                ip_ints = _parse_sans_isc_ips(text)
+                hint = f"date={yesterday_utc}"
+            elif parser == "csv":
+                ip_ints = _parse_external_ipv4_lines(text, csv_first_col=True)
+                hint = _extract_feed_updated_hint(text, "")
+            else:
+                ip_ints = _parse_external_ipv4_lines(text)
+                hint = _extract_feed_updated_hint(text, "")
+            if not ip_ints:
+                raise ValueError("feed returned 0 valid global IPv4 addresses")
+            results[fid] = evaluate_external_recall_feed(
+                spec,
+                ip_ints,
+                indices_v4,
+                resolved_url=url,
+                checked_utc=checked_utc,
+                updated_hint=hint,
+            )
+        except Exception as e:
+            print(f"[WARN] External recall benchmark {fid} failed: {e}", file=sys.stderr)
+            results[fid] = {
+                "id": fid,
+                "label": spec["label"],
+                "category": spec["category"],
+                "role": spec["role"],
+                "url": url,
+                "source_page": spec.get("source_page", url),
+                "note": spec.get("note", ""),
+                "ok": False,
+                "checked_utc": checked_utc,
+                "error": str(e)[:180],
+            }
+
+    return results
+
+
+def detect_external_recall_regressions(
+    external_recall: dict[str, dict],
+    prev_runs: list[dict],
+) -> list[dict]:
+    """Flag canary feeds whose non-cloud core recall dropped sharply or fell below floor.
+    Informational feeds (e.g. C2IntelFeeds) never trigger alerts."""
+    alerts: list[dict] = []
+    spec_by_id = {s["id"]: s for s in EXTERNAL_RECALL_FEEDS}
+    for fid, data in sorted((external_recall or {}).items()):
+        spec = spec_by_id.get(fid)
+        if not spec or spec.get("role") != "canary" or not isinstance(data, dict) or not data.get("ok"):
+            continue
+        cur_pct = data.get("blockable_core_pct")
+        if not isinstance(cur_pct, (int, float)):
+            continue
+        prev_pct = None
+        for r in reversed(prev_runs or []):
+            if not isinstance(r, dict):
+                continue
+            pf = (r.get("feeds") or {}).get(fid)
+            if isinstance(pf, dict) and isinstance(pf.get("blockable_core_pct"), (int, float)):
+                prev_pct = float(pf["blockable_core_pct"])
+                break
+        drop = round(prev_pct - float(cur_pct), 1) if prev_pct is not None else None
+        reasons: list[str] = []
+        min_pct = spec.get("min_core_pct")
+        max_drop = spec.get("max_drop_pts")
+        if min_pct is not None and float(cur_pct) < float(min_pct):
+            reasons.append(f"below {float(min_pct):.0f}% floor")
+        if max_drop is not None and drop is not None and drop > float(max_drop):
+            reasons.append(f"dropped {drop:.1f} pts vs prior run")
+        if reasons:
+            alerts.append(
+                {
+                    "id": fid,
+                    "label": spec["label"],
+                    "blockable_core_pct": float(cur_pct),
+                    "prev_blockable_core_pct": prev_pct,
+                    "drop_pts": drop,
+                    "reasons": reasons,
+                }
+            )
+    return alerts
+
+
+def _next_external_recall_history(
+    prev_history_doc: dict,
+    external_recall: dict[str, dict],
+    run_utc: str,
+    *,
+    record: bool,
+) -> list[dict]:
+    """Rolling external threat recall history (up to MAX_EXTERNAL_RECALL_HISTORY runs)."""
+    runs = [dict(r) for r in prev_history_doc.get("external_recall", []) if isinstance(r, dict)]
+    if record and isinstance(external_recall, dict):
+        feeds_snap: dict[str, dict] = {}
+        for fid, data in sorted(external_recall.items()):
+            if not isinstance(data, dict) or not data.get("ok"):
+                continue
+            feeds_snap[fid] = {
+                "total": int(data.get("total", 0)),
+                "blockable": int(data.get("blockable", 0)),
+                "core_pct": float(data.get("core_pct", 0.0)),
+                "any_block_pct": float(data.get("any_block_pct", 0.0)),
+                "blockable_core_pct": float(data.get("blockable_core_pct", 0.0)),
+                "blockable_any_block_pct": float(data.get("blockable_any_block_pct", 0.0)),
+                "dc_tier2_pct": float(data.get("dc_tier2_pct", 0.0)),
+                "unlisted_pct": float(data.get("unlisted_pct", 0.0)),
+            }
+        if feeds_snap:
+            point = {"run_utc": run_utc, "feeds": feeds_snap}
+            if runs and runs[-1].get("run_utc") == run_utc:
+                runs[-1] = point
+            else:
+                runs.append(point)
+    return runs[-MAX_EXTERNAL_RECALL_HISTORY:]
+
