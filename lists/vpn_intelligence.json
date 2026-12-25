@@ -980,6 +980,30 @@
       "note": "Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt."
     },
     {
+      "key": "probe_learned_ipv4",
+      "label": "Probe-Learned VPN Exits (IPv4)",
+      "family": "ipv4",
+      "file": "lists/vpn_intel/probe_learned_ipv4.txt",
+      "entries": 270,
+      "ips": 275,
+      "size_bytes": 3836,
+      "sha256": "18e5ad29a756fd538e3cc2f7233a51a7209508763b2925a95ce4efbb4e4b5f18",
+      "basis": "probe_learned_feeds_ultimate_vpn",
+      "note": "Missed IPv4 VPN exits captured by static & rotating DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv4.txt."
+    },
+    {
+      "key": "probe_learned_ipv6",
+      "label": "Probe-Learned VPN Exits (IPv6)",
+      "family": "ipv6",
+      "file": "lists/vpn_intel/probe_learned_ipv6.txt",
+      "entries": 7,
+      "ips": null,
+      "size_bytes": 171,
+      "sha256": "2e3d5626f66930474d64c0ad38dc5fdd423e9dbdb32885f3c9136f2ad3a7a945",
+      "basis": "probe_learned_feeds_ultimate_vpn",
+      "note": "Missed IPv6 VPN exits captured by AAAA DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv6.txt."
+    },
+    {
       "key": "tier_a_exclusive_ipv4",
       "label": "Tier A Unmerged New (IPv4)",
       "family": "ipv4",

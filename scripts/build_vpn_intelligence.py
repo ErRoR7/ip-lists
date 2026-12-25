@@ -459,6 +459,7 @@ def _build_exclusive_exports(
     tier_c: dict,
     *,
     probe_learned_v4_nets: list[ipaddress.IPv4Network] | None = None,
+    probe_learned_v6_nets: list[ipaddress.IPv6Network] | None = None,
 ) -> list[dict]:
     """Write novel/exclusive Tier A, Tier B, and Tier C IP/CIDR lists to lists/vpn_intel/.
 
@@ -618,6 +619,17 @@ def _build_exclusive_exports(
             continue
     tc_v6_final = _subtract_nets_by_iv(tc_v6_nets, all_excl_iv_v6, is_v6=True) if tc_v6_nets else []
 
+    probe_learned_v4_final = (
+        _subtract_nets_by_iv(list(probe_learned_v4_nets), other_excl_iv_v4)
+        if probe_learned_v4_nets
+        else []
+    )
+    probe_learned_v6_final = (
+        _subtract_nets_by_iv(list(probe_learned_v6_nets), other_excl_iv_v6, is_v6=True)
+        if probe_learned_v6_nets
+        else []
+    )
+
     return [
         _write_export(
             out_dir,
@@ -628,6 +640,26 @@ def _build_exclusive_exports(
             family="ipv4",
             basis="net_new_feeds_ultimate_vpn",
             note="Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt.",
+        ),
+        _write_export(
+            out_dir,
+            "probe_learned_ipv4.txt",
+            probe_learned_v4_final,
+            key="probe_learned_ipv4",
+            label="Probe-Learned VPN Exits (IPv4)",
+            family="ipv4",
+            basis="probe_learned_feeds_ultimate_vpn",
+            note="Missed IPv4 VPN exits captured by static & rotating DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv4.txt.",
+        ),
+        _write_export(
+            out_dir,
+            "probe_learned_ipv6.txt",
+            probe_learned_v6_final,
+            key="probe_learned_ipv6",
+            label="Probe-Learned VPN Exits (IPv6)",
+            family="ipv6",
+            basis="probe_learned_feeds_ultimate_vpn",
+            note="Missed IPv6 VPN exits captured by AAAA DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv6.txt.",
         ),
         _write_export(
             out_dir,
@@ -743,11 +775,17 @@ def main() -> None:
             pl_v4_cached_nets.append(ipaddress.IPv4Network(f"{ip_s}/32"))
         except ValueError:
             pass
+    pl_v6_cached_nets = []
+    for ip_s in (merged_cache.get("ipv6") or {}).get("Probe_Learned_v6") or {}:
+        try:
+            pl_v6_cached_nets.append(ipaddress.IPv6Network(f"{ip_s}/128"))
+        except ValueError:
+            pass
     probe_learned_info = {
         "new_v4_this_run": len(learned_v4_raw),
         "new_v6_this_run": len(learned_v6_raw),
         "cached_v4": len(pl_v4_cached_nets),
-        "cached_v6": len(((merged_cache.get("ipv6") or {}).get("Probe_Learned_v6") or {})),
+        "cached_v6": len(pl_v6_cached_nets),
         "by_provider": learned_doc.get("by_provider") if isinstance(learned_doc.get("by_provider"), dict) else {},
     }
 
@@ -778,6 +816,7 @@ def main() -> None:
         prov_v6,
         tier_c,
         probe_learned_v4_nets=pl_v4_cached_nets,
+        probe_learned_v6_nets=pl_v6_cached_nets,
     )
     doc = {
         "schema_version": 2,

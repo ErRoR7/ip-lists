@@ -632,6 +632,8 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             os.makedirs(os.path.join(tmp, "ipv6"))
             with open(os.path.join(tmp, "malware_threats_ipv4.txt"), "w") as f:
                 f.write("45.33.32.3\n")
+            with open(os.path.join(tmp, "ipv6", "malware_threats_ipv6.txt"), "w") as f:
+                f.write("2606:2800:220:1::3\n")
             exports = _build_exclusive_exports(
                 tmp,
                 tmp,
@@ -639,11 +641,18 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                 {},
                 {},
                 probe_learned_v4_nets=[ipaddress.IPv4Network("45.33.32.2/32"), ipaddress.IPv4Network("45.33.32.3/32")],
+                probe_learned_v6_nets=[ipaddress.IPv6Network("2606:2800:220:1::2/128"), ipaddress.IPv6Network("2606:2800:220:1::3/128")],
             )
             by_key = {e["key"]: e for e in exports}
             self.assertEqual(by_key["curated_live_new_ipv4"]["entries"], 1)
+            self.assertEqual(by_key["probe_learned_ipv4"]["entries"], 1)
+            self.assertEqual(by_key["probe_learned_ipv6"]["entries"], 1)
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
                 self.assertEqual(f.read().strip(), "45.33.32.2")
+            with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv4.txt")) as f:
+                self.assertEqual(f.read().strip(), "45.33.32.2")
+            with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv6.txt")) as f:
+                self.assertEqual(f.read().strip(), "2606:2800:220:1::2")
 
     def test_rotating_hostname_probes_sampling_and_learning(self) -> None:
         import json

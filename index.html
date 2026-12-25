@@ -1618,7 +1618,7 @@ const LIST_SOURCE_MAP = {
     "X4BNet_vpn", "az0_vpn_ip", "Gluetun_23_VPNs",
     "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
     "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo", "Live_ProtonVPN",
-    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN",
+    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN", "Probe_Learned",
   ],
   tor_exit_nodes_ipv4: [
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
@@ -1675,7 +1675,7 @@ const LIST_SOURCE_MAP = {
     "X4BNet_vpn_v6", "Live_Mullvad_v6", "Live_IVPN_v6", "Live_AirVPN_v6",
     "Live_ProtonVPN_v6", "Live_HideMe_v6", "Live_AzireVPN_v6",
     "Live_FrootVPN_v6", "Live_Xeovo_v6", "Live_CryptoStorm_v6",
-    "Live_VPNTunnel_v6",
+    "Live_VPNTunnel_v6", "Probe_Learned_v6",
   ],
   tor_exit_nodes_ipv6: ["TorProject_Onionoo_v6", "SecOps_tor_exit_nodes_v6"],
   malware_threats_ipv6: ["Blocklist.de_v6", "Turris_Sentinel_v6"],
@@ -1714,21 +1714,7 @@ const BUILTIN_LIST_SOURCES = {
       name: "Curated_Live_Net_New",
       builtin: true,
       url: "https://error7.github.io/ip-lists/lists/vpn_intel/curated_live_new_ipv4.txt",
-      note: "Net-new rotating-DNS + 14d sticky-cache VPN IPs not in X4BNet, az0, Gluetun, Tier A APIs, or non-VPN lists (exported at lists/vpn_intel/curated_live_new_ipv4.txt)",
-    },
-    {
-      name: "Probe_Learned",
-      builtin: true,
-      url: "https://error7.github.io/ip-lists/lists/vpn_observed_cache.json",
-      note: "Closed-loop missed VPN IPs learned from static & rotating DoH spot checks (14d TTL, hard-exclusion guarded)",
-    },
-  ],
-  ultimate_vpn_ipv6: [
-    {
-      name: "Probe_Learned_v6",
-      builtin: true,
-      url: "https://error7.github.io/ip-lists/lists/vpn_observed_cache.json",
-      note: "Closed-loop missed IPv6 VPN exits learned from AAAA DoH spot checks (14d TTL, hard-exclusion guarded)",
+      note: "Net-new rotating-DNS + 14d sticky-cache VPN IPs not in X4BNet, az0, Gluetun, Tier A APIs, or non-VPN lists (plain-text IP/CIDR list at lists/vpn_intel/curated_live_new_ipv4.txt)",
     },
   ],
 };
@@ -1770,6 +1756,16 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/expressvpn.json",
     scheduleTag: "SCHEDULED",
     note: "Direct multi-pass DNS + DoH resolution of ExpressVPN hostnames with 14d sticky cache",
+  },
+  Probe_Learned: {
+    url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv4.txt",
+    scheduleTag: "SCHEDULED",
+    note: "Closed-loop missed IPv4 VPN exits captured by static & rotating DoH spot checks (14d TTL, hard-exclusion guarded; plain-text IP list)",
+  },
+  Probe_Learned_v6: {
+    url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv6.txt",
+    scheduleTag: "SCHEDULED",
+    note: "Closed-loop missed IPv6 VPN exits captured by AAAA DoH spot checks (14d TTL, hard-exclusion guarded; plain-text IP list)",
   },
   Azure_official: {
     url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
@@ -1942,7 +1938,19 @@ function getSourcesForKeys(listKeys) {
     for (const b of (BUILTIN_LIST_SOURCES[k] || [])) {
       if (seen.has(b.name)) continue;
       seen.add(b.name);
-      out.push({ ...b, ok: true, targetList: k });
+      const extra = {};
+      if (b.name === "Curated_Live_Net_New" && Array.isArray(VPN_INTEL_CACHE?.exports)) {
+        const exp = VPN_INTEL_CACHE.exports.find(e => e.key === "curated_live_new_ipv4");
+        if (exp && typeof exp.entries === "number") {
+          extra.raw_entries = exp.entries;
+          extra.unique_entries = exp.entries;
+          extra.shared_entries = 0;
+          if (typeof exp.ips === "number") {
+            extra.entries_title = `${exp.entries.toLocaleString()} CIDR/IP entries (${exp.ips.toLocaleString()} IPv4s); 100% unique vs X4BNet, az0, Gluetun, Tier A APIs, and all non-VPN lists`;
+          }
+        }
+      }
+      out.push({ ...b, ...extra, ok: true, targetList: k });
     }
   }
   return out;
@@ -1979,16 +1987,18 @@ function renderSourcesModalTable(sources) {
           : s.scheduled
             ? `<span class="tag tag-neutral">${escHtml(s.scheduleTag || "SCHEDULED")}</span>`
             : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
-        const rawHtml = s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString();
-        const uniqHtml = s.builtin || s.scheduled || typeof s.unique_entries !== "number" ? "—" : s.unique_entries.toLocaleString();
-        const sharedHtml = s.builtin || s.scheduled || typeof s.shared_entries !== "number" ? "—" : s.shared_entries.toLocaleString();
+        const hasCounts = typeof s.unique_entries === "number" || typeof s.shared_entries === "number";
+        const countTitle = s.entries_title ? ` title="${escHtml(s.entries_title)}"` : "";
+        const rawHtml = hasCounts ? (s.raw_entries || 0).toLocaleString() : s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString();
+        const uniqHtml = hasCounts ? (typeof s.unique_entries === "number" ? s.unique_entries.toLocaleString() : "—") : "—";
+        const sharedHtml = hasCounts ? (typeof s.shared_entries === "number" ? s.shared_entries.toLocaleString() : "—") : "—";
         return `<tr>
           <td>${nameCell}${noteHtml}${errHtml}</td>
           <td><button type="button" class="tag tag-${targetInfo.posture}" style="cursor:pointer;" data-action="show-list" data-key="${escHtml(s.targetList)}" title="View details &amp; upstream sources for ${escHtml(targetInfo.label)}">${escHtml(targetInfo.label)}</button></td>
           <td>${statusHtml}</td>
-          <td class="mono" style="text-align:right;white-space:nowrap;">${rawHtml}</td>
-          <td class="mono" style="text-align:right;white-space:nowrap;">${uniqHtml}</td>
-          <td class="mono" style="text-align:right;white-space:nowrap;">${sharedHtml}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap;"${countTitle}>${rawHtml}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap;"${countTitle}>${uniqHtml}</td>
+          <td class="mono" style="text-align:right;white-space:nowrap;"${countTitle}>${sharedHtml}</td>
         </tr>`;
       }).join("")}</tbody>
     </table>
@@ -3635,6 +3645,15 @@ function showListSources(listKey) {
     openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
   }
   setModalDeepLink({ list: listKey });
+  if (listKey === "ultimate_vpn_ipv4" && !VPN_INTEL_CACHE) {
+    loadVpnIntelligence().then(() => {
+      const tab = document.getElementById("modal-tab-sources");
+      const btn = document.getElementById("modal-btn-cidrs");
+      if (tab && btn && btn.getAttribute("data-key") === listKey) {
+        tab.innerHTML = renderSourcesModalTable(getSourcesForKeys([listKey]));
+      }
+    }).catch(() => {});
+  }
 }
 
 function showSelectedSourcesModal() {

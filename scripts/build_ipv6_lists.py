@@ -846,6 +846,15 @@ def build_vpn_v6(
         if nets_merged:
             per_source[src_name] = nets_merged
             nets.extend(nets_merged)
+            if src_name == "Probe_Learned_v6":
+                statuses.append(
+                    SourceStatus(
+                        name="Probe_Learned_v6",
+                        url="https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv6.txt",
+                        ok=True,
+                        raw_entries=len(nets_merged),
+                    )
+                )
             prov_name = v6_source_to_provider.get(src_name)
             if prov_name:
                 per_provider[prov_name] = list(collapse_nets_v6(per_provider.get(prov_name, []) + nets_merged))

@@ -620,6 +620,15 @@ def main() -> None:
     for src_name, nets_merged in merged_rotating.items():
         if nets_merged:
             live_feeds[src_name] = nets_merged
+            if src_name == "Probe_Learned":
+                statuses.append(
+                    SourceStatus(
+                        name="Probe_Learned",
+                        url="https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv4.txt",
+                        ok=True,
+                        raw_entries=len(nets_merged),
+                    )
+                )
     total_ret = sum(s["cached_retained"] for s in cache_stats.values())
     total_exp = sum(s["expired"] for s in cache_stats.values())
     print(f"  Sticky DNS cache (v4):  +{total_ret:,} retained, -{total_exp:,} expired across {len(cache_stats)} rotating sources")
