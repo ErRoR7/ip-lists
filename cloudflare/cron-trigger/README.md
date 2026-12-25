@@ -2,9 +2,9 @@
 
 GitHub Actions treats `on: schedule` as best-effort and frequently delays scheduled runs on free hosted runners by 2–5+ hours, whereas `workflow_dispatch` starts immediately.
 
-This tiny zero-dependency Cloudflare Worker (free tier) fires `workflow_dispatch` every 3 hours (`01:23, 04:23, 07:23, 10:23, 13:23, 16:23, 19:23, 22:23 UTC`) so refreshes start on time. It sends `auto_residential: "true"` so the large 24h residential proxy list still only refreshes once every `>=20h`.
+This tiny zero-dependency Cloudflare Worker (free tier) fires `workflow_dispatch` every 3 hours (`01:00, 04:00, 07:00, 10:00, 13:00, 16:00, 19:00, 22:00 UTC`) so refreshes start on time. It sends `auto_residential: "true"` so the large 24h residential proxy list still only refreshes once every `>=20h`.
 
-The repo's built-in GitHub `schedule:` trigger stays enabled as an automatic safety net: if the lists were refreshed less than 2 hours ago, the fallback `schedule` run exits cleanly in a few seconds; if this Worker ever stops firing (e.g., an expired token), GitHub's schedule takes over automatically.
+The repo's built-in GitHub `schedule:` trigger stays enabled as an automatic safety net: if the lists were refreshed less than 2.5 hours ago, the fallback `schedule` run exits cleanly in a few seconds; if this Worker ever stops firing (e.g., an expired token), GitHub's schedule takes over automatically.
 
 ## 1. Create a Fine-Grained GitHub PAT
 
@@ -27,7 +27,7 @@ The repo's built-in GitHub `schedule:` trigger stays enabled as an automatic saf
    - Name: `GITHUB_TOKEN`
    - Value: paste your fine-grained PAT
 5. Open **Settings → Trigger Events → Add Cron Trigger**:
-   - Schedule: `23 1,4,7,10,13,16,19,22 * * *`
+   - Schedule: `0 1,4,7,10,13,16,19,22 * * *`
 6. *(Optional)* Under **Settings → Domains & Routes**, disable the `workers.dev` route (`fetch()` returns `404` regardless).
 
 ### Option B — Wrangler CLI
@@ -41,6 +41,6 @@ npx wrangler deploy
 
 ## 3. Verify
 
-- Trigger a test run from Cloudflare (**Settings → Trigger Events →** test/run, or wait for the next `:23` UTC slot).
+- Trigger a test run from Cloudflare (**Settings → Trigger Events →** test/run, or wait for the next `:00` UTC slot).
 - In GitHub **Actions → Update IP Lists**, confirm a new run appears with event **`workflow_dispatch`** starting within seconds of the scheduled minute.
 - Any HTTP error or missing token throws inside `scheduled()`, so Cloudflare logs failed dispatches cleanly.

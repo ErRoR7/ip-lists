@@ -9968,9 +9968,9 @@ function fmtUtcAndLocal(utcStr) {
   return local ? `${base} (${local})` : base;
 }
 
-// Scheduled refresh boundaries matching the Cloudflare Worker cron (every 3h at :23 UTC).
+// Scheduled refresh boundaries matching the Cloudflare Worker cron (every 3h on the hour UTC).
 const SCHEDULE_HOURS_UTC = [1, 4, 7, 10, 13, 16, 19, 22];
-const SCHEDULE_MINUTE_UTC = 23;
+const SCHEDULE_MINUTE_UTC = 0;
 
 function getNextScheduledUpdateMs(nowMs = Date.now()) {
   const d = new Date(nowMs);
@@ -10077,7 +10077,7 @@ function renderNextUpdateCountdown() {
     } else if (isWaiting) {
       el.title = `Scheduled ${prevStr} run hasn't started yet (GitHub Actions can delay free cron triggers by 30m–5h; external cron via cloudflare/cron-trigger/ bypasses this). Next slot: ${nextStr}. Click to view workflow runs.`;
     } else {
-      el.title = `Next scheduled refresh: ${nextStr} (01:23, 04:23, 07:23, 10:23, 13:23, 16:23, 19:23, 22:23 UTC). Auto-updates in place once deployed. Click to view workflow runs.`;
+      el.title = `Next scheduled refresh: ${nextStr} (01:00, 04:00, 07:00, 10:00, 13:00, 16:00, 19:00, 22:00 UTC). Auto-updates in place once deployed. Click to view workflow runs.`;
     }
   }
 }
