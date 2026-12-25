@@ -1106,3 +1106,152 @@ def _next_external_recall_history(
                 runs.append(point)
     return runs[-MAX_EXTERNAL_RECALL_HISTORY:]
 
+
+# ---------------------------------------------------------------------------
+# Rotating Dynamic VPN Hostname Sampler (fleet-wide discovery -> Probe_Learned)
+# ---------------------------------------------------------------------------
+
+GLUETUN_SERVERS_BASE = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/"
+
+# All 18 live-hostname IPv4 providers (HideMyAss excluded: *.hma.rocks returns NXDOMAIN).
+ROTATING_HOSTNAME_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("Surfshark", "surfshark", "https://api.surfshark.com/v4/server/clusters/all"),
+    ("Hide.me", "hideme", "https://api.hide.me/v1/network/free/en"),
+    ("CyberGhost", "gluetun", f"{GLUETUN_SERVERS_BASE}cyberghost.json"),
+    ("PureVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}purevpn.json"),
+    ("ExpressVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}expressvpn.json"),
+    ("PIA", "gluetun", f"{GLUETUN_SERVERS_BASE}private%20internet%20access.json"),
+    ("PrivateVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}privatevpn.json"),
+    ("TorGuard", "gluetun", f"{GLUETUN_SERVERS_BASE}torguard.json"),
+    ("VyprVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}vyprvpn.json"),
+    ("Windscribe", "gluetun", f"{GLUETUN_SERVERS_BASE}windscribe.json"),
+    ("OVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}ovpn.json"),
+    ("IPVanish", "gluetun", f"{GLUETUN_SERVERS_BASE}ipvanish.json"),
+    ("FastestVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}fastestvpn.json"),
+    ("Giganews", "gluetun", f"{GLUETUN_SERVERS_BASE}giganews.json"),
+    ("Privado", "gluetun", f"{GLUETUN_SERVERS_BASE}privado.json"),
+    ("SlickVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}slickvpn.json"),
+    ("VPN Unlimited", "gluetun", f"{GLUETUN_SERVERS_BASE}vpn%20unlimited.json"),
+    ("VPNSecure", "gluetun", f"{GLUETUN_SERVERS_BASE}vpnsecure.json"),
+)
+
+
+def _extract_hosts_for_spec(kind: str, data: object) -> list[str]:
+    hosts: set[str] = set()
+    if kind == "surfshark" and isinstance(data, list):
+        for row in data:
+            if isinstance(row, dict):
+                h = row.get("connectionName")
+                if isinstance(h, str) and "." in h:
+                    hosts.add(h.strip().lower().rstrip("."))
+    elif kind == "hideme":
+        def _walk(node: object) -> None:
+            if isinstance(node, dict):
+                h = node.get("hostname")
+                if isinstance(h, str):
+                    hc = h.strip().lower().rstrip(".")
+                    if hc.endswith(".hideservers.net"):
+                        hosts.add(hc)
+                for v in node.values():
+                    _walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    _walk(v)
+        _walk(data)
+    elif kind == "gluetun":
+        servers = data.get("servers", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        for srv in servers:
+            if isinstance(srv, dict):
+                h = srv.get("hostname")
+                if isinstance(h, str) and "." in h:
+                    hc = h.strip().lower().rstrip(".")
+                    try:
+                        ipaddress.IPv4Address(hc)
+                    except ValueError:
+                        hosts.add(hc)
+    return sorted(hosts)
+
+
+def run_rotating_hostname_probes(
+    idx_v4: IntervalIndex | None,
+    *,
+    hard_excl_v4: IntervalIndex | None = None,
+    sample_per_provider: int = 12,
+    timeout: int = 10,
+    now_dt: datetime | None = None,
+    fetcher=curl_get,
+    resolver=None,
+) -> tuple[dict[str, dict], list[str], dict[str, int]]:
+    """Sample a rotating hourly subset of hostnames from every live-hostname VPN
+    provider, resolve via multi-resolver DoH, and return unbiased recall stats
+    plus safe missed IPv4s to feed into the Probe_Learned sticky cache."""
+    import random
+    from concurrent.futures import ThreadPoolExecutor
+
+    if idx_v4 is None:
+        return {}, [], {}
+    if resolver is None:
+        from lib.iputils import multi_resolve_host as resolver
+
+    dt = now_dt or datetime.now(timezone.utc)
+    rng = random.Random(int(dt.strftime("%Y%m%d%H")))
+    summary: dict[str, dict] = {}
+    learned_all: set[str] = set()
+    learned_by_prov: dict[str, int] = {}
+
+    for prov, kind, url in ROTATING_HOSTNAME_SPECS:
+        try:
+            raw = fetcher(url, timeout=timeout)
+            data = json.loads(raw)
+            fleet = _extract_hosts_for_spec(kind, data)
+            if not fleet:
+                continue
+            sample = fleet if len(fleet) <= sample_per_provider else sorted(rng.sample(fleet, sample_per_provider))
+        except Exception as e:
+            print(f"[WARN] Rotating VPN probe fetch failed for {prov}: {e}", file=sys.stderr)
+            continue
+
+        resolved: set[str] = set()
+
+        def _res(h: str) -> set[str]:
+            try:
+                return resolver(h, "A", use_doh=True, timeout=4)
+            except Exception:
+                return set()
+
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            for ips in ex.map(_res, sample):
+                for ip_s in ips:
+                    try:
+                        ip = ipaddress.IPv4Address(ip_s)
+                        if ip.is_global:
+                            resolved.add(str(ip))
+                    except ValueError:
+                        pass
+
+        if not resolved:
+            continue
+        hits = sum(1 for ip_s in resolved if idx_v4.contains_int(int(ipaddress.IPv4Address(ip_s))))
+        prov_learned = 0
+        for ip_s in resolved:
+            v = int(ipaddress.IPv4Address(ip_s))
+            if idx_v4.contains_int(v):
+                continue
+            if hard_excl_v4 is not None and hard_excl_v4.contains_int(v):
+                continue
+            learned_all.add(ip_s)
+            prov_learned += 1
+        if prov_learned:
+            learned_by_prov[f"{prov} (rot)"] = prov_learned
+        summary[prov] = {
+            "hosts_sampled": len(sample),
+            "fleet_size": len(fleet),
+            "hits": hits,
+            "resolved": len(resolved),
+            "recall_pct": round(hits / len(resolved) * 100.0, 1),
+            "learned_new": prov_learned,
+        }
+
+    return summary, sorted(learned_all), learned_by_prov
+
+

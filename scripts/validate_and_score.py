@@ -77,6 +77,7 @@ from lib.scorecard import (
     detect_vpn_regressions,
     run_dynamic_api_probes,
     run_external_recall_benchmarks,
+    run_rotating_hostname_probes,
     summarize_tier1_guard,
 )
 
@@ -993,6 +994,16 @@ def run_scorecard(
                     dead_probes.append({"list": list_name, "provider": prov, "hosts": list(hosts)})
             live_results[list_name] = prov_scores
 
+        rot_summary, rot_learned_v4, rot_learned_by_prov = run_rotating_hostname_probes(
+            indices.get("ultimate_vpn_ipv4"),
+            hard_excl_v4=hard_excl_v4,
+        )
+        learned_v4.update(rot_learned_v4)
+        for k, v in rot_learned_by_prov.items():
+            learned_by_provider[k] = v
+    else:
+        rot_summary = {}
+
     probe_learned_summary = {
         "ipv4_count": len(learned_v4),
         "ipv6_count": len(learned_v6),
@@ -1170,6 +1181,8 @@ def run_scorecard(
         if dyn_probes:
             out_sc["dynamic_api_probes"] = dyn_probes
         out_sc["probe_learned"] = probe_learned_summary
+        if rot_summary:
+            out_sc["rotating_hostname_probes"] = rot_summary
         ext_recall = run_external_recall_benchmarks(indices)
         if ext_recall:
             out_sc["external_recall"] = ext_recall
@@ -1553,6 +1566,22 @@ def main() -> None:
         prev_ext_alerts = prev_manifest.get("scorecard", {}).get("external_recall_alerts")
         if prev_ext_alerts is not None:
             scorecard["external_recall_alerts"] = prev_ext_alerts
+    if not args.live_probes and "rotating_hostname_probes" not in scorecard:
+        prev_rot = prev_manifest.get("scorecard", {}).get("rotating_hostname_probes")
+        if prev_rot:
+            scorecard["rotating_hostname_probes"] = prev_rot
+    if not args.live_probes and "probe_learned" not in scorecard:
+        prev_pl = prev_manifest.get("scorecard", {}).get("probe_learned")
+        if prev_pl:
+            scorecard["probe_learned"] = prev_pl
+    if args.live_probes and scorecard.get("rotating_hostname_probes"):
+        rot = scorecard["rotating_hostname_probes"]
+        tot_h = sum(int(v.get("hosts_sampled", 0)) for v in rot.values())
+        tot_r = sum(int(v.get("resolved", 0)) for v in rot.values())
+        tot_hits = sum(int(v.get("hits", 0)) for v in rot.values())
+        tot_l = sum(int(v.get("learned_new", 0)) for v in rot.values())
+        pct = round(tot_hits / tot_r * 100.0, 1) if tot_r else 100.0
+        print(f"  Rotating hostname sampler: {len(rot)} providers, {tot_h} hosts -> {tot_hits}/{tot_r} ({pct}%), +{tot_l} learned")
     if args.live_probes and scorecard.get("external_recall"):
         print("  External threat recall (read-only):")
         for fid, fd in sorted(scorecard["external_recall"].items()):

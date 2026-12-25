@@ -6214,6 +6214,24 @@ async function showVpnIntelligenceModal() {
     ? `<div class="muted-xs" style="margin-top:6px;padding:7px 10px;border:1px dashed var(--border);border-radius:6px;background:var(--bg);"><b>0 pending new IPs</b> in ${emptyExports.length} tier${emptyExports.length === 1 ? "" : "s"} (${emptyExports.map(e => escHtml(e.label || e.key)).join(" · ")}). All valid entries from those tiers are already merged into <code>ultimate_vpn_*</code>.</div>`
     : "";
 
+  const rotProbes = MANIFEST?.scorecard?.rotating_hostname_probes || {};
+  const rotKeys = Object.keys(rotProbes).sort();
+  const rotRows = rotKeys.map(p => {
+    const r = rotProbes[p];
+    const pct = Number(r.recall_pct || 0);
+    const cls = pct >= 95 ? "tag-good" : (pct >= 80 ? "tag-warn" : "tag-bad");
+    return `<tr><td><b>${escHtml(p)}</b></td><td class="mono">${r.hosts_sampled}/${r.fleet_size}</td><td class="mono">${r.hits}/${r.resolved}</td><td><span class="tag ${cls}">${pct.toFixed(1)}%</span></td><td class="mono">${r.learned_new > 0 ? `+${r.learned_new}` : "0"}</td></tr>`;
+  }).join("");
+  const plInfo = d.probe_learned || MANIFEST?.scorecard?.probe_learned || {};
+  const rotSection = rotKeys.length
+    ? `<div style="height:14px;"></div>
+    <div class="group-label" style="margin-bottom:6px;">7. Rotating Hostname Fleet Sampler (${rotKeys.length} Providers · ${Number(plInfo.cached_v4 ?? plInfo.ipv4_count ?? 0).toLocaleString()} v4 learned cached)</div>
+    <div class="muted-xs" style="margin-bottom:6px;">Samples 12 random hostnames per provider each refresh (hourly seed) via multi-resolver DoH. Safe missed IPs feed <code>Probe_Learned</code> → <code>curated_live_new_ipv4.txt</code> → <code>ultimate_vpn_ipv4.txt</code>.</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
+      <table><thead><tr><th>Provider</th><th>Sampled / Fleet</th><th>Hits / IPs</th><th>Recall</th><th>Learned</th></tr></thead><tbody>${rotRows}</tbody></table>
+    </div>`
+    : "";
+
   const body = `${backLinks}
     <div class="group-label" style="margin-bottom:6px;">1. Confidence Tiers</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${tierCards}</div>
@@ -6247,6 +6265,7 @@ async function showVpnIntelligenceModal() {
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
       <table><thead><tr><th>Family</th><th>Provider</th><th>DNS Recall</th><th>Dynamic API</th><th>Cache</th></tr></thead><tbody>${gapRows || `<tr><td colspan="5" class="muted" style="text-align:center;">No probe data yet.</td></tr>`}</tbody></table>
     </div>
+    ${rotSection}
     <div class="muted-xs" style="margin-top:6px;">Updated ${escHtml(d.updated_utc || "")}${d.dbip_vintage ? ` · DB-IP Lite ${escHtml(d.dbip_vintage)}` : ""}.</div>`;
 
   openDetailModal(

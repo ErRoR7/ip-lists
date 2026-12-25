@@ -614,6 +614,7 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             learned: dict = {}
             with mock.patch("validate_and_score.config_path", return_value=tmp_ref), \
                  mock.patch("validate_and_score.multi_resolve_host", return_value={"45.33.32.1", "45.33.32.2", "45.33.32.9", "10.0.0.5"}), \
+                 mock.patch("validate_and_score.run_rotating_hostname_probes", return_value=({}, [], {})), \
                  mock.patch("validate_and_score.run_external_recall_benchmarks", return_value={}):
                 sc = run_scorecard(loaded_v4, {}, live_probes=True, learned_out=learned)
         finally:
@@ -643,6 +644,41 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             self.assertEqual(by_key["curated_live_new_ipv4"]["entries"], 1)
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
                 self.assertEqual(f.read().strip(), "45.33.32.2")
+
+    def test_rotating_hostname_probes_sampling_and_learning(self) -> None:
+        import json
+        from datetime import datetime, timezone
+        from lib.scorecard import ROTATING_HOSTNAME_SPECS, run_rotating_hostname_probes
+
+        self.assertEqual(len(ROTATING_HOSTNAME_SPECS), 18)
+        prov_names = {p for p, _k, _u in ROTATING_HOSTNAME_SPECS}
+        self.assertNotIn("HideMyAss", prov_names)
+        self.assertIn("VPN Unlimited", prov_names)
+        self.assertIn("Surfshark", prov_names)
+
+        def fake_fetch(url: str, timeout: int = 10) -> str:
+            if "surfshark" in url:
+                return json.dumps([{"connectionName": f"h{i}.prod.surfshark.com"} for i in range(20)])
+            raise RuntimeError("offline")
+
+        def fake_resolve(host: str, rtype: str = "A", *, use_doh: bool = True, timeout: int = 4) -> set[str]:
+            return {"45.33.32.1", "45.33.32.2", "45.33.32.9", "192.168.1.1"}
+
+        summary, learned, by_prov = run_rotating_hostname_probes(
+            IntervalIndex([ipaddress.IPv4Network("45.33.32.1/32")]),
+            hard_excl_v4=IntervalIndex([ipaddress.IPv4Network("45.33.32.9/32")]),
+            sample_per_provider=5,
+            now_dt=datetime(2026, 12, 25, 8, 0, tzinfo=timezone.utc),
+            fetcher=fake_fetch,
+            resolver=fake_resolve,
+        )
+        self.assertEqual(list(summary.keys()), ["Surfshark"])
+        self.assertEqual(summary["Surfshark"]["hosts_sampled"], 5)
+        self.assertEqual(summary["Surfshark"]["fleet_size"], 20)
+        self.assertEqual(summary["Surfshark"]["hits"], 1)
+        self.assertEqual(summary["Surfshark"]["resolved"], 3)
+        self.assertEqual(learned, ["45.33.32.2"])
+        self.assertEqual(by_prov, {"Surfshark (rot)": 1})
 
 
 if __name__ == "__main__":
