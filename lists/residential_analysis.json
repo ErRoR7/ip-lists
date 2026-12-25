@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-25 07:29 UTC",
+  "updated_utc": "2026-12-25 07:52 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4477,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 3,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-25 07:29 UTC",
+    "latest_snapshot_utc": "2026-12-25 07:52 UTC",
     "latest_added_entries": 0,
-    "latest_removed_entries": 2,
+    "latest_removed_entries": 1,
     "horizons": [
       {
         "days": 1,
@@ -46,9 +46,9 @@
     ]
   },
   "density": {
-    "total_cidrs": 451105,
-    "total_ips": 455271,
-    "unique_24s": 261665,
+    "total_cidrs": 451104,
+    "total_ips": 455270,
+    "unique_24s": 261664,
     "unique_16s": 22704,
     "mean_ips_per_24": 1.74,
     "dense_24_threshold": 20,
@@ -59,7 +59,7 @@
       "/29": 1,
       "/30": 16,
       "/31": 4111,
-      "/32": 446977
+      "/32": 446976
     },
     "top_24s": [
       {
@@ -310,8 +310,8 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 283,
-      "share_pct": 0.062
+      "overlap_ips": 286,
+      "share_pct": 0.063
     },
     {
       "list": "malware_consensus_ipv4",
@@ -394,14 +394,14 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 455271,
+    "total_ips": 455270,
     "hosting_ips": 635,
     "mobile_ips": 38052,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 415551,
+        "ips": 415550,
         "share_pct": 91.28,
         "top_asns": [
           {
