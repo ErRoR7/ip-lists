@@ -491,10 +491,10 @@ class TestOverridesAndLiveProbes(unittest.TestCase):
             },
         }
 
-        def fake_getaddrinfo(host, port, af=0):
-            if host == "ok-v6.example.test" and af == socket.AF_INET6:
-                return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2a03:1b20:b:f011::a01f", 0, 0, 0))]
-            raise socket.gaierror("NXDOMAIN")
+        def fake_multi_resolve(host, rtype="A", *, use_doh=True, timeout=5):
+            if host == "ok-v6.example.test" and rtype == "AAAA":
+                return {"2a03:1b20:b:f011::a01f"}
+            return set()
 
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
             json.dump(fake_ref, tf)
@@ -503,7 +503,7 @@ class TestOverridesAndLiveProbes(unittest.TestCase):
             loaded_v4 = {"ultimate_vpn_ipv4": [ipaddress.IPv4Network("198.51.100.0/24")]}
             loaded_v6 = {"ultimate_vpn_ipv6": [ipaddress.IPv6Network("2a03:1b20:b:f011::/64")]}
             with mock.patch("validate_and_score.config_path", return_value=tmp_ref), \
-                 mock.patch("validate_and_score.socket.getaddrinfo", side_effect=fake_getaddrinfo), \
+                 mock.patch("validate_and_score.multi_resolve_host", side_effect=fake_multi_resolve), \
                  mock.patch("validate_and_score.run_external_recall_benchmarks", return_value={}):
                 sc = run_scorecard(loaded_v4, loaded_v6, live_probes=True)
         finally:

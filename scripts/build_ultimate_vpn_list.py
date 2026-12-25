@@ -174,9 +174,11 @@ def resolve_ipv4_nets(
     passes: int = 1,
     workers: int = 16,
     use_doh: bool = True,
+    doh_passes: frozenset[int] | None = None,
 ) -> list[ipaddress.IPv4Network]:
     """Resolve A records for hostnames into global IPv4 /32 networks using
-    system DNS plus public DoH resolvers (on pass 1) to capture rotating pools."""
+    system DNS plus public DoH resolvers (on pass 1 by default, or the pass
+    indices listed in ``doh_passes``) to capture rotating pools."""
     if not hosts:
         return []
 
@@ -184,7 +186,7 @@ def resolve_ipv4_nets(
     for p_idx in range(max(1, passes)):
         if p_idx > 0:
             time.sleep(0.15)
-        do_doh = use_doh and p_idx == 0
+        do_doh = use_doh and (p_idx in doh_passes if doh_passes is not None else p_idx == 0)
 
         def _lookup(h: str, _doh: bool = do_doh) -> set[str]:
             return multi_resolve_host(h, "A", use_doh=_doh, timeout=5)
@@ -491,12 +493,18 @@ def main() -> None:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
-    # Surfshark (multi-resolver DNS resolution of cluster hostnames)
-    url = "https://api.surfshark.com/v4/server/clusters/generic"
+    # Surfshark (all cluster types: generic, static, obfuscated/multi-hop; multi-pass DoH)
+    url = "https://api.surfshark.com/v4/server/clusters/all"
     try:
         d = json.loads(curl_get(url))
         hosts = sorted({c["connectionName"] for c in d if c.get("connectionName")})
-        nets = resolve_ipv4_nets(hosts, passes=2, workers=24, use_doh=True)
+        nets = resolve_ipv4_nets(
+            hosts,
+            passes=5,
+            workers=24,
+            use_doh=True,
+            doh_passes=frozenset({0, 2, 4}),
+        )
         live_feeds["Live_Surfshark"] = nets
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=True, raw_entries=len(nets)))
     except Exception as e:

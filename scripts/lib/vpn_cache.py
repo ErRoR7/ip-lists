@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 from typing import Iterable
 
 DEFAULT_TTL_DAYS = 14
-DEFAULT_MAX_PER_SOURCE = 2000
+DEFAULT_MAX_PER_SOURCE = 6000
 
 # Sources whose endpoints are served via TTL=0 / rotating DNS pools and benefit
 # from sticky seen-IP retention. Deterministic full-inventory API feeds (NordVPN,
@@ -31,6 +31,7 @@ ROTATING_DNS_SOURCES_V4: frozenset[str] = frozenset(
         "Live_CyberGhost",
         "Live_PureVPN",
         "Live_ExpressVPN",
+        "Probe_Learned",
     }
 )
 
@@ -42,6 +43,7 @@ ROTATING_DNS_SOURCES_V6: frozenset[str] = frozenset(
         "Live_Xeovo_v6",
         "Live_CryptoStorm_v6",
         "Live_VPNTunnel_v6",
+        "Probe_Learned_v6",
     }
 )
 
@@ -69,6 +71,7 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_CyberGhost": "tier_b_observed",
     "Live_PureVPN": "tier_b_observed",
     "Live_ExpressVPN": "tier_b_observed",
+    "Probe_Learned": "tier_b_observed",
     "X4BNet_vpn": "tier_b_observed",
     "az0_vpn_ip": "tier_b_observed",
     "Live_HideMe_v6": "tier_b_observed",
@@ -77,6 +80,7 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_Xeovo_v6": "tier_b_observed",
     "Live_CryptoStorm_v6": "tier_b_observed",
     "Live_VPNTunnel_v6": "tier_b_observed",
+    "Probe_Learned_v6": "tier_b_observed",
     "X4BNet_vpn_v6": "tier_b_observed",
 }
 

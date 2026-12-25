@@ -585,6 +585,65 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
                 self.assertEqual(f.read().strip(), "45.33.32.1")
 
+    def test_probe_learned_loop_and_cache_cap(self) -> None:
+        import json
+        from unittest import mock
+        from build_vpn_intelligence import _build_exclusive_exports
+        from lib.vpn_cache import DEFAULT_MAX_PER_SOURCE, ROTATING_DNS_SOURCES_V4, ROTATING_DNS_SOURCES_V6
+        from validate_and_score import run_scorecard
+
+        self.assertGreaterEqual(DEFAULT_MAX_PER_SOURCE, 6000)
+        self.assertIn("Probe_Learned", ROTATING_DNS_SOURCES_V4)
+        self.assertIn("Probe_Learned_v6", ROTATING_DNS_SOURCES_V6)
+
+        fake_ref = {
+            "static_anchors": [],
+            "static_anchors_v6": [],
+            "live_dns_probes": {
+                "ultimate_vpn_ipv4": {"Surfshark": ["ss.example.test"]},
+            },
+        }
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            json.dump(fake_ref, tf)
+            tmp_ref = tf.name
+        try:
+            loaded_v4 = {
+                "ultimate_vpn_ipv4": [ipaddress.IPv4Network("45.33.32.1/32")],
+                "allow_trusted_all_ipv4": [ipaddress.IPv4Network("45.33.32.9/32")],
+            }
+            learned: dict = {}
+            with mock.patch("validate_and_score.config_path", return_value=tmp_ref), \
+                 mock.patch("validate_and_score.multi_resolve_host", return_value={"45.33.32.1", "45.33.32.2", "45.33.32.9", "10.0.0.5"}), \
+                 mock.patch("validate_and_score.run_external_recall_benchmarks", return_value={}):
+                sc = run_scorecard(loaded_v4, {}, live_probes=True, learned_out=learned)
+        finally:
+            os.unlink(tmp_ref)
+
+        # Honest scoring: 1/4 hit, 3 missed; ONLY .2 passes hard exclusions and enters learned_out
+        ss = sc["live_dns_probes"]["ultimate_vpn_ipv4"]["Surfshark"]
+        self.assertEqual(ss["hits"], 1)
+        self.assertEqual(ss["resolved"], 4)
+        self.assertEqual(ss["missed_count"], 3)
+        self.assertEqual(learned.get("ipv4"), ["45.33.32.2"])
+        self.assertEqual(sc["probe_learned"]["ipv4_count"], 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "ipv6"))
+            with open(os.path.join(tmp, "malware_threats_ipv4.txt"), "w") as f:
+                f.write("45.33.32.3\n")
+            exports = _build_exclusive_exports(
+                tmp,
+                tmp,
+                {},
+                {},
+                {},
+                probe_learned_v4_nets=[ipaddress.IPv4Network("45.33.32.2/32"), ipaddress.IPv4Network("45.33.32.3/32")],
+            )
+            by_key = {e["key"]: e for e in exports}
+            self.assertEqual(by_key["curated_live_new_ipv4"]["entries"], 1)
+            with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
+                self.assertEqual(f.read().strip(), "45.33.32.2")
+
 
 if __name__ == "__main__":
     unittest.main()

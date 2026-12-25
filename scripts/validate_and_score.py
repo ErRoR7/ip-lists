@@ -49,6 +49,7 @@ from lib.iputils import (
     filter_max_prefix_v6,
     load_overrides,
     load_overrides_v6,
+    multi_resolve_host,
     overlap_count,
     overlap_count_v6,
     parse_v4,
@@ -832,6 +833,8 @@ def run_scorecard(
     loaded_lists: dict[str, list[ipaddress.IPv4Network]],
     loaded_v6: dict[str, list[ipaddress.IPv6Network]],
     live_probes: bool = False,
+    *,
+    learned_out: dict | None = None,
 ) -> dict:
     ref_path = config_path("reference_ips.json")
     with open(ref_path, encoding="utf-8") as f:
@@ -903,21 +906,44 @@ def run_scorecard(
 
     live_results: dict[str, dict] = {}
     dead_probes: list[dict] = []
+    learned_v4: set[str] = set()
+    learned_v6: set[str] = set()
+    learned_by_provider: dict[str, int] = {}
     if live_probes:
+        hard_excl_v4 = IntervalIndex(
+            list(BOGONS)
+            + list(load_overrides("never_block.txt"))
+            + [
+                n
+                for k in ("allow_trusted_all_ipv4", "dc_tier1_high_credibility", "tor_exit_nodes_ipv4", "good_bots_ipv4", "ai_bots_ipv4")
+                for n in loaded_lists.get(k, [])
+            ]
+        )
+        hard_excl_v6 = IntervalIndexV6(
+            list(BOGONS_V6)
+            + list(load_overrides_v6("never_block.txt"))
+            + [
+                n
+                for k in ("dc_tier1_high_credibility_ipv6", "tor_exit_nodes_ipv6", "good_bots_ipv6", "ai_bots_ipv6")
+                for n in loaded_v6.get(k, [])
+            ]
+        )
         for list_name, providers in ref.get("live_dns_probes", {}).items():
             if list_name in indices:
                 idx = indices[list_name]
-                af = socket.AF_INET
+                rtype = "A"
+                is_v6 = False
             elif list_name in indices_v6:
                 idx = indices_v6[list_name]
-                af = socket.AF_INET6
+                rtype = "AAAA"
+                is_v6 = True
             else:
                 continue
             prov_scores = {}
 
-            def resolve_host(h: str, _af: int = af) -> tuple[str, list[str]]:
+            def resolve_host(h: str, _rtype: str = rtype) -> tuple[str, list[str]]:
                 try:
-                    ips = sorted({info[4][0] for info in socket.getaddrinfo(h, None, _af)})
+                    ips = sorted(multi_resolve_host(h, _rtype, use_doh=True, timeout=5))
                     return h, ips
                 except Exception:
                     return h, []
@@ -925,7 +951,7 @@ def run_scorecard(
             for prov, hosts in providers.items():
                 resolved: set[str] = set()
                 host_details = []
-                with ThreadPoolExecutor(max_workers=8) as ex:
+                with ThreadPoolExecutor(max_workers=12) as ex:
                     for h, ips in ex.map(resolve_host, hosts):
                         resolved.update(ips)
                         host_details.append(
@@ -934,16 +960,48 @@ def run_scorecard(
                                 "ips": [{"ip": ip, "hit": idx.contains(ip)} for ip in ips],
                             }
                         )
-                hits = sum(1 for ip in resolved if idx.contains(ip))
+                missed_ips = sorted(ip for ip in resolved if not idx.contains(ip))
+                hits = len(resolved) - len(missed_ips)
+                prov_learned = 0
+                for mip in missed_ips:
+                    try:
+                        addr = ipaddress.IPv6Address(mip) if is_v6 else ipaddress.IPv4Address(mip)
+                        if not addr.is_global:
+                            continue
+                        if is_v6:
+                            if not hard_excl_v6.contains(str(addr)):
+                                learned_v6.add(str(addr))
+                                prov_learned += 1
+                        else:
+                            if not hard_excl_v4.contains_int(int(addr)):
+                                learned_v4.add(str(addr))
+                                prov_learned += 1
+                    except ValueError:
+                        continue
+                if prov_learned:
+                    learned_by_provider[f"{prov} ({'v6' if is_v6 else 'v4'})"] = prov_learned
                 prov_scores[prov] = {
                     "hits": hits,
                     "resolved": len(resolved),
                     "recall_pct": round(hits / len(resolved) * 100, 1) if resolved else None,
+                    "missed_count": len(missed_ips),
+                    "missed_ips": missed_ips[:25],
+                    "learned_new": prov_learned,
                     "probes": host_details,
                 }
                 if len(resolved) == 0:
                     dead_probes.append({"list": list_name, "provider": prov, "hosts": list(hosts)})
             live_results[list_name] = prov_scores
+
+    probe_learned_summary = {
+        "ipv4_count": len(learned_v4),
+        "ipv6_count": len(learned_v6),
+        "by_provider": dict(sorted(learned_by_provider.items())),
+    }
+    if learned_out is not None and (learned_v4 or learned_v6):
+        learned_out["ipv4"] = sorted(learned_v4)
+        learned_out["ipv6"] = sorted(learned_v6)
+        learned_out["by_provider"] = probe_learned_summary["by_provider"]
 
     def _score_dc_tiers(
         tier_checks: dict[str, list[dict]],
@@ -1111,6 +1169,7 @@ def run_scorecard(
         )
         if dyn_probes:
             out_sc["dynamic_api_probes"] = dyn_probes
+        out_sc["probe_learned"] = probe_learned_summary
         ext_recall = run_external_recall_benchmarks(indices)
         if ext_recall:
             out_sc["external_recall"] = ext_recall
@@ -1428,11 +1487,25 @@ def main() -> None:
             print(f"  {b}: {entries:,} block entries inside {a} ranges")
 
     # Reference IP Accuracy Scorecard (IPv4 + IPv6)
-    scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes)
+    probe_learned: dict = {}
+    scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes, learned_out=probe_learned)
+    if args.promote and args.live_probes and args.report_dir and (probe_learned.get("ipv4") or probe_learned.get("ipv6")):
+        os.makedirs(args.report_dir, exist_ok=True)
+        pl_path = os.path.join(args.report_dir, "vpn_probe_learned.json")
+        pl_tmp = f"{pl_path}.tmp.{os.getpid()}"
+        with open(pl_tmp, "w", encoding="utf-8") as plf:
+            json.dump(probe_learned, plf, indent=2, sort_keys=True)
+        os.replace(pl_tmp, pl_path)
     print("\n=== REFERENCE IP ACCURACY SCORECARD ===")
     print(f"  Static anchors:   {scorecard['static_anchors_passed']}/{scorecard['static_anchors_total']} passed")
     print(f"  Anchor recall:    {scorecard['recall_hits']}/{scorecard['recall_checks']} ({scorecard['recall_pct']}%)")
     print(f"  Overblock FPs:    {scorecard['overblock_fps']}/{scorecard['overblock_checks']} ({scorecard['overblock_fp_pct']}%)")
+    pl_sum = scorecard.get("probe_learned") or {}
+    if pl_sum.get("ipv4_count") or pl_sum.get("ipv6_count"):
+        print(
+            f"  Probe learned:    +{pl_sum.get('ipv4_count', 0)} v4, +{pl_sum.get('ipv6_count', 0)} v6 "
+            f"queued for Probe_Learned sticky cache ({', '.join(f'{k}={v}' for k, v in (pl_sum.get('by_provider') or {}).items())})"
+        )
     for a in scorecard["anchors"]:
         if not a["passed"]:
             print(f"  [MISS/FP] {a['name']} ({a['ip']}): missed={a['missed']} overblocked={a['overblocked']}", file=sys.stderr)

@@ -45,6 +45,7 @@ from lib.vpn_cache import (
     classify_vpn_asn_org,
     merge_vpn_cache_files,
     save_vpn_cache,
+    update_rotating_source_cache,
 )
 
 MAX_ASN_ROWS = 15
@@ -456,6 +457,8 @@ def _build_exclusive_exports(
     prov_v4: dict,
     prov_v6: dict,
     tier_c: dict,
+    *,
+    probe_learned_v4_nets: list[ipaddress.IPv4Network] | None = None,
 ) -> list[dict]:
     """Write novel/exclusive Tier A, Tier B, and Tier C IP/CIDR lists to lists/vpn_intel/.
 
@@ -559,7 +562,9 @@ def _build_exclusive_exports(
     if ex_v4 and isinstance(ex_v4.get("curated_live_new"), list):
         curated_raw_v4 = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["curated_live_new"]]
     elif ex_v4 and isinstance(ex_v4.get("tier_b"), list):
-        curated_raw_v4 = tb_v4_raw
+        curated_raw_v4 = list(tb_v4_raw)
+    if probe_learned_v4_nets:
+        curated_raw_v4.extend(probe_learned_v4_nets)
     curated_live_new_v4 = _subtract_nets_by_iv(curated_raw_v4, other_excl_iv_v4) if curated_raw_v4 else []
     basis_v4 = "novel_not_in_any_list"
     note_v4 = "Strictly absent from ultimate_vpn_ipv4 and ALL existing lists (0 when already merged into ultimate_vpn_ipv4)."
@@ -711,7 +716,40 @@ def main() -> None:
     v6_part = os.path.join(args.report_dir, "vpn_observed_cache_v6.json") if args.report_dir else os.path.join(lists_dir, "vpn_observed_cache_v6.json")
 
     merged_cache = merge_vpn_cache_files(cache_path, v4_part, v6_part, ttl_days=DEFAULT_TTL_DAYS)
+    learned_path = os.path.join(args.report_dir, "vpn_probe_learned.json") if args.report_dir else os.path.join(lists_dir, "vpn_probe_learned.json")
+    learned_doc = _load_json(learned_path)
+    learned_v4_raw = [ipaddress.IPv4Network(f"{ip}/32") for ip in (learned_doc.get("ipv4") or []) if isinstance(ip, str) and ":" not in ip]
+    learned_v6_raw = [ipaddress.IPv6Network(f"{ip}/128") for ip in (learned_doc.get("ipv6") or []) if isinstance(ip, str) and ":" in ip]
+    if learned_v4_raw:
+        upd_v4, _m_v4, _s_v4 = update_rotating_source_cache(
+            merged_cache.get("ipv4") or {},
+            {"Probe_Learned": learned_v4_raw},
+            family="ipv4",
+            ttl_days=DEFAULT_TTL_DAYS,
+        )
+        merged_cache["ipv4"] = upd_v4
+    if learned_v6_raw:
+        upd_v6, _m_v6, _s_v6 = update_rotating_source_cache(
+            merged_cache.get("ipv6") or {},
+            {"Probe_Learned_v6": learned_v6_raw},
+            family="ipv6",
+            ttl_days=DEFAULT_TTL_DAYS,
+        )
+        merged_cache["ipv6"] = upd_v6
     save_vpn_cache(cache_path, merged_cache)
+    pl_v4_cached_nets = []
+    for ip_s in (merged_cache.get("ipv4") or {}).get("Probe_Learned") or {}:
+        try:
+            pl_v4_cached_nets.append(ipaddress.IPv4Network(f"{ip_s}/32"))
+        except ValueError:
+            pass
+    probe_learned_info = {
+        "new_v4_this_run": len(learned_v4_raw),
+        "new_v6_this_run": len(learned_v6_raw),
+        "cached_v4": len(pl_v4_cached_nets),
+        "cached_v6": len(((merged_cache.get("ipv6") or {}).get("Probe_Learned_v6") or {})),
+        "by_provider": learned_doc.get("by_provider") if isinstance(learned_doc.get("by_provider"), dict) else {},
+    }
 
     manifest = _load_json(os.path.join(lists_dir, "manifest.json"))
     prov_v4 = _load_json(os.path.join(lists_dir, "provenance", "ultimate_vpn_ipv4_providers.json"))
@@ -733,7 +771,14 @@ def main() -> None:
 
     today = datetime.now(timezone.utc).date()
     asn_breakdown, tier_c = _analyze_provider_asns_and_clusters(prov_v4, prov_v6, tables)
-    exports = _build_exclusive_exports(lists_dir, args.report_dir, prov_v4, prov_v6, tier_c)
+    exports = _build_exclusive_exports(
+        lists_dir,
+        args.report_dir,
+        prov_v4,
+        prov_v6,
+        tier_c,
+        probe_learned_v4_nets=pl_v4_cached_nets,
+    )
     doc = {
         "schema_version": 2,
         "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -744,6 +789,7 @@ def main() -> None:
             "ipv4": _summarize_cache_section(merged_cache.get("ipv4") or {}, today),
             "ipv6": _summarize_cache_section(merged_cache.get("ipv6") or {}, today),
         },
+        "probe_learned": probe_learned_info,
         "asn_classification": asn_breakdown,
         "tier_c_candidates": tier_c,
         "exports": exports,
