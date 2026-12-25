@@ -8,7 +8,7 @@ Sources (strictly VPNs):
   1. X4BNet/lists_vpn (output/vpn/ipv4.txt)
   2. az0/vpn_ip (ip.txt)
   3. qdm12/gluetun-servers (all 23 commercial VPN provider JSONs)
-  4. Live provider API scrapes & DNS: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo
+  4. Live provider API scrapes & DNS: NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo, CyberGhost, PureVPN, ExpressVPN
 
 Safety guardrails:
   - Explicit IANA bogon / RFC1918 / CGNAT / multicast / reserved strip.
@@ -121,7 +121,19 @@ LIVE_PROVIDER_NAMES = {
     "Live_FrootVPN": "FrootVPN",
     "Live_Xeovo": "Xeovo",
     "Live_ProtonVPN": "Proton VPN",
+    "Live_CyberGhost": "CyberGhost",
+    "Live_PureVPN": "PureVPN",
+    "Live_ExpressVPN": "ExpressVPN",
 }
+
+# Gluetun providers whose hostnames front rotating round-robin DNS pools;
+# resolving them directly with DoH + 14d sticky cache catches IPs that static
+# Gluetun snapshots miss (without depending on third-party NC-SA lists).
+GLUETUN_LIVE_DNS_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("cyberghost.json", "Live_CyberGhost", "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/cyberghost.json"),
+    ("purevpn.json", "Live_PureVPN", "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/purevpn.json"),
+    ("expressvpn.json", "Live_ExpressVPN", "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/expressvpn.json"),
+)
 
 
 def _intersect_nets(
@@ -189,20 +201,44 @@ def resolve_ipv4_nets(
     return [ipaddress.IPv4Network(f"{ip}/32") for ip in sorted(found)]
 
 
-def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int, dict[str, list[ipaddress.IPv4Network]]]:
+def extract_gluetun_hosts(data: object) -> list[str]:
+    """Extract unique dotted hostnames from a Gluetun provider server JSON payload."""
+    servers = data.get("servers", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    hosts: set[str] = set()
+    for srv in servers:
+        if not isinstance(srv, dict):
+            continue
+        h = srv.get("hostname")
+        if isinstance(h, str):
+            h_clean = h.strip().lower().rstrip(".")
+            if "." in h_clean and not _valid_ipv4(h_clean):
+                hosts.add(h_clean)
+    return sorted(hosts)
+
+
+def fetch_gluetun_ips(
+    *,
+    out_hosts: dict[str, list[str]] | None = None,
+) -> tuple[list[ipaddress.IPv4Network], int, dict[str, list[ipaddress.IPv4Network]]]:
     """Fetches all IPv4 server endpoints from qdm12/gluetun-servers.
 
     Returns (all nets, unique IP count, per-provider nets). The per-provider
     breakdown is what lets main() persist provider provenance before the
-    merged list discards the labels.
+    merged list discards the labels. When ``out_hosts`` is supplied, it is
+    populated with unique server hostnames per provider JSON filename so
+    rotating-DNS providers can be resolved live without re-fetching.
     """
     base = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/"
+    host_targets = {fname for fname, _src, _url in GLUETUN_LIVE_DNS_SPECS}
 
-    def fetch_one(fname: str) -> tuple[str, set[str]]:
+    def fetch_one(fname: str) -> tuple[str, set[str], list[str]]:
         url = base + urllib.parse.quote(fname)
         ips: set[str] = set()
+        hosts: list[str] = []
         try:
             data = json.loads(curl_get(url, timeout=25))
+            if out_hosts is not None and fname in host_targets:
+                hosts = extract_gluetun_hosts(data)
             servers = data.get("servers", []) if isinstance(data, dict) else data
             for srv in servers:
                 if not isinstance(srv, dict):
@@ -216,13 +252,15 @@ def fetch_gluetun_ips() -> tuple[list[ipaddress.IPv4Network], int, dict[str, lis
                         ips.add(val)
         except Exception as e:
             print(f"[WARN] gluetun {fname} failed: {e}", file=sys.stderr)
-        return fname, ips
+        return fname, ips, hosts
 
     all_ips: set[str] = set()
     per_provider: dict[str, list[ipaddress.IPv4Network]] = {}
     with ThreadPoolExecutor(max_workers=10) as ex:
-        for fname, ips in ex.map(fetch_one, GLUETUN_PROVIDERS):
+        for fname, ips, hosts in ex.map(fetch_one, GLUETUN_PROVIDERS):
             all_ips.update(ips)
+            if out_hosts is not None and hosts:
+                out_hosts[fname] = hosts
             if ips:
                 display = GLUETUN_PROVIDER_NAMES.get(fname, fname.removesuffix(".json"))
                 per_provider[display] = [
@@ -367,7 +405,8 @@ def main() -> None:
             print(f"[WARN] {name} failed: {last_err}", file=sys.stderr)
 
     # --- Layer 2: qdm12/gluetun-servers (23 commercial VPN providers) ---
-    gt_nets, gt_count, gt_per_provider = fetch_gluetun_ips()
+    gluetun_hosts: dict[str, list[str]] = {}
+    gt_nets, gt_count, gt_per_provider = fetch_gluetun_ips(out_hosts=gluetun_hosts)
     live_feeds["Gluetun_23_VPNs"] = gt_nets
     statuses.append(
         SourceStatus(
@@ -543,6 +582,22 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_ProtonVPN", url=pv_url, ok=False, error=str(e)))
         print(f"[WARN] Live_ProtonVPN failed: {e}", file=sys.stderr)
+
+    # CyberGhost / PureVPN / ExpressVPN (multi-pass DNS + DoH on Gluetun rotating hostnames)
+    for fname, src_name, src_url in GLUETUN_LIVE_DNS_SPECS:
+        hosts = gluetun_hosts.get(fname) or []
+        if not hosts:
+            statuses.append(SourceStatus(name=src_name, url=src_url, ok=False, error="0 hostnames from Gluetun JSON"))
+            continue
+        try:
+            nets = resolve_ipv4_nets(hosts, passes=2, workers=24, use_doh=True)
+            if not nets:
+                raise RuntimeError(f"0 IPv4 endpoints resolved from {len(hosts)} hostnames")
+            live_feeds[src_name] = nets
+            statuses.append(SourceStatus(name=src_name, url=src_url, ok=True, raw_entries=len(nets)))
+        except Exception as e:
+            statuses.append(SourceStatus(name=src_name, url=src_url, ok=False, error=str(e)))
+            print(f"[WARN] {src_name} failed: {e}", file=sys.stderr)
 
     # --- Sticky Seen-IP Cache (TTL decay for rotating-DNS providers) ---
     # Keeps recently observed IPs from TTL=0 round-robin pools across runs

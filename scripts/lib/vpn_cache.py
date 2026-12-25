@@ -28,6 +28,9 @@ ROTATING_DNS_SOURCES_V4: frozenset[str] = frozenset(
         "Live_AzireVPN",
         "Live_FrootVPN",
         "Live_Xeovo",
+        "Live_CyberGhost",
+        "Live_PureVPN",
+        "Live_ExpressVPN",
     }
 )
 
@@ -63,6 +66,9 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_AzireVPN": "tier_b_observed",
     "Live_FrootVPN": "tier_b_observed",
     "Live_Xeovo": "tier_b_observed",
+    "Live_CyberGhost": "tier_b_observed",
+    "Live_PureVPN": "tier_b_observed",
+    "Live_ExpressVPN": "tier_b_observed",
     "X4BNet_vpn": "tier_b_observed",
     "az0_vpn_ip": "tier_b_observed",
     "Live_HideMe_v6": "tier_b_observed",

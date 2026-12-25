@@ -537,6 +537,25 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
         capped = _next_external_recall_history(long_prev, out, "2026-12-25 12:00 UTC", record=True)
         self.assertEqual(len(capped), MAX_EXTERNAL_RECALL_HISTORY)
 
+    def test_gluetun_rotating_dns_sources(self) -> None:
+        from build_ultimate_vpn_list import GLUETUN_LIVE_DNS_SPECS, LIVE_PROVIDER_NAMES, extract_gluetun_hosts
+        from lib.vpn_cache import ROTATING_DNS_SOURCES_V4, SOURCE_CONFIDENCE_TIERS
+
+        sample = {
+            "servers": [
+                {"hostname": "87-1-ca.cg-dialup.net."},
+                {"hostname": "87-1-ca.cg-dialup.net"},
+                {"hostname": "1.2.3.4"},
+                {"hostname": "localhost"},
+                {"hostname": "87-1-de.cg-dialup.net"},
+            ]
+        }
+        self.assertEqual(extract_gluetun_hosts(sample), ["87-1-ca.cg-dialup.net", "87-1-de.cg-dialup.net"])
+        for _fname, src_name, _url in GLUETUN_LIVE_DNS_SPECS:
+            self.assertIn(src_name, ROTATING_DNS_SOURCES_V4)
+            self.assertIn(src_name, LIVE_PROVIDER_NAMES)
+            self.assertEqual(SOURCE_CONFIDENCE_TIERS.get(src_name), "tier_b_observed")
+
 
 if __name__ == "__main__":
     unittest.main()

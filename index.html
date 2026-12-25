@@ -1618,6 +1618,7 @@ const LIST_SOURCE_MAP = {
     "X4BNet_vpn", "az0_vpn_ip", "Gluetun_23_VPNs",
     "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
     "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo", "Live_ProtonVPN",
+    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN",
   ],
   tor_exit_nodes_ipv4: [
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
@@ -1727,6 +1728,26 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt",
     scheduleTag: "DAILY",
     note: "Refreshed daily (≥20h cadence; verified anonymizing proxies)",
+  },
+  Proxifly_5m_proxies: {
+    url: "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/all/data.txt",
+    scheduleTag: "DAILY",
+    note: "Refreshed daily (≥20h cadence; 5-min verified HTTP/HTTPS/SOCKS4/SOCKS5 proxies; GPL-3.0)",
+  },
+  Live_CyberGhost: {
+    url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/cyberghost.json",
+    scheduleTag: "SCHEDULED",
+    note: "Direct multi-pass DNS + DoH resolution of CyberGhost *.cg-dialup.net hostnames with 14d sticky cache",
+  },
+  Live_PureVPN: {
+    url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/purevpn.json",
+    scheduleTag: "SCHEDULED",
+    note: "Direct multi-pass DNS + DoH resolution of PureVPN *.ptoserver.com hostnames with 14d sticky cache",
+  },
+  Live_ExpressVPN: {
+    url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/expressvpn.json",
+    scheduleTag: "SCHEDULED",
+    note: "Direct multi-pass DNS + DoH resolution of ExpressVPN hostnames with 14d sticky cache",
   },
   Azure_official: {
     url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
