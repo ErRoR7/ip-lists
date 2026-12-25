@@ -762,6 +762,57 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                 d6 = json.load(f)
             self.assertEqual(d6["sources"], {"FeedV6": ["2606:2800:220:1::1"]})
 
+    def test_tier3_spot_check_includes_unannounced_ranges(self) -> None:
+        import json
+        from unittest import mock
+        from validate_and_score import run_scorecard
+
+        fake_ref = {
+            "static_anchors": [],
+            "static_anchors_v6": [],
+            "datacenter_tier_checks": {
+                "dc_tier3_low_reputability": [
+                    {"provider": "DROP Announced", "ip": "27.124.0.1"},
+                    {"provider": "DROP Unannounced", "ip": "1.19.0.1"},
+                ]
+            },
+            "datacenter_tier_checks_v6": {
+                "dc_tier3_low_reputability_ipv6": [
+                    {"provider": "DROPv6 Unannounced", "ip": "2001:678:254::1"},
+                ]
+            },
+        }
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            json.dump(fake_ref, tf)
+            tmp_ref = tf.name
+        try:
+            with mock.patch("validate_and_score.config_path", return_value=tmp_ref):
+                sc = run_scorecard(
+                    {
+                        "dc_tier3_low_reputability": [ipaddress.IPv4Network("27.124.0.0/24")],
+                        "unannounced_ranges_ipv4": [ipaddress.IPv4Network("1.19.0.0/24")],
+                    },
+                    {
+                        "dc_tier3_low_reputability_ipv6": [],
+                        "unannounced_ranges_ipv6": [ipaddress.IPv6Network("2001:678:254::/48")],
+                    },
+                    live_probes=False,
+                )
+        finally:
+            os.unlink(tmp_ref)
+
+        t3 = sc["datacenter_tiers"]["dc_tier3_low_reputability"]
+        self.assertEqual(t3["passed"], 2)
+        self.assertEqual(t3["total"], 2)
+        self.assertEqual(t3["accuracy_pct"], 100.0)
+        by_p = {p["provider"]: p for p in t3["providers"]}
+        self.assertEqual(by_p["DROP Announced"]["matched_in"], ["dc_tier3_low_reputability"])
+        self.assertEqual(by_p["DROP Unannounced"]["matched_in"], ["unannounced_ranges_ipv4"])
+
+        t3_v6 = sc["datacenter_tiers_v6"]["dc_tier3_low_reputability_ipv6"]
+        self.assertEqual(t3_v6["passed"], 1)
+        self.assertEqual(t3_v6["providers"][0]["matched_in"], ["unannounced_ranges_ipv6"])
+
 
 if __name__ == "__main__":
     unittest.main()

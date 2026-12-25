@@ -1044,17 +1044,22 @@ def run_scorecard(
         tier_checks: dict[str, list[dict]],
         tier_names: list[str],
         idx_map: dict,
+        extra_expected: dict[str, list[str]] | None = None,
     ) -> dict[str, dict]:
         out: dict[str, dict] = {}
+        extra_map = extra_expected or {}
         for tier_list, checks in tier_checks.items():
             if tier_list not in idx_map:
                 continue
-            other_tiers = [t for t in tier_names if t != tier_list and t in idx_map]
+            expected_lists = [tier_list] + [e for e in extra_map.get(tier_list, []) if e in idx_map]
+            expected_set = set(expected_lists)
+            other_tiers = [t for t in tier_names if t not in expected_set and t in idx_map]
             items = []
             passed_cnt = 0
             for item in checks:
                 ip = item["ip"]
-                in_expected = idx_map[tier_list].contains(ip)
+                matched_in = [t for t in expected_lists if idx_map[t].contains(ip)]
+                in_expected = len(matched_in) > 0
                 leaked_into = [t for t in other_tiers if idx_map[t].contains(ip)]
                 ok = in_expected and len(leaked_into) == 0
                 if ok:
@@ -1065,6 +1070,7 @@ def run_scorecard(
                         "ip": ip,
                         "passed": ok,
                         "in_expected": in_expected,
+                        "matched_in": matched_in,
                         "leaked_into": leaked_into,
                     }
                 )
@@ -1085,6 +1091,7 @@ def run_scorecard(
             "dc_tier3_low_reputability",
         ],
         indices,
+        extra_expected={"dc_tier3_low_reputability": ["unannounced_ranges_ipv4"]},
     )
     dc_tier_results_v6 = (
         _score_dc_tiers(
@@ -1095,6 +1102,7 @@ def run_scorecard(
                 "dc_tier3_low_reputability_ipv6",
             ],
             indices_v6,
+            extra_expected={"dc_tier3_low_reputability_ipv6": ["unannounced_ranges_ipv6"]},
         )
         if indices_v6
         else {}

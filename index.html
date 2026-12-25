@@ -7454,10 +7454,13 @@ function showDcTierModal(tierKey, focusProvider = "") {
   const rows = (data.providers || []).map(p => {
     const highlight = focusProvider && p.provider === focusProvider ? ' style="background:var(--surface-2);"' : "";
     const leakText = p.leaked_into?.length ? p.leaked_into.map(k => META_INFO[k]?.label || k).join(", ") : "None (0 leaks)";
+    const matchedSub = (p.in_expected && Array.isArray(p.matched_in) && p.matched_in.length && !p.matched_in.includes(tierKey))
+      ? `<div class="muted-xs" style="margin-top:2px;">via ${escHtml(p.matched_in.map(k => META_INFO[k]?.label || k).join(", "))}</div>`
+      : "";
     return `<tr${highlight}>
       <td class="wrap-sub"><b>${escHtml(p.provider)}</b></td>
       <td class="mono wrap-sub">${escHtml(p.ip)}</td>
-      <td><span class="tag ${p.in_expected ? "tag-good" : "tag-bad"}">${p.in_expected ? "YES" : "NO"}</span></td>
+      <td><span class="tag ${p.in_expected ? "tag-good" : "tag-bad"}">${p.in_expected ? "YES" : "NO"}</span>${matchedSub}</td>
       <td class="muted wrap-sub">${escHtml(leakText)}</td>
       <td><span class="tag ${p.passed ? "tag-good" : "tag-bad"}">${p.passed ? "PASS" : "FAIL"}</span></td>
       <td class="cell-actions"><button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(p.ip)}">Check IP</button></td>
