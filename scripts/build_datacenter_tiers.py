@@ -49,6 +49,7 @@ from lib.iputils import (
     load_overrides,
     overlap_count,
     parse_v4,
+    save_source_provenance,
     save_source_report,
     subtract_intervals,
 )
@@ -70,7 +71,11 @@ def parse_dshield_block(text: str) -> list[ipaddress.IPv4Network]:
     return nets
 
 
-def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
+def build_tier1(
+    statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv4Network]] | None = None,
+) -> list[ipaddress.IPv4Network]:
     """Tier 1: Critical Infrastructure, Hyperscalers & Major CDNs."""
     nets: list[ipaddress.IPv4Network] = [*CORE_DNS_AND_APPLE, *AKAMAI_CORE]
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
@@ -233,6 +238,8 @@ def build_tier1(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
         raise RuntimeError(f"Tier 1 quorum not met: only {ok_count} upstream sources succeeded")
 
     annotate_source_overlap(statuses, per_source)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals(nets, BOGONS)
 
 
@@ -240,6 +247,8 @@ def build_tier3(
     tier1: list[ipaddress.IPv4Network],
     never_block: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv4Network]] | None = None,
 ) -> list[ipaddress.IPv4Network]:
     """Tier 3: Low Reputability / High-Risk & Bulletproof Netblocks (Block on sight)."""
     nets: list[ipaddress.IPv4Network] = []
@@ -293,6 +302,8 @@ def build_tier3(
         raise RuntimeError("Tier 3 quorum not met: 0 upstream sources succeeded")
 
     annotate_source_overlap(statuses, per_source)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     # Guardrail: reject overly broad prefixes (< /16) from Tier 3 block-on-sight list
     nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="dc_tier3_low_reputability")
     return subtract_intervals(nets, BOGONS + tier1 + never_block)
@@ -338,8 +349,10 @@ def main() -> None:
     never_block = load_overrides("never_block.txt")
     statuses: list[SourceStatus] = []
 
-    tier1 = build_tier1(statuses)
-    tier3 = build_tier3(tier1, never_block, statuses)
+    tier1_src: dict[str, list[ipaddress.IPv4Network]] = {}
+    tier3_src: dict[str, list[ipaddress.IPv4Network]] = {}
+    tier1 = build_tier1(statuses, out_per_source=tier1_src)
+    tier3 = build_tier3(tier1, never_block, statuses, out_per_source=tier3_src)
     tier2 = build_tier2(tier1, tier3, never_block, statuses)
 
     paths = {
@@ -378,6 +391,8 @@ def main() -> None:
     print(f"  Tier 1 <-> Tier 3 overlap: {overlap_count(tier1, tier3):,} IPs")
     print(f"  Tier 2 <-> Tier 3 overlap: {overlap_count(tier2, tier3):,} IPs")
 
+    save_source_provenance(args.out_dir, "dc_tier1_high_credibility", tier1_src, allowed_nets=tier1)
+    save_source_provenance(args.out_dir, "dc_tier3_low_reputability", tier3_src, allowed_nets=tier3)
     if args.report_dir:
         save_source_report(args.report_dir, "datacenter_tiers", statuses)
 

@@ -729,6 +729,39 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
         self.assertEqual(learned, ["45.33.32.2"])
         self.assertEqual(by_prov, {"Surfshark (rot)": 1})
 
+    def test_save_source_provenance_compact_and_filtered(self) -> None:
+        import json
+        from lib.iputils import save_source_provenance
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p4 = save_source_provenance(
+                tmp,
+                "tor_exit_nodes_ipv4",
+                {
+                    "FeedA": {int(ipaddress.IPv4Address("45.33.32.1")), int(ipaddress.IPv4Address("45.33.32.2"))},
+                    "FeedB": [ipaddress.IPv4Network("45.33.32.0/30")],
+                    "ExcludedOnly": [ipaddress.IPv4Network("198.51.100.1/32")],
+                },
+                allowed_nets=[ipaddress.IPv4Network("45.33.32.0/31"), ipaddress.IPv4Network("45.33.32.2/32")],
+            )
+            with open(p4) as f:
+                d4 = json.load(f)
+            self.assertEqual(d4["list"], "tor_exit_nodes_ipv4")
+            self.assertEqual(d4["sources"]["FeedA"], ["45.33.32.1", "45.33.32.2"])
+            self.assertEqual(d4["sources"]["FeedB"], ["45.33.32.0/31", "45.33.32.2"])
+            self.assertNotIn("ExcludedOnly", d4["sources"])
+
+            p6 = save_source_provenance(
+                tmp,
+                "tor_exit_nodes_ipv6",
+                {"FeedV6": [ipaddress.IPv6Network("2606:2800:220:1::1/128"), ipaddress.IPv6Network("2606:2800:220:1::2/128")]},
+                is_v6=True,
+                allowed_nets=[ipaddress.IPv6Network("2606:2800:220:1::1/128")],
+            )
+            with open(p6) as f:
+                d6 = json.load(f)
+            self.assertEqual(d6["sources"], {"FeedV6": ["2606:2800:220:1::1"]})
+
 
 if __name__ == "__main__":
     unittest.main()

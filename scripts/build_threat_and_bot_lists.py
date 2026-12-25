@@ -53,6 +53,7 @@ from lib.iputils import (
     load_overrides,
     overlap_count,
     parse_v4,
+    save_source_provenance,
     save_source_report,
     subtract_intervals,
 )
@@ -85,7 +86,11 @@ def parse_json_prefixes(raw: str) -> list[ipaddress.IPv4Network]:
     return nets
 
 
-def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]:
+def build_good_bots(
+    statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv4Network]] | None = None,
+) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
@@ -150,6 +155,8 @@ def build_good_bots(statuses: list[SourceStatus]) -> list[ipaddress.IPv4Network]
         raise RuntimeError(f"Good Bots quorum not met: only {ok_count} sources succeeded")
 
     annotate_source_overlap(statuses, per_source)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals(nets, BOGONS)
 
 
@@ -180,6 +187,8 @@ def parse_claude_sail_v4(toml_text: str) -> list[ipaddress.IPv4Network]:
 def build_ai_bots(
     good_bots: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv4Network]] | None = None,
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
@@ -230,6 +239,8 @@ def build_ai_bots(
         raise RuntimeError("AI Bots quorum not met: 0 sources succeeded")
 
     annotate_source_overlap(statuses, per_source)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals(nets, BOGONS + good_bots)
 
 
@@ -327,6 +338,8 @@ def build_bad_bots(
     cdn_guard: list[ipaddress.IPv4Network],
     never_block: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv4Network]] | None = None,
 ) -> list[ipaddress.IPv4Network]:
     nets: list[ipaddress.IPv4Network] = []
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
@@ -382,6 +395,8 @@ def build_bad_bots(
         raise RuntimeError(f"Bad Bots quorum not met: only {ok_count} sources succeeded")
 
     annotate_source_overlap(statuses, per_source)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals(
         nets,
         BOGONS + cdn_guard + tier1_infra + good_bots + ai_bots + malware + never_block,
@@ -402,9 +417,13 @@ def main() -> None:
     tier1_path = os.path.join(args.out_dir, "dc_tier1_high_credibility.txt")
     tier1_infra = load_list_file(tier1_path) or cdn_guard
 
-    good_bots = build_good_bots(statuses)
-    ai_bots = build_ai_bots(good_bots, statuses)
+    good_per_source: dict[str, list[ipaddress.IPv4Network]] = {}
+    ai_per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     malware_per_source: dict[str, list[ipaddress.IPv4Network]] = {}
+    bad_per_source: dict[str, list[ipaddress.IPv4Network]] = {}
+
+    good_bots = build_good_bots(statuses, out_per_source=good_per_source)
+    ai_bots = build_ai_bots(good_bots, statuses, out_per_source=ai_per_source)
     malware = build_malware_threats(
         good_bots, ai_bots, cdn_guard, never_block, force_block, statuses, out_per_source=malware_per_source
     )
@@ -413,7 +432,9 @@ def main() -> None:
         BOGONS + cdn_guard + good_bots + ai_bots + never_block,
         min_sources=2,
     )
-    bad_bots = build_bad_bots(good_bots, ai_bots, malware, tier1_infra, cdn_guard, never_block, statuses)
+    bad_bots = build_bad_bots(
+        good_bots, ai_bots, malware, tier1_infra, cdn_guard, never_block, statuses, out_per_source=bad_per_source
+    )
 
     outputs = [
         ("Good Bots (Allowlist)", os.path.join(args.out_dir, "good_bots_ipv4.txt"), good_bots),
@@ -441,6 +462,11 @@ def main() -> None:
     print(f"  Good Bots <-> Bad Bots: {overlap_count(good_bots, bad_bots):,} IPs")
     print(f"  AI Bots   <-> Malware:  {overlap_count(ai_bots, malware):,} IPs")
     print(f"  Malware   <-> Bad Bots: {overlap_count(malware, bad_bots):,} IPs")
+
+    save_source_provenance(args.out_dir, "good_bots_ipv4", good_per_source, allowed_nets=good_bots)
+    save_source_provenance(args.out_dir, "ai_bots_ipv4", ai_per_source, allowed_nets=ai_bots)
+    save_source_provenance(args.out_dir, "malware_threats_ipv4", malware_per_source, allowed_nets=malware)
+    save_source_provenance(args.out_dir, "bad_bots_ipv4", bad_per_source, allowed_nets=bad_bots)
 
     if args.report_dir:
         save_source_report(args.report_dir, "threat_and_bot_lists", statuses)

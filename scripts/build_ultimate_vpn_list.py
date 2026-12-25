@@ -48,6 +48,7 @@ from lib.iputils import (
     overlap_count,
     parse_v4,
     repo_root,
+    save_source_provenance,
     save_source_report,
     subtract_intervals,
 )
@@ -730,6 +731,7 @@ def main() -> None:
     print(f"  Exclusive vs aggs (v4): Tier A={len(tier_a_excl):,}, Tier B={len(tier_b_excl):,}")
 
     annotate_source_overlap(statuses, vpn_per_source)
+    save_source_provenance(list_dir, "ultimate_vpn_ipv4", vpn_per_source, allowed_nets=final_nets)
     if args.report_dir:
         save_source_report(args.report_dir, "ultimate_vpn", statuses)
 

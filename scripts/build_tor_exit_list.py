@@ -28,6 +28,7 @@ from lib.iputils import (
     collapse_int_ips,
     curl_get,
     load_overrides,
+    save_source_provenance,
     save_source_report,
 )
 
@@ -121,6 +122,7 @@ def main() -> None:
     print(f"  File size:         {os.path.getsize(args.out_path) / 1024:.1f} KB")
 
     annotate_int_source_overlap(statuses, per_source)
+    save_source_provenance(os.path.dirname(os.path.abspath(args.out_path)), "tor_exit_nodes_ipv4", per_source, allowed_nets=collapsed)
     if args.report_dir:
         save_source_report(args.report_dir, "tor_exit_list", statuses)
 

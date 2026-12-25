@@ -551,6 +551,81 @@ def save_source_report(report_dir: str, script_name: str, statuses: list[SourceS
         json.dump([s.to_dict() for s in statuses], f, indent=2)
 
 
+def save_source_provenance(
+    out_dir: str,
+    list_name: str,
+    per_source: dict,
+    *,
+    is_v6: bool = False,
+    allowed_nets: Iterable | None = None,
+) -> str:
+    """Write compact per-source CIDR attribution JSON for IP/CIDR lookup drill-down.
+
+    Saves <out_dir>/provenance/<list_name>_sources.json with collapsed bare-IP/CIDR
+    strings. Optional allowed_nets intersects each source against the final published
+    list so excluded/overridden entries never appear as stale attributions.
+    """
+    prov_dir = os.path.join(out_dir, "provenance")
+    os.makedirs(prov_dir, exist_ok=True)
+    plen = 128 if is_v6 else 32
+    collapse_fn = collapse_nets_v6 if is_v6 else collapse_nets
+
+    allowed_iv: list[tuple[int, int]] | None = None
+    if allowed_nets is not None:
+        raw_iv = sorted((int(n.network_address), int(n.broadcast_address)) for n in allowed_nets)
+        merged: list[tuple[int, int]] = []
+        for s, e in raw_iv:
+            if not merged or s > merged[-1][1] + 1:
+                merged.append((s, e))
+            elif e > merged[-1][1]:
+                merged[-1] = (merged[-1][0], e)
+        allowed_iv = merged
+
+    def _fmt_net(n) -> str:
+        return str(n.network_address) if n.prefixlen == plen else str(n)
+
+    def _intersect_iv(nets) -> list:
+        if allowed_iv is None:
+            return list(nets)
+        if not allowed_iv:
+            return []
+        import bisect
+
+        out_nets = []
+        addr_cls = ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address
+        for n in nets:
+            ns, ne = int(n.network_address), int(n.broadcast_address)
+            i = max(0, bisect.bisect_right(allowed_iv, (ns, float("inf"))) - 1)
+            while i < len(allowed_iv) and allowed_iv[i][0] <= ne:
+                os_, oe = allowed_iv[i]
+                lo = max(ns, os_)
+                hi = min(ne, oe)
+                if lo <= hi:
+                    out_nets.extend(ipaddress.summarize_address_range(addr_cls(lo), addr_cls(hi)))
+                i += 1
+        return list(collapse_fn(out_nets)) if out_nets else []
+
+    sources_out: dict[str, list[str]] = {}
+    for src_name, vals in sorted(per_source.items()):
+        if not vals:
+            continue
+        if isinstance(vals, set):
+            nets = collapse_int_ips(vals) if not is_v6 else []
+        else:
+            nets = list(collapse_fn(vals))
+        if allowed_iv is not None:
+            nets = _intersect_iv(nets)
+        if nets:
+            sources_out[src_name] = [_fmt_net(n) for n in nets]
+
+    out_path = os.path.join(prov_dir, f"{list_name}_sources.json")
+    tmp = f"{out_path}.tmp.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"list": list_name, "sources": sources_out}, f, separators=(",", ":"), sort_keys=True)
+    os.replace(tmp, out_path)
+    return out_path
+
+
 AZURE_SERVICE_TAGS_PAGE = "https://www.microsoft.com/en-us/download/details.aspx?id=56519"
 _AZURE_JSON_URL_RE = re.compile(
     r'https://download\.microsoft\.com/download/[A-Za-z0-9/_\-\.]+ServiceTags_Public_[0-9]+\.json'

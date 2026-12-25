@@ -54,6 +54,7 @@ from lib.iputils import (
     multi_resolve_host,
     parse_v6,
     repo_root,
+    save_source_provenance,
     save_source_report,
     subtract_intervals_v6,
 )
@@ -96,7 +97,11 @@ def parse_json_prefixes_v6(raw: str) -> list[ipaddress.IPv6Network]:
     return nets
 
 
-def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Network], list[ipaddress.IPv6Network]]:
+def build_tier1_v6(
+    statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
+) -> tuple[list[ipaddress.IPv6Network], list[ipaddress.IPv6Network]]:
     """Returns (tier1_v6, cdn_core_v6_guard)."""
     nets: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
     cdn_guard: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
@@ -273,6 +278,8 @@ def build_tier1_v6(statuses: list[SourceStatus]) -> tuple[list[ipaddress.IPv6Net
         print(f"[WARN] Microsoft_365_v6 failed: {e}", file=sys.stderr)
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals_v6(nets, BOGONS_V6), subtract_intervals_v6(cdn_guard, BOGONS_V6)
 
 
@@ -299,7 +306,11 @@ def build_tier3_v6(
     return subtract_intervals_v6(nets, BOGONS_V6 + tier1_v6 + never_block_v6)
 
 
-def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Network]:
+def build_good_bots_v6(
+    statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
+) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = []
     per_source: dict[str, list[ipaddress.IPv6Network]] = {}
     for name, url in [
@@ -329,12 +340,16 @@ def build_good_bots_v6(statuses: list[SourceStatus]) -> list[ipaddress.IPv6Netwo
         statuses.append(SourceStatus(name="UptimeRobot_v6", url=url, ok=False, error=str(e)))
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals_v6(nets, BOGONS_V6)
 
 
 def build_ai_bots_v6(
     good_bots_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = []
     per_source: dict[str, list[ipaddress.IPv6Network]] = {}
@@ -359,6 +374,8 @@ def build_ai_bots_v6(
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
     annotate_source_overlap(statuses, per_source, is_v6=True)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals_v6(nets, BOGONS_V6 + good_bots_v6)
 
 
@@ -449,6 +466,8 @@ def parse_onionoo_v6_exits(data: dict) -> list[ipaddress.IPv6Network]:
 def build_tor_v6(
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = []
     per_source: dict[str, list[ipaddress.IPv6Network]] = {}
@@ -477,6 +496,8 @@ def build_tor_v6(
         print(f"[WARN] SecOps_tor_exit_nodes_v6 failed: {e}", file=sys.stderr)
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + never_block_v6)
 
 
@@ -487,6 +508,8 @@ def build_malware_v6(
     never_block_v6: list[ipaddress.IPv6Network],
     force_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
+    *,
+    out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = list(force_block_v6)
     per_source: dict[str, list[ipaddress.IPv6Network]] = {}
@@ -504,6 +527,8 @@ def build_malware_v6(
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
     annotate_source_overlap(statuses, per_source, is_v6=True)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
     return subtract_intervals_v6(nets, BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6)
 
 
@@ -651,6 +676,7 @@ def build_vpn_v6(
     statuses: list[SourceStatus],
     *,
     cache_out_dir: str | None = None,
+    out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
 ) -> tuple[list[ipaddress.IPv6Network], dict[str, list[ipaddress.IPv6Network]]]:
     """Returns (final VPN v6 nets, per-provider provenance nets).
 
@@ -870,6 +896,8 @@ def build_vpn_v6(
         os.replace(cache_v6_tmp, cache_v6_path)
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
+    if out_per_source is not None:
+        out_per_source.update(per_source)
 
     hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
     final = subtract_intervals_v6(nets, hard_excl)
@@ -984,14 +1012,21 @@ def main() -> None:
     force_block_v6 = load_overrides_v6("force_block.txt")
     statuses: list[SourceStatus] = []
 
-    tier1_v6, cdn_guard_v6 = build_tier1_v6(statuses)
+    tier1_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
+    good_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
+    ai_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
+    tor_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
+    malware_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
+    vpn_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
+
+    tier1_v6, cdn_guard_v6 = build_tier1_v6(statuses, out_per_source=tier1_v6_src)
     tier3_v6 = build_tier3_v6(tier1_v6, never_block_v6, statuses)
-    good_bots_v6 = build_good_bots_v6(statuses)
-    ai_bots_v6 = build_ai_bots_v6(good_bots_v6, statuses)
+    good_bots_v6 = build_good_bots_v6(statuses, out_per_source=good_v6_src)
+    ai_bots_v6 = build_ai_bots_v6(good_bots_v6, statuses, out_per_source=ai_v6_src)
     private_relay_v6 = build_private_relay_v6(never_block_v6, statuses)
     warp_v6 = build_cloudflare_warp_egress_v6(private_relay_v6, never_block_v6, statuses)
-    tor_v6 = build_tor_v6(never_block_v6, statuses)
-    malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses)
+    tor_v6 = build_tor_v6(never_block_v6, statuses, out_per_source=tor_v6_src)
+    malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses, out_per_source=malware_v6_src)
     vpn_v6, vpn_v6_provenance = build_vpn_v6(
         tier1_v6,
         tor_v6,
@@ -1000,6 +1035,7 @@ def main() -> None:
         never_block_v6,
         statuses,
         cache_out_dir=args.report_dir or args.out_dir,
+        out_per_source=vpn_v6_src,
     )
     if vpn_v6 and private_relay_v6:
         vpn_v6 = subtract_intervals_v6(vpn_v6, private_relay_v6)
@@ -1132,6 +1168,13 @@ def main() -> None:
         )
     os.replace(prov_tmp, prov_path)
     print(f"  ultimate_vpn_ipv6 provenance: {len(vpn_v6_provenance)} providers -> {prov_path}")
+
+    save_source_provenance(args.out_dir, "dc_tier1_high_credibility_ipv6", tier1_v6_src, is_v6=True, allowed_nets=tier1_v6)
+    save_source_provenance(args.out_dir, "good_bots_ipv6", good_v6_src, is_v6=True, allowed_nets=good_bots_v6)
+    save_source_provenance(args.out_dir, "ai_bots_ipv6", ai_v6_src, is_v6=True, allowed_nets=ai_bots_v6)
+    save_source_provenance(args.out_dir, "tor_exit_nodes_ipv6", tor_v6_src, is_v6=True, allowed_nets=tor_v6)
+    save_source_provenance(args.out_dir, "malware_threats_ipv6", malware_v6_src, is_v6=True, allowed_nets=malware_v6)
+    save_source_provenance(args.out_dir, "ultimate_vpn_ipv6", vpn_v6_src, is_v6=True, allowed_nets=vpn_v6)
 
     if args.report_dir:
         save_source_report(args.report_dir, "ipv6_lists", statuses)

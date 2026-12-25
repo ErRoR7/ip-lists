@@ -3098,6 +3098,7 @@ document.addEventListener("click", e => {
   else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"), el.getAttribute("data-list") || "ultimate_vpn_ipv4");
   else if (a === "dc-tier") showDcTierModal(el.getAttribute("data-tier"), el.getAttribute("data-provider") || "");
   else if (a === "scorecard-detail") showScorecardDetail(el.getAttribute("data-kind"));
+  else if (a === "trace-lookup-source") traceLookupSource(el.getAttribute("data-key"), el);
   else if (a === "inspect-bulk") inspectFromBulk(el.getAttribute("data-query"));
   else if (a === "jump-scorecard") jumpToScorecard();
   else if (a === "jump-sources") jumpToSources();
@@ -8069,6 +8070,243 @@ async function getIndexedList(file, isV6) {
   return ranges;
 }
 
+const PROVENANCE_CACHE = new Map();
+let LAST_LOOKUP_CTX = null;
+
+// Reuse parent list provenance for derived subsets (zero duplicate JSON in git)
+const PROVENANCE_SOURCE_ALIAS = {
+  malware_consensus_ipv4: "malware_threats_ipv4",
+  unannounced_ranges_ipv4: "dc_tier3_low_reputability",
+};
+
+const PROVENANCE_OMITTED_LISTS = new Set([
+  "residential_proxies_ipv4",
+  "residential_proxies_top100k_ipv4",
+]);
+
+function _parseProvEntry(s, isV6) {
+  const txt = String(s || "").trim();
+  if (!txt) return null;
+  const full = txt.includes("/") ? txt : `${txt}/${isV6 ? 128 : 32}`;
+  try {
+    const [st, en] = parseCIDR(full, isV6);
+    return [st, en, txt];
+  } catch {
+    return null;
+  }
+}
+
+async function fetchProvenanceIndex(relPath, field, isV6) {
+  const cacheKey = `${relPath}:${field}`;
+  if (PROVENANCE_CACHE.has(cacheKey)) return PROVENANCE_CACHE.get(cacheKey);
+  const p = fetch(`./lists/provenance/${relPath}`, { cache: "no-cache" })
+    .then(async r => {
+      if (!r.ok) return null;
+      const doc = await r.json();
+      const mapObj = doc && typeof doc[field] === "object" && doc[field] ? doc[field] : null;
+      if (!mapObj) return null;
+      const indexed = new Map();
+      for (const [name, list] of Object.entries(mapObj)) {
+        if (!Array.isArray(list)) continue;
+        const arr = [];
+        for (const item of list) {
+          const parsed = _parseProvEntry(item, isV6);
+          if (parsed) arr.push(parsed);
+        }
+        arr.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+        if (arr.length) indexed.set(name, arr);
+      }
+      return indexed;
+    })
+    .catch(() => null);
+  PROVENANCE_CACHE.set(cacheKey, p);
+  return p;
+}
+
+function _matchProvenanceIndex(indexed, qStart, qEnd) {
+  if (!indexed) return [];
+  const hits = [];
+  for (const [name, ranges] of indexed.entries()) {
+    const ov = findOverlappingRanges(ranges, qStart, qEnd, 3);
+    if (ov.length) hits.push({ name, cidrs: ov.map(x => x[2]) });
+  }
+  hits.sort((a, b) => a.name.localeCompare(b.name));
+  return hits;
+}
+
+function _formatTraceSourceBadge(srcName, cidrs, metaByName, extraCls = "") {
+  const meta = metaByName.get(srcName);
+  const href = meta ? safeUrl(meta.url) : null;
+  const label = href
+    ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(srcName)} ↗</a>`
+    : `<span class="mono">${escHtml(srcName)}</span>`;
+  const cidrNote = cidrs && cidrs.length
+    ? ` <span class="mono muted-xs">(${escHtml(cidrs.slice(0, 2).join(", "))}${cidrs.length > 2 ? ", …" : ""})</span>`
+    : "";
+  return `<span class="tag ${extraCls || "tag-neutral"}" style="margin:2px 4px 2px 0;font-weight:500;">${label}${cidrNote}</span>`;
+}
+
+async function buildLookupTraceHtml(listKey, ctx) {
+  const metaByName = new Map();
+  for (const s of (MANIFEST?.sources || [])) metaByName.set(s.name, s);
+  for (const [name, fb] of Object.entries(FALLBACK_SOURCE_META || {})) {
+    if (!metaByName.has(name)) metaByName.set(name, { name, ...fb });
+  }
+  for (const b of (BUILTIN_LIST_SOURCES[listKey] || [])) {
+    if (!metaByName.has(b.name)) metaByName.set(b.name, b);
+  }
+
+  const sections = [];
+
+  // 1. Bundle drill-down: show which underlying base lists actually matched
+  const members = getBundleMembers(listKey);
+  if (members && members.length) {
+    const matchByKey = new Map(ctx.matches.map(m => [m.key, m]));
+    const matchedMembers = members.filter(mk => matchByKey.has(mk));
+    if (matchedMembers.length) {
+      const chips = matchedMembers.map(mk => {
+        const m = matchByKey.get(mk);
+        const cidrs = m.hits.slice(0, 2).map(h => h[2]).join(", ");
+        return `<span style="display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;">
+          <button type="button" class="tag tag-${m.info.posture}" style="cursor:pointer;" data-action="trace-lookup-source" data-key="${escHtml(mk)}" title="Trace upstream source for ${escHtml(m.info.label)}">${escHtml(m.info.label)} ▾</button>
+          <span class="mono muted-xs">${escHtml(cidrs)}</span>
+        </span>`;
+      }).join("");
+      sections.push(`<div><div class="muted-xs" style="margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Matched Member Base List${matchedMembers.length === 1 ? "" : "s"} (click to trace source)</div><div>${chips}</div></div>`);
+    } else {
+      sections.push(`<div class="muted-xs">Derived bundle of ${members.length} lists: ${members.map(mk => `<code>${escHtml(mk)}</code>`).join(", ")}.</div>`);
+    }
+    return `<div style="display:flex;flex-direction:column;gap:8px;">${sections.join("")}</div>`;
+  }
+
+  // 2. VPN provider + in-house curated/probe attribution (works immediately on live files)
+  if (listKey === "ultimate_vpn_ipv4" || listKey === "ultimate_vpn_ipv6") {
+    const isV6 = listKey === "ultimate_vpn_ipv6";
+    const [provIdx, srcIdx, curatedHits, probeHits] = await Promise.all([
+      fetchProvenanceIndex(`${listKey}_providers.json`, "providers", isV6),
+      fetchProvenanceIndex(`${listKey}_sources.json`, "sources", isV6),
+      !isV6
+        ? getIndexedList("vpn_intel/curated_live_new_ipv4.txt", false).then(r => findOverlappingRanges(r, ctx.start, ctx.end, 3)).catch(() => [])
+        : Promise.resolve([]),
+      getIndexedList(`vpn_intel/probe_learned_${isV6 ? "ipv6" : "ipv4"}.txt`, isV6).then(r => findOverlappingRanges(r, ctx.start, ctx.end, 3)).catch(() => []),
+    ]);
+
+    const provMatches = _matchProvenanceIndex(provIdx, ctx.start, ctx.end);
+    if (provMatches.length) {
+      const pChips = provMatches.map(pm =>
+        `<button type="button" class="tag tag-warn" style="cursor:pointer;margin:2px 4px 2px 0;" data-action="vpn-provider" data-prov="${escHtml(pm.name)}" data-list="${escHtml(listKey)}" title="Inspect ${escHtml(pm.name)}">${escHtml(pm.name)} <span class="mono" style="opacity:0.8;">(${escHtml(pm.cidrs[0])}${pm.cidrs.length > 1 ? ", …" : ""})</span></button>`
+      ).join("");
+      sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">VPN Provider${provMatches.length === 1 ? "" : "s"}</div><div>${pChips}</div></div>`);
+    }
+
+    const inHouse = [];
+    if (curatedHits.length) {
+      inHouse.push(_formatTraceSourceBadge("Curated_Live_Net_New", curatedHits.map(x => x[2]), metaByName, "tag-good"));
+    }
+    if (probeHits.length) {
+      inHouse.push(_formatTraceSourceBadge(isV6 ? "Probe_Learned_v6" : "Probe_Learned", probeHits.map(x => x[2]), metaByName, "tag-good"));
+    }
+    if (inHouse.length) {
+      sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">In-House Discovery</div><div>${inHouse.join("")}</div></div>`);
+    }
+
+    if (srcIdx) {
+      const srcMatches = _matchProvenanceIndex(srcIdx, ctx.start, ctx.end);
+      if (srcMatches.length) {
+        sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Upstream Source Feed${srcMatches.length === 1 ? "" : "s"}</div><div>${srcMatches.map(sm => _formatTraceSourceBadge(sm.name, sm.cidrs, metaByName)).join("")}</div></div>`);
+      } else {
+        sections.push(`<div class="muted-xs">No individual upstream source matched in the current provenance snapshot (may be from a newly updated build).</div>`);
+      }
+    } else {
+      const cfg = getSourcesForKeys([listKey]).map(s => _formatTraceSourceBadge(s.name, [], metaByName)).join("");
+      sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;">Per-feed upstream source attribution populates on the next scheduled refresh. Configured feeds:</div><div>${cfg}</div></div>`);
+    }
+    return `<div style="display:flex;flex-direction:column;gap:8px;">${sections.join("")}</div>`;
+  }
+
+  // 3. Large residential proxy lists (per-IP provenance intentionally omitted)
+  if (PROVENANCE_OMITTED_LISTS.has(listKey)) {
+    const cfg = getSourcesForKeys([listKey]).map(s => _formatTraceSourceBadge(s.name, [], metaByName)).join("");
+    return `<div style="display:flex;flex-direction:column;gap:6px;">
+      <div class="muted-xs">Per-IP upstream source provenance is omitted for the 451k-IP residential proxy list to keep repository size lean. Contributing feeds:</div>
+      <div>${cfg}</div>
+    </div>`;
+  }
+
+  // 4. Deterministic single-source lists (zero network fetch!)
+  const listSrcNames = LIST_SOURCE_MAP[listKey] || [];
+  if (listSrcNames.length === 1) {
+    const only = listSrcNames[0];
+    return `<div>
+      <div class="muted-xs" style="margin-bottom:3px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Upstream Source (Single-Feed List)</div>
+      <div>${_formatTraceSourceBadge(only, [], metaByName)}</div>
+    </div>`;
+  }
+
+  // 5. Multi-source base lists (and aliased derived subsets)
+  const provListKey = PROVENANCE_SOURCE_ALIAS[listKey] || listKey;
+  const srcIdx = await fetchProvenanceIndex(`${provListKey}_sources.json`, "sources", ctx.isV6);
+  if (listKey === "malware_consensus_ipv4") {
+    sections.push(`<div class="muted-xs">Corroborated subset (≥2 independent feeds) of <code>malware_threats_ipv4</code>.</div>`);
+  } else if (listKey === "unannounced_ranges_ipv4") {
+    sections.push(`<div class="muted-xs">Split from <code>dc_tier3_low_reputability</code> where DB-IP Lite shows no origin AS.</div>`);
+  }
+  if (srcIdx) {
+    const srcMatches = _matchProvenanceIndex(srcIdx, ctx.start, ctx.end);
+    if (srcMatches.length) {
+      sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Upstream Source Feed${srcMatches.length === 1 ? "" : "s"}</div><div>${srcMatches.map(sm => _formatTraceSourceBadge(sm.name, sm.cidrs, metaByName)).join("")}</div></div>`);
+    } else if (listKey === "dc_tier1_high_credibility" || listKey === "dc_tier1_high_credibility_ipv6") {
+      const bi = (BUILTIN_LIST_SOURCES[listKey] || []).map(b => _formatTraceSourceBadge(b.name, [], metaByName)).join("");
+      sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;">Matched built-in curated infrastructure range:</div><div>${bi || `<span class="mono muted-xs">Core DNS / Apple / Akamai</span>`}</div></div>`);
+    } else {
+      sections.push(`<div class="muted-xs">No exact upstream source entry matched in <code>lists/provenance/${escHtml(provListKey)}_sources.json</code> (may be a built-in range or manual override in <code>force_block.txt</code>).</div>`);
+    }
+  } else {
+    const cfg = getSourcesForKeys([listKey]).map(s => _formatTraceSourceBadge(s.name, [], metaByName)).join("");
+    sections.push(`<div><div class="muted-xs" style="margin-bottom:3px;">Exact per-IP upstream source attribution populates on the next scheduled refresh. Configured feeds:</div><div>${cfg}</div></div>`);
+  }
+  return `<div style="display:flex;flex-direction:column;gap:8px;">${sections.join("")}</div>`;
+}
+
+async function traceLookupSource(listKey, triggerEl) {
+  if (!LAST_LOOKUP_CTX || !listKey) return;
+  const resEl = document.getElementById("lookup-results");
+  if (!resEl) return;
+  const drawer = [...resEl.querySelectorAll("tr.trace-row")].find(r => r.getAttribute("data-trace-key") === listKey);
+  if (!drawer) {
+    showListSources(listKey);
+    return;
+  }
+  const btn = [...resEl.querySelectorAll("button[data-action='trace-lookup-source']")].find(b => b.getAttribute("data-key") === listKey && b.closest("tr.click-row"));
+  const openedFromBundle = triggerEl && triggerEl.closest("tr.trace-row");
+  const isOpen = drawer.style.display !== "none";
+  if (isOpen && !openedFromBundle) {
+    drawer.style.display = "none";
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      btn.textContent = "Trace ▾";
+    }
+    return;
+  }
+  drawer.style.display = "table-row";
+  if (btn) {
+    btn.setAttribute("aria-expanded", "true");
+    btn.textContent = "Hide ▴";
+  }
+  const cell = drawer.querySelector("td");
+  if (cell && !drawer.getAttribute("data-loaded")) {
+    cell.innerHTML = `<span class="muted-xs">Tracing upstream source…</span>`;
+    const html = await buildLookupTraceHtml(listKey, LAST_LOOKUP_CTX);
+    if (LAST_LOOKUP_CTX && drawer.isConnected) {
+      cell.innerHTML = html;
+      drawer.setAttribute("data-loaded", "1");
+    }
+  }
+  if (openedFromBundle) {
+    drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
 function quickLookup(ip) {
   visitorPrefillCancelled = true;
   document.getElementById("lookup-input").value = ip;
@@ -9602,6 +9840,7 @@ async function runIpLookup() {
     const extShell = renderExternalContextShell(baseIp, parsed.isCidr);
 
     if (matches.length === 0) {
+      LAST_LOOKUP_CTX = null;
       const resHint = (!parsed.isV6 && !includeFullRes)
         ? `<button type="button" class="btn btn-xs" onclick="lookupWithResidential()">Also check full 24h Residential Proxies</button>`
         : "";
@@ -9614,6 +9853,7 @@ async function runIpLookup() {
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${resHint}<button type="button" class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button></div>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
     } else {
+      LAST_LOOKUP_CTX = { query: parsed.query, start: parsed.start, end: parsed.end, isV6: parsed.isV6, fam, matches };
       const topPosture = matches[0].info.posture;
       const verdictMap = {
         bad:  { cls: "tag-bad",  dot: "dot-bad",  border: "var(--bad-border)",  bg: "var(--bad-soft)",  text: "BLOCK / HIGH RISK" },
@@ -9629,6 +9869,10 @@ async function runIpLookup() {
           <td><b>${escHtml(m.info.label)}</b> <span class="muted-xs">↗</span><div class="mono muted-xs">${escHtml(m.file)}</div></td>
           <td class="mono">${shown}${more}</td>
           <td class="wrap-cell muted">${escHtml(m.info.action)}</td>
+          <td style="text-align:right;white-space:nowrap;"><button type="button" class="btn btn-xs" data-action="trace-lookup-source" data-key="${escHtml(m.key)}" data-stop aria-expanded="false" title="Dig into the exact member list, VPN provider, or upstream feed that matched ${escHtml(parsed.query)}">Trace ▾</button></td>
+        </tr>
+        <tr class="trace-row" data-trace-key="${escHtml(m.key)}" style="display:none;background:var(--bg-subtle, var(--bg));">
+          <td colspan="5" style="padding:10px 14px;border-top:none;"></td>
         </tr>`;
       }).join("");
 
@@ -9642,7 +9886,7 @@ async function runIpLookup() {
       </div>
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
-          <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR &amp; IP Range</th><th>Recommended Action</th></tr></thead>
+          <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR &amp; IP Range</th><th>Recommended Action</th><th style="text-align:right;white-space:nowrap;">Source</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
