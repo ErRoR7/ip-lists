@@ -1709,6 +1709,28 @@ const BUILTIN_LIST_SOURCES = {
   unannounced_ranges_ipv6: [
     { name: "DB-IP_Lite_ASN_Split_v6", builtin: true, note: "IPv6 prefixes with no origin AS in DB-IP Lite split from Tier 3 v6" },
   ],
+  ultimate_vpn_ipv4: [
+    {
+      name: "Curated_Live_Net_New",
+      builtin: true,
+      url: "https://error7.github.io/ip-lists/lists/vpn_intel/curated_live_new_ipv4.txt",
+      note: "Net-new rotating-DNS + 14d sticky-cache VPN IPs not in X4BNet, az0, Gluetun, Tier A APIs, or non-VPN lists (exported at lists/vpn_intel/curated_live_new_ipv4.txt)",
+    },
+    {
+      name: "Probe_Learned",
+      builtin: true,
+      url: "https://error7.github.io/ip-lists/lists/vpn_observed_cache.json",
+      note: "Closed-loop missed VPN IPs learned from static & rotating DoH spot checks (14d TTL, hard-exclusion guarded)",
+    },
+  ],
+  ultimate_vpn_ipv6: [
+    {
+      name: "Probe_Learned_v6",
+      builtin: true,
+      url: "https://error7.github.io/ip-lists/lists/vpn_observed_cache.json",
+      note: "Closed-loop missed IPv6 VPN exits learned from AAAA DoH spot checks (14d TTL, hard-exclusion guarded)",
+    },
+  ],
 };
 
 // Fallback metadata for daily-only (--skip-residential) or newly wired sources
@@ -1989,7 +2011,7 @@ const LIST_DESCRIPTIONS = {
   unannounced_ranges_ipv4: "Unannounced / unrouted IPv4 netblocks (no origin AS in DB-IP Lite) split out from Tier 3 (Spamhaus DROP v4 / ET Firewall Block IPs). Still included inside High-Confidence Block and stricter perimeter presets so drop-in firewall coverage is unchanged.",
   tor_exit_nodes_ipv4: "Active Tor network exit relays aggregated from the official Tor Project bulk exit list, exit-addresses, and SecOps-Institute. Useful for blocking or stepping up anonymous traffic to sensitive endpoints.",
   bad_bots_ipv4: "Known malicious web scrapers, forum spammers, credential stuffers, and automated abuse hosts from FireHOL, StopForumSpam, BotScout, CleanTalk, and Avastel. Strictly cleaned of Good Bots and Tier 1 CDNs.",
-  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; a subset is live-probed in the scorecard), and live provider APIs/DNS (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo, ProtonVPN). Hyperscaler/CDN and Apple iCloud Private Relay ranges are subtracted so cloud services and Safari Private Relay users are never collateral-blocked.",
+  ultimate_vpn_ipv4: "VPN egress IPs compiled from X4BNet, az0, Gluetun (23+ providers aggregated; 24 live-probed in the scorecard), live provider APIs/DNS (NordVPN, Mullvad, PIA, IVPN, AirVPN, Surfshark, Hide.me, OVPN, AzireVPN, FrootVPN, Xeovo, ProtonVPN, CyberGhost, PureVPN, ExpressVPN), and our curated net-new Probe_Learned rotating-DNS cache (exported separately at lists/vpn_intel/curated_live_new_ipv4.txt). Hyperscaler/CDN and Apple iCloud Private Relay ranges are subtracted so cloud services and Safari Private Relay users are never collateral-blocked.",
   dc_tier2_medium_questionable: "General VPS, dedicated-server, and unmanaged hosting providers (DigitalOcean, Hetzner, OVHcloud, Vultr, Linode, Contabo, Scaleway, LeaseWeb, M247, etc.). High volume of automated traffic; best for WAF challenges or inbound-only rules. 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   internet_scanners_ipv4: "Known benign and research internet-wide scanners (Shodan, Censys, Shadowserver, Stretchoid, etc.) from OpenFilters. Ideal for suppressing noisy port-scan logs in your SIEM or blocking unsolicited recon.",
   icloud_private_relay_ipv4: "Official Apple iCloud Private Relay egress ranges published directly by Apple. Traffic comes from legitimate Safari/Apple users masking their IP — tag or step-up in WAF/SIEM, do not blindly block consumer traffic.",
