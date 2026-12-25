@@ -2869,13 +2869,22 @@ function showExcludedSourcesModal() {
     ["Q-Feeds", "https://qfeeds.com/", "Requires a free or paid account and EULA §3 prohibits redistributing feed data publicly."],
     ["Cisco Talos / Snort", "https://snort.org/downloads/ip-block-list/terms", "Public IP blocklist requires accepting Snort/Talos license terms before download."],
     ["CrowdSec", "https://www.crowdsec.net/", "Community blocklist and CTI API require an account/API key and restrict public mirroring."],
-    ["AbuseIPDB", "https://www.abuseipdb.com/", "Blacklist API requires a personal API key and rate-limited account terms prohibit bulk redistribution."],
+    ["AbuseIPDB", "https://www.abuseipdb.com/", "Blacklist API requires a personal API key and prohibits bulk redistribution. The borestad s100 (1d) mirror is tracked read-only on the scorecard as a canary, never redistributed."],
     ["abuse.ch URLhaus", "https://urlhaus.abuse.ch/", "Legacy anonymous endpoints return 410 Gone (Oct 2026); now requires a free personal Auth-Key."],
     ["abuse.ch ThreatFox", "https://threatfox.abuse.ch/", "Legacy anonymous endpoints return 410 Gone (Oct 2026); now requires a free personal Auth-Key."],
+    ["IPv64 / Honeypot64", "https://ipv64.net/v64_blocklists", "v64 Honeypot blocklist requires an account / Node64 sensor + personal token and cannot be redistributed publicly."],
+    ["drb-ra/C2IntelFeeds", "https://github.com/drb-ra/C2IntelFeeds", "Licensed CC BY-NC-SA 4.0 (NonCommercial/ShareAlike). IPC2s-30day.csv is tracked read-only on the scorecard as a blind-spot benchmark; unverified RMM/KVM/security-tool feeds have high FP risk."],
   ];
 
   const policyExcluded = [
     ["FireHOL Level 1", "https://iplists.firehol.org/", "Bundles fullbogons (~611M IPs), which conflicts with this repo's zero-bogon policy; the other 3 feeds in Level 1 (DShield, Feodo, Spamhaus DROP) are already included."],
+    ["FireHOL extras (myip, cybercrime, dshield_1d, botscout_1d)", "https://iplists.firehol.org/", "dshield_1d and botscout_1d duplicate ingested feeds; myip (~64% cloud/bots) and cybercrime (~30% cloud) heavily overlap Tier-1 cloud/allowlists."],
+    ["SANS ISC Top 500", "https://isc.sans.edu/api/", "Tracked read-only on the scorecard instead of ingested (~92–97% already covered) to preserve an independent honeypot canary."],
+    ["ThreatView High-Conf", "https://threatview.io/", "Contains bogus/edge IPs (e.g. 0.0.0.2, 1.0.0.0), lacks a timestamp header, and ~88% of non-cloud IPs are already covered."],
+    ["VoIPBL", "https://www.voipbl.org/", "Large (~133k netblocks) SIP/PBX-specific list with broad CIDRs (~8.8% hitting Tier-1 cloud/CDN). Add directly on VoIP/PBX firewalls if needed."],
+    ["TheSpeedX SOCKS5", "https://github.com/TheSpeedX/PROXY-List", "No timestamp header, smaller (~2.2k), and redundant with Monosans, IPLocate, and Proxifly."],
+    ["Tor non-exit relays", "https://metrics.torproject.org/onionoo.html", "Only running Tor exit nodes are blocked; guard and middle relays are excluded by design to minimize collateral impact."],
+    ["IPv64 DoH, Geo & UA lists", "https://ipv64.net/v64_blocklists", "240+ per-country/continent lists would bloat git history; DoH egress lists and ai.robots.txt User-Agent tokens are out of scope for threat/egress IP lists."],
     ["Secondary GitHub mirrors", "", "Redundant re-aggregators (e.g. ThreatHive, bitwire-it) are omitted in favor of direct primary upstream feeds to keep overlap low and provenance clear."],
   ];
 
