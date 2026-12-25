@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-25 07:52 UTC",
+  "updated_utc": "2026-12-25 08:45 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4477,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 3,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-25 07:52 UTC",
+    "latest_snapshot_utc": "2026-12-25 08:45 UTC",
     "latest_added_entries": 0,
-    "latest_removed_entries": 1,
+    "latest_removed_entries": 0,
     "horizons": [
       {
         "days": 1,
@@ -310,7 +310,7 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 286,
+      "overlap_ips": 285,
       "share_pct": 0.063
     },
     {
