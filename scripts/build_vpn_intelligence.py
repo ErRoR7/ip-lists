@@ -734,6 +734,69 @@ def _build_exclusive_exports(
     ]
 
 
+def apply_probe_learned_to_cache(
+    merged_cache: dict,
+    learned_doc: dict | None,
+    *,
+    today=None,
+    ttl_days: int = DEFAULT_TTL_DAYS,
+) -> dict:
+    """Merge newly missed VPN probe IPs into Probe_Learned / Probe_Learned_v6 and
+    refresh last_seen for already-cached Probe_Learned IPs still seen as hits."""
+    doc = learned_doc if isinstance(learned_doc, dict) else {}
+    learned_v4_strs = {ip for ip in (doc.get("ipv4") or []) if isinstance(ip, str) and ":" not in ip}
+    learned_v6_strs = {ip for ip in (doc.get("ipv6") or []) if isinstance(ip, str) and ":" in ip}
+    seen_v4_strs = {ip for ip in (doc.get("seen_ipv4") or []) if isinstance(ip, str) and ":" not in ip}
+    seen_v6_strs = {ip for ip in (doc.get("seen_ipv6") or []) if isinstance(ip, str) and ":" in ip}
+
+    existing_v4 = set(((merged_cache.get("ipv4") or {}).get("Probe_Learned") or {}).keys())
+    existing_v6 = set(((merged_cache.get("ipv6") or {}).get("Probe_Learned_v6") or {}).keys())
+
+    # Only refresh last_seen for IPs already tracked in Probe_Learned (never flood with all VPN hits).
+    refreshed_v4_strs = (seen_v4_strs & existing_v4) - learned_v4_strs
+    refreshed_v6_strs = (seen_v6_strs & existing_v6) - learned_v6_strs
+
+    to_update_v4: list[ipaddress.IPv4Network] = []
+    for ip_s in sorted(learned_v4_strs | refreshed_v4_strs):
+        try:
+            to_update_v4.append(ipaddress.IPv4Network(f"{ip_s}/32"))
+        except ValueError:
+            pass
+    to_update_v6: list[ipaddress.IPv6Network] = []
+    for ip_s in sorted(learned_v6_strs | refreshed_v6_strs):
+        try:
+            to_update_v6.append(ipaddress.IPv6Network(f"{ip_s}/128"))
+        except ValueError:
+            pass
+
+    if to_update_v4:
+        upd_v4, _m_v4, _s_v4 = update_rotating_source_cache(
+            merged_cache.get("ipv4") or {},
+            {"Probe_Learned": to_update_v4},
+            family="ipv4",
+            today=today,
+            ttl_days=ttl_days,
+        )
+        merged_cache["ipv4"] = upd_v4
+    if to_update_v6:
+        upd_v6, _m_v6, _s_v6 = update_rotating_source_cache(
+            merged_cache.get("ipv6") or {},
+            {"Probe_Learned_v6": to_update_v6},
+            family="ipv6",
+            today=today,
+            ttl_days=ttl_days,
+        )
+        merged_cache["ipv6"] = upd_v6
+
+    return {
+        "new_v4_this_run": len(learned_v4_strs),
+        "new_v6_this_run": len(learned_v6_strs),
+        "refreshed_v4_this_run": len(refreshed_v4_strs),
+        "refreshed_v6_this_run": len(refreshed_v6_strs),
+        "by_provider": doc.get("by_provider") if isinstance(doc.get("by_provider"), dict) else {},
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Merge sticky VPN cache and emit lists/vpn_intelligence.json")
     ap.add_argument("--lists-dir", default="lists")
@@ -750,24 +813,7 @@ def main() -> None:
     merged_cache = merge_vpn_cache_files(cache_path, v4_part, v6_part, ttl_days=DEFAULT_TTL_DAYS)
     learned_path = os.path.join(args.report_dir, "vpn_probe_learned.json") if args.report_dir else os.path.join(lists_dir, "vpn_probe_learned.json")
     learned_doc = _load_json(learned_path)
-    learned_v4_raw = [ipaddress.IPv4Network(f"{ip}/32") for ip in (learned_doc.get("ipv4") or []) if isinstance(ip, str) and ":" not in ip]
-    learned_v6_raw = [ipaddress.IPv6Network(f"{ip}/128") for ip in (learned_doc.get("ipv6") or []) if isinstance(ip, str) and ":" in ip]
-    if learned_v4_raw:
-        upd_v4, _m_v4, _s_v4 = update_rotating_source_cache(
-            merged_cache.get("ipv4") or {},
-            {"Probe_Learned": learned_v4_raw},
-            family="ipv4",
-            ttl_days=DEFAULT_TTL_DAYS,
-        )
-        merged_cache["ipv4"] = upd_v4
-    if learned_v6_raw:
-        upd_v6, _m_v6, _s_v6 = update_rotating_source_cache(
-            merged_cache.get("ipv6") or {},
-            {"Probe_Learned_v6": learned_v6_raw},
-            family="ipv6",
-            ttl_days=DEFAULT_TTL_DAYS,
-        )
-        merged_cache["ipv6"] = upd_v6
+    pl_stats = apply_probe_learned_to_cache(merged_cache, learned_doc, ttl_days=DEFAULT_TTL_DAYS)
     save_vpn_cache(cache_path, merged_cache)
     pl_v4_cached_nets = []
     for ip_s in (merged_cache.get("ipv4") or {}).get("Probe_Learned") or {}:
@@ -782,11 +828,9 @@ def main() -> None:
         except ValueError:
             pass
     probe_learned_info = {
-        "new_v4_this_run": len(learned_v4_raw),
-        "new_v6_this_run": len(learned_v6_raw),
+        **pl_stats,
         "cached_v4": len(pl_v4_cached_nets),
         "cached_v6": len(pl_v6_cached_nets),
-        "by_provider": learned_doc.get("by_provider") if isinstance(learned_doc.get("by_provider"), dict) else {},
     }
 
     manifest = _load_json(os.path.join(lists_dir, "manifest.json"))

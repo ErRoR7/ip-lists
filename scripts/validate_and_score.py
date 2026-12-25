@@ -909,6 +909,8 @@ def run_scorecard(
     dead_probes: list[dict] = []
     learned_v4: set[str] = set()
     learned_v6: set[str] = set()
+    seen_v4: set[str] = set()
+    seen_v6: set[str] = set()
     learned_by_provider: dict[str, int] = {}
     if live_probes:
         hard_excl_v4 = IntervalIndex(
@@ -963,6 +965,19 @@ def run_scorecard(
                         )
                 missed_ips = sorted(ip for ip in resolved if not idx.contains(ip))
                 hits = len(resolved) - len(missed_ips)
+                for rip in resolved:
+                    try:
+                        addr = ipaddress.IPv6Address(rip) if is_v6 else ipaddress.IPv4Address(rip)
+                        if not addr.is_global:
+                            continue
+                        if is_v6:
+                            if not hard_excl_v6.contains(str(addr)):
+                                seen_v6.add(str(addr))
+                        else:
+                            if not hard_excl_v4.contains_int(int(addr)):
+                                seen_v4.add(str(addr))
+                    except ValueError:
+                        continue
                 prov_learned = 0
                 for mip in missed_ips:
                     try:
@@ -994,10 +1009,19 @@ def run_scorecard(
                     dead_probes.append({"list": list_name, "provider": prov, "hosts": list(hosts)})
             live_results[list_name] = prov_scores
 
+        rot_seen_v4: set[str] = set()
         rot_summary, rot_learned_v4, rot_learned_by_prov = run_rotating_hostname_probes(
             indices.get("ultimate_vpn_ipv4"),
             hard_excl_v4=hard_excl_v4,
+            resolved_out=rot_seen_v4,
         )
+        for rip in rot_seen_v4:
+            try:
+                addr = ipaddress.IPv4Address(rip)
+                if addr.is_global and not hard_excl_v4.contains_int(int(addr)):
+                    seen_v4.add(str(addr))
+            except ValueError:
+                continue
         learned_v4.update(rot_learned_v4)
         for k, v in rot_learned_by_prov.items():
             learned_by_provider[k] = v
@@ -1009,9 +1033,11 @@ def run_scorecard(
         "ipv6_count": len(learned_v6),
         "by_provider": dict(sorted(learned_by_provider.items())),
     }
-    if learned_out is not None and (learned_v4 or learned_v6):
+    if learned_out is not None and (learned_v4 or learned_v6 or seen_v4 or seen_v6):
         learned_out["ipv4"] = sorted(learned_v4)
         learned_out["ipv6"] = sorted(learned_v6)
+        learned_out["seen_ipv4"] = sorted(seen_v4)
+        learned_out["seen_ipv6"] = sorted(seen_v6)
         learned_out["by_provider"] = probe_learned_summary["by_provider"]
 
     def _score_dc_tiers(
@@ -1502,7 +1528,12 @@ def main() -> None:
     # Reference IP Accuracy Scorecard (IPv4 + IPv6)
     probe_learned: dict = {}
     scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes, learned_out=probe_learned)
-    if args.promote and args.live_probes and args.report_dir and (probe_learned.get("ipv4") or probe_learned.get("ipv6")):
+    if args.promote and args.live_probes and args.report_dir and (
+        probe_learned.get("ipv4")
+        or probe_learned.get("ipv6")
+        or probe_learned.get("seen_ipv4")
+        or probe_learned.get("seen_ipv6")
+    ):
         os.makedirs(args.report_dir, exist_ok=True)
         pl_path = os.path.join(args.report_dir, "vpn_probe_learned.json")
         pl_tmp = f"{pl_path}.tmp.{os.getpid()}"

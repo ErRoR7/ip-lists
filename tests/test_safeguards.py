@@ -626,7 +626,47 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
         self.assertEqual(ss["resolved"], 4)
         self.assertEqual(ss["missed_count"], 3)
         self.assertEqual(learned.get("ipv4"), ["45.33.32.2"])
+        self.assertEqual(learned.get("seen_ipv4"), ["45.33.32.1", "45.33.32.2"])
         self.assertEqual(sc["probe_learned"]["ipv4_count"], 1)
+
+        from datetime import date
+        from build_vpn_intelligence import apply_probe_learned_to_cache
+
+        cache = {
+            "ipv4": {
+                "Probe_Learned": {
+                    "45.33.32.1": {"first_seen": "2026-12-10", "last_seen": "2026-12-12", "hits": 2},
+                    "45.33.32.5": {"first_seen": "2026-12-10", "last_seen": "2026-12-12", "hits": 1},
+                }
+            },
+            "ipv6": {
+                "Probe_Learned_v6": {
+                    "2606:2800:220:1::1": {"first_seen": "2026-12-10", "last_seen": "2026-12-12", "hits": 1},
+                }
+            },
+        }
+        stats = apply_probe_learned_to_cache(
+            cache,
+            {
+                "ipv4": ["45.33.32.2"],
+                "seen_ipv4": ["45.33.32.1", "45.33.32.2", "45.33.32.77"],
+                "seen_ipv6": ["2606:2800:220:1::1", "2606:2800:220:1::99"],
+            },
+            today=date(2026, 12, 25),
+        )
+        pl4 = cache["ipv4"]["Probe_Learned"]
+        pl6 = cache["ipv6"]["Probe_Learned_v6"]
+        self.assertEqual(pl4["45.33.32.1"]["last_seen"], "2026-12-25")
+        self.assertEqual(pl4["45.33.32.1"]["hits"], 3)
+        self.assertEqual(pl4["45.33.32.5"]["last_seen"], "2026-12-12")
+        self.assertIn("45.33.32.2", pl4)
+        self.assertNotIn("45.33.32.77", pl4)
+        self.assertEqual(pl6["2606:2800:220:1::1"]["last_seen"], "2026-12-25")
+        self.assertNotIn("2606:2800:220:1::99", pl6)
+        self.assertEqual(stats["new_v4_this_run"], 1)
+        self.assertEqual(stats["refreshed_v4_this_run"], 1)
+        self.assertEqual(stats["new_v6_this_run"], 0)
+        self.assertEqual(stats["refreshed_v6_this_run"], 1)
 
         with tempfile.TemporaryDirectory() as tmp:
             os.makedirs(os.path.join(tmp, "ipv6"))

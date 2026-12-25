@@ -1181,6 +1181,7 @@ def run_rotating_hostname_probes(
     now_dt: datetime | None = None,
     fetcher=curl_get,
     resolver=None,
+    resolved_out: set[str] | None = None,
 ) -> tuple[dict[str, dict], list[str], dict[str, int]]:
     """Sample a rotating hourly subset of hostnames from every live-hostname VPN
     provider, resolve via multi-resolver DoH, and return unbiased recall stats
@@ -1231,6 +1232,8 @@ def run_rotating_hostname_probes(
 
         if not resolved:
             continue
+        if resolved_out is not None:
+            resolved_out.update(resolved)
         hits = sum(1 for ip_s in resolved if idx_v4.contains_int(int(ipaddress.IPv4Address(ip_s))))
         prov_learned = 0
         for ip_s in resolved:
