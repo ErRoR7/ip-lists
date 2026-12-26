@@ -1,31 +1,31 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-26 13:08 UTC",
+  "updated_utc": "2026-12-26 16:09 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4472,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 4,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-26 13:08 UTC",
+    "latest_snapshot_utc": "2026-12-26 16:09 UTC",
     "latest_added_entries": 0,
     "latest_removed_entries": 0,
     "horizons": [
       {
         "days": 1,
         "available": true,
-        "retention_pct": 8.5,
-        "cohort_size": 8852,
-        "retained": 752,
-        "age_days": 1.6
+        "retention_pct": 53.0,
+        "cohort_size": 8794,
+        "retained": 4664,
+        "age_days": 0.8
       },
       {
         "days": 3,
-        "available": false,
-        "retention_pct": null,
-        "cohort_size": null,
-        "retained": null,
-        "age_days": null
+        "available": true,
+        "retention_pct": 8.2,
+        "cohort_size": 4521,
+        "retained": 370,
+        "age_days": 2.7
       },
       {
         "days": 7,
@@ -310,8 +310,8 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 281,
-      "share_pct": 0.062
+      "overlap_ips": 286,
+      "share_pct": 0.063
     },
     {
       "list": "malware_consensus_ipv4",
@@ -322,7 +322,7 @@
     {
       "list": "bad_bots_ipv4",
       "role": "block",
-      "overlap_ips": 2141,
+      "overlap_ips": 2140,
       "share_pct": 0.472
     },
     {
