@@ -10017,6 +10017,18 @@ function _fmtSlotUtc(ms) {
   return `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}-${pad(nd.getUTCDate())} ${pad(nd.getUTCHours())}:${pad(nd.getUTCMinutes())} UTC`;
 }
 
+const WORKFLOW_RUNS_URL = "https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml";
+
+function _fmtElapsed(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m < 60) return s < 10 ? `${m}m0${s}s` : `${m}m${s}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h${m % 60}m`;
+}
+
 function _isRunActive() {
   return Boolean(
     _liveRunState && (_liveRunState.status === "in_progress" || _liveRunState.status === "queued" || _liveRunState.status === "waiting")
@@ -10041,7 +10053,16 @@ function renderNextUpdateCountdown() {
   const isWaiting = isBehind && !isOverdue;
 
   if (isRunning) {
-    el.textContent = "running…";
+    const st = _liveRunState.status;
+    const elapsedMs = Number.isFinite(_liveRunState.startedAtMs) ? now - _liveRunState.startedAtMs : NaN;
+    const elTxt = Number.isFinite(elapsedMs) && elapsedMs >= 0 ? ` · ${_fmtElapsed(elapsedMs)}` : "";
+    if (st === "queued" || st === "waiting") {
+      el.textContent = `${st}…${elTxt}`;
+    } else if (_liveRunState.stepTotal > 0 && _liveRunState.stepIndex > 0) {
+      el.textContent = `running ${_liveRunState.stepIndex}/${_liveRunState.stepTotal}${elTxt}`;
+    } else {
+      el.textContent = `running…${elTxt}`;
+    }
   } else if (isDeploying) {
     el.textContent = "deploying…";
   } else if (isOverdue) {
@@ -10055,8 +10076,15 @@ function renderNextUpdateCountdown() {
   el.classList?.toggle("is-waiting", isWaiting);
   el.classList?.toggle("is-delayed", isOverdue);
 
-  // While running or awaiting a slot, gently re-check live workflow status every 60s.
-  if (_nextUpdateTimer !== null && (isRunning || isWaiting || isOverdue) && now - _lastRunPollMs > 60000) {
+  const liveRunHref = isRunning && _liveRunState?.url ? safeUrl(_liveRunState.url) : null;
+  const desiredHref = liveRunHref || WORKFLOW_RUNS_URL;
+  if (typeof el.setAttribute === "function" && el.getAttribute("href") !== desiredHref) {
+    el.setAttribute("href", desiredHref);
+  }
+
+  // While running (45s) or awaiting a slot (60s), gently re-check live workflow status.
+  const runPollMs = isRunning ? 45000 : (isWaiting || isOverdue) ? 60000 : 0;
+  if (_nextUpdateTimer !== null && runPollMs > 0 && now - _lastRunPollMs > runPollMs) {
     checkLiveUpdateRun();
   }
   // While Pages is deploying after a successful run (every 15s), or while behind a slot (every 60s),
@@ -10066,13 +10094,19 @@ function renderNextUpdateCountdown() {
     checkForManifestUpdate();
   }
 
-  const tipKey = `${nextMs}|${isRunning ? "r" : isDeploying ? "p" : isOverdue ? "o" : isWaiting ? "w" : "n"}|${lastRaw || ""}`;
+  const tipKey = isRunning
+    ? `r|${_liveRunState.id || ""}|${_liveRunState.status}|${_liveRunState.stepIndex || 0}/${_liveRunState.stepTotal || 0}|${_liveRunState.stepName || ""}`
+    : `${nextMs}|${isDeploying ? "p" : isOverdue ? "o" : isWaiting ? "w" : "n"}|${lastRaw || ""}`;
   if (tipKey !== _lastCountdownTooltipKey) {
     _lastCountdownTooltipKey = tipKey;
     const nextStr = fmtUtcAndLocal(_fmtSlotUtc(nextMs));
     const prevStr = fmtUtcAndLocal(_fmtSlotUtc(prevSlotMs));
     if (isRunning) {
-      el.title = `Update IP Lists workflow is currently running (${_liveRunState.status.replace("_", " ")}) on GitHub Actions. Page refreshes automatically after deployment.`;
+      const stepPart = (_liveRunState.stepTotal > 0 && _liveRunState.stepIndex > 0)
+        ? ` — step ${_liveRunState.stepIndex} of ${_liveRunState.stepTotal}${_liveRunState.stepName ? `: ${_liveRunState.stepName}` : ""}`
+        : ` (${_liveRunState.status.replace("_", " ")})`;
+      const evPart = _liveRunState.event ? ` · ${_liveRunState.event}` : "";
+      el.title = `Update IP Lists workflow running${stepPart}${evPart}. Auto-refreshes after deployment. Click to open live run logs.`;
     } else if (isDeploying) {
       el.title = "Refresh completed — waiting for GitHub Pages to publish the updated manifest.json (auto-reloading in place).";
     } else if (isOverdue) {
@@ -10129,6 +10163,20 @@ function checkForManifestUpdate() {
     });
 }
 
+function _extractJobStepProgress(jobsPayload) {
+  const job = jobsPayload?.jobs?.[0];
+  const rawSteps = Array.isArray(job?.steps) ? job.steps : [];
+  const realSteps = rawSteps.filter(s => s && typeof s.name === "string" && !/^(Set up job|Complete job|Post )/i.test(s.name));
+  if (!realSteps.length) return null;
+  const inProgIdx = realSteps.findIndex(s => s.status === "in_progress");
+  const completedCount = realSteps.filter(s => s.status === "completed").length;
+  const stepIndex = inProgIdx >= 0 ? inProgIdx + 1 : Math.min(completedCount + 1, realSteps.length);
+  const stepName = inProgIdx >= 0
+    ? String(realSteps[inProgIdx].name || "")
+    : (completedCount >= realSteps.length ? "Finalizing" : String(realSteps[completedCount]?.name || ""));
+  return { stepIndex, stepTotal: realSteps.length, stepName };
+}
+
 function checkLiveUpdateRun() {
   if (typeof fetch !== "function") return;
   _lastRunPollMs = Date.now();
@@ -10140,7 +10188,20 @@ function checkLiveUpdateRun() {
     .then(d => {
       const run = d?.workflow_runs?.[0];
       if (!run) return;
-      _liveRunState = { status: String(run.status || ""), conclusion: String(run.conclusion || ""), url: run.html_url || "" };
+      const prevSameRun = _liveRunState && _liveRunState.id === run.id ? _liveRunState : null;
+      const startedRaw = run.run_started_at || run.created_at || "";
+      const startedAtMs = startedRaw ? Date.parse(startedRaw) : NaN;
+      _liveRunState = {
+        id: run.id,
+        status: String(run.status || ""),
+        conclusion: String(run.conclusion || ""),
+        event: String(run.event || ""),
+        url: run.html_url || "",
+        startedAtMs,
+        stepIndex: prevSameRun?.stepIndex || 0,
+        stepTotal: prevSameRun?.stepTotal || 0,
+        stepName: prevSameRun?.stepName || "",
+      };
       const nowActive = _isRunActive();
       if (wasActive && !nowActive && run.conclusion === "success") {
         // GitHub Pages typically publishes within ~1 minute after update-lists.yml finishes.
@@ -10148,6 +10209,21 @@ function checkLiveUpdateRun() {
         checkForManifestUpdate();
       }
       renderNextUpdateCountdown();
+      if (nowActive && run.status === "in_progress" && run.jobs_url) {
+        const targetId = run.id;
+        fetch(run.jobs_url, { headers: { Accept: "application/vnd.github+json" } })
+          .then(r => (r.ok ? r.json() : null))
+          .then(jd => {
+            if (!_liveRunState || _liveRunState.id !== targetId) return;
+            const prog = _extractJobStepProgress(jd);
+            if (!prog) return;
+            _liveRunState.stepIndex = prog.stepIndex;
+            _liveRunState.stepTotal = prog.stepTotal;
+            _liveRunState.stepName = prog.stepName;
+            renderNextUpdateCountdown();
+          })
+          .catch(() => {});
+      }
     })
     .catch(() => {});
 }
