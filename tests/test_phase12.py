@@ -37,7 +37,7 @@ class TestSecurityAndFailClosed(unittest.TestCase):
             self.assertIn("Authorization: Bearer ghp_test_secret", cmd_ok)
 
     def test_bogons_v6_covers_extended_reserved_ranges(self) -> None:
-        for cidr in ("2001:20::/28", "3fff::/20", "fec0::/10", "4000::/48", "8000::/48"):
+        for cidr in ("2001::/32", "2001:2::/48", "2001:20::/28", "64:ff9b:1::/48", "3fff::/20", "fec0::/10", "4000::/48", "8000::/48"):
             net = ipaddress.IPv6Network(cidr)
             self.assertTrue(any(net.overlaps(b) for b in BOGONS_V6), f"BOGONS_V6 missing coverage for {cidr}")
 
@@ -88,9 +88,10 @@ class TestSecurityAndFailClosed(unittest.TestCase):
             "Live_AzireVPN": {
                 "45.33.32.1": {"first_seen": "2099-01-01", "last_seen": "2099-01-05", "hits": 3},
                 "1.1.1.1": {"first_seen": "2026-12-20", "last_seen": "2026-12-25", "hits": 2},
+                "45.33.32.9": {"first_seen": "2026-12-20", "last_seen": "2026-12-25", "hits": 2},
             }
         }
-        updated, _merged, _stats = update_rotating_source_cache(
+        updated, _merged, stats = update_rotating_source_cache(
             prior,
             {"Live_AzireVPN": []},
             family="ipv4",
@@ -99,8 +100,9 @@ class TestSecurityAndFailClosed(unittest.TestCase):
         )
         az = updated["Live_AzireVPN"]
         self.assertNotIn("1.1.1.1", az)
-        self.assertEqual(az["45.33.32.1"]["last_seen"], "2026-12-26")
-        self.assertEqual(az["45.33.32.1"]["first_seen"], "2026-12-26")
+        self.assertNotIn("45.33.32.1", az)
+        self.assertIn("45.33.32.9", az)
+        self.assertEqual(stats["Live_AzireVPN"]["expired"], 1)
 
     def test_gap_report_and_readme_no_false_green(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -121,6 +123,11 @@ class TestSecurityAndFailClosed(unittest.TestCase):
         rendered = render_autogen_block(manifest)
         self.assertNotIn("All Checks Passing", rendered)
         self.assertIn("Attention Needed", rendered)
+
+        manifest_excl_fail = dict(manifest, sources=[{"name": "OkFeed", "ok": True}], exclusivity=[{"a": "x", "b": "y", "passed": False}])
+        rendered2 = render_autogen_block(manifest_excl_fail)
+        self.assertNotIn("All Checks Passing", rendered2)
+        self.assertIn("Attention Needed", rendered2)
 
     def test_validator_main_strict_invariants_and_promotion(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

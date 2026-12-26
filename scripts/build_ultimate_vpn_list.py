@@ -398,14 +398,18 @@ def main() -> None:
                 break
             except Exception as e:
                 last_err = str(e)
-        if fetched is not None:
+        if fetched:
             # Cap broad CIDR feeds at /18 to prevent accidental /16 overblocks
             kept, _ = filter_max_prefix(fetched, min_prefixlen=18, label=name)
-            cidr_feeds[name] = kept
-            statuses.append(SourceStatus(name=name, url=used_url, ok=True, raw_entries=len(kept)))
+            if kept:
+                cidr_feeds[name] = kept
+                statuses.append(SourceStatus(name=name, url=used_url, ok=True, raw_entries=len(kept)))
+            else:
+                statuses.append(SourceStatus(name=name, url=used_url, ok=False, error="0 valid IPv4 prefixes after prefix cap"))
+                print(f"[WARN] {name} failed: 0 valid IPv4 prefixes after prefix cap", file=sys.stderr)
         else:
-            statuses.append(SourceStatus(name=name, url=used_url, ok=False, error=last_err))
-            print(f"[WARN] {name} failed: {last_err}", file=sys.stderr)
+            statuses.append(SourceStatus(name=name, url=used_url, ok=False, error=last_err or "0 valid IPv4 prefixes parsed"))
+            print(f"[WARN] {name} failed: {last_err or '0 valid IPv4 prefixes parsed'}", file=sys.stderr)
 
     # --- Layer 2: qdm12/gluetun-servers (23 commercial VPN providers) ---
     gluetun_hosts: dict[str, list[str]] = {}
@@ -488,6 +492,8 @@ def main() -> None:
                     nets.append(ipaddress.IPv4Network(f"{ip}/32"))
                 except ValueError:
                     pass
+            if not nets:
+                raise RuntimeError(f"0 valid IPv4 endpoints parsed from {name}")
             live_feeds[name] = nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(nets)))
         except Exception as e:
@@ -506,6 +512,8 @@ def main() -> None:
             use_doh=True,
             doh_passes=frozenset({0, 2, 4}),
         )
+        if not nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from Surfshark clusters")
         live_feeds["Live_Surfshark"] = nets
         statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=True, raw_entries=len(nets)))
     except Exception as e:
@@ -617,6 +625,7 @@ def main() -> None:
         prior_cache.get("ipv4", {}),
         live_feeds,
         family="ipv4",
+        exclude_nets=list(BOGONS) + list(never_block),
     )
     for src_name, nets_merged in merged_rotating.items():
         if nets_merged:

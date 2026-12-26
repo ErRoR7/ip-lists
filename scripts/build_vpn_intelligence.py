@@ -853,21 +853,25 @@ def apply_probe_learned_to_cache(
             pass
 
     if to_update_v4:
+        excl_v4 = list(BOGONS) + list(load_overrides("never_block.txt"))
         upd_v4, _m_v4, _s_v4 = update_rotating_source_cache(
             merged_cache.get("ipv4") or {},
             {"Probe_Learned": to_update_v4},
             family="ipv4",
             today=today,
             ttl_days=ttl_days,
+            exclude_nets=excl_v4,
         )
         merged_cache["ipv4"] = upd_v4
     if to_update_v6:
+        excl_v6 = list(BOGONS_V6) + list(load_overrides_v6("never_block.txt"))
         upd_v6, _m_v6, _s_v6 = update_rotating_source_cache(
             merged_cache.get("ipv6") or {},
             {"Probe_Learned_v6": to_update_v6},
             family="ipv6",
             today=today,
             ttl_days=ttl_days,
+            exclude_nets=excl_v6,
         )
         merged_cache["ipv6"] = upd_v6
 

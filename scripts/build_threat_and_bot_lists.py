@@ -110,6 +110,8 @@ def build_good_bots(
             s_nets = parse_json_prefixes(curl_get(url, timeout=60))
             # Reject abnormally broad prefixes (< /17) in bot allowlists
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1
@@ -218,6 +220,8 @@ def build_ai_bots(
         try:
             s_nets = parse_json_prefixes(curl_get(url))
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=min_pl, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1
@@ -232,6 +236,8 @@ def build_ai_bots(
     try:
         s_nets = parse_claude_sail_v4(curl_get(sail_url))
         s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=17, label="Anthropic_ClaudeAgent")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv4 prefixes parsed from Anthropic_ClaudeAgent")
         nets.extend(s_nets)
         per_source["Anthropic_ClaudeAgent"] = s_nets
         ok_count += 1
@@ -318,6 +324,8 @@ def build_malware_threats(
         try:
             s_nets = parse_v4(curl_get(url), sep=sep)
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=20, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1
@@ -362,6 +370,8 @@ def build_bad_bots(
         try:
             s_nets = parse_v4(curl_get(url))
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=19, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1

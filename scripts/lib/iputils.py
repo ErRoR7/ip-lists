@@ -697,7 +697,10 @@ BOGONS_V6: list[ipaddress.IPv6Network] = [
     ipaddress.IPv6Network("::1/128"),            # Loopback
     ipaddress.IPv6Network("::ffff:0:0/96"),      # IPv4-mapped
     ipaddress.IPv6Network("64:ff9b::/96"),       # IPv4-IPv6 NAT64
+    ipaddress.IPv6Network("64:ff9b:1::/48"),     # Local-Use IPv4/IPv6 Translation (RFC 8215)
     ipaddress.IPv6Network("100::/64"),           # Discard-Only (RFC 6666)
+    ipaddress.IPv6Network("2001::/32"),          # Teredo (RFC 4380)
+    ipaddress.IPv6Network("2001:2::/48"),        # Benchmarking (RFC 5180)
     ipaddress.IPv6Network("2001:db8::/32"),      # Documentation (RFC 3849)
     ipaddress.IPv6Network("2001:10::/28"),       # ORCHID (deprecated)
     ipaddress.IPv6Network("2001:20::/28"),       # ORCHIDv2 (RFC 7343)

@@ -124,12 +124,15 @@ mkdir -p "$OUT_DIR"
 BACKUP_DIR="${TMP_DIR}/backup"
 mkdir -p "$BACKUP_DIR"
 BACKED_UP=()
+CREATED_NEW=()
 for rel in "${LISTS[@]}"; do
   dest="${OUT_DIR}/${rel}"
   if [[ -f "$dest" ]]; then
     mkdir -p "${BACKUP_DIR}/$(dirname "$rel")"
     cp -f "$dest" "${BACKUP_DIR}/${rel}"
     BACKED_UP+=("$rel")
+  else
+    CREATED_NEW+=("$rel")
   fi
   mkdir -p "$(dirname "$dest")"
   tmp_dest="${dest}.tmp.$$"
@@ -137,8 +140,10 @@ for rel in "${LISTS[@]}"; do
   mv -f "$tmp_dest" "$dest"
 done
 
+HAD_VERIFIED_SUMS=0
 if [[ -f "${OUT_DIR}/SHA256SUMS.verified" ]]; then
   cp -f "${OUT_DIR}/SHA256SUMS.verified" "${BACKUP_DIR}/SHA256SUMS.verified"
+  HAD_VERIFIED_SUMS=1
 fi
 cp -f "$FILTERED_SUMS" "${OUT_DIR}/SHA256SUMS.verified"
 echo "Done: verified and synced ${#LISTS[@]} list(s)."
@@ -146,12 +151,17 @@ echo "Done: verified and synced ${#LISTS[@]} list(s)."
 if [[ -n "$RELOAD_CMD" ]]; then
   echo "Running reload command: ${RELOAD_CMD}"
   if ! bash -c "$RELOAD_CMD"; then
-    echo "Error: reload command failed; rolling back previous lists in ${OUT_DIR}..." >&2
+    echo "Error: reload command failed; rolling back synced lists in ${OUT_DIR}..." >&2
     for rel in "${BACKED_UP[@]}"; do
       cp -f "${BACKUP_DIR}/${rel}" "${OUT_DIR}/${rel}"
     done
-    if [[ -f "${BACKUP_DIR}/SHA256SUMS.verified" ]]; then
+    for rel in "${CREATED_NEW[@]}"; do
+      rm -f "${OUT_DIR}/${rel}"
+    done
+    if [[ "$HAD_VERIFIED_SUMS" -eq 1 ]]; then
       cp -f "${BACKUP_DIR}/SHA256SUMS.verified" "${OUT_DIR}/SHA256SUMS.verified"
+    else
+      rm -f "${OUT_DIR}/SHA256SUMS.verified"
     fi
     exit 1
   fi

@@ -66,7 +66,14 @@ def render_autogen_block(manifest: dict) -> str:
     missing = manifest.get("missing_lists", [])
     status_pill = (
         "✅ All Checks Passing"
-        if (not breakers and not missing and sc.get("overblock_fps", 0) == 0 and src_ok == len(srcs) and srcs)
+        if (
+            not breakers
+            and not missing
+            and sc.get("overblock_fps", 0) == 0
+            and src_ok == len(srcs)
+            and srcs
+            and ex_pass == len(ex)
+        )
         else "⚠️ Attention Needed"
     )
 

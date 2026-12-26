@@ -114,6 +114,9 @@ def build_tier1_v6(
     ]:
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
+            s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
@@ -198,6 +201,9 @@ def build_tier1_v6(
     url = "https://www.cloudflare.com/ips-v6"
     try:
         s_nets = parse_v6(curl_get(url))
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Cloudflare_CDN_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from Cloudflare_CDN_v6")
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
         per_source["Cloudflare_CDN_v6"] = s_nets
@@ -210,6 +216,9 @@ def build_tier1_v6(
     try:
         f_json = json.loads(curl_get(url))
         s_nets = [ipaddress.IPv6Network(c, strict=False) for c in f_json.get("ipv6_addresses", []) if ":" in c]
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Fastly_CDN_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from Fastly_CDN_v6")
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
         per_source["Fastly_CDN_v6"] = s_nets
@@ -229,6 +238,9 @@ def build_tier1_v6(
                         s_nets.append(ipaddress.IPv6Network(c, strict=False))
                     except ValueError:
                         pass
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="GitHub_official_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from GitHub_official_v6")
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
         per_source["GitHub_official_v6"] = s_nets
@@ -248,6 +260,9 @@ def build_tier1_v6(
                     s_nets.append(ipaddress.IPv6Network(cidr, strict=False))
                 except ValueError:
                     pass
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Atlassian_Cloud_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from Atlassian_Cloud_v6")
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
         per_source["Atlassian_Cloud_v6"] = s_nets
@@ -270,6 +285,9 @@ def build_tier1_v6(
                         s_nets.append(ipaddress.IPv6Network(ip_tok, strict=False))
                     except ValueError:
                         pass
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Microsoft_365_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from Microsoft_365_v6")
         nets.extend(s_nets)
         cdn_guard.extend(s_nets)
         per_source["Microsoft_365_v6"] = s_nets
@@ -298,6 +316,8 @@ def build_tier3_v6(
             obj = json.loads(line)
             if "cidr" in obj and ":" in obj["cidr"]:
                 nets.append(ipaddress.IPv6Network(obj["cidr"], strict=False))
+        if not nets:
+            raise RuntimeError("0 IPv6 prefixes parsed from Spamhaus_DROP_v6")
         statuses.append(SourceStatus(name="Spamhaus_DROP_v6", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"Spamhaus_DROP_v6": nets}, is_v6=True)
     except Exception as e:
@@ -325,6 +345,7 @@ def build_good_bots_v6(
     ]:
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
+            s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label=name)
             nets.extend(s_nets)
             per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
@@ -334,6 +355,9 @@ def build_good_bots_v6(
     url = "https://uptimerobot.com/inc/files/ips/IPv6.txt"
     try:
         s_nets = parse_v6(curl_get(url))
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="UptimeRobot_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from UptimeRobot_v6")
         nets.extend(s_nets)
         per_source["UptimeRobot_v6"] = s_nets
         statuses.append(SourceStatus(name="UptimeRobot_v6", url=url, ok=True, raw_entries=len(s_nets)))
@@ -369,6 +393,7 @@ def build_ai_bots_v6(
     ]:
         try:
             s_nets = parse_json_prefixes_v6(curl_get(url))
+            s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label=name)
             nets.extend(s_nets)
             per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
@@ -387,6 +412,9 @@ def build_private_relay_v6(
     url = "https://mask-api.icloud.com/egress-ip-ranges.csv"
     try:
         nets = parse_v6(curl_get(url, timeout=45), sep=",")
+        nets, _ = filter_max_prefix_v6(nets, min_prefixlen=24, label="Apple_iCloud_Private_Relay_v6")
+        if not nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from Apple_iCloud_Private_Relay_v6")
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay_v6", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"Apple_iCloud_Private_Relay_v6": nets}, is_v6=True)
         return subtract_intervals_v6(nets, BOGONS_V6 + never_block_v6)
@@ -478,6 +506,9 @@ def build_tor_v6(
     try:
         o_data = json.loads(curl_get(onionoo_url, timeout=35))
         s_nets = parse_onionoo_v6_exits(o_data)
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label="TorProject_Onionoo_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 exits parsed from TorProject_Onionoo_v6")
         nets.extend(s_nets)
         per_source["TorProject_Onionoo_v6"] = s_nets
         statuses.append(SourceStatus(name="TorProject_Onionoo_v6", url=onionoo_url, ok=True, raw_entries=len(s_nets)))
@@ -489,6 +520,9 @@ def build_tor_v6(
     secops_url = "https://raw.githubusercontent.com/SecOps-Institute/Tor-IP-Addresses/master/tor-exit-nodes.lst"
     try:
         s_nets = parse_v6(curl_get(secops_url, timeout=25))
+        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label="SecOps_tor_exit_nodes_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 exits parsed from SecOps_tor_exit_nodes_v6")
         nets.extend(s_nets)
         per_source["SecOps_tor_exit_nodes_v6"] = s_nets
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=secops_url, ok=True, raw_entries=len(s_nets)))
@@ -521,6 +555,8 @@ def build_malware_v6(
         try:
             s_nets = parse_v6(curl_get(url, timeout=35), sep=sep)
             s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=48, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
@@ -557,6 +593,8 @@ def build_bad_bots_v6(
             text = zf.read(member).decode("utf-8", errors="replace")
         s_nets = parse_v6(text)
         s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=64, label="StopForumSpam_7d_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 entries parsed from StopForumSpam_7d_v6")
         nets.extend(s_nets)
         statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=True, raw_entries=len(s_nets)))
         annotate_source_overlap(statuses, {"StopForumSpam_7d_v6": s_nets}, is_v6=True)
@@ -695,6 +733,8 @@ def build_vpn_v6(
     try:
         s_nets = parse_v6(curl_get(url))
         s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=28, label="X4BNet_vpn_v6")
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from X4BNet_vpn_v6")
         nets.extend(s_nets)
         per_source["X4BNet_vpn_v6"] = s_nets
         statuses.append(SourceStatus(name="X4BNet_vpn_v6", url=url, ok=True, raw_entries=len(s_nets)))
@@ -713,6 +753,8 @@ def build_vpn_v6(
                     s_nets.append(ipaddress.IPv6Network(f"{ip6}/128"))
                 except ValueError:
                     pass
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 relays parsed from Live_Mullvad_v6")
         nets.extend(s_nets)
         per_provider["Mullvad"] = s_nets
         per_source["Live_Mullvad_v6"] = s_nets
@@ -732,13 +774,14 @@ def build_vpn_v6(
                     if isinstance(ip6, str) and ":" in ip6:
                         try:
                             net = ipaddress.IPv6Network(ip6, strict=False)
-                            if net.is_global:
+                            if net.is_global and net.prefixlen >= 32:
                                 s_nets.append(net)
                         except ValueError:
                             pass
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 hosts parsed from Live_IVPN_v6")
         nets.extend(s_nets)
-        if s_nets:
-            per_provider["IVPN"] = s_nets
+        per_provider["IVPN"] = s_nets
         per_source["Live_IVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
@@ -756,6 +799,8 @@ def build_vpn_v6(
                         s_nets.append(ipaddress.IPv6Network(f"{v}/128"))
                     except ValueError:
                         pass
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 endpoints parsed from Live_AirVPN_v6")
         nets.extend(s_nets)
         per_provider["AirVPN"] = s_nets
         per_source["Live_AirVPN_v6"] = s_nets
@@ -766,7 +811,9 @@ def build_vpn_v6(
     # Live ProtonVPN IPv6 (tn3w/ProtonVPN-IPs entry IPv6 feed)
     url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_entry_ips.txt"
     try:
-        s_nets = [n for n in parse_v6(curl_get(url)) if n.is_global]
+        s_nets = [n for n in parse_v6(curl_get(url)) if n.is_global and n.prefixlen >= 32]
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 entries parsed from Live_ProtonVPN_v6")
         nets.extend(s_nets)
         per_provider["ProtonVPN"] = s_nets
         if s_nets:
@@ -919,6 +966,7 @@ def build_vpn_v6(
         prior_cache.get("ipv6", {}),
         per_source,
         family="ipv6",
+        exclude_nets=list(BOGONS_V6) + list(CORE_DNS_V6) + list(never_block_v6),
     )
     for src_name, nets_merged in merged_rotating_v6.items():
         if nets_merged:
@@ -1014,6 +1062,8 @@ def build_tier2_v6(
     try:
         nets = parse_v6(curl_get(url))
         nets, _ = filter_max_prefix_v6(nets, min_prefixlen=24, label="X4BNet_datacenter_v6")
+        if not nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from X4BNet_datacenter_v6")
         statuses.append(SourceStatus(name="X4BNet_datacenter_v6", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"X4BNet_datacenter_v6": nets}, is_v6=True)
         return subtract_intervals_v6(
@@ -1045,6 +1095,8 @@ def build_scanners_v6(
     try:
         nets = parse_v6(curl_get(url, timeout=45))
         nets, _ = filter_max_prefix_v6(nets, min_prefixlen=28, label="OpenFilters_scanners_v6")
+        if not nets:
+            raise RuntimeError("0 valid IPv6 prefixes parsed from OpenFilters_scanners_v6")
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"OpenFilters_scanners_v6": nets}, is_v6=True)
         return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + good_bots_v6 + never_block_v6)

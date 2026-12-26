@@ -767,7 +767,7 @@ def validate_single_list_v6(
 ) -> tuple[bool, list[str], dict, list[ipaddress.IPv6Network]]:
     policy = LIST_POLICIES_V6.get(
         name,
-        {"min_entries": 1, "min_prefixlen": 0, "max_drop_ratio": 0.65, "max_spike_ratio": 3.5},
+        {"min_entries": 1, "min_prefixlen": 24, "max_drop_ratio": 0.65, "max_spike_ratio": 3.5},
     )
     errors: list[str] = []
     nets, bad_lines = parse_strict_list_v6(path)

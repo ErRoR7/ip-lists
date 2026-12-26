@@ -268,7 +268,12 @@ def update_rotating_source_cache(
                 continue
             if not isinstance(meta, dict):
                 meta = {}
-            last_seen = min(_parse_iso_day(meta.get("last_seen"), day), day)
+            raw_last = _parse_iso_day(meta.get("last_seen"), day)
+            if (raw_last - day).days > 1:
+                # Reject poisoned future-dated entries instead of refreshing TTL to today.
+                expired += 1
+                continue
+            last_seen = min(raw_last, day)
             age_days = (day - last_seen).days
             if ip_s in fresh_ips:
                 first_seen = min(_parse_iso_day(meta.get("first_seen"), day), day).isoformat()

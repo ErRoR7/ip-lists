@@ -269,6 +269,8 @@ def build_tier3(
             obj = json.loads(line)
             if "cidr" in obj:
                 s_nets.append(ipaddress.IPv4Network(obj["cidr"], strict=False))
+        if not s_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from Spamhaus_DROP_v4")
         nets.extend(s_nets)
         per_source["Spamhaus_DROP_v4"] = s_nets
         statuses.append(SourceStatus(name="Spamhaus_DROP_v4", url=url, ok=True, raw_entries=len(s_nets)))
@@ -281,6 +283,8 @@ def build_tier3(
     url = "https://feeds.dshield.org/block.txt"
     try:
         s_nets = parse_dshield_block(curl_get(url))
+        if not s_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from SANS_DShield_Top20")
         nets.extend(s_nets)
         per_source["SANS_DShield_Top20"] = s_nets
         statuses.append(SourceStatus(name="SANS_DShield_Top20", url=url, ok=True, raw_entries=len(s_nets)))
@@ -293,6 +297,8 @@ def build_tier3(
     url = "https://rules.emergingthreats.net/fwrules/emerging-Block-IPs.txt"
     try:
         s_nets = parse_v4(curl_get(url))
+        if not s_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from ET_Firewall_Block_IPs")
         nets.extend(s_nets)
         per_source["ET_Firewall_Block_IPs"] = s_nets
         statuses.append(SourceStatus(name="ET_Firewall_Block_IPs", url=url, ok=True, raw_entries=len(s_nets)))
@@ -326,6 +332,8 @@ def build_tier2(
     url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt"
     try:
         s_nets = parse_v4(curl_get(url))
+        if not s_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from X4BNet_datacenter")
         nets.extend(s_nets)
         per_source["X4BNet_datacenter"] = s_nets
         statuses.append(SourceStatus(name="X4BNet_datacenter", url=url, ok=True, raw_entries=len(s_nets)))
