@@ -189,7 +189,7 @@ jobs:
           subject-path: lists/SHA256SUMS.txt
 
       - name: Alert on workflow failure, circuit breaker, persistent source failure, or dead probe
-        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true' || steps.pipeline.outputs.tier1_broad_overlaps == 'true' || steps.pipeline.outputs.vpn_regression_alerts == 'true' || steps.pipeline.outputs.external_recall_alerts == 'true')
+        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true' || steps.pipeline.outputs.tier1_broad_overlaps == 'true' || steps.pipeline.outputs.source_anomalies == 'true' || steps.pipeline.outputs.vpn_regression_alerts == 'true' || steps.pipeline.outputs.external_recall_alerts == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}

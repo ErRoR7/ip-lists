@@ -69,6 +69,9 @@ VPN_SUPERSET_V6 = frozenset(
         "challenge_tag_all_ipv6.txt",
     }
 )
+# Fallback-only provider classification when vpn_tier_exclusive_*.json is absent.
+# Deterministic IPv6 ASN sources (Surfshark, NordVPN, PureVPN) are tier_a_verified;
+# ProtonVPN has both Tier A (API) and Tier B (Gluetun AAAA DNS) feeds separated upstream.
 TIER_B_PROVIDERS_V4 = frozenset({"Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo", "CyberGhost", "PureVPN", "ExpressVPN"})
 TIER_B_PROVIDERS_V6 = frozenset({"Hide.me", "AzireVPN", "FrootVPN", "Xeovo", "CryptoStorm", "VPNTunnel"})
 

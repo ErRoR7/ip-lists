@@ -9,9 +9,16 @@ const MAX_DATA_CACHE_ENTRIES = 24;
 
 async function trimDataCache(cache) {
   const keys = await cache.keys();
-  const extra = keys.length - MAX_DATA_CACHE_ENTRIES;
+  const evictable = keys.filter(req => {
+    try {
+      return !new URL(req.url).pathname.endsWith("/manifest.json");
+    } catch {
+      return true;
+    }
+  });
+  const extra = evictable.length - MAX_DATA_CACHE_ENTRIES;
   for (let i = 0; i < extra; i++) {
-    await cache.delete(keys[i]);
+    await cache.delete(evictable[i]);
   }
 }
 

@@ -2060,7 +2060,6 @@ def main() -> None:
             f.write(f"source_anomalies={'true' if source_anomalies else 'false'}\n")
             f.write(f"vpn_regression_alerts={'true' if scorecard.get('vpn_regression_alerts') else 'false'}\n")
             f.write(f"external_recall_alerts={'true' if scorecard.get('external_recall_alerts') else 'false'}\n")
-            f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")
 
     if args.strict_ci:
         if breakers_tripped or scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps or missing_lists:

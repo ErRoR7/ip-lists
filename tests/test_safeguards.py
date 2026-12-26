@@ -700,8 +700,10 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
 
         from lib.vpn_cache import SOURCE_CONFIDENCE_TIERS
         self.assertIn("Live_ProtonVPN_DNS_v6", ROTATING_DNS_SOURCES_V6)
-        for sname in ("Live_ProtonVPN_DNS_v6", "Live_Surfshark_v6", "Live_NordVPN_v6", "Live_PureVPN_v6"):
-            self.assertEqual(SOURCE_CONFIDENCE_TIERS.get(sname), "tier_b_observed")
+        self.assertEqual(SOURCE_CONFIDENCE_TIERS.get("Live_ProtonVPN_DNS_v6"), "tier_b_observed")
+        for sname in ("Live_Surfshark_v6", "Live_NordVPN_v6", "Live_PureVPN_v6"):
+            self.assertEqual(SOURCE_CONFIDENCE_TIERS.get(sname), "tier_a_verified")
+            self.assertNotIn(sname, ROTATING_DNS_SOURCES_V6)
 
         # Offline guard: existing non-empty curated_live_new_*.txt must be preserved when staging JSON is absent.
         with tempfile.TemporaryDirectory() as tmp:

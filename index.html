@@ -8136,10 +8136,16 @@ async function fetchProvenanceIndex(relPath, field, isV6) {
   if (PROVENANCE_CACHE.has(cacheKey)) return PROVENANCE_CACHE.get(cacheKey);
   const p = fetch(`./lists/provenance/${relPath}`, { cache: "no-cache" })
     .then(async r => {
-      if (!r.ok) return null;
+      if (!r.ok) {
+        PROVENANCE_CACHE.delete(cacheKey);
+        return null;
+      }
       const doc = await r.json();
       const mapObj = doc && typeof doc[field] === "object" && doc[field] ? doc[field] : null;
-      if (!mapObj) return null;
+      if (!mapObj) {
+        PROVENANCE_CACHE.delete(cacheKey);
+        return null;
+      }
       const indexed = new Map();
       for (const [name, list] of Object.entries(mapObj)) {
         if (!Array.isArray(list)) continue;
@@ -8153,7 +8159,10 @@ async function fetchProvenanceIndex(relPath, field, isV6) {
       }
       return indexed;
     })
-    .catch(() => null);
+    .catch(() => {
+      PROVENANCE_CACHE.delete(cacheKey);
+      return null;
+    });
   PROVENANCE_CACHE.set(cacheKey, p);
   return p;
 }
@@ -8259,9 +8268,11 @@ async function buildLookupTraceHtml(listKey, ctx) {
 
   // 3. Large residential proxy lists (per-IP provenance intentionally omitted)
   if (PROVENANCE_OMITTED_LISTS.has(listKey)) {
+    const resEntries = MANIFEST?.lists?.residential_proxies_ipv4?.entries;
+    const resLabel = Number.isFinite(resEntries) && resEntries > 0 ? `${Math.round(resEntries / 1000)}k-entry` : "large";
     const cfg = getSourcesForKeys([listKey]).map(s => _formatTraceSourceBadge(s.name, [], metaByName)).join("");
     return `<div style="display:flex;flex-direction:column;gap:6px;">
-      <div class="muted-xs">Per-IP upstream source provenance is omitted for the 451k-IP residential proxy list to keep repository size lean. Contributing feeds:</div>
+      <div class="muted-xs">Per-IP upstream source provenance is omitted for the ${escHtml(resLabel)} residential proxy list to keep repository size lean. Contributing feeds:</div>
       <div>${cfg}</div>
     </div>`;
   }
@@ -10037,6 +10048,7 @@ let _nextUpdateTimer = null;
 let _lastCountdownTooltipKey = "";
 let _liveRunState = null;
 let _lastRunPollMs = 0;
+let _runPollBackoffUntilMs = 0;
 let _lastManifestPollMs = 0;
 let _deployWaitUntilMs = 0;
 let _manifestPollInFlight = false;
@@ -10112,9 +10124,10 @@ function renderNextUpdateCountdown() {
     el.setAttribute("href", desiredHref);
   }
 
-  // While running (45s) or awaiting a slot (60s), gently re-check live workflow status.
-  const runPollMs = isRunning ? 45000 : (isWaiting || isOverdue) ? 60000 : 0;
-  if (_nextUpdateTimer !== null && runPollMs > 0 && now - _lastRunPollMs > runPollMs) {
+  // While running (120s) or awaiting a slot (180s), gently re-check live workflow status
+  // to stay within GitHub's 60 req/hr unauthenticated API limit (2 calls per active poll).
+  const runPollMs = isRunning ? 120000 : (isWaiting || isOverdue) ? 180000 : 0;
+  if (_nextUpdateTimer !== null && runPollMs > 0 && now >= _runPollBackoffUntilMs && now - _lastRunPollMs > runPollMs) {
     checkLiveUpdateRun();
   }
   // While Pages is deploying after a successful run (every 15s), or while behind a slot (every 60s),
@@ -10209,14 +10222,36 @@ function _extractJobStepProgress(jobsPayload) {
   return { stepIndex, stepTotal: realSteps.length, stepName };
 }
 
+function _applyGitHubRateBackoff(resp) {
+  if (!resp || (resp.status !== 403 && resp.status !== 429)) return;
+  const now = Date.now();
+  let waitMs = 10 * 60 * 1000;
+  try {
+    const ra = Number(resp.headers?.get?.("Retry-After"));
+    const rlReset = Number(resp.headers?.get?.("X-RateLimit-Reset"));
+    if (Number.isFinite(ra) && ra > 0) {
+      waitMs = Math.max(60 * 1000, ra * 1000);
+    } else if (Number.isFinite(rlReset) && rlReset * 1000 > now) {
+      waitMs = Math.max(60 * 1000, rlReset * 1000 - now + 5000);
+    }
+  } catch {}
+  _runPollBackoffUntilMs = Math.max(_runPollBackoffUntilMs, now + waitMs);
+}
+
 function checkLiveUpdateRun() {
-  if (typeof fetch !== "function") return;
+  if (typeof fetch !== "function" || Date.now() < _runPollBackoffUntilMs) return;
   _lastRunPollMs = Date.now();
   const wasActive = _isRunActive();
   fetch("https://api.github.com/repos/ErRoR7/ip-lists/actions/workflows/update-lists.yml/runs?per_page=1", {
     headers: { Accept: "application/vnd.github+json" },
   })
-    .then(r => (r.ok ? r.json() : null))
+    .then(r => {
+      if (!r.ok) {
+        _applyGitHubRateBackoff(r);
+        return null;
+      }
+      return r.json();
+    })
     .then(d => {
       const run = d?.workflow_runs?.[0];
       if (!run) return;
@@ -10241,10 +10276,16 @@ function checkLiveUpdateRun() {
         checkForManifestUpdate();
       }
       renderNextUpdateCountdown();
-      if (nowActive && run.status === "in_progress" && run.jobs_url) {
+      if (nowActive && run.status === "in_progress" && run.jobs_url && Date.now() >= _runPollBackoffUntilMs) {
         const targetId = run.id;
         fetch(run.jobs_url, { headers: { Accept: "application/vnd.github+json" } })
-          .then(r => (r.ok ? r.json() : null))
+          .then(r => {
+            if (!r.ok) {
+              _applyGitHubRateBackoff(r);
+              return null;
+            }
+            return r.json();
+          })
           .then(jd => {
             if (!_liveRunState || _liveRunState.id !== targetId) return;
             const prog = _extractJobStepProgress(jd);
@@ -10274,7 +10315,7 @@ function startNextUpdateCountdown() {
       if (document.hidden) return;
       renderNextUpdateCountdown();
       const now = Date.now();
-      if (now - _lastRunPollMs > 60000) checkLiveUpdateRun();
+      if (now >= _runPollBackoffUntilMs && now - _lastRunPollMs > 120000) checkLiveUpdateRun();
       if (now - _lastManifestPollMs > 60000) checkForManifestUpdate();
     });
   }
