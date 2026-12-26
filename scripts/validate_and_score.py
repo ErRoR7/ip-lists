@@ -1135,18 +1135,38 @@ def run_scorecard(
         dom_checked = 0
         dom_resolved = 0
 
+        def _filter_global(ips: set[str] | list[str]) -> list[str]:
+            out: set[str] = set()
+            for raw in ips:
+                try:
+                    if ipaddress.ip_address(raw).is_global:
+                        out.add(raw)
+                except ValueError:
+                    continue
+            return sorted(out)
+
         def _resolve_crit(entry: dict) -> tuple[dict, list[str], list[str]]:
             host = entry.get("domain", "")
             v4_ips: list[str] = []
             v6_ips: list[str] = []
             try:
-                v4_ips = sorted({i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET)})
+                v4_ips = _filter_global({i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET)})
             except Exception:
                 pass
+            if not v4_ips:
+                try:
+                    v4_ips = _filter_global(multi_resolve_host(host, "A", use_doh=True, timeout=5))
+                except Exception:
+                    pass
             try:
-                v6_ips = sorted({i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET6)})
+                v6_ips = _filter_global({i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET6)})
             except Exception:
                 pass
+            if not v6_ips:
+                try:
+                    v6_ips = _filter_global(multi_resolve_host(host, "AAAA", use_doh=True, timeout=5))
+                except Exception:
+                    pass
             return entry, v4_ips, v6_ips
 
         with ThreadPoolExecutor(max_workers=8) as ex:
@@ -2039,6 +2059,7 @@ def main() -> None:
             f.write(f"tier1_broad_overlaps={'true' if tier1_broad_overlaps else 'false'}\n")
             f.write(f"source_anomalies={'true' if source_anomalies else 'false'}\n")
             f.write(f"vpn_regression_alerts={'true' if scorecard.get('vpn_regression_alerts') else 'false'}\n")
+            f.write(f"external_recall_alerts={'true' if scorecard.get('external_recall_alerts') else 'false'}\n")
             f.write(f"enrichment_report={'true' if enrichment_report else 'false'}\n")
 
     if args.strict_ci:

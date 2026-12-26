@@ -3,8 +3,17 @@
 //   - Network-first for HTML documents, lists/, and manifest.json so index.html
 //     stays in sync with manifest data when online and falls back to cache offline.
 //   - Stale-while-revalidate for static shell assets (icons, webmanifest).
-const CACHE_NAME = "ip-lists-shell-v4";
-const DATA_CACHE = "ip-lists-data-v4";
+const CACHE_NAME = "ip-lists-shell-v5";
+const DATA_CACHE = "ip-lists-data-v5";
+const MAX_DATA_CACHE_ENTRIES = 24;
+
+async function trimDataCache(cache) {
+  const keys = await cache.keys();
+  const extra = keys.length - MAX_DATA_CACHE_ENTRIES;
+  for (let i = 0; i < extra; i++) {
+    await cache.delete(keys[i]);
+  }
+}
 
 const SHELL_ASSETS = [
   "./",
@@ -41,8 +50,9 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   const isData = url.pathname.includes("/lists/") || url.pathname.endsWith("manifest.json");
+  const isProvenance = url.pathname.includes("/lists/provenance/");
   const isHtml = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
-  if (isData && url.searchParams.has("_")) return;
+  if (isData && (url.searchParams.has("_") || isProvenance)) return;
   if (isData || isHtml) {
     const cacheName = isData ? DATA_CACHE : CACHE_NAME;
     event.respondWith(
@@ -50,7 +60,9 @@ self.addEventListener("fetch", event => {
         .then(resp => {
           if (resp.ok) {
             const copy = resp.clone();
-            caches.open(cacheName).then(c => c.put(req, copy)).catch(() => {});
+            caches.open(cacheName)
+              .then(c => c.put(req, copy).then(() => (isData ? trimDataCache(c) : undefined)))
+              .catch(() => {});
           }
           return resp;
         })

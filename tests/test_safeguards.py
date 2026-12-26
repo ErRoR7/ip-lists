@@ -703,6 +703,50 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
         for sname in ("Live_ProtonVPN_DNS_v6", "Live_Surfshark_v6", "Live_NordVPN_v6", "Live_PureVPN_v6"):
             self.assertEqual(SOURCE_CONFIDENCE_TIERS.get(sname), "tier_b_observed")
 
+        # Offline guard: existing non-empty curated_live_new_*.txt must be preserved when staging JSON is absent.
+        with tempfile.TemporaryDirectory() as tmp:
+            intel_dir = os.path.join(tmp, "vpn_intel")
+            os.makedirs(intel_dir)
+            os.makedirs(os.path.join(tmp, "ipv6"))
+            c4_path = os.path.join(intel_dir, "curated_live_new_ipv4.txt")
+            c6_path = os.path.join(intel_dir, "curated_live_new_ipv6.txt")
+            with open(c4_path, "w") as f:
+                f.write("45.33.32.10\n45.33.32.11\n")
+            with open(c6_path, "w") as f:
+                f.write("2606:2800:220:1::10\n2606:2800:220:1::11\n")
+            exports = _build_exclusive_exports(
+                tmp,
+                tmp,
+                {},
+                {},
+                {},
+                probe_learned_v4_nets=[ipaddress.IPv4Network("45.33.32.2/32")],
+                probe_learned_v6_nets=[ipaddress.IPv6Network("2606:2800:220:1::2/128")],
+            )
+            by_key = {e["key"]: e for e in exports}
+            self.assertEqual(by_key["curated_live_new_ipv4"]["entries"], 2)
+            self.assertEqual(by_key["curated_live_new_ipv6"]["entries"], 2)
+            with open(c4_path) as f:
+                self.assertEqual(f.read().strip().splitlines(), ["45.33.32.10", "45.33.32.11"])
+            with open(c6_path) as f:
+                self.assertEqual(f.read().strip().splitlines(), ["2606:2800:220:1::10", "2606:2800:220:1::11"])
+
+        from lib.vpn_cache import save_vpn_cache
+        with tempfile.TemporaryDirectory() as tmp:
+            cp = os.path.join(tmp, "vpn_observed_cache.json")
+            sample = {
+                "schema_version": 1,
+                "ttl_days": 14,
+                "updated_utc": "2026-12-26 01:00 UTC",
+                "ipv4": {"Live_AzireVPN": {"45.33.32.1": {"first_seen": "2026-12-20", "last_seen": "2026-12-26", "hits": 5}}},
+                "ipv6": {"Live_PureVPN_v6": {"2606:2800:220:1::1": {"first_seen": "2026-12-25", "last_seen": "2026-12-26", "hits": 2}}},
+            }
+            save_vpn_cache(cp, sample)
+            with open(cp) as f:
+                raw = f.read()
+            self.assertEqual(json.loads(raw), sample)
+            self.assertLessEqual(raw.count("\n"), 15)
+
     def test_rotating_hostname_probes_sampling_and_learning(self) -> None:
         import json
         from datetime import datetime, timezone

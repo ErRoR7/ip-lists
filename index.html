@@ -10154,6 +10154,8 @@ function applyUpdatedManifest(data) {
   MANIFEST = data;
   // Invalidate derived caches so newly opened lookups/charts/modals read fresh data.
   if (typeof LOOKUP_CACHE !== "undefined" && LOOKUP_CACHE) LOOKUP_CACHE.clear();
+  if (typeof PROVENANCE_CACHE !== "undefined" && PROVENANCE_CACHE) PROVENANCE_CACHE.clear();
+  if (typeof VPN_INTEL_CACHE !== "undefined") VPN_INTEL_CACHE = null;
   if (typeof HISTORY_DATA_CACHE !== "undefined") HISTORY_DATA_CACHE = null;
   if (typeof RECENT_CHANGES_CACHE !== "undefined") { RECENT_CHANGES_CACHE = null; RECENT_CHANGES_ERROR = ""; }
   if (typeof RES_ANALYSIS_CACHE !== "undefined") RES_ANALYSIS_CACHE = null;

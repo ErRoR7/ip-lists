@@ -95,7 +95,7 @@ const sandbox = {
   history: { replaceState() {} },
   performance: { now: () => 0 },
 };
-const mainScript = scripts[scripts.length - 1].replace(/initDashboard\(\);\s*$/, "");
+const mainScript = scripts[scripts.length - 1].replace(/^initDashboard\(\);/m, "");
 vm.createContext(sandbox);
 vm.runInContext(mainScript, sandbox);
 

@@ -189,7 +189,7 @@ jobs:
           subject-path: lists/SHA256SUMS.txt
 
       - name: Alert on workflow failure, circuit breaker, persistent source failure, or dead probe
-        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true' || steps.pipeline.outputs.tier1_broad_overlaps == 'true' || steps.pipeline.outputs.vpn_regression_alerts == 'true')
+        if: steps.gate.outputs.skip != 'true' && (failure() || steps.pipeline.outputs.circuit_breaker_tripped == 'true' || steps.pipeline.outputs.persistent_source_failures == 'true' || steps.pipeline.outputs.dead_probes == 'true' || steps.pipeline.outputs.tier1_broad_overlaps == 'true' || steps.pipeline.outputs.vpn_regression_alerts == 'true' || steps.pipeline.outputs.external_recall_alerts == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
@@ -253,6 +253,13 @@ jobs:
               for item in va:
                   reasons = ", ".join(item.get("reasons", []))
                   lines.append(f"- `{item.get('family')}` / **{item.get('provider')}**: `{item.get('recall_pct')}%` ({item.get('hits')}/{item.get('resolved')}) — {reasons}")
+              lines.append("")
+          ea = m.get("scorecard", {}).get("external_recall_alerts", [])
+          if ea:
+              lines.append("### External Recall Regressions")
+              for item in ea:
+                  reasons = ", ".join(item.get("reasons", []))
+                  lines.append(f"- `{item.get('id')}` (**{item.get('label', item.get('id'))}**): `{item.get('blockable_core_pct')}%` — {reasons}")
               lines.append("")
 
           lines.append(f"Workflow run: {os.environ.get('RUN_URL', '')}")

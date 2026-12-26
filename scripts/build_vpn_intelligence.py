@@ -617,6 +617,38 @@ def _build_exclusive_exports(
     basis_v6 = "novel_not_in_any_list"
     note_v6 = "Strictly absent from ultimate_vpn_ipv6 and ALL existing IPv6 lists (0 when already merged into ultimate_vpn_ipv6)."
 
+    def _preserve_existing_export(
+        filename: str,
+        *,
+        key: str,
+        label: str,
+        family: str,
+        basis: str,
+        note: str,
+    ) -> dict | None:
+        path = os.path.join(out_dir, filename)
+        if not os.path.isfile(path) or os.path.getsize(path) == 0:
+            return None
+        existing_nets = _load_v6_list(path) if family == "ipv6" else load_list_file(path)
+        if not existing_nets:
+            return None
+        print(
+            f"[VPN-INTEL] [WARN] Staging vpn_tier_exclusive file missing; preserving existing {filename} ({len(existing_nets)} entries).",
+            file=sys.stderr,
+        )
+        return {
+            "key": key,
+            "label": label,
+            "family": family,
+            "file": f"lists/vpn_intel/{filename}",
+            "entries": len(existing_nets),
+            "ips": sum(n.num_addresses for n in existing_nets) if family == "ipv4" else None,
+            "size_bytes": os.path.getsize(path),
+            "sha256": sha256_file(path),
+            "basis": basis,
+            "note": note,
+        }
+
     # Tier C IPv6 candidate /48 clusters carved cleanly against ALL existing IPv6 lists
     tc_v6_rows = sorted(
         tier_c.get("ipv6_candidates") or [],
@@ -641,8 +673,34 @@ def _build_exclusive_exports(
         else []
     )
 
+    curated_v4_meta = (
+        None
+        if ex_v4
+        else _preserve_existing_export(
+            "curated_live_new_ipv4.txt",
+            key="curated_live_new_ipv4",
+            label="Curated Live Net-New (IPv4)",
+            family="ipv4",
+            basis="net_new_feeds_ultimate_vpn",
+            note="Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt.",
+        )
+    )
+    curated_v6_meta = (
+        None
+        if ex_v6
+        else _preserve_existing_export(
+            "curated_live_new_ipv6.txt",
+            key="curated_live_new_ipv6",
+            label="Curated Live Net-New (IPv6)",
+            family="ipv6",
+            basis="net_new_feeds_ultimate_vpn_v6",
+            note="Net-new rotating-DNS + 14d sticky-cache IPv6 VPN exits not in X4BNet_vpn_v6, Tier A APIs, or any non-VPN IPv6 list. Feeds into ultimate_vpn_ipv6.txt.",
+        )
+    )
+
     return [
-        _write_export(
+        curated_v4_meta
+        or _write_export(
             out_dir,
             "curated_live_new_ipv4.txt",
             curated_live_new_v4,
@@ -652,7 +710,8 @@ def _build_exclusive_exports(
             basis="net_new_feeds_ultimate_vpn",
             note="Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt.",
         ),
-        _write_export(
+        curated_v6_meta
+        or _write_export(
             out_dir,
             "curated_live_new_ipv6.txt",
             curated_live_new_v6,
