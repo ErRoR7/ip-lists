@@ -91,6 +91,38 @@ jobs:
               except Exception:
                   pass
 
+          # Check matching per-list upstream source provenance files.
+          prov_aliases = {
+              "malware_consensus_ipv4": "malware_threats_ipv4",
+              "unannounced_ranges_ipv4": "dc_tier3_low_reputability",
+          }
+          src_prov_hits = []
+          checked_stems = set()
+          for name, _sample in hits:
+              stem = os.path.splitext(name)[0]
+              prov_stem = prov_aliases.get(stem, stem)
+              if prov_stem in checked_stems:
+                  continue
+              checked_stems.add(prov_stem)
+              src_path = f"lists/provenance/{prov_stem}_sources.json"
+              if not os.path.exists(src_path):
+                  continue
+              try:
+                  src_doc = json.load(open(src_path, encoding="utf-8"))
+                  matched_srcs = []
+                  for sname, cidrs in sorted((src_doc.get("sources") or {}).items()):
+                      for c in cidrs:
+                          try:
+                              if ipaddress.ip_network(c, strict=False).overlaps(target_net):
+                                  matched_srcs.append(f"`{sname}` (`{c}`)")
+                                  break
+                          except ValueError:
+                              continue
+                  if matched_srcs:
+                      src_prov_hits.append((prov_stem, ", ".join(matched_srcs[:8]) + (f" (+{len(matched_srcs) - 8} more)" if len(matched_srcs) > 8 else "")))
+              except Exception:
+                  pass
+
           print(f"### Automated Lookup for `{target_net}`\n")
           if not hits:
               print("No matches found across published lists.")
@@ -99,6 +131,10 @@ jobs:
               print("| :--- | :--- |")
               for name, sample in hits:
                   print(f"| `{name}` | {sample} |")
+              if src_prov_hits:
+                  print("\n#### Upstream Source Provenance")
+                  for stem, srcs in src_prov_hits:
+                      print(f"- `{stem}`: {srcs}")
               if vpn_prov_hits:
                   print("\n#### VPN Provider Provenance")
                   for prov, cidr in vpn_prov_hits:

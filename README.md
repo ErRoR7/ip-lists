@@ -12,7 +12,7 @@ Automated, pre-collapsed, zero-bogon IPv4 & IPv6 blocklists, allowlists, firewal
 
 ## Quick-Start Auto-Updating Bundles
 
-Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full live VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.
+Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or **FortiGate** (all auto-refresh every 3 hours). For all individual lists, custom browser-side CIDR merging, and the full 24 IPv4 + 9 IPv6 provider VPN scorecard, use the **[Live Web Dashboard & List Builder](https://error7.github.io/ip-lists/)**.
 
 | Bundle | CIDRs | EDL Cap | Auto-Updating URL | Contents |
 | :--- | ---: | :---: | :--- | :--- |
@@ -43,7 +43,7 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 - **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, nftables/ipset, MikroTik, Cloudflare WAF, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
 - **Dashboard Deep Links:** [`docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links`](docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links) — shareable URLs for lookups, tools, tabs, and modals.
 - **Manifest schema (v3):** [`docs/MANIFEST_SCHEMA.md`](docs/MANIFEST_SCHEMA.md) — every field in `lists/manifest.json` and sidecars, plus how to pin a list to an immutable commit-SHA URL.
-- **VPN Intelligence Exports:** [`lists/vpn_intel/README.md`](lists/vpn_intel/README.md) — strictly disjoint Tier A/B/C novel-IP exports (checksummed in `SHA256SUMS.txt`).
+- **VPN Intelligence Exports:** [`lists/vpn_intel/README.md`](lists/vpn_intel/README.md) — feeder exports (`curated_live_new_*`, `probe_learned_*`) plus strictly disjoint Tier A/B/C novel-IP exports (checksummed in `SHA256SUMS.txt`).
 - **On-Time Scheduling & Weekly Reports:** [`cloudflare/cron-trigger/`](cloudflare/cron-trigger/README.md) triggers refreshes every 3h via `workflow_dispatch`; `.github/workflows/weekly-gap-report.yml` opens a weekly coverage-gap summary issue.
 - **Change notifications:** subscribe to the [Atom feed](https://error7.github.io/ip-lists/lists/feed.xml) (one entry per refresh, summarizing which lists changed and by how much) or read [`CHANGELOG.md`](CHANGELOG.md), which is generated from the same per-run diff data.
 - **Permanent Overrides:** [`config/never_block.txt`](config/never_block.txt) · [`config/force_block.txt`](config/force_block.txt) · [`config/reference_ips.json`](config/reference_ips.json)
@@ -73,7 +73,7 @@ Both files live in `config/` and hold one IPv4/IPv6 address or CIDR per line (`#
 ### Coverage notes
 
 - **Residential proxies are IPv4-only.** The upstream residential-proxy aggregators publish IPv4 addresses only, so there is no `residential_proxies_ipv6` list and none is planned until an upstream publishes IPv6 data. This is a data-availability limit, not an oversight.
-- **`ai_bots_ipv6` currently contains only Common Crawl (`CCBot`).** OpenAI, Anthropic, Perplexity, and Mistral still publish IPv4-only crawler ranges; `CCBot` (`index.commoncrawl.org/ccbot.json`) publishes official IPv6 prefixes, so `ai_bots_ipv6` is populated and will automatically pick up additional IPv6 ranges as other AI providers publish them.
+- **`ai_bots_ipv6` currently covers Common Crawl (`CCBot`) and `Google-Agent`.** OpenAI, Anthropic, Perplexity, and Mistral still publish IPv4-only crawler ranges; `ai_bots_ipv6` automatically picks up additional IPv6 prefixes as other AI providers publish them.
 
 ## IP Enrichment (ASN / Org / Country)
 

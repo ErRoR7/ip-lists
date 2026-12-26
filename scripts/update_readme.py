@@ -65,8 +65,9 @@ def render_autogen_block(manifest: dict) -> str:
     src_ok = sum(1 for s in srcs if s.get("ok"))
     status_pill = "✅ All Checks Passing" if (not breakers and sc.get("overblock_fps", 0) == 0) else "⚠️ Attention Needed"
 
-    v4_prov = len(sc.get("vpn_probes", []) or [])
-    v6_prov = len(sc.get("vpn_ipv6_probes", []) or [])
+    live_probes = sc.get("live_dns_probes") or {}
+    v4_prov = len(live_probes.get("ultimate_vpn_ipv4") or {})
+    v6_prov = len(live_probes.get("ultimate_vpn_ipv6") or {})
     vpn_label = f"{v4_prov} IPv4 + {v6_prov} IPv6 provider" if (v4_prov or v6_prov) else "live"
 
     lines: list[str] = [

@@ -33,7 +33,7 @@ jobs:
       - name: Verify live GitHub Pages dashboard
         run: |
           python3 - <<'PY'
-          import json, urllib.request
+          import json, re, urllib.request
           from datetime import datetime, timezone
           from playwright.sync_api import sync_playwright
 
@@ -58,6 +58,8 @@ jobs:
               page = ctx.new_page()
               page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
               page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+              # Stub unauthenticated GitHub API calls so shared runner 403 rate limits don't flake live Pages tests.
+              page.route(re.compile(r"^https://api\.github\.com/"), lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
               page.goto(url, wait_until="networkidle", timeout=45000)
               page.wait_for_selector("#scorecard-tbody tr", timeout=20000)
               page.wait_for_selector("#catalog-container tr.click-row", timeout=20000)

@@ -43,6 +43,7 @@ def build_report(lists_dir: str) -> str:
         f"- Overblock FPs: `{sc.get('overblock_fps', 0)}` / `{sc.get('overblock_checks', 0)}`",
         f"- Dead VPN probe providers: `{len(sc.get('dead_probes') or [])}`",
         f"- VPN regression alerts: `{len(sc.get('vpn_regression_alerts') or [])}`",
+        f"- External recall alerts: `{len(sc.get('external_recall_alerts') or [])}`",
         f"- Source anomalies: `{len(manifest.get('source_anomalies') or [])}`",
         "",
     ]
@@ -50,12 +51,15 @@ def build_report(lists_dir: str) -> str:
     # 1. Dead probes & regression alerts
     dead = sc.get("dead_probes") or []
     alerts = sc.get("vpn_regression_alerts") or []
-    if dead or alerts:
+    ext_alerts = sc.get("external_recall_alerts") or []
+    if dead or alerts or ext_alerts:
         lines.append("## Priority Alerts")
         for d in dead:
             lines.append(f"- **DEAD PROBE**: `{d.get('provider')}` (`{d.get('list')}`) — hosts: {', '.join(d.get('hosts') or [])}")
         for a in alerts:
             lines.append(f"- **VPN REGRESSION**: `{a.get('provider')}` (`{a.get('list')}`) — {a.get('recall_pct')}% ({', '.join(a.get('reasons') or [])})")
+        for ea in ext_alerts:
+            lines.append(f"- **EXTERNAL RECALL**: `{ea.get('id')}` (**{ea.get('label', ea.get('id'))}**) — {ea.get('blockable_core_pct')}% ({', '.join(ea.get('reasons') or [])})")
         lines.append("")
 
     # 2. Failed upstream sources
@@ -97,13 +101,21 @@ def build_report(lists_dir: str) -> str:
         lines.append("All probed VPN providers at 100% recall.")
     lines.append("")
 
-    # 5. Sticky cache health
+    # 5. Sticky cache & probe-learned health
     sc_cache = vpn_intel.get("sticky_cache") or {}
-    if sc_cache:
+    pl_info = vpn_intel.get("probe_learned") or {}
+    if sc_cache or pl_info:
         v4c = (sc_cache.get("ipv4") or {}).get("total_cached_ips", 0)
         v6c = (sc_cache.get("ipv6") or {}).get("total_cached_ips", 0)
         lines.append("## Sticky Rotating-DNS Cache")
         lines.append(f"- TTL: `{sc_cache.get('ttl_days', 14)}` days · Cached IPv4: `{v4c}` · Cached IPv6: `{v6c}`")
+        if pl_info:
+            lines.append(
+                f"- Probe-learned cached: IPv4 `{pl_info.get('cached_v4', 0)}` "
+                f"(+{pl_info.get('new_v4_this_run', 0)} new, {pl_info.get('refreshed_v4_this_run', 0)} refreshed) · "
+                f"IPv6 `{pl_info.get('cached_v6', 0)}` "
+                f"(+{pl_info.get('new_v6_this_run', 0)} new, {pl_info.get('refreshed_v6_this_run', 0)} refreshed)"
+            )
         lines.append("")
 
     # 6. Residential & unmatched ASN review hints

@@ -3162,7 +3162,6 @@ document.addEventListener("click", e => {
   else if (a === "vpn-history") showVpnRecallHistoryModal(el.getAttribute("data-family"));
   else if (a === "ext-recall") showExternalRecallModal(el.getAttribute("data-id"));
   else if (a === "vpn-intel") showVpnIntelligenceModal();
-  else if (a === "res-analysis") showResidentialAnalysisModal();
   else if (a === "list-analysis") showListAnalysisModal(el.getAttribute("data-key"));
   else if (a === "diff-list") diffListFromModal(el.getAttribute("data-key"));
   else if (a === "catalog-sort") sortCatalogTable(el.getAttribute("data-col"));
@@ -5602,17 +5601,6 @@ function lookupFromModal(ip) {
   setLookupMode("single", true);
   document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
   quickLookup(ip);
-}
-
-function lookupAsnFromModal(asn) {
-  const norm = String(asn || "").trim().toUpperCase();
-  if (!/^AS\d+$/.test(norm)) return;
-  closeSourcesModal();
-  setLookupMode("single", true);
-  document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
-  const inp = document.getElementById("lookup-input");
-  if (inp) inp.value = norm;
-  runAsnLookup(norm);
 }
 
 function diffListFromModal(listKey) {
