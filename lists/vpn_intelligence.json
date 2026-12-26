@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-12-26 04:10 UTC",
+  "updated_utc": "2026-12-26 07:11 UTC",
   "dbip_vintage": "",
   "confidence_tiers": {
     "tier_a_verified": {
@@ -25,8 +25,8 @@
       "description": "Multi-resolver rotating DNS with 14-day TTL cache plus third-party VPN aggregates.",
       "sources": 9,
       "ok": 9,
-      "raw_entries": 1557,
-      "unique_entries": 1652,
+      "raw_entries": 1583,
+      "unique_entries": 1656,
       "source_names": [
         "X4BNet_vpn_v6",
         "Live_HideMe_v6",
@@ -43,7 +43,7 @@
   "sticky_cache": {
     "ttl_days": 14,
     "ipv4": {
-      "total_cached_ips": 11049,
+      "total_cached_ips": 11055,
       "sources": [
         {
           "source": "Live_AzireVPN",
@@ -111,8 +111,8 @@
         },
         {
           "source": "Probe_Learned",
-          "cached_ips": 345,
-          "multi_hit_ips": 108,
+          "cached_ips": 351,
+          "multi_hit_ips": 121,
           "median_age_days": 1,
           "max_age_days": 1,
           "oldest_first_seen": "2026-12-25"
@@ -120,7 +120,7 @@
       ]
     },
     "ipv6": {
-      "total_cached_ips": 1390,
+      "total_cached_ips": 1395,
       "sources": [
         {
           "source": "Live_AzireVPN_v6",
@@ -148,16 +148,16 @@
         },
         {
           "source": "Live_HideMe_v6",
-          "cached_ips": 737,
-          "multi_hit_ips": 634,
-          "median_age_days": 1,
+          "cached_ips": 741,
+          "multi_hit_ips": 642,
+          "median_age_days": 0,
           "max_age_days": 3,
           "oldest_first_seen": "2026-12-23"
         },
         {
           "source": "Live_ProtonVPN_DNS_v6",
           "cached_ips": 580,
-          "multi_hit_ips": 0,
+          "multi_hit_ips": 580,
           "median_age_days": 0,
           "max_age_days": 0,
           "oldest_first_seen": "2026-12-26"
@@ -180,9 +180,9 @@
         },
         {
           "source": "Probe_Learned_v6",
-          "cached_ips": 10,
+          "cached_ips": 11,
           "multi_hit_ips": 2,
-          "median_age_days": 1,
+          "median_age_days": 0,
           "max_age_days": 1,
           "oldest_first_seen": "2026-12-25"
         }
@@ -190,19 +190,19 @@
     }
   },
   "probe_learned": {
-    "new_v4_this_run": 7,
+    "new_v4_this_run": 10,
     "new_v6_this_run": 1,
-    "refreshed_v4_this_run": 47,
+    "refreshed_v4_this_run": 35,
     "refreshed_v6_this_run": 2,
     "by_provider": {
+      "CyberGhost (rot)": 3,
       "CyberGhost (v4)": 2,
-      "Hide.me (v4)": 3,
+      "Hide.me (rot)": 2,
       "Hide.me (v6)": 1,
-      "PIA (v4)": 1,
-      "Surfshark (v4)": 1
+      "Surfshark (v4)": 4
     },
-    "cached_v4": 345,
-    "cached_v6": 10
+    "cached_v4": 351,
+    "cached_v6": 11
   },
   "asn_classification": {
     "dbip_available": true,
@@ -820,7 +820,7 @@
       },
       {
         "cidr": "2a0b:64c0:f800::/48",
-        "observed_entries": 45,
+        "observed_entries": 47,
         "providers": [
           "Hide.me"
         ],
@@ -875,6 +875,19 @@
         "not_auto_blocked": true
       },
       {
+        "cidr": "2a0b:21c0:1007::/48",
+        "observed_entries": 40,
+        "providers": [
+          "Hide.me"
+        ],
+        "provider_count": 1,
+        "asn": 21859,
+        "org": "Zenlayer Inc",
+        "classification": "shared_hosting",
+        "risk": "high_shared_hosting",
+        "not_auto_blocked": true
+      },
+      {
         "cidr": "2a0d:5600:6::/48",
         "observed_entries": 39,
         "providers": [
@@ -885,19 +898,6 @@
         "provider_count": 3,
         "asn": 9009,
         "org": "M247 Europe SRL",
-        "classification": "shared_hosting",
-        "risk": "high_shared_hosting",
-        "not_auto_blocked": true
-      },
-      {
-        "cidr": "2a0b:21c0:1007::/48",
-        "observed_entries": 39,
-        "providers": [
-          "Hide.me"
-        ],
-        "provider_count": 1,
-        "asn": 21859,
-        "org": "Zenlayer Inc",
         "classification": "shared_hosting",
         "risk": "high_shared_hosting",
         "not_auto_blocked": true
@@ -981,10 +981,10 @@
       "label": "Curated Live Net-New (IPv6)",
       "family": "ipv6",
       "file": "lists/vpn_intel/curated_live_new_ipv6.txt",
-      "entries": 1016,
+      "entries": 1020,
       "ips": null,
-      "size_bytes": 24323,
-      "sha256": "286cf17e5402cab250e96a7d4a38e3cb3799edc488bac192c77ff64bbd9ac5f5",
+      "size_bytes": 24423,
+      "sha256": "c30277715d21d89c439034d48f85af11c191bc4df6bbf46cb5db296d97168d24",
       "basis": "net_new_feeds_ultimate_vpn_v6",
       "note": "Net-new rotating-DNS + 14d sticky-cache IPv6 VPN exits not in X4BNet_vpn_v6, Tier A APIs, or any non-VPN IPv6 list. Feeds into ultimate_vpn_ipv6.txt."
     },
@@ -1005,10 +1005,10 @@
       "label": "Probe-Learned VPN Exits (IPv6)",
       "family": "ipv6",
       "file": "lists/vpn_intel/probe_learned_ipv6.txt",
-      "entries": 9,
+      "entries": 10,
       "ips": null,
-      "size_bytes": 223,
-      "sha256": "79658d2ae5725e27ac69b470203becbf4dd9b4b5124dda7742d12f6cd9a89061",
+      "size_bytes": 249,
+      "sha256": "27397da28753fb3e6c29c7c89d35d234cb2d12d2b923f182a62be14e846523aa",
       "basis": "probe_learned_feeds_ultimate_vpn",
       "note": "Missed IPv6 VPN exits captured by AAAA DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv6.txt."
     },
@@ -1099,22 +1099,6 @@
   ],
   "provider_gap_matrix": [
     {
-      "family": "ipv4",
-      "provider": "Hide.me",
-      "dns_hits": 15,
-      "dns_resolved": 18,
-      "dns_recall_pct": 83.3,
-      "api_hits": null,
-      "api_resolved": null,
-      "api_recall_pct": null,
-      "uses_sticky_cache": true,
-      "missed_sample": [
-        "de-v4.hideservers.net",
-        "nl-v4.hideservers.net",
-        "ch-v4.hideservers.net"
-      ]
-    },
-    {
       "family": "ipv6",
       "provider": "Hide.me",
       "dns_hits": 17,
@@ -1130,37 +1114,24 @@
     },
     {
       "family": "ipv4",
-      "provider": "PIA",
-      "dns_hits": 65,
-      "dns_resolved": 66,
-      "dns_recall_pct": 98.5,
-      "api_hits": null,
-      "api_resolved": null,
-      "api_recall_pct": null,
-      "uses_sticky_cache": false,
-      "missed_sample": [
-        "uk-london.pvt.site"
-      ]
-    },
-    {
-      "family": "ipv4",
       "provider": "Surfshark",
-      "dns_hits": 129,
+      "dns_hits": 126,
       "dns_resolved": 130,
-      "dns_recall_pct": 99.2,
+      "dns_recall_pct": 96.9,
       "api_hits": null,
       "api_resolved": null,
       "api_recall_pct": null,
       "uses_sticky_cache": true,
       "missed_sample": [
-        "us-nyc.prod.surfshark.com"
+        "us-nyc.prod.surfshark.com",
+        "uk-lon.prod.surfshark.com"
       ]
     },
     {
       "family": "ipv4",
       "provider": "CyberGhost",
-      "dns_hits": 329,
-      "dns_resolved": 331,
+      "dns_hits": 326,
+      "dns_resolved": 328,
       "dns_recall_pct": 99.4,
       "api_hits": null,
       "api_resolved": null,
@@ -1168,7 +1139,7 @@
       "uses_sticky_cache": true,
       "missed_sample": [
         "87-1-us.cg-dialup.net",
-        "87-1-fr.cg-dialup.net"
+        "87-1-gb.cg-dialup.net"
       ]
     },
     {
@@ -1233,6 +1204,18 @@
     },
     {
       "family": "ipv4",
+      "provider": "Hide.me",
+      "dns_hits": 15,
+      "dns_resolved": 15,
+      "dns_recall_pct": 100.0,
+      "api_hits": null,
+      "api_resolved": null,
+      "api_recall_pct": null,
+      "uses_sticky_cache": true,
+      "missed_sample": []
+    },
+    {
+      "family": "ipv4",
       "provider": "IPVanish",
       "dns_hits": 8,
       "dns_resolved": 8,
@@ -1293,6 +1276,18 @@
     },
     {
       "family": "ipv4",
+      "provider": "PIA",
+      "dns_hits": 66,
+      "dns_resolved": 66,
+      "dns_recall_pct": 100.0,
+      "api_hits": null,
+      "api_resolved": null,
+      "api_recall_pct": null,
+      "uses_sticky_cache": false,
+      "missed_sample": []
+    },
+    {
+      "family": "ipv4",
       "provider": "Privado",
       "dns_hits": 8,
       "dns_resolved": 8,
@@ -1330,8 +1325,8 @@
     {
       "family": "ipv4",
       "provider": "PureVPN",
-      "dns_hits": 51,
-      "dns_resolved": 51,
+      "dns_hits": 54,
+      "dns_resolved": 54,
       "dns_recall_pct": 100.0,
       "api_hits": null,
       "api_resolved": null,
@@ -1414,8 +1409,8 @@
     {
       "family": "ipv6",
       "provider": "AirVPN",
-      "dns_hits": 10,
-      "dns_resolved": 10,
+      "dns_hits": 11,
+      "dns_resolved": 11,
       "dns_recall_pct": 100.0,
       "api_hits": 8,
       "api_resolved": 8,
