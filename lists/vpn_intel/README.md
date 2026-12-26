@@ -12,6 +12,7 @@ Single IPv4/IPv6 hosts are written bare (without `/32` or `/128`) for direct fir
 ## Export files
 
 - `curated_live_new_ipv4.txt` — **Net-new live-detected VPN IPs** from our own rotating-DNS + 14d sticky-cache probes (`CyberGhost`, `PureVPN`, `ExpressVPN`, `Surfshark`, `Hide.me`, `AzireVPN`, `FrootVPN`, `Xeovo`) that are **not** in `X4BNet_vpn`, `az0_vpn_ip`, `Gluetun_23_VPNs`, Tier A APIs, or any non-VPN list. These feed into `lists/ultimate_vpn_ipv4.txt`.
+- `curated_live_new_ipv6.txt` — **Net-new live-detected IPv6 VPN exits** from our own rotating-DNS + 14d sticky-cache AAAA probes (`Hide.me`, `AzireVPN`, `FrootVPN`, `Xeovo`, `CryptoStorm`, `VPNTunnel`, `ProtonVPN` Gluetun fleet, `Probe_Learned_v6`) that are **not** in `X4BNet_vpn_v6`, Tier A APIs, or any non-VPN IPv6 list. These feed into `lists/ipv6/ultimate_vpn_ipv6.txt`.
 - `probe_learned_ipv4.txt` / `probe_learned_ipv6.txt` — **Plain-text IP lists** of missed VPN exits captured by the static & rotating DoH spot checks (14d TTL, hard-exclusion guarded). These feed into `lists/ultimate_vpn_ipv4.txt` / `lists/ipv6/ultimate_vpn_ipv6.txt`.
 
 ## Why some files are `0` bytes (this is healthy)

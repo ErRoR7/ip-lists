@@ -982,6 +982,18 @@
       "note": "Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt."
     },
     {
+      "key": "curated_live_new_ipv6",
+      "label": "Curated Live Net-New (IPv6)",
+      "family": "ipv6",
+      "file": "lists/vpn_intel/curated_live_new_ipv6.txt",
+      "entries": 736,
+      "ips": null,
+      "size_bytes": 17656,
+      "sha256": "99a0ab3787d7e16a8a12cc7b3df555247e63284223e9a7bce3564c80b2b432ae",
+      "basis": "net_new_feeds_ultimate_vpn_v6",
+      "note": "Net-new rotating-DNS + 14d sticky-cache IPv6 VPN exits not in X4BNet_vpn_v6, Tier A APIs, or any non-VPN IPv6 list. Feeds into ultimate_vpn_ipv6.txt."
+    },
+    {
       "key": "probe_learned_ipv4",
       "label": "Probe-Learned VPN Exits (IPv4)",
       "family": "ipv4",

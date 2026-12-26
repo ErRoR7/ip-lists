@@ -973,7 +973,12 @@
         "node-se-05.protonvpn.net",
         "node-ch-10.protonvpn.net",
         "node-nl-01.protonvpn.net",
-        "node-es-10.protonvpn.net"
+        "node-es-10.protonvpn.net",
+        "co-01.protonvpn.net",
+        "node-at-10.protonvpn.net",
+        "node-au-13.protonvpn.net",
+        "node-be-07.protonvpn.net",
+        "node-bg-02.protonvpn.net"
       ],
       "FrootVPN": [
         "se.frootvpn.com",

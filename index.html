@@ -1568,7 +1568,7 @@ const META_INFO = {
   tor_exit_nodes_ipv6:              { label: "Tor Exit Nodes (v6)",           posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block or challenge (SecOps IPv6 Tor exits)" },
   bad_bots_ipv6:                    { label: "Known Bad Bots (v6)",         posture: "bad",  tag: "BLOCK",     kind: "base", action: "Inbound block / WAF challenge (StopForumSpam IPv6, 7-day)" },
   ai_bots_ipv6:                     { label: "AI Bots & Crawlers (v6)",     posture: "warn", tag: "GOVERN",    kind: "base", action: "Allow or rate-limit independently (CCBot IPv6 live; others polled automatically)" },
-  ultimate_vpn_ipv6:                { label: "VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + 8 live IPv6 VPN feeds)" },
+  ultimate_vpn_ipv6:                { label: "VPNs (v6)",                posture: "warn", tag: "CHALLENGE", kind: "base", action: "Block or step-up (X4BNet + 12 live IPv6 VPN providers)" },
   dc_tier2_medium_questionable_ipv6:{ label: "Datacenter Tier 2 (v6)",        posture: "warn", tag: "CHALLENGE", kind: "base", action: "WAF challenge / inbound candidate (X4BNet Datacenter v6, >100k)" },
   dc_tier2_medium_questionable_top100k_ipv6:{ label: "Datacenter Tier 2 (v6, Top 100k)", posture: "warn", tag: "CHALLENGE", kind: "base", action: "EDL-safe broadest ≤100k subset of Tier 2 IPv6 (fits UniFi/EDL caps)" },
   internet_scanners_ipv6:           { label: "Internet-Wide Scanners (v6)",   posture: "warn", tag: "TAG",       kind: "base", action: "Log-noise reduction / SIEM tagging (OpenFilters IPv6)" },
@@ -1673,9 +1673,10 @@ const LIST_SOURCE_MAP = {
   unannounced_ranges_ipv6: ["Spamhaus_DROP_v6"],
   ultimate_vpn_ipv6: [
     "X4BNet_vpn_v6", "Live_Mullvad_v6", "Live_IVPN_v6", "Live_AirVPN_v6",
-    "Live_ProtonVPN_v6", "Live_HideMe_v6", "Live_AzireVPN_v6",
+    "Live_ProtonVPN_v6", "Live_ProtonVPN_DNS_v6", "Live_HideMe_v6", "Live_AzireVPN_v6",
     "Live_FrootVPN_v6", "Live_Xeovo_v6", "Live_CryptoStorm_v6",
-    "Live_VPNTunnel_v6", "Probe_Learned_v6",
+    "Live_VPNTunnel_v6", "Live_Surfshark_v6", "Live_NordVPN_v6", "Live_PureVPN_v6",
+    "Probe_Learned_v6",
   ],
   tor_exit_nodes_ipv6: ["TorProject_Onionoo_v6", "SecOps_tor_exit_nodes_v6"],
   malware_threats_ipv6: ["Blocklist.de_v6", "Turris_Sentinel_v6"],
@@ -1717,6 +1718,14 @@ const BUILTIN_LIST_SOURCES = {
       note: "Net-new rotating-DNS + 14d sticky-cache VPN IPs not in X4BNet, az0, Gluetun, Tier A APIs, or non-VPN lists (plain-text IP/CIDR list at lists/vpn_intel/curated_live_new_ipv4.txt)",
     },
   ],
+  ultimate_vpn_ipv6: [
+    {
+      name: "Curated_Live_Net_New_v6",
+      builtin: true,
+      url: "https://error7.github.io/ip-lists/lists/vpn_intel/curated_live_new_ipv6.txt",
+      note: "Net-new rotating-DNS + 14d sticky-cache IPv6 VPN exits not in X4BNet_vpn_v6, Tier A APIs, or non-VPN IPv6 lists (plain-text IP/CIDR list at lists/vpn_intel/curated_live_new_ipv6.txt)",
+    },
+  ],
 };
 
 // Fallback metadata for daily-only (--skip-residential) or newly wired sources
@@ -1756,6 +1765,26 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/expressvpn.json",
     scheduleTag: "SCHEDULED",
     note: "Direct multi-pass DNS + DoH resolution of ExpressVPN hostnames with 14d sticky cache",
+  },
+  Live_ProtonVPN_DNS_v6: {
+    url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/protonvpn.json",
+    scheduleTag: "SCHEDULED",
+    note: "Direct AAAA resolution across Gluetun's ProtonVPN hostname fleet (1,013 hosts; 14d sticky cache)",
+  },
+  Live_Surfshark_v6: {
+    url: "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS209854",
+    scheduleTag: "SCHEDULED",
+    note: "Announced IPv6 prefixes from AS209854 (Cyberzone S.A., Surfshark dedicated VPN ASN)",
+  },
+  Live_NordVPN_v6: {
+    url: "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS136787",
+    scheduleTag: "SCHEDULED",
+    note: "Announced IPv6 prefixes from AS136787 (PacketHub S.A. / TEFINCOM S.A., NordVPN dedicated VPN ASN)",
+  },
+  Live_PureVPN_v6: {
+    url: "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS206264",
+    scheduleTag: "SCHEDULED",
+    note: "Announced IPv6 prefixes from AS206264 (Amarutu Technology Ltd, PureVPN / Ivacy VPN dedicated ASN)",
   },
   Probe_Learned: {
     url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv4.txt",
@@ -1939,14 +1968,17 @@ function getSourcesForKeys(listKeys) {
       if (seen.has(b.name)) continue;
       seen.add(b.name);
       const extra = {};
-      if (b.name === "Curated_Live_Net_New" && Array.isArray(VPN_INTEL_CACHE?.exports)) {
-        const exp = VPN_INTEL_CACHE.exports.find(e => e.key === "curated_live_new_ipv4");
+      if ((b.name === "Curated_Live_Net_New" || b.name === "Curated_Live_Net_New_v6") && Array.isArray(VPN_INTEL_CACHE?.exports)) {
+        const expKey = b.name === "Curated_Live_Net_New_v6" ? "curated_live_new_ipv6" : "curated_live_new_ipv4";
+        const exp = VPN_INTEL_CACHE.exports.find(e => e.key === expKey);
         if (exp && typeof exp.entries === "number") {
           extra.raw_entries = exp.entries;
           extra.unique_entries = exp.entries;
           extra.shared_entries = 0;
-          if (typeof exp.ips === "number") {
+          if (b.name === "Curated_Live_Net_New" && typeof exp.ips === "number") {
             extra.entries_title = `${exp.entries.toLocaleString()} CIDR/IP entries (${exp.ips.toLocaleString()} IPv4s); 100% unique vs X4BNet, az0, Gluetun, Tier A APIs, and all non-VPN lists`;
+          } else if (b.name === "Curated_Live_Net_New_v6") {
+            extra.entries_title = `${exp.entries.toLocaleString()} CIDR/IP entries; 100% unique vs X4BNet_vpn_v6, Tier A APIs, and all non-VPN IPv6 lists`;
           }
         }
       }
@@ -2044,7 +2076,7 @@ const LIST_DESCRIPTIONS = {
   dc_tier3_low_reputability_ipv6: "Announced high-risk IPv6 netblocks (with an origin AS in DB-IP Lite) published in Spamhaus DROP v6. Unannounced/no-ASN IPv6 prefixes are split into unannounced_ranges_ipv6. Safe to block on sight.",
   unannounced_ranges_ipv6: "Unannounced / unrouted IPv6 netblocks (no origin AS in DB-IP Lite) split out from Tier 3 v6 (Spamhaus DROP v6). Still included inside High-Confidence Block v6 and stricter IPv6 perimeter presets.",
   tor_exit_nodes_ipv6: "Active IPv6 Tor exit nodes from SecOps-Institute.",
-  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus live Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds. Apple iCloud Private Relay IPv6 ranges are subtracted defensively.",
+  ultimate_vpn_ipv6: "Pure IPv6 VPN endpoints aggregated from X4BNet VPN v6 plus 12 live providers (Mullvad, AirVPN, ProtonVPN API + Gluetun AAAA fleet, Hide.me, AzireVPN, FrootVPN, Xeovo, CryptoStorm, VPNTunnel, Surfshark AS209854, NordVPN AS136787, PureVPN AS206264; plus IVPN watcher) and our curated net-new Probe_Learned_v6 rotating-DNS cache (exported separately at lists/vpn_intel/curated_live_new_ipv6.txt). Apple iCloud Private Relay IPv6 ranges are subtracted defensively.",
   dc_tier2_medium_questionable_ipv6: "IPv6 VPS and unmanaged hosting ranges from X4BNet Datacenter v6, cleaned for 0% overlap with Tier 1, Tier 3, VPNs, and Bots.",
   dc_tier2_medium_questionable_top100k_ipv6: "EDL-safe (≤100,000 entries) broadest-prefix subset of dc_tier2_medium_questionable_ipv6 for firewalls with a 100k entry cap (e.g. UniFi / PAN-OS).",
   internet_scanners_ipv6: "Known IPv6 internet-wide scanners from OpenFilters IPv6.",
@@ -3646,7 +3678,7 @@ function showListSources(listKey) {
     openSourcesModal(info.label, sub, postureTag(listKey), sources, explainHtml);
   }
   setModalDeepLink({ list: listKey });
-  if (listKey === "ultimate_vpn_ipv4" && !VPN_INTEL_CACHE) {
+  if ((listKey === "ultimate_vpn_ipv4" || listKey === "ultimate_vpn_ipv6") && !VPN_INTEL_CACHE) {
     loadVpnIntelligence().then(() => {
       const tab = document.getElementById("modal-tab-sources");
       const btn = document.getElementById("modal-btn-cidrs");
@@ -8188,9 +8220,7 @@ async function buildLookupTraceHtml(listKey, ctx) {
     const [provIdx, srcIdx, curatedHits, probeHits] = await Promise.all([
       fetchProvenanceIndex(`${listKey}_providers.json`, "providers", isV6),
       fetchProvenanceIndex(`${listKey}_sources.json`, "sources", isV6),
-      !isV6
-        ? getIndexedList("vpn_intel/curated_live_new_ipv4.txt", false).then(r => findOverlappingRanges(r, ctx.start, ctx.end, 3)).catch(() => [])
-        : Promise.resolve([]),
+      getIndexedList(`vpn_intel/curated_live_new_${isV6 ? "ipv6" : "ipv4"}.txt`, isV6).then(r => findOverlappingRanges(r, ctx.start, ctx.end, 3)).catch(() => []),
       getIndexedList(`vpn_intel/probe_learned_${isV6 ? "ipv6" : "ipv4"}.txt`, isV6).then(r => findOverlappingRanges(r, ctx.start, ctx.end, 3)).catch(() => []),
     ]);
 
@@ -8204,7 +8234,7 @@ async function buildLookupTraceHtml(listKey, ctx) {
 
     const inHouse = [];
     if (curatedHits.length) {
-      inHouse.push(_formatTraceSourceBadge("Curated_Live_Net_New", curatedHits.map(x => x[2]), metaByName, "tag-good"));
+      inHouse.push(_formatTraceSourceBadge(isV6 ? "Curated_Live_Net_New_v6" : "Curated_Live_Net_New", curatedHits.map(x => x[2]), metaByName, "tag-good"));
     }
     if (probeHits.length) {
       inHouse.push(_formatTraceSourceBadge(isV6 ? "Probe_Learned_v6" : "Probe_Learned", probeHits.map(x => x[2]), metaByName, "tag-good"));

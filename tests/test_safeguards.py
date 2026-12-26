@@ -693,6 +693,15 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                 self.assertEqual(f.read().strip(), "45.33.32.2")
             with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv6.txt")) as f:
                 self.assertEqual(f.read().strip(), "2606:2800:220:1::2")
+            with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv6.txt")) as f:
+                self.assertEqual(f.read().strip(), "2606:2800:220:1::2")
+            self.assertEqual(by_key["curated_live_new_ipv6"]["entries"], 1)
+            self.assertEqual(by_key["curated_live_new_ipv6"]["basis"], "net_new_feeds_ultimate_vpn_v6")
+
+        from lib.vpn_cache import SOURCE_CONFIDENCE_TIERS
+        self.assertIn("Live_ProtonVPN_DNS_v6", ROTATING_DNS_SOURCES_V6)
+        for sname in ("Live_ProtonVPN_DNS_v6", "Live_Surfshark_v6", "Live_NordVPN_v6", "Live_PureVPN_v6"):
+            self.assertEqual(SOURCE_CONFIDENCE_TIERS.get(sname), "tier_b_observed")
 
     def test_rotating_hostname_probes_sampling_and_learning(self) -> None:
         import json

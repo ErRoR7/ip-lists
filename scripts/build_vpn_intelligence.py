@@ -603,6 +603,17 @@ def _build_exclusive_exports(
                     pass
     ta_v6_final = _subtract_nets_by_iv(ta_v6_raw, all_excl_iv_v6, is_v6=True)
     tb_v6_final = _subtract_nets_by_iv(tb_v6_raw, all_excl_iv_v6, is_v6=True)
+    # Net-new live rotating-DNS + sticky-cache IPv6 exits not in X4BNet_vpn_v6,
+    # Tier A APIs, or any non-VPN IPv6 list — feeds into ultimate_vpn_ipv6.txt,
+    # so subtract other_excl_iv_v6 (NOT all_excl_iv_v6).
+    curated_raw_v6: list[ipaddress.IPv6Network] = []
+    if ex_v6 and isinstance(ex_v6.get("curated_live_new"), list):
+        curated_raw_v6 = [ipaddress.IPv6Network(c, strict=False) for c in ex_v6["curated_live_new"]]
+    elif ex_v6 and isinstance(ex_v6.get("tier_b"), list):
+        curated_raw_v6 = list(tb_v6_raw)
+    if probe_learned_v6_nets:
+        curated_raw_v6.extend(probe_learned_v6_nets)
+    curated_live_new_v6 = _subtract_nets_by_iv(curated_raw_v6, other_excl_iv_v6, is_v6=True) if curated_raw_v6 else []
     basis_v6 = "novel_not_in_any_list"
     note_v6 = "Strictly absent from ultimate_vpn_ipv6 and ALL existing IPv6 lists (0 when already merged into ultimate_vpn_ipv6)."
 
@@ -640,6 +651,16 @@ def _build_exclusive_exports(
             family="ipv4",
             basis="net_new_feeds_ultimate_vpn",
             note="Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt.",
+        ),
+        _write_export(
+            out_dir,
+            "curated_live_new_ipv6.txt",
+            curated_live_new_v6,
+            key="curated_live_new_ipv6",
+            label="Curated Live Net-New (IPv6)",
+            family="ipv6",
+            basis="net_new_feeds_ultimate_vpn_v6",
+            note="Net-new rotating-DNS + 14d sticky-cache IPv6 VPN exits not in X4BNet_vpn_v6, Tier A APIs, or any non-VPN IPv6 list. Feeds into ultimate_vpn_ipv6.txt.",
         ),
         _write_export(
             out_dir,

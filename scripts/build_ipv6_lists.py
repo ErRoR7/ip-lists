@@ -850,6 +850,56 @@ def build_vpn_v6(
     except Exception as e:
         statuses.append(SourceStatus(name="Live_VPNTunnel_v6", url=url, ok=False, error=str(e)))
 
+    # Live ProtonVPN AAAA resolution across Gluetun's protonvpn.json hostname fleet
+    # (~580/1,013 hosts resolve public IPv6 — adds ~276 net-new exits beyond tn3w).
+    url = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/protonvpn.json"
+    try:
+        pv_data = json.loads(curl_get(url, timeout=20))
+        pv_hosts = sorted({
+            str(s.get("hostname") or "").strip().rstrip(".")
+            for s in (pv_data.get("servers") or [])
+            if isinstance(s, dict) and s.get("hostname")
+        })
+        s_nets = _resolve_aaaa_nets(pv_hosts, passes=1, workers=32, use_doh=False)
+        nets.extend(s_nets)
+        if s_nets:
+            per_provider["ProtonVPN"] = list(collapse_nets_v6(per_provider.get("ProtonVPN", []) + s_nets))
+            per_source["Live_ProtonVPN_DNS_v6"] = s_nets
+        statuses.append(SourceStatus(name="Live_ProtonVPN_DNS_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_ProtonVPN_DNS_v6", url=url, ok=False, error=str(e)))
+
+    # Dedicated first-party commercial VPN ASNs announcing public IPv6 prefixes
+    # (verified zero Tier 1, Apple Private Relay, and public-DNS resolver overlap).
+    asn_v6_specs = [
+        ("Live_Surfshark_v6", "Surfshark", "AS209854"),  # Cyberzone S.A. (Surfshark sole VPN ASN)
+        ("Live_NordVPN_v6", "NordVPN", "AS136787"),      # PacketHub S.A. / TEFINCOM S.A. (NordVPN)
+        ("Live_PureVPN_v6", "PureVPN", "AS206264"),      # Amarutu Technology Ltd (PureVPN / Ivacy VPN)
+    ]
+    for src_name, prov_name, asn in asn_v6_specs:
+        url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
+        try:
+            data = json.loads(curl_get(url, timeout=20))
+            raw_v6 = []
+            for p in (data.get("data") or {}).get("prefixes") or []:
+                pref = str(p.get("prefix") or "").strip()
+                if ":" not in pref:
+                    continue
+                try:
+                    n = ipaddress.IPv6Network(pref, strict=False)
+                    if n.is_global:
+                        raw_v6.append(n)
+                except ValueError:
+                    continue
+            s_nets, _ = filter_max_prefix_v6(collapse_nets_v6(raw_v6), min_prefixlen=29, label=src_name)
+            nets.extend(s_nets)
+            if s_nets:
+                per_provider[prov_name] = list(collapse_nets_v6(per_provider.get(prov_name, []) + s_nets))
+                per_source[src_name] = s_nets
+            statuses.append(SourceStatus(name=src_name, url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 prefixes"))
+        except Exception as e:
+            statuses.append(SourceStatus(name=src_name, url=url, ok=False, error=str(e)))
+
     # Sticky Seen-IP Cache (TTL decay for rotating-DNS IPv6 VPN providers).
     # Keeps recently observed AAAA endpoints across runs while preserving
     # source status raw_entries strictly as fresh observations.
@@ -860,6 +910,7 @@ def build_vpn_v6(
         "Live_Xeovo_v6": "Xeovo",
         "Live_CryptoStorm_v6": "CryptoStorm",
         "Live_VPNTunnel_v6": "VPNTunnel",
+        "Live_ProtonVPN_DNS_v6": "ProtonVPN",
     }
     base_cache_path = os.path.join(repo_root(), "lists", "vpn_observed_cache.json")
     prior_cache = load_vpn_cache(base_cache_path)
@@ -937,6 +988,7 @@ def build_vpn_v6(
                     "basis": "vs_aggregates_and_other_lists",
                     "tier_a": [str(n) for n in tier_a_v6_excl],
                     "tier_b": [str(n) for n in tier_b_v6_excl],
+                    "curated_live_new": [str(n) for n in tier_b_v6_excl],
                 },
                 tf,
                 indent=2,

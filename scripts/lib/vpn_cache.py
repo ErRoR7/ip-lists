@@ -43,6 +43,7 @@ ROTATING_DNS_SOURCES_V6: frozenset[str] = frozenset(
         "Live_Xeovo_v6",
         "Live_CryptoStorm_v6",
         "Live_VPNTunnel_v6",
+        "Live_ProtonVPN_DNS_v6",
         "Probe_Learned_v6",
     }
 )
@@ -80,6 +81,10 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_Xeovo_v6": "tier_b_observed",
     "Live_CryptoStorm_v6": "tier_b_observed",
     "Live_VPNTunnel_v6": "tier_b_observed",
+    "Live_ProtonVPN_DNS_v6": "tier_b_observed",
+    "Live_Surfshark_v6": "tier_b_observed",
+    "Live_NordVPN_v6": "tier_b_observed",
+    "Live_PureVPN_v6": "tier_b_observed",
     "Probe_Learned_v6": "tier_b_observed",
     "X4BNet_vpn_v6": "tier_b_observed",
 }
