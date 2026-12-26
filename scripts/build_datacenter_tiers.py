@@ -83,6 +83,9 @@ def build_tier1(
 
     def record(name: str, url: str, fetched: list[ipaddress.IPv4Network]) -> None:
         nonlocal ok_count
+        fetched, _ = filter_max_prefix(fetched, min_prefixlen=8, label=name)
+        if not fetched:
+            raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
         nets.extend(fetched)
         per_source[name] = fetched
         statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(fetched)))

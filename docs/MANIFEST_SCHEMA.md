@@ -15,6 +15,7 @@ This document describes schema **v3** (`"schema_version": 3`).
 | :--- | :--- | :--- |
 | `schema_version` | int | Manifest schema version (currently `3`). |
 | `updated_utc` | string | When the last refresh (promote run) completed, `YYYY-MM-DD HH:MM UTC`. Validation-only runs do not advance it, so it always agrees with `recent_changes[0].run_utc`, the feed, and the changelog. The pipeline refreshes every 3h; treat a manifest older than ~4h as stale. |
+| `residential_refreshed_utc` | string | When `residential_proxies_ipv4.txt` last performed a full upstream rebuild (gated to once per ≥20h on scheduled/external-cron runs via `auto_residential`), `YYYY-MM-DD HH:MM UTC`. |
 | `lists` | object | Per-list metadata for IPv4 lists, keyed by list name (filename without `.txt`). |
 | `ipv6_lists` | object | Per-list metadata for IPv6 lists, keyed by list name. |
 | `exclusivity` | array | Cross-list mutual-exclusivity audit: `{a, b, overlap_ips, passed}` per protected pair, for IPv4 and IPv6 pairs alike (`overlap_ips` is a count of individual addresses). Every pair is expected to have `overlap_ips: 0` / `passed: true`. |

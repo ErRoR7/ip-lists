@@ -171,7 +171,8 @@ def build_tier1_v6(
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
         except Exception as e:
             cached_nets = []
-            if os.path.exists(cache_file):
+            cache_ttl_sec = 7 * 24 * 3600
+            if os.path.exists(cache_file) and (time.time() - os.path.getmtime(cache_file)) <= cache_ttl_sec:
                 try:
                     data = json.loads(open(cache_file, encoding="utf-8").read())
                     for p in data.get("data", {}).get("prefixes", []):
@@ -191,7 +192,7 @@ def build_tier1_v6(
                 print(f"[WARN] {name} failed ({e}); reused {len(cached_nets)} cached IPv6 prefixes", file=sys.stderr)
             else:
                 statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
-                print(f"[WARN] {name} failed (no cache): {e}", file=sys.stderr)
+                print(f"[WARN] {name} failed (no fresh cache): {e}", file=sys.stderr)
 
     # Cloudflare IPv6
     url = "https://www.cloudflare.com/ips-v6"
@@ -1111,11 +1112,11 @@ def main() -> None:
         block_guard_v6,
     )
     perim_vpn_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + vpn_v6 + force_block_v6),
+        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + bad_bots_v6 + vpn_v6 + force_block_v6),
         block_guard_v6,
     )
     perim_scanners_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + scanners_v6 + force_block_v6),
+        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + bad_bots_v6 + scanners_v6 + force_block_v6),
         block_guard_v6,
     )
     challenge_tag_v6 = subtract_intervals_v6(

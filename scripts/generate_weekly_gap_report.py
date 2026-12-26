@@ -83,22 +83,28 @@ def build_report(lists_dir: str) -> str:
 
     # 4. VPN recall gaps
     lines.append("## VPN Recall Gaps (<100%)")
-    gap_rows = [r for r in (vpn_intel.get("provider_gap_matrix") or []) if r.get("dns_recall_pct") is not None and r["dns_recall_pct"] < 100]
-    if not gap_rows:
+    gap_matrix = vpn_intel.get("provider_gap_matrix") or []
+    probed_any = any(r.get("dns_recall_pct") is not None for r in gap_matrix)
+    gap_rows = [r for r in gap_matrix if r.get("dns_recall_pct") is not None and r["dns_recall_pct"] < 100]
+    if not probed_any:
         # Fall back directly to manifest live_dns_probes
         for fam, lkey in (("ipv4", "ultimate_vpn_ipv4"), ("ipv6", "ultimate_vpn_ipv6")):
             for prov, pd in sorted(((sc.get("live_dns_probes") or {}).get(lkey) or {}).items()):
                 h, r = int(pd.get("hits") or 0), int(pd.get("resolved") or 0)
-                if r > 0 and h < r:
-                    gap_rows.append({"family": fam, "provider": prov, "dns_hits": h, "dns_resolved": r, "dns_recall_pct": pd.get("recall_pct"), "uses_sticky_cache": False})
+                if r > 0:
+                    probed_any = True
+                    if h < r:
+                        gap_rows.append({"family": fam, "provider": prov, "dns_hits": h, "dns_resolved": r, "dns_recall_pct": pd.get("recall_pct"), "uses_sticky_cache": False})
     if gap_rows:
         lines.append("| Family | Provider | Recall | Sticky Cache | Sample Missed |")
         lines.append("| :--- | :--- | :--- | :--- | :--- |")
         for g in gap_rows:
             missed = ", ".join((g.get("missed_sample") or [])[:3]) or "—"
             lines.append(f"| `{g['family']}` | {g['provider']} | {g['dns_hits']}/{g['dns_resolved']} ({g['dns_recall_pct']}%) | {'yes' if g.get('uses_sticky_cache') else 'no'} | `{missed}` |")
-    else:
+    elif probed_any:
         lines.append("All probed VPN providers at 100% recall.")
+    else:
+        lines.append("⚠️ No VPN probe data available (manifest or `vpn_intelligence.json` missing/incomplete).")
     lines.append("")
 
     # 5. Sticky cache & probe-learned health

@@ -72,6 +72,8 @@ def build_icloud_private_relay(
         raw = curl_get(url, timeout=45)
         nets = parse_v4(raw, sep=",")
         nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="iCloud_Private_Relay")
+        if not nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from Apple iCloud Private Relay")
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"Apple_iCloud_Private_Relay": nets})
         return subtract_intervals(nets, BOGONS + never_block)
@@ -117,6 +119,8 @@ def build_internet_scanners(
         raw = curl_get(url, timeout=45)
         nets = parse_v4(raw)
         nets, _ = filter_max_prefix(nets, min_prefixlen=16, label="OpenFilters_internet_scanners")
+        if not nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from OpenFilters internet scanners")
         statuses.append(SourceStatus(name="OpenFilters_internet_scanners", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"OpenFilters_internet_scanners": nets})
         # Keep scanners clean of bogons, core DNS/CDN, good bots, and user never_block;

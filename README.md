@@ -37,6 +37,8 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 **SIEM & Integrity Feeds:** [`siem_enrichment_ipv4.csv`](https://error7.github.io/ip-lists/lists/siem_enrichment_ipv4.csv) · [`siem_enrichment_ipv6.csv`](https://error7.github.io/ip-lists/lists/siem_enrichment_ipv6.csv) · [`SHA256SUMS.txt`](https://error7.github.io/ip-lists/lists/SHA256SUMS.txt) · [`manifest.json`](https://error7.github.io/ip-lists/lists/manifest.json)
 <!-- AUTOGEN:END -->
 
+> **⚠️ Firewall rule ordering (`allow_trusted_all_*` vs. block presets):** Some block-list entries (e.g., compromised cloud VMs inside AWS/Azure/GCP) overlap `allow_trusted_all_*` ranges by design. Apply **most-specific-match** or place **block rules above broad allowlists** (never put an allow-first rule over a full cloud `/8`–`/12` if you expect high-confidence blocks inside cloud space to trigger). See `allow_block_overlaps` in [`lists/manifest.json`](lists/manifest.json) for exact counts.
+
 ## Documentation & Overrides
 
 - **Interactive Web Dashboard & Custom CIDR Merger:** [https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)

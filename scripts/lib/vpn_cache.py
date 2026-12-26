@@ -207,6 +207,7 @@ def update_rotating_source_cache(
     today: date | None = None,
     ttl_days: int = DEFAULT_TTL_DAYS,
     max_per_source: int = DEFAULT_MAX_PER_SOURCE,
+    exclude_nets: Iterable[ipaddress.IPv4Network] | Iterable[ipaddress.IPv6Network] | None = None,
 ) -> tuple[dict, dict[str, list], dict[str, dict]]:
     """Merge fresh rotating-DNS single-host IPs into the prior TTL cache.
 
@@ -222,6 +223,10 @@ def update_rotating_source_cache(
     addr_cls = ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address
     plen = 128 if is_v6 else 32
     allowed_sources = ROTATING_DNS_SOURCES_V6 if is_v6 else ROTATING_DNS_SOURCES_V4
+    excl_list = [n for n in (exclude_nets or ()) if (n.version == 6) == is_v6]
+
+    def _is_excluded(addr) -> bool:
+        return bool(excl_list and any(addr in n for n in excl_list))
 
     updated: dict[str, dict[str, dict]] = {}
     merged_nets: dict[str, list] = {}
@@ -238,10 +243,12 @@ def update_rotating_source_cache(
                 if isinstance(n, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
                     if (n.version == 6) != is_v6 or n.prefixlen != plen or not n.network_address.is_global:
                         continue
+                    if _is_excluded(n.network_address):
+                        continue
                     fresh_ips.add(str(n.network_address))
                 else:
                     addr = addr_cls(str(n))
-                    if addr.is_global:
+                    if addr.is_global and not _is_excluded(addr):
                         fresh_ips.add(str(addr))
             except ValueError:
                 continue
@@ -254,17 +261,17 @@ def update_rotating_source_cache(
         for ip_raw, meta in prev_entries.items():
             try:
                 addr = addr_cls(str(ip_raw))
-                if not addr.is_global:
+                if not addr.is_global or _is_excluded(addr):
                     continue
                 ip_s = str(addr)
             except ValueError:
                 continue
             if not isinstance(meta, dict):
                 meta = {}
-            last_seen = _parse_iso_day(meta.get("last_seen"), day)
+            last_seen = min(_parse_iso_day(meta.get("last_seen"), day), day)
             age_days = (day - last_seen).days
             if ip_s in fresh_ips:
-                first_seen = _parse_iso_day(meta.get("first_seen"), day).isoformat()
+                first_seen = min(_parse_iso_day(meta.get("first_seen"), day), day).isoformat()
                 prev_hits = int(meta.get("hits") or 0)
                 src_out[ip_s] = {
                     "first_seen": first_seen,
@@ -273,7 +280,7 @@ def update_rotating_source_cache(
                 }
             elif age_days <= ttl_days:
                 src_out[ip_s] = {
-                    "first_seen": _parse_iso_day(meta.get("first_seen"), last_seen).isoformat(),
+                    "first_seen": min(_parse_iso_day(meta.get("first_seen"), last_seen), last_seen).isoformat(),
                     "last_seen": last_seen.isoformat(),
                     "hits": max(1, int(meta.get("hits") or 1)),
                 }

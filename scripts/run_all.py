@@ -20,14 +20,19 @@ import sys
 import tempfile
 
 
-def run_step(label: str, cmd: list[str], allow_fail: bool = False) -> bool:
+def run_step(label: str, cmd: list[str], allow_fail: bool = False, timeout: int = 900) -> bool:
     print(f"\n{'=' * 60}\n>>> {label}\n{'=' * 60}", flush=True)
-    res = subprocess.run(cmd)
-    if res.returncode != 0:
-        msg = f"[{'WARN' if allow_fail else 'ERROR'}] Step failed ({res.returncode}): {label}"
+    try:
+        res = subprocess.run(cmd, timeout=timeout)
+        rc = res.returncode
+    except subprocess.TimeoutExpired:
+        rc = 124
+        print(f"[{'WARN' if allow_fail else 'ERROR'}] Step timed out after {timeout}s: {label}", file=sys.stderr, flush=True)
+    if rc != 0:
+        msg = f"[{'WARN' if allow_fail else 'ERROR'}] Step failed ({rc}): {label}"
         print(msg, file=sys.stderr, flush=True)
         if not allow_fail:
-            sys.exit(res.returncode)
+            sys.exit(rc)
         return False
     return True
 
@@ -192,6 +197,7 @@ def main() -> None:
             val_cmd.append("--live-probes")
         if args.no_delta:
             val_cmd.append("--no-delta")
+        val_cmd.append("--strict-invariants")
         run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
 
         # 9b. Residential proxy deep analytics (runs AFTER promote so it reads

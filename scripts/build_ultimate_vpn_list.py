@@ -583,7 +583,7 @@ def main() -> None:
     # ProtonVPN (daily-refreshed exit+entry IPv4 list from tn3w/ProtonVPN-IPs)
     pv_url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_ips.txt"
     try:
-        pv_nets = [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global]
+        pv_nets = [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global and n.prefixlen >= 8]
         if not pv_nets:
             raise RuntimeError("0 IPv4 entries parsed from ProtonVPN feed")
         live_feeds["Live_ProtonVPN"] = pv_nets

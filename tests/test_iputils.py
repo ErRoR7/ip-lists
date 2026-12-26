@@ -144,7 +144,7 @@ class TestCircuitBreakers(unittest.TestCase):
                 name="tor_exit_nodes_ipv4",
                 path=new_p,
                 prev_path=prev_p,
-                never_block=[],
+                never_block=[ipaddress.IPv4Network("1.1.1.1/32")],
                 check_delta=True,
             )
             self.assertTrue(ok_pass, errs_pass)
@@ -157,7 +157,7 @@ class TestCircuitBreakers(unittest.TestCase):
                 name="tor_exit_nodes_ipv4",
                 path=new_p,
                 prev_path=prev_p,
-                never_block=[],
+                never_block=[ipaddress.IPv4Network("1.1.1.1/32")],
                 check_delta=True,
             )
             self.assertFalse(ok_trip)

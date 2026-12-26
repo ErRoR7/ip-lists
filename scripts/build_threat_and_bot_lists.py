@@ -130,6 +130,9 @@ def build_good_bots(
                     st_nets.append(ipaddress.IPv4Network(ip_str.strip(), strict=False))
                 except ValueError:
                     pass
+        st_nets, _ = filter_max_prefix(st_nets, min_prefixlen=16, label="Stripe_Webhooks")
+        if not st_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from Stripe_Webhooks")
         nets.extend(st_nets)
         per_source["Stripe_Webhooks"] = st_nets
         ok_count += 1
@@ -142,6 +145,9 @@ def build_good_bots(
     url = "https://uptimerobot.com/inc/files/ips/IPv4.txt"
     try:
         ur = parse_v4(curl_get(url))
+        ur, _ = filter_max_prefix(ur, min_prefixlen=16, label="UptimeRobot")
+        if not ur:
+            raise RuntimeError("0 IPv4 prefixes parsed from UptimeRobot")
         nets.extend(ur)
         per_source["UptimeRobot"] = ur
         ok_count += 1
@@ -382,6 +388,9 @@ def build_bad_bots(
                         av_nets.append(ipaddress.IPv4Network(parts[0].strip(), strict=False))
                 except ValueError:
                     pass
+        av_nets, _ = filter_max_prefix(av_nets, min_prefixlen=24, label="Avastel_5d_bots")
+        if not av_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from Avastel_5d_bots")
         nets.extend(av_nets)
         per_source["Avastel_5d_bots"] = av_nets
         ok_count += 1

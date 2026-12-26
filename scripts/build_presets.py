@@ -84,6 +84,7 @@ def main() -> None:
             f"{len(tier2):,} -> {len(clean_tier2):,} CIDRs "
             f"(0 overlap with Tier1/Tier3/Unannounced/VPN/Bots/PrivateRelay)"
         )
+        tier2 = clean_tier2
 
     # 2. Pre-built Auto-Updating Firewall Bundles (IPv4)
     block_guard = BOGONS + NEVER_BLOCK_STATIC + never_block + good_bots

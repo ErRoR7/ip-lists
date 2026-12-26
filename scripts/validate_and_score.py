@@ -36,6 +36,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
     BOGONS_V6,
+    CORE_DNS_V6,
+    NEVER_BLOCK_STATIC,
     TOTAL_IPV4,
     IntervalIndex,
     IntervalIndexV6,
@@ -675,10 +677,14 @@ def validate_single_list(
         errors.append(f"bogon overlap detected: {bogon_ov:,} IPs")
 
     nb_ov = 0
-    if policy["enforce_never_block"] and never_block and collapsed:
-        nb_ov = overlap_count(collapsed, never_block)
-        if nb_ov > 0:
-            errors.append(f"never_block overlap detected: {nb_ov:,} IPs")
+    if policy["enforce_never_block"]:
+        effective_nb = collapse_nets(list(never_block) + list(NEVER_BLOCK_STATIC))
+        if not never_block:
+            errors.append("never_block.txt is empty or missing (fail-closed)")
+        if effective_nb and collapsed:
+            nb_ov = overlap_count(collapsed, effective_nb)
+            if nb_ov > 0:
+                errors.append(f"never_block overlap detected: {nb_ov:,} IPs")
 
     min_pl = min((n.prefixlen for n in collapsed), default=32)
     if collapsed and min_pl < policy["min_prefixlen"]:
@@ -786,10 +792,14 @@ def validate_single_list_v6(
         errors.append(f"IPv6 bogon overlap detected: {bogon_ov} addresses")
 
     nb_ov = 0
-    if name not in ALLOW_OR_BOT_V6 and never_block_v6 and collapsed:
-        nb_ov = overlap_count_v6(collapsed, never_block_v6)
-        if nb_ov > 0:
-            errors.append(f"IPv6 never_block overlap detected: {nb_ov} addresses")
+    if name not in ALLOW_OR_BOT_V6:
+        effective_nb_v6 = collapse_nets_v6(list(never_block_v6) + list(CORE_DNS_V6))
+        if not never_block_v6:
+            errors.append("IPv6 never_block.txt is empty or missing (fail-closed)")
+        if effective_nb_v6 and collapsed:
+            nb_ov = overlap_count_v6(collapsed, effective_nb_v6)
+            if nb_ov > 0:
+                errors.append(f"IPv6 never_block overlap detected: {nb_ov} addresses")
 
     min_pl = min((n.prefixlen for n in collapsed), default=128)
     if collapsed and min_pl < policy["min_prefixlen"]:
@@ -1248,7 +1258,8 @@ def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[
     prev_streaks: dict[str, int] = {}
     if os.path.exists(prev_manifest_path):
         try:
-            prev = json.load(open(prev_manifest_path, encoding="utf-8"))
+            with open(prev_manifest_path, encoding="utf-8") as f:
+                prev = json.load(f)
             prev_sources = prev.get("sources", [])
             for s in prev_sources:
                 prev_streaks[s["name"]] = int(s.get("consecutive_failures", 0))
@@ -1321,6 +1332,7 @@ def main() -> None:
     parser.add_argument("--promote", action="store_true", help="Promote validated lists from --staging into --target")
     parser.add_argument("--live-probes", action="store_true", help="Run live DNS recall probes in scorecard")
     parser.add_argument("--no-delta", action="store_true", help="Skip delta circuit-breaker checks")
+    parser.add_argument("--strict-invariants", action="store_true", help="Exit non-zero on cross-list/safety invariant failures (exclusivity, Tier-1 broad overlaps, missing lists, overblock FPs)")
     parser.add_argument("--strict-ci", action="store_true", help="Exit non-zero if any validation or scorecard check fails")
     parser.add_argument("--refresh-sums-only", action="store_true", help="Regenerate SHA256SUMS.txt (including ipv6/ and vpn_intel/) and exit")
     args = parser.parse_args()
@@ -2061,8 +2073,19 @@ def main() -> None:
             f.write(f"vpn_regression_alerts={'true' if scorecard.get('vpn_regression_alerts') else 'false'}\n")
             f.write(f"external_recall_alerts={'true' if scorecard.get('external_recall_alerts') else 'false'}\n")
 
+    invariant_failed = bool(
+        scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps or missing_lists
+    )
+    if args.strict_invariants and invariant_failed:
+        print(
+            "[ERROR] Cross-list/safety invariant check failed under --strict-invariants "
+            f"(overblock_fps={scorecard['overblock_fps']}, failed_exclusivity={len(failed_exclusivity)}, "
+            f"tier1_broad_overlaps={len(tier1_broad_overlaps)}, missing_lists={len(missing_lists)})",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if args.strict_ci:
-        if breakers_tripped or scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps or missing_lists:
+        if breakers_tripped or invariant_failed:
             sys.exit(1)
 
 

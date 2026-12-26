@@ -71,6 +71,10 @@ def ensure_dataset(dataset_dir: str, offline: bool = False) -> dict:
         have = sha256_file(path) if os.path.exists(path) else ""
         if offline:
             if have:
+                print(
+                    f"[ENRICH] [WARN] Offline mode: reusing local {fname} without publisher checksum check.",
+                    file=sys.stderr,
+                )
                 actual[fname] = have
                 continue
             raise RuntimeError(f"dataset file missing and downloads disabled: {fname}")
@@ -97,13 +101,15 @@ def ensure_dataset(dataset_dir: str, offline: bool = False) -> dict:
 
     drifted = [fn for fn in DATASET_FILES if actual.get(fn) != pinned.get(fn)]
     if drifted:
-        print(
+        msg = (
             "[ENRICH] [WARN] DB-IP Lite dataset has rolled forward past the pinned "
             f"vintage {pin.get('vintage', '?')} for: {', '.join(drifted)}. "
             "Downloads verified against the publisher checksum release. "
-            "Update config/dbip_lite.json to re-pin.",
-            file=sys.stderr,
+            "Update config/dbip_lite.json to re-pin."
         )
+        if os.environ.get("DBIP_STRICT_PIN") == "1":
+            raise RuntimeError(msg)
+        print(msg, file=sys.stderr)
         vintage = f"rolling (post-{pin.get('vintage', '?')})"
     else:
         vintage = str(pin.get("vintage", "unknown"))

@@ -162,6 +162,8 @@ def main() -> None:
             r_cnt += 1
             if try_add(ip_s, avastel_ips, org):
                 k_cnt += 1
+        if r_cnt == 0 or not avastel_ips:
+            raise RuntimeError("0 valid IPv4 entries parsed from Avastel_1day_proxy_bots")
         raw_counts["Avastel_1day_proxy_bots"] = r_cnt
         kept_counts["Avastel_1day_proxy_bots"] = k_cnt
         per_source["Avastel_1day_proxy_bots"] = avastel_ips
@@ -184,6 +186,8 @@ def main() -> None:
                     r_cnt += 1
                     if try_add(ip_s, priority_ips, org, src_set=mono_ips):
                         k_cnt += 1
+        if r_cnt == 0 or not mono_ips:
+            raise RuntimeError("0 valid IPv4 entries parsed from Monosans_hourly_proxies")
         raw_counts["Monosans_hourly_proxies"] = r_cnt
         kept_counts["Monosans_hourly_proxies"] = k_cnt
         per_source["Monosans_hourly_proxies"] = mono_ips
@@ -208,6 +212,8 @@ def main() -> None:
             r_cnt += 1
             if try_add(ip_s, priority_ips, src_set=ipl_ips):
                 k_cnt += 1
+        if r_cnt == 0 or not ipl_ips:
+            raise RuntimeError("0 valid IPv4 entries parsed from IPLocate_30m_proxies")
         raw_counts["IPLocate_30m_proxies"] = r_cnt
         kept_counts["IPLocate_30m_proxies"] = k_cnt
         per_source["IPLocate_30m_proxies"] = ipl_ips
@@ -232,6 +238,8 @@ def main() -> None:
             r_cnt += 1
             if try_add(ip_s, priority_ips, src_set=pfx_ips):
                 k_cnt += 1
+        if r_cnt == 0 or not pfx_ips:
+            raise RuntimeError("0 valid IPv4 entries parsed from Proxifly_5m_proxies")
         raw_counts["Proxifly_5m_proxies"] = r_cnt
         kept_counts["Proxifly_5m_proxies"] = k_cnt
         per_source["Proxifly_5m_proxies"] = pfx_ips
@@ -245,11 +253,9 @@ def main() -> None:
         raise RuntimeError("Refusing to write empty residential_proxies_ipv4.txt: all sources failed")
 
     collapsed = collapse_int_ips(all_ips)
-    atomic_write_list(out_full, collapsed)
 
-    # Build EDL-cap-safe top-100k subset:
-    # Keep all priority (live-verified Monosans + IPLocate + Proxifly) CIDRs, plus highest-density
-    # (smallest prefixlen) collapsed CIDRs from the remaining set up to EDL_CAP.
+    # Build EDL-cap-safe top-100k subset before writing either file so a failure
+    # never leaves out_full and out_top100k out of sync.
     if len(collapsed) <= EDL_CAP:
         top100k = collapsed
     else:
@@ -260,6 +266,7 @@ def main() -> None:
         top100k = collapse_nets(prio_collapsed + rem_collapsed[:budget])
         if len(top100k) > EDL_CAP:
             top100k = top100k[:EDL_CAP]
+    atomic_write_list(out_full, collapsed)
     atomic_write_list(out_top100k, top100k)
 
     total_ips = len(all_ips)

@@ -63,6 +63,8 @@ def main() -> None:
             val = try_parse_ip(s)
             if val is not None:
                 ips.add(val)
+        if not ips:
+            raise RuntimeError("0 IPv4 exits parsed")
         per_source["TorProject_bulkexitlist"] = ips
         statuses.append(SourceStatus(name="TorProject_bulkexitlist", url=url, ok=True, raw_entries=len(ips)))
     except Exception as e:
@@ -80,6 +82,8 @@ def main() -> None:
                     val = try_parse_ip(parts[1])
                     if val is not None:
                         ips.add(val)
+        if not ips:
+            raise RuntimeError("0 IPv4 exits parsed")
         per_source["TorProject_exit_addresses"] = ips
         statuses.append(SourceStatus(name="TorProject_exit_addresses", url=url, ok=True, raw_entries=len(ips)))
     except Exception as e:
@@ -97,6 +101,8 @@ def main() -> None:
             val = try_parse_ip(s)
             if val is not None:
                 ips.add(val)
+        if not ips:
+            raise RuntimeError("0 IPv4 exits parsed")
         per_source["SecOps_tor_exit_nodes"] = ips
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes", url=url, ok=True, raw_entries=len(ips)))
     except Exception as e:

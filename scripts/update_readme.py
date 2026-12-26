@@ -63,7 +63,12 @@ def render_autogen_block(manifest: dict) -> str:
     bogons = sum(m.get("bogon_overlap", 0) for m in all_meta)
     ex_pass = sum(1 for e in ex if e.get("passed"))
     src_ok = sum(1 for s in srcs if s.get("ok"))
-    status_pill = "✅ All Checks Passing" if (not breakers and sc.get("overblock_fps", 0) == 0) else "⚠️ Attention Needed"
+    missing = manifest.get("missing_lists", [])
+    status_pill = (
+        "✅ All Checks Passing"
+        if (not breakers and not missing and sc.get("overblock_fps", 0) == 0 and src_ok == len(srcs) and srcs)
+        else "⚠️ Attention Needed"
+    )
 
     live_probes = sc.get("live_dns_probes") or {}
     v4_prov = len(live_probes.get("ultimate_vpn_ipv4") or {})

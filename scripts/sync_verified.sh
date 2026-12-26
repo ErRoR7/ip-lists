@@ -93,7 +93,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Downloading SHA256SUMS.txt from ${BASE_URL}..."
-curl -fsSL --retry 3 --retry-delay 2 "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
+curl -fsSL --proto =https --proto-redir =https --retry 3 --retry-delay 2 "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
 
 FILTERED_SUMS="${TMP_DIR}/SHA256SUMS.selected"
 : > "$FILTERED_SUMS"
@@ -106,7 +106,7 @@ for rel in "${LISTS[@]}"; do
   fi
   mkdir -p "${TMP_DIR}/$(dirname "$rel")"
   echo "Downloading ${rel}..."
-  curl -fsSL --retry 3 --retry-delay 2 "${BASE_URL}/${rel}" -o "${TMP_DIR}/${rel}"
+  curl -fsSL --proto =https --proto-redir =https --retry 3 --retry-delay 2 "${BASE_URL}/${rel}" -o "${TMP_DIR}/${rel}"
 
   line="$(awk -v target="$rel" '$1 ~ /^[0-9a-fA-F]{64}$/ && $2 == target && NF == 2 { print; exit }' "${TMP_DIR}/SHA256SUMS.txt")"
   if [[ -z "$line" ]]; then
@@ -121,18 +121,38 @@ echo "Verifying SHA-256 checksums..."
 
 echo "Promoting verified files to ${OUT_DIR}..."
 mkdir -p "$OUT_DIR"
+BACKUP_DIR="${TMP_DIR}/backup"
+mkdir -p "$BACKUP_DIR"
+BACKED_UP=()
 for rel in "${LISTS[@]}"; do
   dest="${OUT_DIR}/${rel}"
+  if [[ -f "$dest" ]]; then
+    mkdir -p "${BACKUP_DIR}/$(dirname "$rel")"
+    cp -f "$dest" "${BACKUP_DIR}/${rel}"
+    BACKED_UP+=("$rel")
+  fi
   mkdir -p "$(dirname "$dest")"
   tmp_dest="${dest}.tmp.$$"
   cp -f "${TMP_DIR}/${rel}" "$tmp_dest"
   mv -f "$tmp_dest" "$dest"
 done
 
+if [[ -f "${OUT_DIR}/SHA256SUMS.verified" ]]; then
+  cp -f "${OUT_DIR}/SHA256SUMS.verified" "${BACKUP_DIR}/SHA256SUMS.verified"
+fi
 cp -f "$FILTERED_SUMS" "${OUT_DIR}/SHA256SUMS.verified"
 echo "Done: verified and synced ${#LISTS[@]} list(s)."
 
 if [[ -n "$RELOAD_CMD" ]]; then
   echo "Running reload command: ${RELOAD_CMD}"
-  bash -c "$RELOAD_CMD"
+  if ! bash -c "$RELOAD_CMD"; then
+    echo "Error: reload command failed; rolling back previous lists in ${OUT_DIR}..." >&2
+    for rel in "${BACKED_UP[@]}"; do
+      cp -f "${BACKUP_DIR}/${rel}" "${OUT_DIR}/${rel}"
+    done
+    if [[ -f "${BACKUP_DIR}/SHA256SUMS.verified" ]]; then
+      cp -f "${BACKUP_DIR}/SHA256SUMS.verified" "${OUT_DIR}/SHA256SUMS.verified"
+    fi
+    exit 1
+  fi
 fi

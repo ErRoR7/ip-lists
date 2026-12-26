@@ -110,9 +110,15 @@ MAX_FETCH_BYTES = 64 * 1024 * 1024
 
 
 def _curl_cmd(url: str, timeout: int, retries: int) -> list[str]:
+    from urllib.parse import urlparse
+
     cmd = [
         "curl",
         "-fsSL",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
         "--retry",
         str(retries),
         "--retry-delay",
@@ -126,8 +132,9 @@ def _curl_cmd(url: str, timeout: int, retries: int) -> list[str]:
         "-A",
         UA,
     ]
+    parsed = urlparse(url)
     gh_token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if gh_token and "api.github.com" in url:
+    if gh_token and parsed.scheme == "https" and (parsed.hostname or "").lower() == "api.github.com":
         cmd.extend(["-H", f"Authorization: Bearer {gh_token}"])
         cmd.extend(["-H", "Accept: application/vnd.github+json"])
     cmd.append(url)
@@ -693,8 +700,13 @@ BOGONS_V6: list[ipaddress.IPv6Network] = [
     ipaddress.IPv6Network("100::/64"),           # Discard-Only (RFC 6666)
     ipaddress.IPv6Network("2001:db8::/32"),      # Documentation (RFC 3849)
     ipaddress.IPv6Network("2001:10::/28"),       # ORCHID (deprecated)
+    ipaddress.IPv6Network("2001:20::/28"),       # ORCHIDv2 (RFC 7343)
+    ipaddress.IPv6Network("3fff::/20"),          # Documentation (RFC 9637)
+    ipaddress.IPv6Network("4000::/2"),           # Non-global-unicast reserved space (incl. fc00::/7, fe80::/10, fec0::/10, ff00::/8)
+    ipaddress.IPv6Network("8000::/1"),           # Non-global-unicast reserved space
     ipaddress.IPv6Network("fc00::/7"),           # Unique Local Address (ULA)
     ipaddress.IPv6Network("fe80::/10"),          # Link-Local
+    ipaddress.IPv6Network("fec0::/10"),          # Site-Local (deprecated, RFC 3879)
     ipaddress.IPv6Network("ff00::/8"),           # Multicast
 ]
 
