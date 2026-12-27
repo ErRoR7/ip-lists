@@ -272,7 +272,6 @@ STALE_DYNAMIC_SOURCES = {
     "Turris_Sentinel",
     "Turris_Sentinel_v6",
     "IPsum_Level3+",
-    "abuse.ch_SSLBL",
     "abuse.ch_Feodo",
     "FireHOL_webserver",
     "FireHOL_abusers_1d",

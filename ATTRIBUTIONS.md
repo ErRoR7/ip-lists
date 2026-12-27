@@ -13,7 +13,7 @@ The build scripts, automation, configuration, and documentation in this reposito
 | [Spamhaus DROP v4 & v6](https://www.spamhaus.org/drop/) | `dc_tier3_low_reputability` | Free for non-commercial & operational firewall use per Spamhaus terms |
 | [SANS ISC DShield](https://feeds.dshield.org/) | `dc_tier3_low_reputability`, `malware_threats`, external recall scorecard | Creative Commons Attribution / Non-Commercial (see ISC terms) |
 | [Proofpoint Emerging Threats Open](https://rules.emergingthreats.net/) | `dc_tier3_low_reputability`, `malware_threats` | BSD / ET Open Ruleset |
-| [abuse.ch (SSLBL, Feodo Tracker)](https://abuse.ch/) | `malware_threats` | CC0 1.0 Universal |
+| [abuse.ch (Feodo Tracker)](https://abuse.ch/) | `malware_threats` | CC0 1.0 Universal |
 | [CINS Army](https://cinsscore.com/) | `malware_threats` | Free operational use |
 | [Blocklist.de](https://www.blocklist.de/), [GreenSnow](https://greensnow.co/), [Binary Defense](https://www.binarydefense.com/), [BruteForceBlocker](https://danger.rulez.sk/projects/bruteforceblocker/), [Botvrij.eu](https://www.botvrij.eu/) | `malware_threats` | Public threat intelligence feeds |
 | [Turris Sentinel Greylist](https://view.sentinel.turris.cz/greylist-data/) | `malware_threats` | [CC BY-NC-SA 4.0](https://view.sentinel.turris.cz/greylist-data/LICENSE.txt) |

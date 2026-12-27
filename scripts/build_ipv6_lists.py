@@ -6,7 +6,7 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   2. malware_threats_ipv6.txt        (Blocklist.de + Turris Sentinel IPv6 + force_block)
   3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
   4. tor_exit_nodes_ipv6.txt         (Official Tor Onionoo + SecOps IPv6 Tor exits)
-  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo)
+  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
   7b. dc_tier2_medium_questionable_top100k_ipv6.txt (100k-EDL-safe broadest subset of Tier 2 v6)
@@ -720,7 +720,7 @@ def build_vpn_v6(
     """Returns (final VPN v6 nets, per-provider provenance nets).
 
     The X4BNet feed is an aggregate, not a provider, and is not attributed;
-    the live per-provider sources (Mullvad, IVPN, AirVPN, ProtonVPN, Hide.me,
+    the live per-provider sources (Mullvad, AirVPN, ProtonVPN, Hide.me,
     FrootVPN, AzireVPN, Xeovo) are tracked separately so main() can persist
     provider provenance before the merge discards the labels (same pattern as
     build_ultimate_vpn_list.py).
@@ -761,31 +761,6 @@ def build_vpn_v6(
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=True, raw_entries=len(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Mullvad_v6", url=url, ok=False, error=str(e)))
-
-    # Live IVPN IPv6 (public host_v6 only; skip ULA tunnel local_ip fd00::)
-    url = "https://api.ivpn.net/v5/servers.json"
-    try:
-        d = json.loads(curl_get(url))
-        s_nets = []
-        for proto in ("wireguard", "openvpn"):
-            for s in d.get(proto, []):
-                for h in s.get("hosts", []):
-                    ip6 = h.get("host_v6") or (h.get("ipv6") or {}).get("local_ip")
-                    if isinstance(ip6, str) and ":" in ip6:
-                        try:
-                            net = ipaddress.IPv6Network(ip6, strict=False)
-                            if net.is_global and net.prefixlen >= 32:
-                                s_nets.append(net)
-                        except ValueError:
-                            pass
-        if not s_nets:
-            raise RuntimeError("0 valid IPv6 hosts parsed from Live_IVPN_v6")
-        nets.extend(s_nets)
-        per_provider["IVPN"] = s_nets
-        per_source["Live_IVPN_v6"] = s_nets
-        statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_IVPN_v6", url=url, ok=False, error=str(e)))
 
     # Live AirVPN IPv6
     url = "https://airvpn.org/api/status/"
