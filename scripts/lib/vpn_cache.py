@@ -61,7 +61,6 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_ProtonVPN": "tier_a_verified",
     "Gluetun_23_VPNs": "tier_a_verified",
     "Live_Mullvad_v6": "tier_a_verified",
-    "Live_IVPN_v6": "tier_a_verified",
     "Live_AirVPN_v6": "tier_a_verified",
     "Live_ProtonVPN_v6": "tier_a_verified",
     "Live_Surfshark_v6": "tier_a_verified",

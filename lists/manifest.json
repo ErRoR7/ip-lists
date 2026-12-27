@@ -18754,21 +18754,6 @@
       "unchanged_runs": 38
     },
     {
-      "name": "Live_IVPN_v6",
-      "url": "https://api.ivpn.net/v5/servers.json",
-      "ok": false,
-      "raw_entries": 0,
-      "error": "0 valid IPv6 hosts parsed from Live_IVPN_v6",
-      "fetched_at": "2026-12-27T13:04:21Z",
-      "unique_entries": null,
-      "shared_entries": null,
-      "unique_ipv4": null,
-      "unique_ipv6": null,
-      "consecutive_failures": 11,
-      "raw_history": [],
-      "unchanged_runs": 0
-    },
-    {
       "name": "Live_AirVPN_v6",
       "url": "https://airvpn.org/api/status/",
       "ok": true,
@@ -20028,21 +20013,6 @@
       "unchanged_runs": 38
     },
     {
-      "name": "abuse.ch_SSLBL",
-      "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
-      "ok": false,
-      "raw_entries": 0,
-      "error": "0 valid IPv4 prefixes parsed from abuse.ch_SSLBL",
-      "fetched_at": "2026-12-27T13:02:42Z",
-      "unique_entries": null,
-      "shared_entries": null,
-      "unique_ipv4": null,
-      "unique_ipv6": null,
-      "consecutive_failures": 11,
-      "raw_history": [],
-      "unchanged_runs": 0
-    },
-    {
       "name": "ET_Compromised",
       "url": "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
       "ok": true,
@@ -20632,10 +20602,7 @@
       "unchanged_runs": 0
     }
   ],
-  "persistent_source_failures": [
-    "Live_IVPN_v6",
-    "abuse.ch_SSLBL"
-  ],
+  "persistent_source_failures": [],
   "circuit_breakers_tripped": [],
   "recent_changes_file": "recent_changes.json",
   "recent_changes_count": 40,

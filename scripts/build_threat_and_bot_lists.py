@@ -16,7 +16,7 @@ Builds four mutually exclusive, pre-collapsed, pure-IPv4 firewall/EDL lists:
 
   3. malware_threats_ipv4.txt (Block on Sight — Inbound & Outbound):
      High-confidence C2, botnet, and active malicious host feeds:
-     abuse.ch SSLBL, Emerging Threats Compromised IPs, SANS DShield Top 20,
+     Emerging Threats Compromised IPs, SANS DShield Top 20,
      CINS Army, Blocklist.de, GreenSnow, Binary Defense, stamparm/ipsum L3+,
      optional abuse.ch Feodo Tracker, and config/force_block.txt.
      Subtracts Good Bots, AI Bots, CDN/Core Infra guard (Cloudflare, Fastly,
@@ -307,7 +307,6 @@ def build_malware_threats(
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
     sources = [
-        ("abuse.ch_SSLBL", "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt", None),
         ("ET_Compromised", "https://rules.emergingthreats.net/blockrules/compromised-ips.txt", None),
         ("CINS_Army", "https://cinsscore.com/list/ci-badguys.txt", None),
         ("Blocklist.de", "https://lists.blocklist.de/lists/all.txt", None),
