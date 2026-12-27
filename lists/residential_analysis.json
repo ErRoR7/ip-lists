@@ -1,31 +1,31 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-27 13:09 UTC",
+  "updated_utc": "2026-12-27 16:09 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
-    "cohort_sample_size": 4482,
+    "cohort_sample_size": 4481,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 5,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-27 13:09 UTC",
+    "latest_snapshot_utc": "2026-12-27 16:09 UTC",
     "latest_added_entries": 0,
-    "latest_removed_entries": 0,
+    "latest_removed_entries": 26,
     "horizons": [
       {
         "days": 1,
         "available": true,
-        "retention_pct": 5.2,
-        "cohort_size": 8794,
-        "retained": 454,
-        "age_days": 1.6
+        "retention_pct": 5.7,
+        "cohort_size": 8657,
+        "retained": 490,
+        "age_days": 0.7
       },
       {
         "days": 3,
         "available": true,
-        "retention_pct": 4.3,
-        "cohort_size": 4521,
-        "retained": 195,
-        "age_days": 3.6
+        "retention_pct": 4.5,
+        "cohort_size": 8852,
+        "retained": 400,
+        "age_days": 2.7
       },
       {
         "days": 7,
@@ -46,20 +46,20 @@
     ]
   },
   "density": {
-    "total_cidrs": 447656,
-    "total_ips": 452058,
-    "unique_24s": 255270,
+    "total_cidrs": 447630,
+    "total_ips": 452030,
+    "unique_24s": 255269,
     "unique_16s": 21554,
     "mean_ips_per_24": 1.77,
     "dense_24_threshold": 20,
-    "dense_24_count": 970,
-    "dense_24_ips": 22661,
+    "dense_24_count": 969,
+    "dense_24_ips": 22633,
     "dense_24_share_pct": 5.01,
     "prefix_distribution": {
       "/29": 3,
       "/30": 23,
-      "/31": 4312,
-      "/32": 443318
+      "/31": 4310,
+      "/32": 443294
     },
     "top_24s": [
       {
@@ -310,20 +310,20 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 216,
+      "overlap_ips": 215,
       "share_pct": 0.048
     },
     {
       "list": "malware_consensus_ipv4",
       "role": "block",
-      "overlap_ips": 18,
+      "overlap_ips": 16,
       "share_pct": 0.004
     },
     {
       "list": "bad_bots_ipv4",
       "role": "block",
-      "overlap_ips": 2212,
-      "share_pct": 0.489
+      "overlap_ips": 2185,
+      "share_pct": 0.483
     },
     {
       "list": "internet_scanners_ipv4",
@@ -394,14 +394,14 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 452058,
+    "total_ips": 452030,
     "hosting_ips": 603,
     "mobile_ips": 38058,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 412397,
+        "ips": 412369,
         "share_pct": 91.23,
         "top_asns": [
           {
