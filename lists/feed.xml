@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-28T19:08:00Z</updated>
+  <updated>2026-12-28T22:08:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-28 22:08 UTC — 25 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261228T220800Z</id>
+    <updated>2026-12-28T22:08:00Z</updated>
+    <published>2026-12-28T22:08:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>ai_bots_ipv4: 487 entries (+4 / -0)</div><div>bad_bots_ipv4: 19,918 entries (+3 / -10)</div><div>block_high_confidence_ipv4: 39,387 entries (+607 / -449)</div><div>block_perimeter_plus_scanners_ipv4: 77,092 entries (+593 / -444)</div><div>block_perimeter_plus_vpn_ipv4: 82,050 entries (+578 / -441)</div><div>block_strict_perimeter_ipv4: 58,561 entries (+598 / -448)</div><div>challenge_tag_all_ipv4: 66,756 entries (+57 / -28)</div><div>cloudflare_warp_egress_ipv4: 2,266 entries (+8 / -2)</div><div>dc_tier2_medium_questionable: 93,346 entries (+52 / -28)</div><div>malware_consensus_ipv4: 14,000 entries (+120 / -189)</div><div>malware_threats_ipv4: 38,609 entries (+613 / -462)</div><div>residential_proxies_ipv4: 446,134 entries (+0 / -1)</div><div>tor_exit_nodes_ipv4: 778 entries (+2 / -0)</div><div>ai_bots_ipv6: 2 entries (+1 / -0)</div><div>bad_bots_ipv6: 1,351 entries (+17 / -4)</div><div>block_high_confidence_ipv6: 1,047 entries (+14 / -24)</div><div>block_perimeter_plus_scanners_ipv6: 7,754 entries (+30 / -25)</div><div>block_perimeter_plus_vpn_ipv6: 5,434 entries (+34 / -28)</div><div>block_strict_perimeter_ipv6: 2,396 entries (+31 / -28)</div><div>challenge_tag_all_ipv6: 25,279 entries (+15 / -21)</div><div>dc_tier2_medium_questionable_ipv6: 155,715 entries (+162 / -24)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+84 / -84)</div><div>malware_threats_ipv6: 399 entries (+12 / -24)</div><div>tor_exit_nodes_ipv6: 569 entries (+3 / -0)</div><div>ultimate_vpn_ipv6: 3,906 entries (+3 / -0)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-28 19:08 UTC — 30 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
@@ -317,13 +325,5 @@
     <updated>2026-12-24T07:29:00Z</updated>
     <published>2026-12-24T07:29:00Z</published>
     <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>allow_trusted_all_ipv4: 3,844 entries (+1 / -0)</div><div>bad_bots_ipv4: 20,754 entries (+3 / -3)</div><div>block_high_confidence_ipv4: 38,528 entries (+1,973 / -1,811)</div><div>block_perimeter_plus_scanners_ipv4: 75,939 entries (+1,738 / -1,447)</div><div>block_perimeter_plus_vpn_ipv4: 80,978 entries (+2,149 / -2,006)</div><div>block_strict_perimeter_ipv4: 58,568 entries (+1,970 / -1,809)</div><div>challenge_tag_all_ipv4: 66,495 entries (+30 / -35)</div><div>cloudflare_warp_egress_ipv4: 2,185 entries (+8 / -4)</div><div>dc_tier1_high_credibility: 3,684 entries (+1 / -0)</div><div>dc_tier2_medium_questionable: 91,964 entries (+649 / -598)</div><div>malware_consensus_ipv4: 14,521 entries (+179 / -428)</div><div>malware_threats_ipv4: 37,523 entries (+1,980 / -1,819)</div><div>tor_exit_nodes_ipv4: 784 entries (+0 / -1)</div><div>ultimate_vpn_ipv4: 24,843 entries (+234 / -219)</div><div>bad_bots_ipv6: 1,440 entries (+15 / -0)</div><div>block_high_confidence_ipv6: 1,210 entries (+46 / -38)</div><div>block_perimeter_plus_scanners_ipv6: 6,546 entries (+43 / -35)</div><div>block_perimeter_plus_vpn_ipv6: 3,613 entries (+98 / -38)</div><div>block_strict_perimeter_ipv6: 2,647 entries (+61 / -38)</div><div>challenge_tag_all_ipv6: 25,235 entries (+1 / -0)</div><div>dc_tier2_medium_questionable_ipv6: 120,450 entries (+2,584 / -45)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+1,932 / -1,932)</div><div>malware_threats_ipv6: 556 entries (+46 / -38)</div><div>ultimate_vpn_ipv6: 3,336 entries (+52 / -0)</div></div></summary>
-  </entry>
-  <entry>
-    <title>IP list refresh 2026-12-24 04:29 UTC — 23 lists changed</title>
-    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
-    <id>tag:error7.github.io,2026:ip-lists/refresh-20261224T042900Z</id>
-    <updated>2026-12-24T04:29:00Z</updated>
-    <published>2026-12-24T04:29:00Z</published>
-    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 20,754 entries (+55 / -49)</div><div>block_high_confidence_ipv4: 38,366 entries (+2,305 / -3,351)</div><div>block_perimeter_plus_scanners_ipv4: 75,648 entries (+1,917 / -2,585)</div><div>block_perimeter_plus_vpn_ipv4: 80,835 entries (+2,512 / -3,413)</div><div>block_strict_perimeter_ipv4: 58,407 entries (+2,300 / -3,333)</div><div>challenge_tag_all_ipv4: 66,500 entries (+27 / -7)</div><div>cloudflare_warp_egress_ipv4: 2,181 entries (+8 / -4)</div><div>dc_tier2_medium_questionable: 91,913 entries (+619 / -347)</div><div>malware_consensus_ipv4: 14,770 entries (+2,306 / -1,625)</div><div>malware_threats_ipv4: 37,362 entries (+2,476 / -3,735)</div><div>tor_exit_nodes_ipv4: 785 entries (+1 / -0)</div><div>ultimate_vpn_ipv4: 24,828 entries (+246 / -93)</div><div>bad_bots_ipv6: 1,425 entries (+10 / -0)</div><div>block_high_confidence_ipv6: 1,202 entries (+53 / -32)</div><div>block_perimeter_plus_scanners_ipv6: 6,538 entries (+49 / -27)</div><div>block_perimeter_plus_vpn_ipv6: 3,553 entries (+120 / -32)</div><div>block_strict_perimeter_ipv6: 2,624 entries (+63 / -32)</div><div>challenge_tag_all_ipv6: 25,234 entries (+2 / -0)</div><div>dc_tier2_medium_questionable_ipv6: 117,911 entries (+3,284 / -56)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+2,551 / -2,551)</div><div>malware_threats_ipv6: 548 entries (+53 / -30)</div><div>tor_exit_nodes_ipv6: 573 entries (+0 / -2)</div><div>ultimate_vpn_ipv6: 3,284 entries (+67 / -0)</div></div></summary>
   </entry>
 </feed>

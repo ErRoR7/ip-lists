@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-28 19:08 UTC",
+  "updated_utc": "2026-12-28 22:08 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4485,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 6,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-28 19:08 UTC",
-    "latest_added_entries": 416774,
-    "latest_removed_entries": 417665,
+    "latest_snapshot_utc": "2026-12-28 22:08 UTC",
+    "latest_added_entries": 0,
+    "latest_removed_entries": 1,
     "horizons": [
       {
         "days": 1,
@@ -17,7 +17,7 @@
         "retention_pct": 99.8,
         "cohort_size": 4500,
         "retained": 4491,
-        "age_days": 0.9
+        "age_days": 1.0
       },
       {
         "days": 3,
@@ -25,7 +25,7 @@
         "retention_pct": 9.1,
         "cohort_size": 8794,
         "retained": 798,
-        "age_days": 2.9
+        "age_days": 3.0
       },
       {
         "days": 7,
@@ -46,10 +46,10 @@
     ]
   },
   "density": {
-    "total_cidrs": 446135,
-    "total_ips": 450441,
-    "unique_24s": 255773,
-    "unique_16s": 21631,
+    "total_cidrs": 446134,
+    "total_ips": 450440,
+    "unique_24s": 255772,
+    "unique_16s": 21630,
     "mean_ips_per_24": 1.76,
     "dense_24_threshold": 20,
     "dense_24_count": 999,
@@ -59,7 +59,7 @@
       "/29": 1,
       "/30": 19,
       "/31": 4242,
-      "/32": 441873
+      "/32": 441872
     },
     "top_24s": [
       {
@@ -394,7 +394,7 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 450441,
+    "total_ips": 450440,
     "hosting_ips": 656,
     "mobile_ips": 38031,
     "categories": [
@@ -533,7 +533,7 @@
       {
         "key": "unmatched",
         "label": "Unannounced / Unmatched",
-        "ips": 482,
+        "ips": 481,
         "share_pct": 0.11,
         "top_asns": []
       }
