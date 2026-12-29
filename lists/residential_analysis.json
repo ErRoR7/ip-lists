@@ -1,30 +1,30 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-29 15:10 UTC",
+  "updated_utc": "2026-12-29 16:07 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
-    "cohort_sample_size": 4485,
+    "cohort_sample_size": 4574,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 7,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-29 15:10 UTC",
-    "latest_added_entries": 0,
-    "latest_removed_entries": 0,
+    "latest_snapshot_utc": "2026-12-29 16:07 UTC",
+    "latest_added_entries": 418599,
+    "latest_removed_entries": 417848,
     "horizons": [
       {
         "days": 1,
         "available": true,
-        "retention_pct": 51.8,
+        "retention_pct": 54.0,
         "cohort_size": 8659,
-        "retained": 4485,
+        "retained": 4679,
         "age_days": 0.7
       },
       {
         "days": 3,
         "available": true,
-        "retention_pct": 5.6,
+        "retention_pct": 9.3,
         "cohort_size": 8657,
-        "retained": 487,
+        "retained": 807,
         "age_days": 2.7
       },
       {
@@ -46,22 +46,32 @@
     ]
   },
   "density": {
-    "total_cidrs": 446134,
-    "total_ips": 450440,
-    "unique_24s": 255772,
-    "unique_16s": 21630,
+    "total_cidrs": 446885,
+    "total_ips": 451044,
+    "unique_24s": 255569,
+    "unique_16s": 21432,
     "mean_ips_per_24": 1.76,
     "dense_24_threshold": 20,
-    "dense_24_count": 999,
-    "dense_24_ips": 23443,
-    "dense_24_share_pct": 5.2,
+    "dense_24_count": 967,
+    "dense_24_ips": 22492,
+    "dense_24_share_pct": 4.99,
     "prefix_distribution": {
       "/29": 1,
-      "/30": 19,
-      "/31": 4242,
-      "/32": 441872
+      "/30": 22,
+      "/31": 4086,
+      "/32": 442776
     },
     "top_24s": [
+      {
+        "cidr": "193.255.128.0/24",
+        "ips": 136,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 8517,
+        "org": "National Academic Network and Information Center",
+        "country": "TR",
+        "network_type": "edu_gov_enterprise"
+      },
       {
         "cidr": "69.174.54.0/24",
         "ips": 110,
@@ -83,88 +93,8 @@
         "network_type": "broadband_isp"
       },
       {
-        "cidr": "82.40.69.0/24",
-        "ips": 37,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 40403,
-        "org": "Rocks Computer Services, LLC",
-        "country": "US",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "185.108.134.0/24",
-        "ips": 36,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 204236,
-        "org": "Daniel Ionita",
-        "country": "GB",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "9.237.77.0/24",
-        "ips": 35,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 7843,
-        "org": "Charter Communications Inc",
-        "country": "US",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "45.249.105.0/24",
-        "ips": 35,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 132817,
-        "org": "DZCRD Networks Ltd",
-        "country": "SG",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "145.14.139.0/24",
-        "ips": 35,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 42366,
-        "org": "TerraTransit AG",
-        "country": "DE",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "149.40.92.0/24",
-        "ips": 35,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 9304,
-        "org": "HGC Global Communications Limited",
-        "country": "HK",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "156.228.16.0/24",
-        "ips": 35,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 3257,
-        "org": "GTT Communications Inc.",
-        "country": "MY",
-        "network_type": "broadband_isp"
-      },
-      {
-        "cidr": "193.255.128.0/24",
-        "ips": 35,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 8517,
-        "org": "National Academic Network and Information Center",
-        "country": "TR",
-        "network_type": "edu_gov_enterprise"
-      },
-      {
         "cidr": "145.220.227.0/24",
-        "ips": 34,
+        "ips": 35,
         "gateway_risk": true,
         "cgnat_risk": false,
         "asn": 1101,
@@ -173,28 +103,38 @@
         "network_type": "broadband_isp"
       },
       {
-        "cidr": "149.57.248.0/24",
+        "cidr": "109.107.60.0/24",
         "ips": 34,
         "gateway_risk": true,
         "cgnat_risk": false,
-        "asn": 21743,
-        "org": "Atlas Networks Corporation",
-        "country": "CA",
+        "asn": 214143,
+        "org": "SKYDIGITAL TELECOM LTD",
+        "country": "ET",
         "network_type": "broadband_isp"
       },
       {
-        "cidr": "94.192.26.0/24",
+        "cidr": "86.53.60.0/24",
         "ips": 33,
         "gateway_risk": true,
         "cgnat_risk": false,
-        "asn": 6079,
-        "org": "RCN",
+        "asn": 3257,
+        "org": "GTT Communications Inc.",
+        "country": "GB",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "13.143.60.0/24",
+        "ips": 32,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 11798,
+        "org": "Ace Data Centers, Inc.",
         "country": "US",
         "network_type": "broadband_isp"
       },
       {
-        "cidr": "195.60.238.0/24",
-        "ips": 33,
+        "cidr": "45.95.220.0/24",
+        "ips": 32,
         "gateway_risk": true,
         "cgnat_risk": false,
         "asn": 48955,
@@ -203,12 +143,72 @@
         "network_type": "broadband_isp"
       },
       {
-        "cidr": "13.143.19.0/24",
+        "cidr": "64.16.140.0/24",
         "ips": 32,
         "gateway_risk": true,
         "cgnat_risk": false,
-        "asn": 11798,
-        "org": "Ace Data Centers, Inc.",
+        "asn": 7029,
+        "org": "Windstream Communications LLC",
+        "country": "US",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "64.93.81.0/24",
+        "ips": 32,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 33733,
+        "org": "CASTRO TELECOM LLC",
+        "country": "US",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "82.40.93.0/24",
+        "ips": 32,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 40403,
+        "org": "Rocks Computer Services, LLC",
+        "country": "US",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "212.237.119.0/24",
+        "ips": 32,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 206206,
+        "org": "Kurdistan Net Company for Computer and Internet Ltd.",
+        "country": "IQ",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "38.213.5.0/24",
+        "ips": 31,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 984,
+        "org": "OCTOPUS WEB SOLUTION INC",
+        "country": "US",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "72.57.138.0/24",
+        "ips": 31,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 984,
+        "org": "OCTOPUS WEB SOLUTION INC",
+        "country": "PH",
+        "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "82.40.95.0/24",
+        "ips": 31,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 40403,
+        "org": "Rocks Computer Services, LLC",
         "country": "US",
         "network_type": "broadband_isp"
       }
@@ -216,7 +216,7 @@
     "top_16s": [
       {
         "cidr": "82.40.0.0/16",
-        "ips": 1440,
+        "ips": 1406,
         "cgnat_risk": false,
         "asn": 40403,
         "org": "Rocks Computer Services, LLC",
@@ -225,7 +225,7 @@
       },
       {
         "cidr": "195.86.0.0/16",
-        "ips": 1333,
+        "ips": 1301,
         "cgnat_risk": false,
         "asn": 984,
         "org": "OCTOPUS WEB SOLUTION INC",
@@ -234,7 +234,7 @@
       },
       {
         "cidr": "169.224.0.0/16",
-        "ips": 1203,
+        "ips": 1181,
         "cgnat_risk": false,
         "asn": 199739,
         "org": "Earthlink Telecommunications Equipment Trading & Services DMCC",
@@ -243,7 +243,7 @@
       },
       {
         "cidr": "172.56.0.0/16",
-        "ips": 1100,
+        "ips": 1066,
         "cgnat_risk": true,
         "asn": 21928,
         "org": "T-Mobile USA, Inc.",
@@ -252,7 +252,7 @@
       },
       {
         "cidr": "172.59.0.0/16",
-        "ips": 1088,
+        "ips": 1008,
         "cgnat_risk": true,
         "asn": 21928,
         "org": "T-Mobile USA, Inc.",
@@ -261,7 +261,7 @@
       },
       {
         "cidr": "14.191.0.0/16",
-        "ips": 931,
+        "ips": 897,
         "cgnat_risk": false,
         "asn": 45899,
         "org": "VNPT Corp",
@@ -270,7 +270,7 @@
       },
       {
         "cidr": "152.59.0.0/16",
-        "ips": 878,
+        "ips": 885,
         "cgnat_risk": true,
         "asn": 55836,
         "org": "Reliance Jio Infocomm Limited",
@@ -279,7 +279,7 @@
       },
       {
         "cidr": "27.130.0.0/16",
-        "ips": 734,
+        "ips": 720,
         "cgnat_risk": true,
         "asn": 133481,
         "org": "ADVANCED WIRELESS NETWORK COMPANY LIMITED",
@@ -288,7 +288,7 @@
       },
       {
         "cidr": "142.173.0.0/16",
-        "ips": 723,
+        "ips": 716,
         "cgnat_risk": false,
         "asn": 22773,
         "org": "Cox Communications Inc.",
@@ -297,7 +297,7 @@
       },
       {
         "cidr": "179.6.0.0/16",
-        "ips": 657,
+        "ips": 669,
         "cgnat_risk": false,
         "asn": 12252,
         "org": "America Movil Peru S.A.C.",
@@ -310,8 +310,8 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 236,
-      "share_pct": 0.052
+      "overlap_ips": 256,
+      "share_pct": 0.057
     },
     {
       "list": "malware_consensus_ipv4",
@@ -322,8 +322,8 @@
     {
       "list": "bad_bots_ipv4",
       "role": "block",
-      "overlap_ips": 2108,
-      "share_pct": 0.468
+      "overlap_ips": 1933,
+      "share_pct": 0.429
     },
     {
       "list": "internet_scanners_ipv4",
@@ -394,80 +394,80 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 450440,
-    "hosting_ips": 656,
-    "mobile_ips": 38031,
+    "total_ips": 451044,
+    "hosting_ips": 672,
+    "mobile_ips": 37085,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 410867,
-        "share_pct": 91.21,
+        "ips": 412227,
+        "share_pct": 91.39,
         "top_asns": [
           {
             "asn": 7922,
             "org": "Comcast Cable Communications, LLC",
-            "ips": 10901
+            "ips": 10326
           },
           {
             "asn": 9121,
             "org": "Turk Telekomunikasyon Anonim Sirketi",
-            "ips": 7179
+            "ips": 7766
+          },
+          {
+            "asn": 6079,
+            "org": "RCN",
+            "ips": 6136
           },
           {
             "asn": 12389,
             "org": "PJSC Rostelecom",
-            "ips": 6320
+            "ips": 5898
           },
           {
             "asn": 36903,
             "org": "Office National des Postes et Telecommunications ONPT (Maroc Telecom) / IAM",
-            "ips": 5785
-          },
-          {
-            "asn": 45899,
-            "org": "VNPT Corp",
-            "ips": 4926
+            "ips": 5799
           }
         ]
       },
       {
         "key": "mobile",
         "label": "Mobile / Cellular Carrier (CGNAT Risk)",
-        "ips": 38031,
-        "share_pct": 8.44,
+        "ips": 37085,
+        "share_pct": 8.22,
         "top_asns": [
           {
             "asn": 55836,
             "org": "Reliance Jio Infocomm Limited",
-            "ips": 5106
+            "ips": 5197
           },
           {
             "asn": 45609,
             "org": "Bharti Airtel Limited",
-            "ips": 4620
-          },
-          {
-            "asn": 21928,
-            "org": "T-Mobile USA, Inc.",
-            "ips": 2810
+            "ips": 4394
           },
           {
             "asn": 24560,
             "org": "Bharti Airtel Limited",
-            "ips": 2555
+            "ips": 2700
+          },
+          {
+            "asn": 21928,
+            "org": "T-Mobile USA, Inc.",
+            "ips": 2667
           },
           {
             "asn": 5378,
             "org": "Vodafone Limited",
-            "ips": 1041
+            "ips": 978
           }
         ]
       },
       {
         "key": "hosting",
         "label": "Hosting / Cloud / VPS (Noise Risk)",
-        "ips": 656,
+        "ips": 672,
         "share_pct": 0.15,
         "top_asns": [
           {
@@ -478,7 +478,12 @@
           {
             "asn": 210644,
             "org": "AEZA GROUP LLC",
-            "ips": 93
+            "ips": 84
+          },
+          {
+            "asn": 202736,
+            "org": "WISDOM CLOUD INTERNET TECHNOLOGY PTE. LTD.",
+            "ips": 66
           },
           {
             "asn": 197537,
@@ -486,46 +491,41 @@
             "ips": 62
           },
           {
-            "asn": 202736,
-            "org": "WISDOM CLOUD INTERNET TECHNOLOGY PTE. LTD.",
-            "ips": 44
-          },
-          {
             "asn": 11816,
             "org": "SERVICIO DI TELECOMUNICACION DI ARUBA (SETAR) N.V.",
-            "ips": 38
+            "ips": 50
           }
         ]
       },
       {
         "key": "edu_gov_enterprise",
         "label": "Education / Gov / Enterprise",
-        "ips": 405,
-        "share_pct": 0.09,
+        "ips": 576,
+        "share_pct": 0.13,
         "top_asns": [
           {
             "asn": 8517,
             "org": "National Academic Network and Information Center",
-            "ips": 48
+            "ips": 167
+          },
+          {
+            "asn": 23974,
+            "org": "Ministry of Education - EMISC",
+            "ips": 64
           },
           {
             "asn": 44507,
             "org": "OJSC Kostroma Municipal Telephone Network",
-            "ips": 30
-          },
-          {
-            "asn": 4538,
-            "org": "China Education and Research Network Center",
-            "ips": 21
-          },
-          {
-            "asn": 40749,
-            "org": "CLARKSVILLE DEPARTMENT OF ELECTRICITY",
-            "ips": 19
+            "ips": 33
           },
           {
             "asn": 327804,
             "org": "Municipal Network Services",
+            "ips": 25
+          },
+          {
+            "asn": 4538,
+            "org": "China Education and Research Network Center",
             "ips": 18
           }
         ]
@@ -533,7 +533,7 @@
       {
         "key": "unmatched",
         "label": "Unannounced / Unmatched",
-        "ips": 481,
+        "ips": 484,
         "share_pct": 0.11,
         "top_asns": []
       }
@@ -545,100 +545,100 @@
       {
         "name": "Avastel_1day_proxy_bots",
         "raw_entries": 500000,
-        "kept_ips": 440271,
-        "unique_ips": 439905,
-        "shared_ips": 366,
+        "kept_ips": 441568,
+        "unique_ips": 441293,
+        "shared_ips": 275,
         "unique_pct": 99.9,
-        "threat_corroborated_ips": 2377,
-        "threat_corroborated_pct": 0.54,
-        "hosting_noise_ips": 271,
-        "hosting_noise_pct": 0.06,
-        "mobile_cgnat_ips": 37664,
-        "mobile_cgnat_pct": 8.55,
+        "threat_corroborated_ips": 2031,
+        "threat_corroborated_pct": 0.46,
+        "hosting_noise_ips": 295,
+        "hosting_noise_pct": 0.07,
+        "mobile_cgnat_ips": 36723,
+        "mobile_cgnat_pct": 8.32,
         "cleanliness_score": 99.9
       },
       {
         "name": "IPLocate_30m_proxies",
-        "raw_entries": 7913,
-        "kept_ips": 880,
-        "unique_ips": 341,
-        "shared_ips": 539,
-        "unique_pct": 38.8,
-        "threat_corroborated_ips": 34,
-        "threat_corroborated_pct": 3.86,
-        "hosting_noise_ips": 31,
-        "hosting_noise_pct": 3.52,
-        "mobile_cgnat_ips": 42,
-        "mobile_cgnat_pct": 4.77,
-        "cleanliness_score": 96.5
+        "raw_entries": 5107,
+        "kept_ips": 814,
+        "unique_ips": 445,
+        "shared_ips": 369,
+        "unique_pct": 54.7,
+        "threat_corroborated_ips": 26,
+        "threat_corroborated_pct": 3.19,
+        "hosting_noise_ips": 24,
+        "hosting_noise_pct": 2.95,
+        "mobile_cgnat_ips": 32,
+        "mobile_cgnat_pct": 3.93,
+        "cleanliness_score": 97.0
       },
       {
         "name": "Monosans_hourly_proxies",
-        "raw_entries": 3578,
-        "kept_ips": 2133,
-        "unique_ips": 1045,
-        "shared_ips": 1088,
-        "unique_pct": 49.0,
-        "threat_corroborated_ips": 57,
-        "threat_corroborated_pct": 2.67,
-        "hosting_noise_ips": 3,
-        "hosting_noise_pct": 0.14,
-        "mobile_cgnat_ips": 70,
-        "mobile_cgnat_pct": 3.28,
+        "raw_entries": 2722,
+        "kept_ips": 1593,
+        "unique_ips": 863,
+        "shared_ips": 730,
+        "unique_pct": 54.2,
+        "threat_corroborated_ips": 41,
+        "threat_corroborated_pct": 2.57,
+        "hosting_noise_ips": 2,
+        "hosting_noise_pct": 0.13,
+        "mobile_cgnat_ips": 57,
+        "mobile_cgnat_pct": 3.58,
         "cleanliness_score": 99.9
       },
       {
         "name": "Proxifly_5m_proxies",
-        "raw_entries": 14430,
-        "kept_ips": 9043,
-        "unique_ips": 7455,
-        "shared_ips": 1588,
-        "unique_pct": 82.4,
-        "threat_corroborated_ips": 164,
-        "threat_corroborated_pct": 1.81,
+        "raw_entries": 13951,
+        "kept_ips": 8371,
+        "unique_ips": 7236,
+        "shared_ips": 1135,
+        "unique_pct": 86.4,
+        "threat_corroborated_ips": 142,
+        "threat_corroborated_pct": 1.7,
         "hosting_noise_ips": 358,
-        "hosting_noise_pct": 3.96,
-        "mobile_cgnat_ips": 357,
-        "mobile_cgnat_pct": 3.95,
-        "cleanliness_score": 96.0
+        "hosting_noise_pct": 4.28,
+        "mobile_cgnat_ips": 342,
+        "mobile_cgnat_pct": 4.09,
+        "cleanliness_score": 95.7
       }
     ],
     "pairwise": [
       {
         "a": "Avastel_1day_proxy_bots",
         "b": "IPLocate_30m_proxies",
-        "overlap_ips": 44,
-        "overlap_of_smaller_pct": 5.0
+        "overlap_ips": 23,
+        "overlap_of_smaller_pct": 2.83
       },
       {
         "a": "Avastel_1day_proxy_bots",
         "b": "Monosans_hourly_proxies",
-        "overlap_ips": 118,
-        "overlap_of_smaller_pct": 5.53
+        "overlap_ips": 70,
+        "overlap_of_smaller_pct": 4.39
       },
       {
         "a": "Avastel_1day_proxy_bots",
         "b": "Proxifly_5m_proxies",
-        "overlap_ips": 311,
-        "overlap_of_smaller_pct": 3.44
+        "overlap_ips": 237,
+        "overlap_of_smaller_pct": 2.83
       },
       {
         "a": "IPLocate_30m_proxies",
         "b": "Monosans_hourly_proxies",
-        "overlap_ips": 146,
-        "overlap_of_smaller_pct": 16.59
+        "overlap_ips": 77,
+        "overlap_of_smaller_pct": 9.46
       },
       {
         "a": "IPLocate_30m_proxies",
         "b": "Proxifly_5m_proxies",
-        "overlap_ips": 476,
-        "overlap_of_smaller_pct": 54.09
+        "overlap_ips": 326,
+        "overlap_of_smaller_pct": 40.05
       },
       {
         "a": "Monosans_hourly_proxies",
         "b": "Proxifly_5m_proxies",
-        "overlap_ips": 991,
-        "overlap_of_smaller_pct": 46.46
+        "overlap_ips": 666,
+        "overlap_of_smaller_pct": 41.81
       }
     ]
   }
