@@ -5,6 +5,27 @@ by `scripts/validate_and_score.py` on every refresh from the run-to-run
 entry diffs recorded in `lists/manifest.json` (`recent_changes`).
 Newest first; only the 40 most recent refreshes are kept.
 
+## 2026-12-29 13:09 UTC — 18 lists changed
+
+- `bad_bots_ipv4`: 18,831 entries (+1,433 / -2,564)
+- `block_high_confidence_ipv4`: 39,750 entries (+527 / -587)
+- `block_perimeter_plus_scanners_ipv4`: 76,458 entries (+1,862 / -3,024)
+- `block_perimeter_plus_vpn_ipv4`: 81,387 entries (+1,747 / -2,796)
+- `block_strict_perimeter_ipv4`: 57,827 entries (+1,878 / -3,030)
+- `malware_consensus_ipv4`: 14,128 entries (+68 / -164)
+- `malware_threats_ipv4`: 38,913 entries (+534 / -593)
+- `tor_exit_nodes_ipv4`: 780 entries (+1 / -0)
+- `bad_bots_ipv6`: 1,208 entries (+17 / -0)
+- `block_high_confidence_ipv6`: 1,063 entries (+23 / -21)
+- `block_perimeter_plus_scanners_ipv6`: 7,623 entries (+40 / -20)
+- `block_perimeter_plus_vpn_ipv6`: 5,318 entries (+42 / -21)
+- `block_strict_perimeter_ipv6`: 2,269 entries (+40 / -21)
+- `dc_tier2_medium_questionable_ipv6`: 156,237 entries (+97 / -2)
+- `dc_tier2_medium_questionable_top100k_ipv6`: 100,000 entries (+45 / -45)
+- `malware_threats_ipv6`: 421 entries (+23 / -17)
+- `tor_exit_nodes_ipv6`: 563 entries (+0 / -4)
+- `ultimate_vpn_ipv6`: 3,917 entries (+2 / -0)
+
 ## 2026-12-29 10:09 UTC — 21 lists changed
 
 - `allow_trusted_all_ipv4`: 3,842 entries (+0 / -1)
@@ -988,29 +1009,3 @@ Newest first; only the 40 most recent refreshes are kept.
 - `malware_threats_ipv6`: 526 entries (+15 / -43)
 - `tor_exit_nodes_ipv6`: 567 entries (+1 / -0)
 - `ultimate_vpn_ipv6`: 3,487 entries (+20 / -2)
-
-## 2026-12-24 19:30 UTC — 23 lists changed
-
-- `bad_bots_ipv4`: 21,169 entries (+10 / -9)
-- `block_high_confidence_ipv4`: 39,516 entries (+1,679 / -1,328)
-- `block_perimeter_plus_scanners_ipv4`: 77,443 entries (+1,349 / -869)
-- `block_perimeter_plus_vpn_ipv4`: 82,441 entries (+1,729 / -1,421)
-- `block_strict_perimeter_ipv4`: 59,963 entries (+1,670 / -1,322)
-- `challenge_tag_all_ipv4`: 66,529 entries (+19 / -23)
-- `cloudflare_warp_egress_ipv4`: 2,198 entries (+13 / -4)
-- `dc_tier2_medium_questionable`: 91,935 entries (+352 / -369)
-- `malware_consensus_ipv4`: 14,132 entries (+449 / -703)
-- `malware_threats_ipv4`: 38,984 entries (+1,701 / -1,342)
-- `tor_exit_nodes_ipv4`: 783 entries (+1 / -0)
-- `ultimate_vpn_ipv4`: 24,876 entries (+126 / -140)
-- `bad_bots_ipv6`: 1,557 entries (+21 / -0)
-- `block_high_confidence_ipv6`: 1,201 entries (+25 / -27)
-- `block_perimeter_plus_scanners_ipv6`: 6,532 entries (+22 / -25)
-- `block_perimeter_plus_vpn_ipv6`: 3,737 entries (+48 / -29)
-- `block_strict_perimeter_ipv6`: 2,755 entries (+46 / -27)
-- `challenge_tag_all_ipv6`: 25,250 entries (+1 / -0)
-- `dc_tier2_medium_questionable_ipv6`: 126,425 entries (+979 / -22)
-- `dc_tier2_medium_questionable_top100k_ipv6`: 100,000 entries (+669 / -669)
-- `malware_threats_ipv6`: 554 entries (+25 / -22)
-- `tor_exit_nodes_ipv6`: 566 entries (+0 / -5)
-- `ultimate_vpn_ipv6`: 3,469 entries (+23 / -2)
