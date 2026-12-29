@@ -621,6 +621,7 @@ def main() -> None:
     # while leaving source status counts strictly equal to fresh observations.
     base_cache_path = os.path.join(repo_root(), "lists", "vpn_observed_cache.json")
     prior_cache = load_vpn_cache(base_cache_path)
+    never_block = load_overrides("never_block.txt")
     updated_v4_cache, merged_rotating, cache_stats = update_rotating_source_cache(
         prior_cache.get("ipv4", {}),
         live_feeds,

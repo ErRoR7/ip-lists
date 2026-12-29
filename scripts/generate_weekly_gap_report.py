@@ -154,6 +154,43 @@ def build_report(lists_dir: str) -> str:
             lines.append(f"- `{c['cidr']}` ({c['observed_ips']} exits, AS{c.get('asn')} {c.get('org')})")
         lines.append("")
 
+    # 9. Failed pipeline builders (from manifest.json)
+    failed_builders = manifest.get("failed_builders") or []
+    if failed_builders:
+        lines.append("## Failed Pipeline Builder Steps")
+        for fb in failed_builders:
+            lines.append(f"- `{fb.get('script', '?')}` (exit `{fb.get('exit_code', '?')}`): {fb.get('step', '')}")
+        lines.append("")
+
+    # 10. Git repository size watchlist (best-effort; skipped outside a git checkout)
+    repo_root_dir = os.path.dirname(os.path.abspath(lists_dir))
+    if os.path.isdir(os.path.join(repo_root_dir, ".git")):
+        try:
+            import subprocess
+            out = subprocess.check_output(
+                ["git", "-C", repo_root_dir, "count-objects", "-v"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+            kv = {}
+            for row in out.splitlines():
+                if ":" in row:
+                    k, v = row.split(":", 1)
+                    kv[k.strip()] = v.strip()
+            pack_kb = int(kv.get("size-pack", 0))
+            loose_kb = int(kv.get("size", 0))
+            total_mb = (pack_kb + loose_kb) / 1024.0
+            flag = " ⚠️ (>250 MB — consider pruning/orphan data branch)" if total_mb >= 250.0 else ""
+            lines.append("## Repository Size Watchlist")
+            lines.append(
+                f"- `.git` object store: **{total_mb:.1f} MB** "
+                f"(pack `{pack_kb / 1024.0:.1f} MB`, loose `{loose_kb / 1024.0:.1f} MB`){flag}"
+            )
+            lines.append("")
+        except Exception:
+            pass
+
     return "\n".join(lines).rstrip() + "\n"
 
 

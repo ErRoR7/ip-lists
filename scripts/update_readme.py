@@ -64,11 +64,13 @@ def render_autogen_block(manifest: dict) -> str:
     ex_pass = sum(1 for e in ex if e.get("passed"))
     src_ok = sum(1 for s in srcs if s.get("ok"))
     missing = manifest.get("missing_lists", [])
+    failed_builders = manifest.get("failed_builders", [])
     status_pill = (
         "✅ All Checks Passing"
         if (
             not breakers
             and not missing
+            and not failed_builders
             and sc.get("overblock_fps", 0) == 0
             and src_ok == len(srcs)
             and srcs

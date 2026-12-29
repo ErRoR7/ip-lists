@@ -6,7 +6,7 @@ Builds pre-collapsed, zero-bogon IPv6 lists at full parity with IPv4 into <out_d
   2. malware_threats_ipv6.txt        (Blocklist.de + Turris Sentinel IPv6 + force_block)
   3. dc_tier3_low_reputability_ipv6.txt (Spamhaus DROP v6)
   4. tor_exit_nodes_ipv6.txt         (Official Tor Onionoo + SecOps IPv6 Tor exits)
-  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo)
+  5. ultimate_vpn_ipv6.txt           (X4BNet VPN v6 + Mullvad, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, Xeovo, CryptoStorm, VPNTunnel, Surfshark, NordVPN, PureVPN)
   6. internet_scanners_ipv6.txt      (OpenFilters IPv6 scanners)
   7. dc_tier2_medium_questionable_ipv6.txt (X4BNet Datacenter v6, 0% overlap with Tier 1/3/VPN/Bots)
   7b. dc_tier2_medium_questionable_top100k_ipv6.txt (100k-EDL-safe broadest subset of Tier 2 v6)
@@ -721,8 +721,9 @@ def build_vpn_v6(
 
     The X4BNet feed is an aggregate, not a provider, and is not attributed;
     the live per-provider sources (Mullvad, AirVPN, ProtonVPN, Hide.me,
-    FrootVPN, AzireVPN, Xeovo) are tracked separately so main() can persist
-    provider provenance before the merge discards the labels (same pattern as
+    FrootVPN, AzireVPN, Xeovo, CryptoStorm, VPNTunnel, Surfshark, NordVPN,
+    PureVPN) are tracked separately so main() can persist provider provenance
+    before the merge discards the labels (same pattern as
     build_ultimate_vpn_list.py).
     """
     nets: list[ipaddress.IPv6Network] = []
@@ -1084,6 +1085,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build IPv6 lists at parity with IPv4.")
     parser.add_argument("out_dir", nargs="?", default="lists")
     parser.add_argument("--report-dir", default="")
+    parser.add_argument("--skip-siem", action="store_true", help="Skip rebuilding siem_enrichment_ipv6.csv")
     args = parser.parse_args()
 
     v6_dir = os.path.join(args.out_dir, "ipv6")
@@ -1195,39 +1197,42 @@ def main() -> None:
         print(f"  {fname:38} entries={len(nets):6,} ({os.path.getsize(path) / 1024:,.1f} KB)")
 
     # Unified SIEM Enrichment CSV for IPv6
-    siem_specs_v6 = [
-        ("malware_threats_ipv6.txt", "malware_c2", "critical", "block", "malware_threats_ipv6"),
-        ("dc_tier3_low_reputability_ipv6.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability_ipv6"),
-        ("tor_exit_nodes_ipv6.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv6"),
-        ("bad_bots_ipv6.txt", "bad_bot", "high", "block", "bad_bots_ipv6"),
-        ("ultimate_vpn_ipv6.txt", "vpn", "medium", "step_up_or_block", "ultimate_vpn_ipv6"),
-        ("internet_scanners_ipv6.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv6"),
-        ("dc_tier2_medium_questionable_ipv6.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable_ipv6"),
-        ("icloud_private_relay_ipv6.txt", "privacy_relay", "low", "tag_or_step_up", "icloud_private_relay_ipv6"),
-        ("cloudflare_warp_egress_ipv6.txt", "warp_egress", "low", "tag_or_challenge", "cloudflare_warp_egress_ipv6"),
-        ("ai_bots_ipv6.txt", "ai_crawler", "info", "govern", "ai_bots_ipv6"),
-        ("good_bots_ipv6.txt", "good_bot", "benign", "allow", "good_bots_ipv6"),
-        ("dc_tier1_high_credibility_ipv6.txt", "datacenter_tier1", "benign", "allow_or_tag", "dc_tier1_high_credibility_ipv6"),
-    ]
-    siem_v6_path = os.path.join(args.out_dir, "siem_enrichment_ipv6.csv")
-    siem_tmp = f"{siem_v6_path}.tmp.{os.getpid()}"
-    rows = 0
-    with open(siem_tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write("cidr,category,risk,recommended_action,list_name\n")
-        for fname, category, risk, action, list_name in siem_specs_v6:
-            fpath = os.path.join(v6_dir, fname)
-            if not os.path.exists(fpath):
-                continue
-            with open(fpath, encoding="utf-8") as src:
-                for line in src:
-                    cidr = line.strip()
-                    if cidr:
-                        if "/" not in cidr:
-                            cidr = f"{cidr}/128"
-                        f.write(f"{cidr},{category},{risk},{action},{list_name}\n")
-                        rows += 1
-    os.replace(siem_tmp, siem_v6_path)
-    print(f"  siem_enrichment_ipv6.csv               rows={rows:7,} ({os.path.getsize(siem_v6_path) / 1024:,.1f} KB)")
+    if args.skip_siem:
+        print("  siem_enrichment_ipv6.csv               skipped (--skip-siem; existing preserved)")
+    else:
+        siem_specs_v6 = [
+            ("malware_threats_ipv6.txt", "malware_c2", "critical", "block", "malware_threats_ipv6"),
+            ("dc_tier3_low_reputability_ipv6.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability_ipv6"),
+            ("tor_exit_nodes_ipv6.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv6"),
+            ("bad_bots_ipv6.txt", "bad_bot", "high", "block", "bad_bots_ipv6"),
+            ("ultimate_vpn_ipv6.txt", "vpn", "medium", "step_up_or_block", "ultimate_vpn_ipv6"),
+            ("internet_scanners_ipv6.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv6"),
+            ("dc_tier2_medium_questionable_ipv6.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable_ipv6"),
+            ("icloud_private_relay_ipv6.txt", "privacy_relay", "low", "tag_or_step_up", "icloud_private_relay_ipv6"),
+            ("cloudflare_warp_egress_ipv6.txt", "warp_egress", "low", "tag_or_challenge", "cloudflare_warp_egress_ipv6"),
+            ("ai_bots_ipv6.txt", "ai_crawler", "info", "govern", "ai_bots_ipv6"),
+            ("good_bots_ipv6.txt", "good_bot", "benign", "allow", "good_bots_ipv6"),
+            ("dc_tier1_high_credibility_ipv6.txt", "datacenter_tier1", "benign", "allow_or_tag", "dc_tier1_high_credibility_ipv6"),
+        ]
+        siem_v6_path = os.path.join(args.out_dir, "siem_enrichment_ipv6.csv")
+        siem_tmp = f"{siem_v6_path}.tmp.{os.getpid()}"
+        rows = 0
+        with open(siem_tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write("cidr,category,risk,recommended_action,list_name\n")
+            for fname, category, risk, action, list_name in siem_specs_v6:
+                fpath = os.path.join(v6_dir, fname)
+                if not os.path.exists(fpath):
+                    continue
+                with open(fpath, encoding="utf-8") as src:
+                    for line in src:
+                        cidr = line.strip()
+                        if cidr:
+                            if "/" not in cidr:
+                                cidr = f"{cidr}/128"
+                            f.write(f"{cidr},{category},{risk},{action},{list_name}\n")
+                            rows += 1
+        os.replace(siem_tmp, siem_v6_path)
+        print(f"  siem_enrichment_ipv6.csv               rows={rows:7,} ({os.path.getsize(siem_v6_path) / 1024:,.1f} KB)")
 
     # Per-provider VPN provenance (see build_vpn_v6): persisted next to the
     # lists — staging under run_all; validate_and_score.py promotes it into

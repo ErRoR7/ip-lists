@@ -36,6 +36,7 @@ from lib.iputils import (
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run final cross-list hygiene pass and build presets.")
     parser.add_argument("out_dir", nargs="?", default="lists")
+    parser.add_argument("--skip-siem", action="store_true", help="Skip rebuilding siem_enrichment_ipv4.csv")
     args = parser.parse_args()
 
     out_dir = args.out_dir
@@ -135,6 +136,9 @@ def main() -> None:
         print(f"  {fname:40} entries={len(nets):7,} ips={ips:11,} ({os.path.getsize(path) / 1024:,.1f} KB)")
 
     # 3. Build unified SIEM enrichment CSV (single-table lookup for Sentinel/Splunk/Exabeam/Elastic)
+    if args.skip_siem:
+        print("\n=== SIEM ENRICHMENT CSV ===\n  Skipped (--skip-siem; existing siem_enrichment_ipv4.csv preserved)")
+        return
     siem_specs = [
         ("malware_threats_ipv4.txt", "malware_c2", "critical", "block", "malware_threats_ipv4"),
         ("malware_consensus_ipv4.txt", "malware_consensus", "critical", "block", "malware_consensus_ipv4"),

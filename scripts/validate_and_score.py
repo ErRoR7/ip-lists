@@ -1324,13 +1324,116 @@ def load_override_summary() -> dict[str, list[str]]:
     return summary
 
 
+SCRIPT_TO_LISTS: dict[str, set[str]] = {
+    "build_datacenter_tiers.py": {
+        "dc_tier1_high_credibility",
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+    },
+    "build_tor_exit_list.py": {"tor_exit_nodes_ipv4"},
+    "build_threat_and_bot_lists.py": {
+        "good_bots_ipv4",
+        "ai_bots_ipv4",
+        "malware_threats_ipv4",
+        "malware_consensus_ipv4",
+        "bad_bots_ipv4",
+    },
+    "build_ultimate_vpn_list.py": {"ultimate_vpn_ipv4"},
+    "build_special_lists.py": {
+        "icloud_private_relay_ipv4",
+        "cloudflare_warp_egress_ipv4",
+        "internet_scanners_ipv4",
+    },
+    "build_ipv6_lists.py": set(LIST_POLICIES_V6.keys()),
+    "split_unannounced.py": {
+        "dc_tier3_low_reputability",
+        "unannounced_ranges_ipv4",
+        "dc_tier3_low_reputability_ipv6",
+        "unannounced_ranges_ipv6",
+    },
+    "build_presets.py": {
+        "dc_tier2_medium_questionable",
+        "block_high_confidence_ipv4",
+        "block_strict_perimeter_ipv4",
+        "block_perimeter_plus_vpn_ipv4",
+        "block_perimeter_plus_scanners_ipv4",
+        "challenge_tag_all_ipv4",
+        "allow_trusted_all_ipv4",
+    },
+    "build_residential_proxy_list.py": {
+        "residential_proxies_ipv4",
+        "residential_proxies_top100k_ipv4",
+    },
+}
+
+
+def _reconcile_mixed_vintage_exclusivity(
+    *,
+    pairs: list[tuple[str, str]],
+    loaded: dict[str, list],
+    manifest_map: dict[str, dict],
+    pending_promote: dict[str, tuple[str, str]],
+    stale_names: set[str],
+    breakers_tripped: list[str],
+    overlap_fn,
+    validate_prev_fn,
+    file_prefix: str = "",
+) -> None:
+    """Roll back the fresh half of an exclusivity pair when the other half kept its previous vintage.
+
+    When one list in a mutually exclusive pair kept its previous committed file
+    (circuit breaker trip, empty v6 output, or failed builder) and its freshly
+    built counterpart overlaps it, rolling the counterpart back to its own
+    previous vintage restores 0-overlap consistency (verified before rolling
+    back) without masking genuine carving bugs where both sides were fresh.
+    """
+    changed = True
+    while changed:
+        changed = False
+        for a, b in pairs:
+            if a not in loaded or b not in loaded:
+                continue
+            ov = overlap_fn(loaded[a], loaded[b])
+            if ov == 0:
+                continue
+            a_stale = a in stale_names
+            b_stale = b in stale_names
+            if a_stale == b_stale:
+                continue
+            stale_name, fresh_name = (a, b) if a_stale else (b, a)
+            if fresh_name not in pending_promote:
+                continue
+            _src_path, dest_path = pending_promote[fresh_name]
+            if not os.path.exists(dest_path):
+                continue
+            _ok, _errs, prev_meta, prev_nets = validate_prev_fn(fresh_name, dest_path)
+            if overlap_fn(loaded[stale_name], prev_nets) != 0:
+                continue
+            reason = (
+                f"mixed-vintage exclusivity rollback ({ov:,} overlapping addrs "
+                f"with kept-previous {stale_name})"
+            )
+            prev_meta["circuit_breaker"] = "tripped_kept_previous"
+            prev_meta["breaker_reason"] = reason
+            manifest_map[fresh_name] = prev_meta
+            loaded[fresh_name] = prev_nets
+            del pending_promote[fresh_name]
+            stale_names.add(fresh_name)
+            breakers_tripped.append(f"{file_prefix}{fresh_name}.txt: {reason}")
+            print(
+                f"  [ROLLBACK] {file_prefix}{fresh_name}.txt -> {reason}",
+                file=sys.stderr,
+            )
+            changed = True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate IPv4/IPv6 lists, enforce circuit breakers, and run scorecard.")
     parser.add_argument("--staging", default="", help="Staging directory of newly built lists")
     parser.add_argument("--target", default="lists", help="Target directory of committed lists")
     parser.add_argument("--report-dir", default="", help="Directory containing source health JSONs")
     parser.add_argument("--promote", action="store_true", help="Promote validated lists from --staging into --target")
-    parser.add_argument("--live-probes", action="store_true", help="Run live DNS recall probes in scorecard")
+    parser.add_argument("--live-probes", action="store_true", help="Run live DNS probes in scorecard")
     parser.add_argument("--no-delta", action="store_true", help="Skip delta circuit-breaker checks")
     parser.add_argument("--strict-invariants", action="store_true", help="Exit non-zero on cross-list/safety invariant failures (exclusivity, Tier-1 broad overlaps, missing lists, overblock FPs)")
     parser.add_argument("--strict-ci", action="store_true", help="Exit non-zero if any validation or scorecard check fails")
@@ -1356,10 +1459,50 @@ def main() -> None:
     manifest_lists: dict[str, dict] = {}
     loaded_final: dict[str, list[ipaddress.IPv4Network]] = {}
     breakers_tripped: list[str] = []
+    pending_promote_v4: dict[str, tuple[str, str]] = {}
+    stale_v4: set[str] = set()
     # (added, removed) entry counts + bounded samples vs the previous committed
     # file, captured BEFORE promotion overwrites it. Promote mode only.
     entry_diffs: dict[str, tuple[int, int]] = {}
     entry_diff_samples: dict[str, tuple[list[str], list[str]]] = {}
+
+    # Read failed builder report (written by run_all.py) and v6 empty-output
+    # report early so mixed-vintage exclusivity rollback knows which lists
+    # retained their seeded previous vintage.
+    failed_builders: list[dict] = []
+    failed_builder_lists: set[str] = set()
+    build_outputs_v6: dict = {}
+    if args.report_dir and os.path.isdir(args.report_dir):
+        bf_path = os.path.join(args.report_dir, "build_failures.json")
+        if os.path.exists(bf_path):
+            try:
+                with open(bf_path, encoding="utf-8") as bf:
+                    bf_data = json.load(bf)
+                if isinstance(bf_data, dict):
+                    failed_builders = list(bf_data.get("failed_builders", []))
+                elif isinstance(bf_data, list):
+                    failed_builders = list(bf_data)
+                for fb in failed_builders:
+                    if isinstance(fb, dict):
+                        failed_builder_lists.update(SCRIPT_TO_LISTS.get(fb.get("script", ""), set()))
+            except Exception as e:
+                print(f"[WARN] Could not read {bf_path}: {e}", file=sys.stderr)
+        outputs_path = os.path.join(args.report_dir, "build_outputs_ipv6.json")
+        if os.path.exists(outputs_path):
+            try:
+                with open(outputs_path, encoding="utf-8") as f:
+                    build_outputs_v6 = json.load(f).get("outputs", {})
+            except Exception as e:
+                print(f"[WARN] Could not read {outputs_path}: {e}", file=sys.stderr)
+
+    if failed_builders:
+        print("=== FAILED BUILDER STEPS ===", file=sys.stderr)
+        for fb in failed_builders:
+            print(
+                f"  [WARN] Builder failed (exit {fb.get('exit_code', '?')}): "
+                f"{fb.get('script', '?')} — {fb.get('step', '')}",
+                file=sys.stderr,
+            )
 
     # Check per-builder source reports so consolidation-aware entry-drop
     # tolerance never masks a timed-out upstream feed (e.g. DuckDuckBot).
@@ -1418,10 +1561,11 @@ def main() -> None:
         if args.promote and args.staging:
             dest_path = os.path.join(args.target, fname)
             if ok:
-                os.makedirs(args.target, exist_ok=True)
-                shutil.copy2(path, dest_path)
+                pending_promote_v4[name] = (path, dest_path)
                 meta["circuit_breaker"] = "ok"
                 loaded_final[name] = collapsed
+                if name in failed_builder_lists:
+                    stale_v4.add(name)
                 print(f"  [PASS] {fname:38} entries={meta['entries']:7,} ips={meta['unique_ipv4']:11,} bloat=0")
             else:
                 breakers_tripped.append(f"{fname}: {'; '.join(errors)}")
@@ -1434,6 +1578,7 @@ def main() -> None:
                     prev_meta["breaker_reason"] = "; ".join(errors)
                     meta = prev_meta
                     loaded_final[name] = prev_collapsed
+                    stale_v4.add(name)
                 else:
                     meta["circuit_breaker"] = "tripped_no_previous"
                     loaded_final[name] = collapsed
@@ -1447,27 +1592,12 @@ def main() -> None:
 
         manifest_lists[name] = meta
 
-    # Promote SIEM CSVs if present in staging
-    if args.promote and args.staging:
-        for csv_name in ("siem_enrichment_ipv4.csv", "siem_enrichment_ipv6.csv"):
-            siem_src = os.path.join(args.staging, csv_name)
-            if os.path.exists(siem_src):
-                shutil.copy2(siem_src, os.path.join(args.target, csv_name))
-
-    # Promote VPN provider provenance artifacts (written by the VPN
-    # builders into <staging>/provenance/; consumed by build_enrichment.py
-    # and published for consumers under lists/provenance/).
-    if args.promote and args.staging:
-        prov_src_dir = os.path.join(args.staging, "provenance")
-        if os.path.isdir(prov_src_dir):
-            prov_dest_dir = os.path.join(args.target, "provenance")
-            os.makedirs(prov_dest_dir, exist_ok=True)
-            for prov_file in sorted(glob.glob(os.path.join(prov_src_dir, "*.json"))):
-                shutil.copy2(prov_file, os.path.join(prov_dest_dir, os.path.basename(prov_file)))
-
-    # IPv6 Validation & Promotion
+    # IPv6 Validation (staged prior to mixed-vintage reconciliation & commit)
     manifest_v6: dict[str, dict] = {}
     loaded_v6: dict[str, list[ipaddress.IPv6Network]] = {}
+    pending_promote_v6: dict[str, tuple[str, str]] = {}
+    stale_v6: set[str] = set()
+    never_block_v6: list[ipaddress.IPv6Network] = []
     v6_files = sorted(glob.glob(os.path.join(src_dir, "ipv6", "*.txt")))
     if v6_files:
         never_block_v6 = load_overrides_v6("never_block.txt")
@@ -1492,12 +1622,14 @@ def main() -> None:
 
             if args.promote and args.staging:
                 dest_dir = os.path.join(args.target, "ipv6")
-                os.makedirs(dest_dir, exist_ok=True)
                 dest_path = os.path.join(dest_dir, fname)
                 if ok:
-                    shutil.copy2(path, dest_path)
+                    pending_promote_v6[name] = (path, dest_path)
                     meta["circuit_breaker"] = "ok"
                     loaded_v6[name] = collapsed_v6
+                    out_rec = build_outputs_v6.get(name)
+                    if name in failed_builder_lists or (out_rec is not None and out_rec.get("entries", 0) == 0):
+                        stale_v6.add(name)
                     print(f"  [PASS] ipv6/{fname:34} entries={meta['entries']:6,} bloat=0")
                 else:
                     breakers_tripped.append(f"ipv6/{fname}: {'; '.join(errors)}")
@@ -1510,6 +1642,7 @@ def main() -> None:
                         prev_meta["breaker_reason"] = "; ".join(errors)
                         meta = prev_meta
                         loaded_v6[name] = prev_c
+                        stale_v6.add(name)
                     else:
                         meta["circuit_breaker"] = "tripped_no_previous"
                         loaded_v6[name] = collapsed_v6
@@ -1522,6 +1655,69 @@ def main() -> None:
                     breakers_tripped.append(f"ipv6/{fname}: {'; '.join(errors)}")
 
             manifest_v6[name] = meta
+
+    # Reconcile mixed-vintage exclusivity collisions before committing staged files
+    # so a single tripped breaker or empty upstream output rolls back its exclusive
+    # counterpart cleanly instead of freezing the entire publish job.
+    if args.promote and args.staging:
+        if stale_v4:
+            _reconcile_mixed_vintage_exclusivity(
+                pairs=EXCLUSIVITY_PAIRS,
+                loaded=loaded_final,
+                manifest_map=manifest_lists,
+                pending_promote=pending_promote_v4,
+                stale_names=stale_v4,
+                breakers_tripped=breakers_tripped,
+                overlap_fn=overlap_count,
+                validate_prev_fn=lambda nm, dp: validate_single_list(
+                    name=nm, path=dp, prev_path=None, never_block=never_block, check_delta=False
+                ),
+            )
+        if stale_v6:
+            _reconcile_mixed_vintage_exclusivity(
+                pairs=EXCLUSIVITY_PAIRS_V6,
+                loaded=loaded_v6,
+                manifest_map=manifest_v6,
+                pending_promote=pending_promote_v6,
+                stale_names=stale_v6,
+                breakers_tripped=breakers_tripped,
+                overlap_fn=overlap_count_v6,
+                validate_prev_fn=lambda nm, dp: validate_single_list_v6(
+                    name=nm, path=dp, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                ),
+                file_prefix="ipv6/",
+            )
+
+        # Commit surviving promoted IPv4 & IPv6 lists into args.target
+        if pending_promote_v4:
+            os.makedirs(args.target, exist_ok=True)
+            for src_path, dest_path in pending_promote_v4.values():
+                shutil.copy2(src_path, dest_path)
+        if pending_promote_v6:
+            os.makedirs(os.path.join(args.target, "ipv6"), exist_ok=True)
+            for src_path, dest_path in pending_promote_v6.values():
+                shutil.copy2(src_path, dest_path)
+
+    # Promote SIEM CSVs if present in staging
+    siem_promoted = False
+    if args.promote and args.staging:
+        for csv_name in ("siem_enrichment_ipv4.csv", "siem_enrichment_ipv6.csv"):
+            siem_src = os.path.join(args.staging, csv_name)
+            if os.path.exists(siem_src):
+                os.makedirs(args.target, exist_ok=True)
+                shutil.copy2(siem_src, os.path.join(args.target, csv_name))
+                siem_promoted = True
+
+    # Promote VPN provider provenance artifacts (written by the VPN
+    # builders into <staging>/provenance/; consumed by build_enrichment.py
+    # and published for consumers under lists/provenance/).
+    if args.promote and args.staging:
+        prov_src_dir = os.path.join(args.staging, "provenance")
+        if os.path.isdir(prov_src_dir):
+            prov_dest_dir = os.path.join(args.target, "provenance")
+            os.makedirs(prov_dest_dir, exist_ok=True)
+            for prov_file in sorted(glob.glob(os.path.join(prov_src_dir, "*.json"))):
+                shutil.copy2(prov_file, os.path.join(prov_dest_dir, os.path.basename(prov_file)))
 
     # Cross-list mutual exclusivity audit (IPv4 + IPv6)
     print("\n=== CROSS-LIST EXCLUSIVITY AUDIT ===")
@@ -1916,19 +2112,8 @@ def main() -> None:
 
     # Wired-but-missing lists: an expected list (LIST_POLICIES /
     # LIST_POLICIES_V6 key) that the pipeline did not produce must be LOUD —
-    # in this output and in the manifest — never a silent skip. The v6
-    # builder's per-output report (build_outputs_ipv6.json in --report-dir)
-    # explains the common case: the builder ran but upstream published no
-    # usable ranges, so it wrote nothing.
-    build_outputs_v6: dict = {}
-    if args.report_dir:
-        outputs_path = os.path.join(args.report_dir, "build_outputs_ipv6.json")
-        if os.path.exists(outputs_path):
-            try:
-                with open(outputs_path, encoding="utf-8") as f:
-                    build_outputs_v6 = json.load(f).get("outputs", {})
-            except Exception as e:
-                print(f"[WARN] Could not read {outputs_path}: {e}", file=sys.stderr)
+    # in this output and in the manifest — never a silent skip. build_outputs_v6
+    # was loaded earlier from <report-dir>/build_outputs_ipv6.json.
 
     # Known empty-output explanations: the reason field is what a machine
     # consumer reads, so it must carry the actual explanation, not a
@@ -1989,6 +2174,14 @@ def main() -> None:
             or ""
         )
     )
+    siem_refreshed_utc = (
+        now_str
+        if (args.promote and siem_promoted)
+        else (prev_manifest.get("siem_refreshed_utc") or prev_global_utc or "")
+    )
+    manifest_failed_builders = (
+        failed_builders if args.report_dir else list(prev_manifest.get("failed_builders", []))
+    )
 
     blast_radius = compute_blast_radius(loaded_final, manifest_lists, tier1_broad_overlaps)
 
@@ -2000,6 +2193,7 @@ def main() -> None:
         # which run they describe.
         "updated_utc": now_str if args.promote else (prev_global_utc or now_str),
         "residential_refreshed_utc": res_refreshed_utc,
+        "siem_refreshed_utc": siem_refreshed_utc,
         "lists": manifest_lists,
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
@@ -2011,6 +2205,7 @@ def main() -> None:
         "sources": sources,
         "persistent_source_failures": [s["name"] for s in persistent_failures],
         "circuit_breakers_tripped": breakers_tripped,
+        "failed_builders": manifest_failed_builders,
         "recent_changes_file": "recent_changes.json",
         "recent_changes_count": len(recent_changes),
         "missing_lists": missing_lists,
@@ -2064,6 +2259,7 @@ def main() -> None:
     if gh_out:
         with open(gh_out, "a", encoding="utf-8") as f:
             f.write(f"circuit_breaker_tripped={'true' if breakers_tripped else 'false'}\n")
+            f.write(f"failed_builders={'true' if manifest_failed_builders else 'false'}\n")
             f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
             f.write(f"dead_probes={'true' if scorecard.get('dead_probes') else 'false'}\n")
             f.write(f"overblock_fps={scorecard['overblock_fps']}\n")

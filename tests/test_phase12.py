@@ -191,6 +191,189 @@ class TestSecurityAndFailClosed(unittest.TestCase):
                     vs.main()
             self.assertEqual(cm.exception.code, 1)
 
+    def test_build_ultimate_vpn_list_main_smoke(self) -> None:
+        import build_ultimate_vpn_list as buv
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, "ultimate_vpn_ipv4.txt")
+            report_dir = os.path.join(tmp, "reports")
+            os.makedirs(report_dir)
+
+            def fake_curl_get(url: str, timeout: int = 30) -> str:
+                if "protonvpn_ips.txt" in url:
+                    return "45.33.40.1\n1.1.1.1\n"
+                if "mullvad" in url:
+                    return json.dumps([{"ipv4_addr_in": "45.33.40.2"}])
+                if "ivpn" in url:
+                    return json.dumps({"wireguard": [{"hosts": [{"host": "45.33.40.3"}]}]})
+                if "nordvpn" in url:
+                    return json.dumps([{"station": "45.33.40.4"}])
+                if "airvpn" in url:
+                    return json.dumps({"servers": [{"ip_v4_in1": "45.33.40.5"}]})
+                if "surfshark" in url:
+                    return json.dumps([{"connectionName": "us-nyc.prod.surfshark.com"}])
+                return "45.33.41.0/24\n"
+
+            with mock.patch.object(buv, "curl_get", side_effect=fake_curl_get), \
+                 mock.patch.object(buv, "fetch_gluetun_ips", return_value=([ipaddress.IPv4Network("45.33.40.8/32")], 1, {"Mullvad": [ipaddress.IPv4Network("45.33.40.8/32")]})), \
+                 mock.patch.object(buv, "resolve_ipv4_nets", return_value=[ipaddress.IPv4Network("45.33.40.9/32")]), \
+                 mock.patch.object(buv, "fetch_cdn_and_infra_guard", return_value=[]), \
+                 mock.patch.object(buv, "load_vpn_cache", return_value={"ipv4": {"Live_AzireVPN": {"1.1.1.1": {"first_seen": "2026-12-28", "last_seen": "2026-12-28", "hits": 1}}}}), \
+                 mock.patch.object(sys, "argv", ["build_ultimate_vpn_list.py", out_path, "--report-dir", report_dir]):
+                buv.main()
+
+            self.assertTrue(os.path.exists(out_path))
+            self.assertTrue(os.path.exists(os.path.join(report_dir, "ultimate_vpn.json")))
+            cache_out = os.path.join(report_dir, "vpn_observed_cache_v4.json")
+            self.assertTrue(os.path.exists(cache_out))
+            with open(cache_out, encoding="utf-8") as cf:
+                c_doc = json.load(cf)
+            # never_block (1.1.1.1) must have been purged from the rotating cache
+            self.assertNotIn("1.1.1.1", c_doc.get("ipv4", {}).get("Live_AzireVPN", {}))
+
+    def test_failed_builders_manifest_output_and_readme(self) -> None:
+        import run_all
+
+        failures: list[dict] = []
+        ok = run_all.run_step(
+            "Fake failing builder",
+            [sys.executable, "-c", "import sys; sys.exit(2)"],
+            allow_fail=True,
+            failures=failures,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["exit_code"], 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = os.path.join(tmp, "staging")
+            target = os.path.join(tmp, "target")
+            reports = os.path.join(tmp, "reports")
+            gh_out = os.path.join(tmp, "gh_out.txt")
+            os.makedirs(staging)
+            os.makedirs(target)
+            os.makedirs(reports)
+
+            with open(os.path.join(staging, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            with open(os.path.join(reports, "build_failures.json"), "w", encoding="utf-8") as f:
+                json.dump({"failed_builders": [{"step": "Build VPN list", "script": "build_ultimate_vpn_list.py", "exit_code": 1}]}, f)
+            with open(os.path.join(reports, "sources_datacenter_tiers.json"), "w", encoding="utf-8") as f:
+                json.dump([{"name": "FakeTier1", "url": "https://example.com", "ok": True, "raw_entries": 1}], f)
+
+            min_policies = {
+                "dc_tier1_high_credibility": {"min_entries": 1, "min_prefixlen": 8, "max_drop": 0.5, "max_spike": 3.0, "enforce_never_block": False},
+            }
+            fake_scorecard = {
+                "overblock_fps": 0, "overblock_checks": 0, "overblock_fp_pct": 0.0,
+                "recall_checks": 0, "recall_hits": 0, "recall_pct": 100.0,
+                "static_anchors_total": 0, "static_anchors_passed": 0, "anchors": [],
+                "dead_probes": [], "vpn_regression_alerts": [], "external_recall_alerts": [],
+            }
+            with mock.patch.dict(vs.LIST_POLICIES, min_policies, clear=True), \
+                 mock.patch.dict(vs.LIST_POLICIES_V6, {}, clear=True), \
+                 mock.patch.object(vs, "EXCLUSIVITY_PAIRS", []), \
+                 mock.patch.object(vs, "EXCLUSIVITY_PAIRS_V6", []), \
+                 mock.patch.object(vs, "run_scorecard", return_value=fake_scorecard), \
+                 mock.patch.object(vs, "render_feed_xml"), \
+                 mock.patch.object(vs, "render_changelog"), \
+                 mock.patch.dict(os.environ, {"GITHUB_OUTPUT": gh_out}, clear=False), \
+                 mock.patch.object(sys, "argv", ["validate_and_score.py", "--staging", staging, "--target", target, "--report-dir", reports, "--promote", "--strict-invariants"]):
+                vs.main()
+
+            with open(os.path.join(target, "manifest.json"), encoding="utf-8") as mf:
+                m = json.load(mf)
+            self.assertEqual(len(m["failed_builders"]), 1)
+            self.assertEqual(m["failed_builders"][0]["script"], "build_ultimate_vpn_list.py")
+            with open(gh_out, encoding="utf-8") as gf:
+                self.assertIn("failed_builders=true", gf.read())
+            rendered = render_autogen_block(m)
+            self.assertIn("Attention Needed", rendered)
+            self.assertNotIn("All Checks Passing", rendered)
+
+    def test_mixed_vintage_exclusivity_rollback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = os.path.join(tmp, "staging")
+            target = os.path.join(tmp, "target")
+            reports = os.path.join(tmp, "reports")
+            os.makedirs(os.path.join(staging, "ipv6"))
+            os.makedirs(os.path.join(target, "ipv6"))
+            os.makedirs(reports)
+
+            # Seed target with clean non-overlapping prior vintage (IPv4 + IPv6)
+            with open(os.path.join(target, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            with open(os.path.join(staging, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            with open(os.path.join(target, "ipv6", "dc_tier2_medium_questionable_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2606:2800:220::/48\n")
+            with open(os.path.join(target, "ipv6", "ultimate_vpn_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2a03:2880:f000::1/128\n")
+
+            # Simulate run 52091766572: dc_tier2_v6 builder produced 0 entries (leaving seeded prior file in staging),
+            # while fresh ultimate_vpn_ipv6 picked up an IP inside the old dc_tier2_v6 prefix.
+            with open(os.path.join(staging, "ipv6", "dc_tier2_medium_questionable_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2606:2800:220::/48\n")
+            with open(os.path.join(staging, "ipv6", "ultimate_vpn_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2606:2800:220::5/128\n2a03:2880:f000::1/128\n")
+            with open(os.path.join(reports, "build_outputs_ipv6.json"), "w", encoding="utf-8") as f:
+                json.dump({"builder": "build_ipv6_lists", "outputs": {"dc_tier2_medium_questionable_ipv6": {"entries": 0}}}, f)
+
+            min_v4 = {"dc_tier1_high_credibility": {"min_entries": 1, "min_prefixlen": 8, "max_drop": 0.5, "max_spike": 3.0, "enforce_never_block": False}}
+            min_v6 = {
+                "dc_tier2_medium_questionable_ipv6": {"min_entries": 1, "min_prefixlen": 28, "max_drop": 0.5, "max_spike": 3.0, "enforce_never_block": True},
+                "ultimate_vpn_ipv6": {"min_entries": 1, "min_prefixlen": 28, "max_drop": 0.5, "max_spike": 3.0, "enforce_never_block": True},
+            }
+            excl_v6 = [("dc_tier2_medium_questionable_ipv6", "ultimate_vpn_ipv6")]
+            fake_scorecard = {
+                "overblock_fps": 0, "overblock_checks": 0, "overblock_fp_pct": 0.0,
+                "recall_checks": 0, "recall_hits": 0, "recall_pct": 100.0,
+                "static_anchors_total": 0, "static_anchors_passed": 0, "anchors": [],
+                "dead_probes": [], "vpn_regression_alerts": [], "external_recall_alerts": [],
+            }
+            with mock.patch.dict(vs.LIST_POLICIES, min_v4, clear=True), \
+                 mock.patch.dict(vs.LIST_POLICIES_V6, min_v6, clear=True), \
+                 mock.patch.object(vs, "EXCLUSIVITY_PAIRS", []), \
+                 mock.patch.object(vs, "EXCLUSIVITY_PAIRS_V6", excl_v6), \
+                 mock.patch.object(vs, "run_scorecard", return_value=fake_scorecard), \
+                 mock.patch.object(vs, "render_feed_xml"), \
+                 mock.patch.object(vs, "render_changelog"), \
+                 mock.patch.object(sys, "argv", ["validate_and_score.py", "--staging", staging, "--target", target, "--report-dir", reports, "--promote", "--strict-invariants"]):
+                vs.main()
+
+            # Exclusivity passed without aborting publish, and ultimate_vpn_ipv6 kept its prior clean file
+            with open(os.path.join(target, "ipv6", "ultimate_vpn_ipv6.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "2a03:2880:f000::1/128")
+            with open(os.path.join(target, "manifest.json"), encoding="utf-8") as mf:
+                m = json.load(mf)
+            self.assertTrue(all(e["passed"] for e in m["exclusivity"]))
+            self.assertEqual(m["ipv6_lists"]["ultimate_vpn_ipv6"]["circuit_breaker"], "tripped_kept_previous")
+            self.assertTrue(any("mixed-vintage exclusivity rollback" in b for b in m["circuit_breakers_tripped"]))
+
+    def test_skip_siem_preserves_existing_csv_and_timestamp(self) -> None:
+        import build_presets
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for fname, cidr in (
+                ("dc_tier1_high_credibility.txt", "45.33.32.0/24"),
+                ("dc_tier2_medium_questionable.txt", "45.33.33.0/24"),
+                ("dc_tier3_low_reputability.txt", "45.33.34.0/24"),
+                ("malware_threats_ipv4.txt", "45.33.35.1/32"),
+                ("tor_exit_nodes_ipv4.txt", "45.33.36.1/32"),
+                ("bad_bots_ipv4.txt", "45.33.37.1/32"),
+                ("ultimate_vpn_ipv4.txt", "45.33.38.1/32"),
+                ("internet_scanners_ipv4.txt", "45.33.39.1/32"),
+                ("good_bots_ipv4.txt", "45.33.40.1/32"),
+            ):
+                with open(os.path.join(tmp, fname), "w", encoding="utf-8") as f:
+                    f.write(cidr + "\n")
+
+            with mock.patch.object(sys, "argv", ["build_presets.py", tmp, "--skip-siem"]):
+                build_presets.main()
+
+            self.assertTrue(os.path.exists(os.path.join(tmp, "block_high_confidence_ipv4.txt")))
+            self.assertFalse(os.path.exists(os.path.join(tmp, "siem_enrichment_ipv4.csv")))
+
 
 if __name__ == "__main__":
     unittest.main()

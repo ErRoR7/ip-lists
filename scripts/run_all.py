@@ -13,6 +13,7 @@ End-to-end pipeline orchestrator for ErRoR7/ip-lists:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -20,7 +21,13 @@ import sys
 import tempfile
 
 
-def run_step(label: str, cmd: list[str], allow_fail: bool = False, timeout: int = 900) -> bool:
+def run_step(
+    label: str,
+    cmd: list[str],
+    allow_fail: bool = False,
+    timeout: int = 900,
+    failures: list[dict] | None = None,
+) -> bool:
     print(f"\n{'=' * 60}\n>>> {label}\n{'=' * 60}", flush=True)
     try:
         res = subprocess.run(cmd, timeout=timeout)
@@ -31,6 +38,9 @@ def run_step(label: str, cmd: list[str], allow_fail: bool = False, timeout: int 
     if rc != 0:
         msg = f"[{'WARN' if allow_fail else 'ERROR'}] Step failed ({rc}): {label}"
         print(msg, file=sys.stderr, flush=True)
+        if failures is not None:
+            script_name = os.path.basename(cmd[1]) if len(cmd) > 1 else os.path.basename(cmd[0])
+            failures.append({"step": label, "script": script_name, "exit_code": rc})
         if not allow_fail:
             sys.exit(rc)
         return False
@@ -41,6 +51,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run full ip-lists build, validation, scorecard, and README pipeline.")
     parser.add_argument("--target", default="lists", help="Target directory for published lists")
     parser.add_argument("--skip-residential", action="store_true", help="Skip rebuilding residential proxy lists (reuse existing)")
+    parser.add_argument("--skip-siem", action="store_true", help="Skip rebuilding SIEM enrichment CSVs (reuse existing)")
     parser.add_argument("--no-live-probes", action="store_true", help="Disable live DNS probes in scorecard")
     parser.add_argument("--no-delta", action="store_true", help="Disable delta circuit breakers (e.g., initial migration)")
     args = parser.parse_args()
@@ -53,6 +64,7 @@ def main() -> None:
         reports = os.path.join(tmp, "reports")
         os.makedirs(staging, exist_ok=True)
         os.makedirs(reports, exist_ok=True)
+        failed_builders: list[dict] = []
 
         # Seed staging with existing lists so downstream steps still have fallback inputs
         # if a single upstream builder fails.
@@ -84,6 +96,7 @@ def main() -> None:
             "Build 3-tier datacenter lists",
             [py, os.path.join(scripts_dir, "build_datacenter_tiers.py"), staging, "--report-dir", reports],
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 2. Tor Exit Nodes
@@ -91,6 +104,7 @@ def main() -> None:
             "Build Tor exit node list",
             [py, os.path.join(scripts_dir, "build_tor_exit_list.py"), os.path.join(staging, "tor_exit_nodes_ipv4.txt"), "--report-dir", reports],
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 3. Good Bots, AI Bots, Malware Threats, Bad Bots
@@ -98,6 +112,7 @@ def main() -> None:
             "Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists",
             [py, os.path.join(scripts_dir, "build_threat_and_bot_lists.py"), staging, "--report-dir", reports],
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 4. VPNs (depends on Tier 1, Tor, Good/AI Bots)
@@ -105,6 +120,7 @@ def main() -> None:
             "Build VPN list",
             [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 5. Specialized Lists (iCloud Private Relay, Internet Scanners)
@@ -112,13 +128,18 @@ def main() -> None:
             "Build iCloud Private Relay & Internet Scanners lists",
             [py, os.path.join(scripts_dir, "build_special_lists.py"), staging, "--report-dir", reports],
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 6. High-Value IPv6 Lists (standalone; runs before unannounced split)
+        v6_cmd = [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports]
+        if args.skip_siem:
+            v6_cmd.append("--skip-siem")
         v6_ok = run_step(
             "Build high-value IPv6 lists",
-            [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports],
+            v6_cmd,
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 6b. Separate unannounced ranges (no origin AS in DB-IP Lite) from Tier 3
@@ -138,13 +159,18 @@ def main() -> None:
             "Split Unannounced Ranges from Tier 3 Datacenters (DB-IP Lite)",
             split_cmd,
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 7. Final Tier 2 hygiene pass, High-Confidence Preset, and SIEM Enrichment CSV
+        presets_cmd = [py, os.path.join(scripts_dir, "build_presets.py"), staging]
+        if args.skip_siem:
+            presets_cmd.append("--skip-siem")
         run_step(
             "Run Tier 2 hygiene pass, High-Confidence preset & SIEM CSV",
-            [py, os.path.join(scripts_dir, "build_presets.py"), staging],
+            presets_cmd,
             allow_fail=True,
+            failures=failed_builders,
         )
 
         # 7b. Residential Proxies (optional skip on non-daily runs to limit git history bloat)
@@ -153,12 +179,14 @@ def main() -> None:
                 "Build Residential Proxy lists (Full + Top 100k EDL)",
                 [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--report-dir", reports],
                 allow_fail=True,
+                failures=failed_builders,
             )
         else:
             run_step(
                 "Re-apply exclusions to reused Residential Proxy lists (--skip-residential)",
                 [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--reapply-exclusions"],
                 allow_fail=True,
+                failures=failed_builders,
             )
 
         # 8. ASN / org / registered-country enrichment aggregates (DB-IP
@@ -179,7 +207,14 @@ def main() -> None:
                 args.target,
             ],
             allow_fail=True,
+            failures=failed_builders,
         )
+
+        # Persist any failed builder steps so validate_and_score.py records them
+        # in manifest.json, surfaces them in README/alerts, and prevents silent
+        # builder crashes from publishing stale lists unnoticed.
+        with open(os.path.join(reports, "build_failures.json"), "w", encoding="utf-8") as bf:
+            json.dump({"failed_builders": failed_builders}, bf, indent=2)
 
         # 9. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
         val_cmd = [

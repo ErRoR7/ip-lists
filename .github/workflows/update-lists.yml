@@ -11,6 +11,10 @@ on:
         description: "Skip rebuilding 24h residential proxy lists (reuse existing)"
         type: boolean
         default: false
+      skip_siem:
+        description: "Skip rebuilding SIEM enrichment CSVs (reuse existing)"
+        type: boolean
+        default: false
       auto_residential:
         description: "Refresh residential proxy lists only if >=20h since last full refresh (used by external cron)"
         type: boolean
@@ -36,6 +40,7 @@ jobs:
     outputs:
       skip: ${{ steps.gate.outputs.skip }}
       circuit_breaker_tripped: ${{ steps.pipeline.outputs.circuit_breaker_tripped }}
+      failed_builders: ${{ steps.pipeline.outputs.failed_builders }}
       persistent_source_failures: ${{ steps.pipeline.outputs.persistent_source_failures }}
       dead_probes: ${{ steps.pipeline.outputs.dead_probes }}
       tier1_broad_overlaps: ${{ steps.pipeline.outputs.tier1_broad_overlaps }}
@@ -157,6 +162,34 @@ jobs:
             ARGS="$ARGS --skip-residential"
           fi
 
+          # Throttle 38 MB SIEM CSV rewrites to ~twice daily (>=11h) on automated runs
+          # to curb .git pack growth while keeping individual .txt feeds refreshing every 3h.
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.auto_residential }}" = "true" ]; then
+            SHOULD_REFRESH_SIEM=$(python3 - <<'PY'
+          import json, sys, time
+          from datetime import datetime, timezone
+          try:
+              m = json.load(open("lists/manifest.json", encoding="utf-8"))
+              ts = m.get("siem_refreshed_utc") or ""
+              if not ts:
+                  print("yes")
+              else:
+                  dt = datetime.strptime(ts, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
+                  age_h = (time.time() - dt.timestamp()) / 3600.0
+                  print("yes" if age_h >= 11 else "no")
+                  print(f"siem_enrichment CSV age={age_h:.1f}h (threshold=11h)", file=sys.stderr)
+          except Exception as e:
+              print(f"Could not read SIEM age ({e}); forcing refresh", file=sys.stderr)
+              print("yes")
+          PY
+            )
+            if [ "$SHOULD_REFRESH_SIEM" != "yes" ]; then
+              ARGS="$ARGS --skip-siem"
+            fi
+          elif [ "${{ inputs.skip_siem }}" = "true" ]; then
+            ARGS="$ARGS --skip-siem"
+          fi
+
           if [ "${{ inputs.no_delta }}" = "true" ]; then
             ARGS="$ARGS --no-delta"
           fi
@@ -266,6 +299,7 @@ jobs:
       (needs.build-lists.result == 'failure' ||
        needs.publish.result == 'failure' ||
        needs.build-lists.outputs.circuit_breaker_tripped == 'true' ||
+       needs.build-lists.outputs.failed_builders == 'true' ||
        needs.build-lists.outputs.persistent_source_failures == 'true' ||
        needs.build-lists.outputs.dead_probes == 'true' ||
        needs.build-lists.outputs.tier1_broad_overlaps == 'true' ||
@@ -314,6 +348,14 @@ jobs:
               lines.append(f"_Could not read `lists/manifest.json`: `{exc}`_")
               lines.append("")
 
+          fb = m.get("failed_builders", [])
+          if fb:
+              lines.append("### Failed Pipeline Builder Steps (previous lists preserved)")
+              for item in fb:
+                  lines.append(
+                      f"- `{item.get('script', '?')}` (exit `{item.get('exit_code', '?')}`): {item.get('step', '')}"
+                  )
+              lines.append("")
           cb = m.get("circuit_breakers_tripped", [])
           if cb:
               lines.append("### Circuit Breakers Tripped (previous known-good lists preserved)")

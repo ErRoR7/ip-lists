@@ -623,7 +623,7 @@ class TestNewCoverageAndAudits(unittest.TestCase):
             ]
 
         with patch.object(vpn4.socket, "getaddrinfo", side_effect=fake_getaddrinfo):
-            nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1)
+            nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1, use_doh=False)
         self.assertEqual(nets, [])
 
         def fake_global(host: str, *_args: object):
@@ -633,7 +633,7 @@ class TestNewCoverageAndAudits(unittest.TestCase):
             ]
 
         with patch.object(vpn4.socket, "getaddrinfo", side_effect=fake_global):
-            nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1)
+            nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1, use_doh=False)
         self.assertEqual(nets, [ipaddress.IPv4Network("1.1.1.1/32")])
 
     def test_reapply_exclusions_file_strips_overlap_and_skips_noop(self) -> None:
