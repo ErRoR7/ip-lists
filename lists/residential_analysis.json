@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-30 16:25 UTC",
+  "updated_utc": "2026-12-30 19:07 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4570,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 8,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-30 16:25 UTC",
+    "latest_snapshot_utc": "2026-12-30 19:07 UTC",
     "latest_added_entries": 0,
-    "latest_removed_entries": 0,
+    "latest_removed_entries": 1,
     "horizons": [
       {
         "days": 1,
@@ -17,7 +17,7 @@
         "retention_pct": 54.5,
         "cohort_size": 8770,
         "retained": 4783,
-        "age_days": 0.8
+        "age_days": 0.9
       },
       {
         "days": 3,
@@ -25,7 +25,7 @@
         "retention_pct": 10.2,
         "cohort_size": 4500,
         "retained": 459,
-        "age_days": 2.8
+        "age_days": 2.9
       },
       {
         "days": 7,
@@ -33,7 +33,7 @@
         "retention_pct": 7.5,
         "cohort_size": 4521,
         "retained": 338,
-        "age_days": 6.7
+        "age_days": 6.9
       },
       {
         "days": 14,
@@ -46,9 +46,9 @@
     ]
   },
   "density": {
-    "total_cidrs": 450003,
-    "total_ips": 454324,
-    "unique_24s": 258505,
+    "total_cidrs": 450002,
+    "total_ips": 454323,
+    "unique_24s": 258504,
     "unique_16s": 21475,
     "mean_ips_per_24": 1.76,
     "dense_24_threshold": 20,
@@ -59,7 +59,7 @@
       "/29": 1,
       "/30": 24,
       "/31": 4242,
-      "/32": 445736
+      "/32": 445735
     },
     "top_24s": [
       {
@@ -310,7 +310,7 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 250,
+      "overlap_ips": 251,
       "share_pct": 0.055
     },
     {
@@ -394,14 +394,14 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 454324,
+    "total_ips": 454323,
     "hosting_ips": 632,
     "mobile_ips": 38718,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 413898,
+        "ips": 413897,
         "share_pct": 91.1,
         "top_asns": [
           {
