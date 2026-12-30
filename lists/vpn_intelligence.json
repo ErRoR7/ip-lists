@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-12-30 19:08 UTC",
+  "updated_utc": "2026-12-30 22:10 UTC",
   "dbip_vintage": "",
   "confidence_tiers": {
     "tier_a_verified": {
@@ -8,8 +8,8 @@
       "description": "Official provider APIs, direct entry/exit inventories (near-0 false-positive risk).",
       "sources": 14,
       "ok": 14,
-      "raw_entries": 35014,
-      "unique_entries": 6943,
+      "raw_entries": 35037,
+      "unique_entries": 6946,
       "source_names": [
         "Live_Mullvad_v6",
         "Live_AirVPN_v6",
@@ -32,8 +32,8 @@
       "description": "Multi-resolver rotating DNS with 14-day TTL cache plus third-party VPN aggregates.",
       "sources": 20,
       "ok": 20,
-      "raw_entries": 33455,
-      "unique_entries": 19938,
+      "raw_entries": 33427,
+      "unique_entries": 19937,
       "source_names": [
         "X4BNet_vpn_v6",
         "Live_HideMe_v6",
@@ -61,7 +61,7 @@
   "sticky_cache": {
     "ttl_days": 14,
     "ipv4": {
-      "total_cached_ips": 12371,
+      "total_cached_ips": 12433,
       "sources": [
         {
           "source": "Live_AzireVPN",
@@ -73,8 +73,8 @@
         },
         {
           "source": "Live_CyberGhost",
-          "cached_ips": 5710,
-          "multi_hit_ips": 4801,
+          "cached_ips": 5758,
+          "multi_hit_ips": 4861,
           "median_age_days": 0,
           "max_age_days": 5,
           "oldest_first_seen": "2026-12-25"
@@ -97,15 +97,15 @@
         },
         {
           "source": "Live_HideMe",
-          "cached_ips": 794,
-          "multi_hit_ips": 698,
+          "cached_ips": 797,
+          "multi_hit_ips": 706,
           "median_age_days": 0,
           "max_age_days": 7,
           "oldest_first_seen": "2026-12-23"
         },
         {
           "source": "Live_PureVPN",
-          "cached_ips": 978,
+          "cached_ips": 979,
           "multi_hit_ips": 971,
           "median_age_days": 0,
           "max_age_days": 5,
@@ -113,8 +113,8 @@
         },
         {
           "source": "Live_Surfshark",
-          "cached_ips": 3786,
-          "multi_hit_ips": 3661,
+          "cached_ips": 3795,
+          "multi_hit_ips": 3672,
           "median_age_days": 0,
           "max_age_days": 5,
           "oldest_first_seen": "2026-12-23"
@@ -129,8 +129,8 @@
         },
         {
           "source": "Probe_Learned",
-          "cached_ips": 499,
-          "multi_hit_ips": 327,
+          "cached_ips": 500,
+          "multi_hit_ips": 333,
           "median_age_days": 1,
           "max_age_days": 5,
           "oldest_first_seen": "2026-12-25"
@@ -167,7 +167,7 @@
         {
           "source": "Live_HideMe_v6",
           "cached_ips": 840,
-          "multi_hit_ips": 751,
+          "multi_hit_ips": 756,
           "median_age_days": 0,
           "max_age_days": 7,
           "oldest_first_seen": "2026-12-23"
@@ -208,12 +208,15 @@
     }
   },
   "probe_learned": {
-    "new_v4_this_run": 0,
+    "new_v4_this_run": 1,
     "new_v6_this_run": 0,
-    "refreshed_v4_this_run": 56,
-    "refreshed_v6_this_run": 3,
-    "by_provider": {},
-    "cached_v4": 499,
+    "refreshed_v4_this_run": 55,
+    "refreshed_v6_this_run": 2,
+    "by_provider": {
+      "CyberGhost (rot)": 1,
+      "CyberGhost (v4)": 1
+    },
+    "cached_v4": 500,
     "cached_v6": 29
   },
   "asn_classification": {
@@ -221,18 +224,18 @@
     "v4_class_shares": [
       {
         "class": "shared_hosting",
-        "ips": 18300,
-        "share_pct": 57.42
+        "ips": 18365,
+        "share_pct": 57.47
       },
       {
         "class": "other",
-        "ips": 10780,
-        "share_pct": 33.83
+        "ips": 10801,
+        "share_pct": 33.8
       },
       {
         "class": "dedicated_vpn",
         "ips": 2338,
-        "share_pct": 7.34
+        "share_pct": 7.32
       },
       {
         "class": "unknown",
@@ -345,7 +348,7 @@
       {
         "asn": 212238,
         "org": "Datacamp Limited",
-        "ips": 9453,
+        "ips": 9496,
         "providers": [
           "CyberGhost",
           "ExpressVPN",
@@ -361,7 +364,7 @@
       {
         "asn": 9009,
         "org": "M247 Europe SRL",
-        "ips": 4546,
+        "ips": 4561,
         "providers": [
           "AirVPN",
           "CyberGhost",
@@ -377,7 +380,7 @@
       {
         "asn": 62240,
         "org": "Clouvider Limited",
-        "ips": 1677,
+        "ips": 1679,
         "providers": [
           "ExpressVPN",
           "Hide.me",
@@ -393,7 +396,7 @@
       {
         "asn": 60068,
         "org": "Datacamp Limited",
-        "ips": 1160,
+        "ips": 1163,
         "providers": [
           "AirVPN",
           "AzireVPN",
@@ -425,7 +428,7 @@
       {
         "asn": 21859,
         "org": "Zenlayer Inc",
-        "ips": 323,
+        "ips": 325,
         "providers": [
           "ExpressVPN",
           "Hide.me",
@@ -563,7 +566,7 @@
     "ipv4_candidates": [
       {
         "cidr": "158.173.157.0/24",
-        "observed_ips": 176,
+        "observed_ips": 181,
         "providers": [
           "CyberGhost"
         ],
@@ -576,7 +579,7 @@
       },
       {
         "cidr": "185.179.67.0/24",
-        "observed_ips": 142,
+        "observed_ips": 146,
         "providers": [
           "CyberGhost"
         ],
@@ -589,7 +592,7 @@
       },
       {
         "cidr": "176.115.236.0/24",
-        "observed_ips": 133,
+        "observed_ips": 136,
         "providers": [
           "CyberGhost"
         ],
@@ -629,9 +632,22 @@
       },
       {
         "cidr": "145.63.172.0/24",
-        "observed_ips": 101,
+        "observed_ips": 103,
         "providers": [
           "Private Internet Access"
+        ],
+        "provider_count": 1,
+        "asn": 212238,
+        "org": "Datacamp Limited",
+        "classification": "shared_hosting",
+        "risk": "high_shared_hosting",
+        "not_auto_blocked": true
+      },
+      {
+        "cidr": "158.173.156.0/24",
+        "observed_ips": 102,
+        "providers": [
+          "CyberGhost"
         ],
         "provider_count": 1,
         "asn": 212238,
@@ -654,12 +670,13 @@
         "not_auto_blocked": true
       },
       {
-        "cidr": "158.173.156.0/24",
+        "cidr": "195.86.5.0/24",
         "observed_ips": 100,
         "providers": [
-          "CyberGhost"
+          "CyberGhost",
+          "Surfshark"
         ],
-        "provider_count": 1,
+        "provider_count": 2,
         "asn": 212238,
         "org": "Datacamp Limited",
         "classification": "shared_hosting",
@@ -667,13 +684,12 @@
         "not_auto_blocked": true
       },
       {
-        "cidr": "195.86.5.0/24",
+        "cidr": "158.173.155.0/24",
         "observed_ips": 98,
         "providers": [
-          "CyberGhost",
-          "Surfshark"
+          "CyberGhost"
         ],
-        "provider_count": 2,
+        "provider_count": 1,
         "asn": 212238,
         "org": "Datacamp Limited",
         "classification": "shared_hosting",
@@ -694,12 +710,13 @@
         "not_auto_blocked": true
       },
       {
-        "cidr": "158.173.155.0/24",
-        "observed_ips": 97,
+        "cidr": "138.199.63.0/24",
+        "observed_ips": 91,
         "providers": [
-          "CyberGhost"
+          "CyberGhost",
+          "NordVPN"
         ],
-        "provider_count": 1,
+        "provider_count": 2,
         "asn": 212238,
         "org": "Datacamp Limited",
         "classification": "shared_hosting",
@@ -707,13 +724,12 @@
         "not_auto_blocked": true
       },
       {
-        "cidr": "138.199.63.0/24",
-        "observed_ips": 90,
+        "cidr": "67.215.176.0/24",
+        "observed_ips": 85,
         "providers": [
-          "CyberGhost",
-          "NordVPN"
+          "CyberGhost"
         ],
-        "provider_count": 2,
+        "provider_count": 1,
         "asn": 212238,
         "org": "Datacamp Limited",
         "classification": "shared_hosting",
@@ -743,19 +759,6 @@
         "provider_count": 2,
         "asn": 212238,
         "org": "Datacamp Limited",
-        "classification": "shared_hosting",
-        "risk": "high_shared_hosting",
-        "not_auto_blocked": true
-      },
-      {
-        "cidr": "194.35.233.0/24",
-        "observed_ips": 82,
-        "providers": [
-          "NordVPN"
-        ],
-        "provider_count": 1,
-        "asn": 62240,
-        "org": "Clouvider Limited",
         "classification": "shared_hosting",
         "risk": "high_shared_hosting",
         "not_auto_blocked": true
@@ -978,10 +981,10 @@
       "label": "Curated Live Net-New (IPv4)",
       "family": "ipv4",
       "file": "lists/vpn_intel/curated_live_new_ipv4.txt",
-      "entries": 2400,
-      "ips": 3040,
-      "size_bytes": 35071,
-      "sha256": "7d1f1389b1794e9c131d23483aa396d8c99d45866ceab7d81d38abdee85b2468",
+      "entries": 2401,
+      "ips": 3045,
+      "size_bytes": 35092,
+      "sha256": "2f34516619baa2ea74c00ab1c3964a0e5308259824806ec905ca2ba4396422f0",
       "basis": "net_new_feeds_ultimate_vpn",
       "note": "Net-new rotating-DNS + 14d sticky-cache VPN exits not in X4BNet, az0, Gluetun, Tier A APIs, or any non-VPN list. Feeds into ultimate_vpn_ipv4.txt."
     },
@@ -1109,9 +1112,23 @@
   "provider_gap_matrix": [
     {
       "family": "ipv4",
+      "provider": "CyberGhost",
+      "dns_hits": 304,
+      "dns_resolved": 305,
+      "dns_recall_pct": 99.7,
+      "api_hits": null,
+      "api_resolved": null,
+      "api_recall_pct": null,
+      "uses_sticky_cache": true,
+      "missed_sample": [
+        "87-1-us.cg-dialup.net"
+      ]
+    },
+    {
+      "family": "ipv4",
       "provider": "AirVPN",
-      "dns_hits": 11,
-      "dns_resolved": 11,
+      "dns_hits": 12,
+      "dns_resolved": 12,
       "dns_recall_pct": 100.0,
       "api_hits": 8,
       "api_resolved": 8,
@@ -1133,21 +1150,9 @@
     },
     {
       "family": "ipv4",
-      "provider": "CyberGhost",
-      "dns_hits": 319,
-      "dns_resolved": 319,
-      "dns_recall_pct": 100.0,
-      "api_hits": null,
-      "api_resolved": null,
-      "api_recall_pct": null,
-      "uses_sticky_cache": true,
-      "missed_sample": []
-    },
-    {
-      "family": "ipv4",
       "provider": "ExpressVPN",
-      "dns_hits": 50,
-      "dns_resolved": 50,
+      "dns_hits": 54,
+      "dns_resolved": 54,
       "dns_recall_pct": 100.0,
       "api_hits": null,
       "api_resolved": null,
@@ -1182,8 +1187,8 @@
     {
       "family": "ipv4",
       "provider": "Hide.me",
-      "dns_hits": 17,
-      "dns_resolved": 17,
+      "dns_hits": 18,
+      "dns_resolved": 18,
       "dns_recall_pct": 100.0,
       "api_hits": null,
       "api_resolved": null,
@@ -1302,8 +1307,8 @@
     {
       "family": "ipv4",
       "provider": "PureVPN",
-      "dns_hits": 56,
-      "dns_resolved": 56,
+      "dns_hits": 49,
+      "dns_resolved": 49,
       "dns_recall_pct": 100.0,
       "api_hits": null,
       "api_resolved": null,
@@ -1386,8 +1391,8 @@
     {
       "family": "ipv4",
       "provider": "Windscribe",
-      "dns_hits": 145,
-      "dns_resolved": 145,
+      "dns_hits": 144,
+      "dns_resolved": 144,
       "dns_recall_pct": 100.0,
       "api_hits": null,
       "api_resolved": null,
@@ -1446,8 +1451,8 @@
     {
       "family": "ipv6",
       "provider": "Hide.me",
-      "dns_hits": 20,
-      "dns_resolved": 20,
+      "dns_hits": 26,
+      "dns_resolved": 26,
       "dns_recall_pct": 100.0,
       "api_hits": null,
       "api_resolved": null,
