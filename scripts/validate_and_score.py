@@ -70,6 +70,7 @@ from lib.scorecard import (
     _parse_dshield_block_txt,
     _summarize_vpn_probes,
     annotate_source_anomalies,
+    build_vpn_test_suite,
     check_tier1_block_prefixes,
     check_tier1_block_prefixes_v6,
     compute_blast_radius,
@@ -348,7 +349,7 @@ LIST_POLICIES_V6: dict[str, dict] = {
     "challenge_tag_all_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
     "dc_tier1_high_credibility_ipv6": {"min_entries": 500, "min_prefixlen": 24, "max_drop_ratio": 0.40, "max_spike_ratio": 2.5},
     "dc_tier2_medium_questionable_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
-    "dc_tier2_medium_questionable_top100k_ipv6": {"min_entries": 1000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
+    "dc_tier2_medium_questionable_top100k_ipv6": {"min_entries": 1000, "max_entries": 100_000, "min_prefixlen": 20, "max_drop_ratio": 0.50, "max_spike_ratio": 2.5},
     "dc_tier3_low_reputability_ipv6": {"min_entries": 10, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
     "unannounced_ranges_ipv6": {"min_entries": 10, "min_prefixlen": 24, "max_drop_ratio": 0.60, "max_spike_ratio": 3.0},
     "good_bots_ipv6": {"min_entries": 50, "min_prefixlen": 48, "max_drop_ratio": 0.50, "max_spike_ratio": 3.0},
@@ -777,6 +778,8 @@ def validate_single_list_v6(
         errors.append("empty IPv6 list")
     if len(nets) < policy["min_entries"]:
         errors.append(f"IPv6 entry count {len(nets):,} < min {policy['min_entries']:,}")
+    if "max_entries" in policy and len(nets) > policy["max_entries"]:
+        errors.append(f"IPv6 entry count {len(nets):,} > max {policy['max_entries']:,}")
 
     is_sorted = all(nets[i] < nets[i + 1] for i in range(len(nets) - 1)) if len(nets) > 1 else True
     if not is_sorted:
@@ -793,7 +796,7 @@ def validate_single_list_v6(
 
     nb_ov = 0
     if name not in ALLOW_OR_BOT_V6:
-        effective_nb_v6 = collapse_nets_v6(list(never_block_v6) + list(CORE_DNS_V6))
+        effective_nb_v6 = collapse_nets_v6(list(never_block_v6 or []) + list(CORE_DNS_V6))
         if not never_block_v6:
             errors.append("IPv6 never_block.txt is empty or missing (fail-closed)")
         if effective_nb_v6 and collapsed:
@@ -918,6 +921,7 @@ def run_scorecard(
 
     live_results: dict[str, dict] = {}
     dead_probes: list[dict] = []
+    degraded_probes: list[dict] = []
     learned_v4: set[str] = set()
     learned_v6: set[str] = set()
     seen_v4: set[str] = set()
@@ -1055,6 +1059,7 @@ def run_scorecard(
                         continue
                 if prov_learned:
                     learned_by_provider[f"{prov} ({'v6' if is_v6 else 'v4'})"] = prov_learned
+                dead_hosts = [pr["host"] for pr in host_details if not pr["ips"]]
                 prov_scores[prov] = {
                     "hits": hits,
                     "resolved": len(resolved),
@@ -1062,10 +1067,19 @@ def run_scorecard(
                     "missed_count": len(missed_ips),
                     "missed_ips": missed_ips[:25],
                     "learned_new": prov_learned,
+                    "dead_host_count": len(dead_hosts),
+                    "dead_hosts": dead_hosts,
                     "probes": host_details,
                 }
                 if len(resolved) == 0:
                     dead_probes.append({"list": list_name, "provider": prov, "hosts": list(hosts)})
+                elif dead_hosts:
+                    degraded_probes.append({
+                        "list": list_name,
+                        "provider": prov,
+                        "dead_hosts": dead_hosts,
+                        "total_hosts": len(hosts),
+                    })
             live_results[list_name] = prov_scores
 
         rot_seen_v4: set[str] = set()
@@ -1278,6 +1292,7 @@ def run_scorecard(
         "anchors": anchor_results,
         "live_dns_probes": live_results,
         "dead_probes": dead_probes,
+        "degraded_probes": degraded_probes,
         "datacenter_tiers": dc_tier_results,
         "datacenter_tiers_v6": dc_tier_results_v6,
     }
@@ -1304,6 +1319,28 @@ def run_scorecard(
             }
         if rot_summary:
             out_sc["rotating_hostname_probes"] = rot_summary
+        vpn_v4 = loaded_lists.get("ultimate_vpn_ipv4", [])
+        vpn_v6 = loaded_v6.get("ultimate_vpn_ipv6", [])
+        safety_counts = {
+            "tier1_overlap_v4": overlap_count(vpn_v4, loaded_lists.get("dc_tier1_high_credibility", [])),
+            "tier1_overlap_v6": overlap_count_v6(vpn_v6, loaded_v6.get("dc_tier1_high_credibility_ipv6", [])),
+            "bogon_overlap_v4": overlap_count(vpn_v4, list(BOGONS)),
+            "bogon_overlap_v6": overlap_count_v6(vpn_v6, list(BOGONS_V6)),
+            "never_block_overlap_v4": overlap_count(vpn_v4, list(load_overrides("never_block.txt"))),
+            "never_block_overlap_v6": overlap_count_v6(vpn_v6, list(load_overrides_v6("never_block.txt"))),
+            "private_relay_overlap_v4": overlap_count(vpn_v4, loaded_lists.get("icloud_private_relay_ipv4", [])),
+            "private_relay_overlap_v6": overlap_count_v6(vpn_v6, loaded_v6.get("icloud_private_relay_ipv6", [])),
+            "bloat_v4": max(0, len(vpn_v4) - len(collapse_nets(vpn_v4))),
+            "bloat_v6": max(0, len(vpn_v6) - len(collapse_nets_v6(vpn_v6))),
+        }
+        out_sc["vpn_test_suite"] = build_vpn_test_suite(
+            live_results,
+            dyn_probes,
+            rot_summary,
+            dead_probes,
+            degraded_probes,
+            safety_counts,
+        )
         ext_recall = run_external_recall_benchmarks(indices)
         if ext_recall:
             out_sc["external_recall"] = ext_recall
@@ -1313,6 +1350,7 @@ def run_scorecard(
 def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[dict], list[dict]]:
     prev_sources: list[dict] = []
     prev_streaks: dict[str, int] = {}
+    prev_cache_streaks: dict[str, int] = {}
     if os.path.exists(prev_manifest_path):
         try:
             with open(prev_manifest_path, encoding="utf-8") as f:
@@ -1320,27 +1358,51 @@ def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[
             prev_sources = prev.get("sources", [])
             for s in prev_sources:
                 prev_streaks[s["name"]] = int(s.get("consecutive_failures", 0))
+                prev_cache_streaks[s["name"]] = int(s.get("cache_fallback_runs", 0))
         except Exception:
             pass
 
     if not report_dir or not os.path.isdir(report_dir):
-        return prev_sources, [s for s in prev_sources if int(s.get("consecutive_failures", 0)) >= 3]
+        return prev_sources, [
+            s for s in prev_sources
+            if int(s.get("consecutive_failures", 0)) >= 3 or int(s.get("cache_fallback_runs", 0)) >= 3
+        ]
 
     sources: list[dict] = []
     persistent: list[dict] = []
+    seen_names: set[str] = set()
     for p in sorted(glob.glob(os.path.join(report_dir, "*.json"))):
         try:
             with open(p, encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, list):
                     for s in data:
-                        streak = 0 if s.get("ok") else prev_streaks.get(s["name"], 0) + 1
+                        if not isinstance(s, dict) or not s.get("name"):
+                            continue
+                        ok = bool(s.get("ok"))
+                        used_cache = ok and str(s.get("error") or "").startswith("used cache after:")
+                        streak = 0 if ok else prev_streaks.get(s["name"], 0) + 1
+                        cache_streak = (prev_cache_streaks.get(s["name"], 0) + 1) if used_cache else 0
                         s["consecutive_failures"] = streak
+                        s["cache_fallback_runs"] = cache_streak
+                        seen_names.add(s["name"])
                         sources.append(s)
-                        if streak >= 3:
+                        if streak >= 3 or cache_streak >= 3:
                             persistent.append(s)
         except Exception as e:
             print(f"[WARN] Could not read report {p}: {e}", file=sys.stderr)
+    # Carry forward sources from skipped/crashed builders (e.g. --skip-residential)
+    # so failure streaks and rolling raw_history survive across skipped runs.
+    for prev_s in prev_sources:
+        if not isinstance(prev_s, dict):
+            continue
+        pname = prev_s.get("name")
+        if pname and pname not in seen_names:
+            carried = dict(prev_s)
+            carried["_carried_forward"] = True
+            sources.append(carried)
+            if int(carried.get("consecutive_failures", 0)) >= 3 or int(carried.get("cache_fallback_runs", 0)) >= 3:
+                persistent.append(carried)
     return sources, persistent
 
 
@@ -1387,13 +1449,116 @@ def load_override_summary() -> dict[str, list[str]]:
     return summary
 
 
+SCRIPT_TO_LISTS: dict[str, set[str]] = {
+    "build_datacenter_tiers.py": {
+        "dc_tier1_high_credibility",
+        "dc_tier2_medium_questionable",
+        "dc_tier3_low_reputability",
+    },
+    "build_tor_exit_list.py": {"tor_exit_nodes_ipv4"},
+    "build_threat_and_bot_lists.py": {
+        "good_bots_ipv4",
+        "ai_bots_ipv4",
+        "malware_threats_ipv4",
+        "malware_consensus_ipv4",
+        "bad_bots_ipv4",
+    },
+    "build_ultimate_vpn_list.py": {"ultimate_vpn_ipv4"},
+    "build_special_lists.py": {
+        "icloud_private_relay_ipv4",
+        "cloudflare_warp_egress_ipv4",
+        "internet_scanners_ipv4",
+    },
+    "build_ipv6_lists.py": set(LIST_POLICIES_V6.keys()),
+    "split_unannounced.py": {
+        "dc_tier3_low_reputability",
+        "unannounced_ranges_ipv4",
+        "dc_tier3_low_reputability_ipv6",
+        "unannounced_ranges_ipv6",
+    },
+    "build_presets.py": {
+        "dc_tier2_medium_questionable",
+        "block_high_confidence_ipv4",
+        "block_strict_perimeter_ipv4",
+        "block_perimeter_plus_vpn_ipv4",
+        "block_perimeter_plus_scanners_ipv4",
+        "challenge_tag_all_ipv4",
+        "allow_trusted_all_ipv4",
+    },
+    "build_residential_proxy_list.py": {
+        "residential_proxies_ipv4",
+        "residential_proxies_top100k_ipv4",
+    },
+}
+
+
+def _reconcile_mixed_vintage_exclusivity(
+    *,
+    pairs: list[tuple[str, str]],
+    loaded: dict[str, list],
+    manifest_map: dict[str, dict],
+    pending_promote: dict[str, tuple[str, str]],
+    stale_names: set[str],
+    breakers_tripped: list[str],
+    overlap_fn,
+    validate_prev_fn,
+    file_prefix: str = "",
+) -> None:
+    """Roll back the fresh half of an exclusivity pair when the other half kept its previous vintage.
+
+    When one list in a mutually exclusive pair kept its previous committed file
+    (circuit breaker trip, empty v6 output, or failed builder) and its freshly
+    built counterpart overlaps it, rolling the counterpart back to its own
+    previous vintage restores 0-overlap consistency (verified before rolling
+    back) without masking genuine carving bugs where both sides were fresh.
+    """
+    changed = True
+    while changed:
+        changed = False
+        for a, b in pairs:
+            if a not in loaded or b not in loaded:
+                continue
+            ov = overlap_fn(loaded[a], loaded[b])
+            if ov == 0:
+                continue
+            a_stale = a in stale_names
+            b_stale = b in stale_names
+            if a_stale == b_stale:
+                continue
+            stale_name, fresh_name = (a, b) if a_stale else (b, a)
+            if fresh_name not in pending_promote:
+                continue
+            _src_path, dest_path = pending_promote[fresh_name]
+            if not os.path.exists(dest_path):
+                continue
+            _ok, _errs, prev_meta, prev_nets = validate_prev_fn(fresh_name, dest_path)
+            if overlap_fn(loaded[stale_name], prev_nets) != 0:
+                continue
+            reason = (
+                f"mixed-vintage exclusivity rollback ({ov:,} overlapping addrs "
+                f"with kept-previous {stale_name})"
+            )
+            prev_meta["circuit_breaker"] = "tripped_kept_previous"
+            prev_meta["breaker_reason"] = reason
+            manifest_map[fresh_name] = prev_meta
+            loaded[fresh_name] = prev_nets
+            del pending_promote[fresh_name]
+            stale_names.add(fresh_name)
+            breakers_tripped.append(f"{file_prefix}{fresh_name}.txt: {reason}")
+            print(
+                f"  [ROLLBACK] {file_prefix}{fresh_name}.txt -> {reason}",
+                file=sys.stderr,
+            )
+            changed = True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate IPv4/IPv6 lists, enforce circuit breakers, and run scorecard.")
     parser.add_argument("--staging", default="", help="Staging directory of newly built lists")
     parser.add_argument("--target", default="lists", help="Target directory of committed lists")
     parser.add_argument("--report-dir", default="", help="Directory containing source health JSONs")
     parser.add_argument("--promote", action="store_true", help="Promote validated lists from --staging into --target")
-    parser.add_argument("--live-probes", action="store_true", help="Run live DNS recall probes in scorecard")
+    parser.add_argument("--live-probes", action="store_true", help="Run live DNS probes in scorecard")
     parser.add_argument("--no-delta", action="store_true", help="Skip delta circuit-breaker checks")
     parser.add_argument("--strict-invariants", action="store_true", help="Exit non-zero on cross-list/safety invariant failures (exclusivity, Tier-1 broad overlaps, missing lists, overblock FPs)")
     parser.add_argument("--strict-ci", action="store_true", help="Exit non-zero if any validation or scorecard check fails")
@@ -1419,10 +1584,50 @@ def main() -> None:
     manifest_lists: dict[str, dict] = {}
     loaded_final: dict[str, list[ipaddress.IPv4Network]] = {}
     breakers_tripped: list[str] = []
+    pending_promote_v4: dict[str, tuple[str, str]] = {}
+    stale_v4: set[str] = set()
     # (added, removed) entry counts + bounded samples vs the previous committed
     # file, captured BEFORE promotion overwrites it. Promote mode only.
     entry_diffs: dict[str, tuple[int, int]] = {}
     entry_diff_samples: dict[str, tuple[list[str], list[str]]] = {}
+
+    # Read failed builder report (written by run_all.py) and v6 empty-output
+    # report early so mixed-vintage exclusivity rollback knows which lists
+    # retained their seeded previous vintage.
+    failed_builders: list[dict] = []
+    failed_builder_lists: set[str] = set()
+    build_outputs_v6: dict = {}
+    if args.report_dir and os.path.isdir(args.report_dir):
+        bf_path = os.path.join(args.report_dir, "build_failures.json")
+        if os.path.exists(bf_path):
+            try:
+                with open(bf_path, encoding="utf-8") as bf:
+                    bf_data = json.load(bf)
+                if isinstance(bf_data, dict):
+                    failed_builders = list(bf_data.get("failed_builders", []))
+                elif isinstance(bf_data, list):
+                    failed_builders = list(bf_data)
+                for fb in failed_builders:
+                    if isinstance(fb, dict):
+                        failed_builder_lists.update(SCRIPT_TO_LISTS.get(fb.get("script", ""), set()))
+            except Exception as e:
+                print(f"[WARN] Could not read {bf_path}: {e}", file=sys.stderr)
+        outputs_path = os.path.join(args.report_dir, "build_outputs_ipv6.json")
+        if os.path.exists(outputs_path):
+            try:
+                with open(outputs_path, encoding="utf-8") as f:
+                    build_outputs_v6 = json.load(f).get("outputs", {})
+            except Exception as e:
+                print(f"[WARN] Could not read {outputs_path}: {e}", file=sys.stderr)
+
+    if failed_builders:
+        print("=== FAILED BUILDER STEPS ===", file=sys.stderr)
+        for fb in failed_builders:
+            print(
+                f"  [WARN] Builder failed (exit {fb.get('exit_code', '?')}): "
+                f"{fb.get('script', '?')} — {fb.get('step', '')}",
+                file=sys.stderr,
+            )
 
     # Check per-builder source reports so consolidation-aware entry-drop
     # tolerance never masks a timed-out upstream feed (e.g. DuckDuckBot).
@@ -1446,13 +1651,19 @@ def main() -> None:
     }
     group_has_failure: dict[str, bool] = {}
     if args.report_dir and os.path.isdir(args.report_dir):
-        for rname in os.listdir(args.report_dir):
-            if rname.startswith("sources_") and rname.endswith(".json"):
-                grp = rname.removeprefix("sources_").removesuffix(".json")
+        known_groups = set(LIST_REPORT_GROUP.values())
+        for grp in known_groups:
+            for rname in (f"{grp}.json", f"sources_{grp}.json"):
+                rpath = os.path.join(args.report_dir, rname)
+                if not os.path.exists(rpath):
+                    continue
                 try:
-                    with open(os.path.join(args.report_dir, rname), encoding="utf-8") as rf:
+                    with open(rpath, encoding="utf-8") as rf:
                         rows = json.load(rf)
-                    group_has_failure[grp] = any(isinstance(s, dict) and not s.get("ok", True) for s in rows)
+                    if isinstance(rows, list):
+                        group_has_failure[grp] = group_has_failure.get(grp, False) or any(
+                            isinstance(s, dict) and not s.get("ok", True) for s in rows
+                        )
                 except Exception:
                     pass
 
@@ -1472,6 +1683,9 @@ def main() -> None:
             check_delta=(not args.no_delta and bool(args.staging)),
             has_failed_source=has_fail,
         )
+        if args.promote and args.staging and name in failed_builder_lists:
+            ok = False
+            errors = list(errors) + ["builder step failed"]
 
         if args.promote and args.staging:
             a_cnt, r_cnt, a_smp, r_smp = compute_entry_diff_sample(prev_path, path, limit=25)
@@ -1481,11 +1695,11 @@ def main() -> None:
         if args.promote and args.staging:
             dest_path = os.path.join(args.target, fname)
             if ok:
-                os.makedirs(args.target, exist_ok=True)
-                shutil.copy2(path, dest_path)
+                pending_promote_v4[name] = (path, dest_path)
                 meta["circuit_breaker"] = "ok"
                 loaded_final[name] = collapsed
                 print(f"  [PASS] {fname:38} entries={meta['entries']:7,} ips={meta['unique_ipv4']:11,} bloat=0")
+                manifest_lists[name] = meta
             else:
                 breakers_tripped.append(f"{fname}: {'; '.join(errors)}")
                 print(f"  [TRIP] {fname:38} -> {'; '.join(errors)}", file=sys.stderr)
@@ -1497,9 +1711,12 @@ def main() -> None:
                     prev_meta["breaker_reason"] = "; ".join(errors)
                     meta = prev_meta
                     loaded_final[name] = prev_collapsed
+                    stale_v4.add(name)
+                    manifest_lists[name] = meta
                 else:
+                    # Do not advertise a nonexistent unpromoted file in manifest.json;
+                    # missing_lists will surface it cleanly.
                     meta["circuit_breaker"] = "tripped_no_previous"
-                    loaded_final[name] = collapsed
         else:
             meta["circuit_breaker"] = "ok" if ok else "failed"
             loaded_final[name] = collapsed
@@ -1507,50 +1724,14 @@ def main() -> None:
             print(f"  [{tag}] {fname:38} entries={meta['entries']:7,} ips={meta['unique_ipv4']:11,} bloat={meta['bloat']}")
             if not ok:
                 breakers_tripped.append(f"{fname}: {'; '.join(errors)}")
+            manifest_lists[name] = meta
 
-        manifest_lists[name] = meta
-
-    # Promote SIEM CSVs if present in staging
-    if args.promote and args.staging:
-        for csv_name in ("siem_enrichment_ipv4.csv", "siem_enrichment_ipv6.csv"):
-            siem_src = os.path.join(args.staging, csv_name)
-            if os.path.exists(siem_src):
-                shutil.copy2(siem_src, os.path.join(args.target, csv_name))
-
-    # Promote VPN provider provenance artifacts (written by the VPN
-    # builders into <staging>/provenance/; consumed by build_enrichment.py
-    # and published for consumers under lists/provenance/).
-    if args.promote and args.staging:
-        prov_src_dir = os.path.join(args.staging, "provenance")
-        if os.path.isdir(prov_src_dir):
-            prov_dest_dir = os.path.join(args.target, "provenance")
-            os.makedirs(prov_dest_dir, exist_ok=True)
-            for prov_file in sorted(glob.glob(os.path.join(prov_src_dir, "*.json"))):
-                shutil.copy2(prov_file, os.path.join(prov_dest_dir, os.path.basename(prov_file)))
-
-    # Promote full VPN host inventory artifacts (build_vpn_host_inventory.py
-    # writes <staging>/vpn_intel/{host_inventory.json,coverage_matrix.json,
-    # all_providers_*.txt,providers/*.txt}). Only promote when this run's
-    # inventory summary exists, so a failed inventory step keeps the last
-    # published inventory instead of overwriting it with a partial staging.
-    if args.promote and args.staging and args.report_dir and os.path.exists(
-        os.path.join(args.report_dir, "host_inventory_summary.json")
-    ):
-        inv_src = os.path.join(args.staging, "vpn_intel")
-        inv_dest = os.path.join(args.target, "vpn_intel")
-        if os.path.isdir(inv_src):
-            os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
-            for fname in ("host_inventory.json", "coverage_matrix.json",
-                          "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
-                src_f = os.path.join(inv_src, fname)
-                if os.path.exists(src_f):
-                    shutil.copy2(src_f, os.path.join(inv_dest, fname))
-            for src_f in sorted(glob.glob(os.path.join(inv_src, "providers", "*.txt"))):
-                shutil.copy2(src_f, os.path.join(inv_dest, "providers", os.path.basename(src_f)))
-
-    # IPv6 Validation & Promotion
+    # IPv6 Validation (staged prior to mixed-vintage reconciliation & commit)
     manifest_v6: dict[str, dict] = {}
     loaded_v6: dict[str, list[ipaddress.IPv6Network]] = {}
+    pending_promote_v6: dict[str, tuple[str, str]] = {}
+    stale_v6: set[str] = set()
+    never_block_v6: list[ipaddress.IPv6Network] = []
     v6_files = sorted(glob.glob(os.path.join(src_dir, "ipv6", "*.txt")))
     if v6_files:
         never_block_v6 = load_overrides_v6("never_block.txt")
@@ -1567,6 +1748,14 @@ def main() -> None:
                 check_delta=(not args.no_delta and bool(args.staging)),
                 never_block_v6=never_block_v6,
             )
+            out_rec = build_outputs_v6.get(name)
+            if args.promote and args.staging:
+                if name in failed_builder_lists:
+                    ok = False
+                    errors = list(errors) + ["builder step failed"]
+                elif out_rec is not None and out_rec.get("entries", 0) == 0:
+                    ok = False
+                    errors = list(errors) + ["builder produced 0 entries"]
 
             if args.promote and args.staging:
                 a_cnt, r_cnt, a_smp, r_smp = compute_entry_diff_sample(prev_path, path, limit=25)
@@ -1575,13 +1764,13 @@ def main() -> None:
 
             if args.promote and args.staging:
                 dest_dir = os.path.join(args.target, "ipv6")
-                os.makedirs(dest_dir, exist_ok=True)
                 dest_path = os.path.join(dest_dir, fname)
                 if ok:
-                    shutil.copy2(path, dest_path)
+                    pending_promote_v6[name] = (path, dest_path)
                     meta["circuit_breaker"] = "ok"
                     loaded_v6[name] = collapsed_v6
                     print(f"  [PASS] ipv6/{fname:34} entries={meta['entries']:6,} bloat=0")
+                    manifest_v6[name] = meta
                 else:
                     breakers_tripped.append(f"ipv6/{fname}: {'; '.join(errors)}")
                     print(f"  [TRIP] ipv6/{fname:34} -> {'; '.join(errors)}", file=sys.stderr)
@@ -1593,9 +1782,10 @@ def main() -> None:
                         prev_meta["breaker_reason"] = "; ".join(errors)
                         meta = prev_meta
                         loaded_v6[name] = prev_c
+                        stale_v6.add(name)
+                        manifest_v6[name] = meta
                     else:
                         meta["circuit_breaker"] = "tripped_no_previous"
-                        loaded_v6[name] = collapsed_v6
             else:
                 meta["circuit_breaker"] = "ok" if ok else "failed"
                 loaded_v6[name] = collapsed_v6
@@ -1603,8 +1793,39 @@ def main() -> None:
                 print(f"  [{tag}] ipv6/{fname:34} entries={meta['entries']:6,} bloat={meta['bloat']}")
                 if not ok:
                     breakers_tripped.append(f"ipv6/{fname}: {'; '.join(errors)}")
+                manifest_v6[name] = meta
 
-            manifest_v6[name] = meta
+    # Reconcile mixed-vintage exclusivity collisions before committing staged files
+    # so a single tripped breaker or empty upstream output rolls back its exclusive
+    # counterpart cleanly instead of freezing the entire publish job.
+    if args.promote and args.staging:
+        if stale_v4:
+            _reconcile_mixed_vintage_exclusivity(
+                pairs=EXCLUSIVITY_PAIRS,
+                loaded=loaded_final,
+                manifest_map=manifest_lists,
+                pending_promote=pending_promote_v4,
+                stale_names=stale_v4,
+                breakers_tripped=breakers_tripped,
+                overlap_fn=overlap_count,
+                validate_prev_fn=lambda nm, dp: validate_single_list(
+                    name=nm, path=dp, prev_path=None, never_block=never_block, check_delta=False
+                ),
+            )
+        if stale_v6:
+            _reconcile_mixed_vintage_exclusivity(
+                pairs=EXCLUSIVITY_PAIRS_V6,
+                loaded=loaded_v6,
+                manifest_map=manifest_v6,
+                pending_promote=pending_promote_v6,
+                stale_names=stale_v6,
+                breakers_tripped=breakers_tripped,
+                overlap_fn=overlap_count_v6,
+                validate_prev_fn=lambda nm, dp: validate_single_list_v6(
+                    name=nm, path=dp, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                ),
+                file_prefix="ipv6/",
+            )
 
     # Cross-list mutual exclusivity audit (IPv4 + IPv6)
     print("\n=== CROSS-LIST EXCLUSIVITY AUDIT ===")
@@ -1692,6 +1913,10 @@ def main() -> None:
         print(f"  [WARN] Dead VPN probes ({len(scorecard['dead_probes'])}):", file=sys.stderr)
         for dp in scorecard["dead_probes"]:
             print(f"    - {dp['list']} / {dp['provider']}: 0 resolved ({', '.join(dp['hosts'])})", file=sys.stderr)
+    if scorecard.get("degraded_probes"):
+        print(f"  [INFO] Degraded VPN probe hostnames ({len(scorecard['degraded_probes'])} provider(s)):")
+        for dp in scorecard["degraded_probes"]:
+            print(f"    - {dp['list']} / {dp['provider']}: {len(dp['dead_hosts'])}/{dp['total_hosts']} dead ({', '.join(dp['dead_hosts'])})")
 
     manifest_path = os.path.join(args.target, "manifest.json")
     sources, persistent_failures = load_source_reports(args.report_dir, manifest_path)
@@ -1712,6 +1937,9 @@ def main() -> None:
         prev_dead = prev_manifest.get("scorecard", {}).get("dead_probes")
         if prev_dead is not None:
             scorecard["dead_probes"] = prev_dead
+        prev_deg = prev_manifest.get("scorecard", {}).get("degraded_probes")
+        if prev_deg is not None:
+            scorecard["degraded_probes"] = prev_deg
     if not args.live_probes and "critical_domains" not in scorecard:
         prev_crit = prev_manifest.get("scorecard", {}).get("critical_domains")
         if prev_crit:
@@ -1740,6 +1968,24 @@ def main() -> None:
         prev_inv = prev_manifest.get("scorecard", {}).get("host_inventory")
         if prev_inv:
             scorecard["host_inventory"] = prev_inv
+    if not args.live_probes and "vpn_test_suite" not in scorecard:
+        prev_suite = prev_manifest.get("scorecard", {}).get("vpn_test_suite")
+        if prev_suite:
+            scorecard["vpn_test_suite"] = prev_suite
+    if args.live_probes and scorecard.get("vpn_test_suite"):
+        vts = scorecard["vpn_test_suite"]
+        api_s = vts["api_full_inventory"]
+        fl_s = vts["hostname_fleet_sweep"]
+        st_s = vts["static_dns_anchors"]
+        sf_s = vts["safety_invariants"]
+        safe_txt = "PASS" if sf_s["passed"] else f"FAIL({sf_s['violations']})"
+        print(
+            f"  FULL VPN TEST SUITE [{vts['status']}]: "
+            f"API={api_s['hits']}/{api_s['total_ips']} ({api_s['recall_pct']}%, {api_s['providers_tested']} APIs) | "
+            f"Fleet={fl_s['hits']}/{fl_s['resolved_ips']} ({fl_s['recall_pct']}%, {fl_s['hosts_tested']}/{fl_s['fleet_total']} hosts) | "
+            f"Static={st_s['hits']}/{st_s['resolved']} ({st_s['recall_pct']}%, dead={st_s['dead_providers']}, degraded={st_s['degraded_providers']}) | "
+            f"Safety={safe_txt}"
+        )
     if not args.live_probes and "probe_learned" not in scorecard:
         prev_pl = prev_manifest.get("scorecard", {}).get("probe_learned")
         if prev_pl:
@@ -1765,6 +2011,82 @@ def main() -> None:
                 print(f"    - {fd['label']:22}: skipped ({fd.get('error', 'error')})")
 
     tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
+    if args.promote and args.staging and tier1_broad_overlaps:
+        # Roll back any newly promoted guarded blocklist that introduced a Tier 1 broad-prefix
+        # overlap when a previous clean file exists in args.target.
+        rolled_back_any = False
+        for hit in list(tier1_broad_overlaps):
+            h_list = hit.get("list", "")
+            is_v6_hit = hit.get("family") == "ipv6" or h_list in pending_promote_v6
+            pending_map = pending_promote_v6 if is_v6_hit else pending_promote_v4
+            if h_list not in pending_map:
+                continue
+            _, dest_path = pending_map[h_list]
+            if not os.path.exists(dest_path):
+                continue
+            detail = f"{hit['overlap_ips']:,} Tier 1 IPs" if "overlap_ips" in hit else "IPv6 Tier 1 overlap"
+            reason = f"Tier 1 broad overlap rollback: {hit['cidr']} ({detail})"
+            pending_map.pop(h_list, None)
+            if is_v6_hit:
+                _, _, prev_meta, prev_c = validate_single_list_v6(
+                    name=h_list, path=dest_path, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                )
+                prev_meta["circuit_breaker"] = "tripped_kept_previous"
+                prev_meta["breaker_reason"] = reason
+                manifest_v6[h_list] = prev_meta
+                loaded_v6[h_list] = prev_c
+                stale_v6.add(h_list)
+                breakers_tripped.append(f"ipv6/{h_list}.txt: {reason}")
+            else:
+                _, _, prev_meta, prev_c = validate_single_list(
+                    name=h_list, path=dest_path, prev_path=None, never_block=never_block, check_delta=False
+                )
+                prev_meta["circuit_breaker"] = "tripped_kept_previous"
+                prev_meta["breaker_reason"] = reason
+                manifest_lists[h_list] = prev_meta
+                loaded_final[h_list] = prev_c
+                stale_v4.add(h_list)
+                breakers_tripped.append(f"{h_list}.txt: {reason}")
+            print(f"  [ROLLBACK] {h_list} -> {reason}", file=sys.stderr)
+            rolled_back_any = True
+        if rolled_back_any:
+            if stale_v4:
+                _reconcile_mixed_vintage_exclusivity(
+                    pairs=EXCLUSIVITY_PAIRS,
+                    loaded=loaded_final,
+                    manifest_map=manifest_lists,
+                    pending_promote=pending_promote_v4,
+                    stale_names=stale_v4,
+                    breakers_tripped=breakers_tripped,
+                    overlap_fn=overlap_count,
+                    validate_prev_fn=lambda nm, dp: validate_single_list(
+                        name=nm, path=dp, prev_path=None, never_block=never_block, check_delta=False
+                    ),
+                )
+            if stale_v6:
+                _reconcile_mixed_vintage_exclusivity(
+                    pairs=EXCLUSIVITY_PAIRS_V6,
+                    loaded=loaded_v6,
+                    manifest_map=manifest_v6,
+                    pending_promote=pending_promote_v6,
+                    stale_names=stale_v6,
+                    breakers_tripped=breakers_tripped,
+                    overlap_fn=overlap_count_v6,
+                    validate_prev_fn=lambda nm, dp: validate_single_list_v6(
+                        name=nm, path=dp, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                    ),
+                    file_prefix="ipv6/",
+                )
+            exclusivity = []
+            for a, b in EXCLUSIVITY_PAIRS:
+                if a in loaded_final and b in loaded_final:
+                    ov = overlap_count(loaded_final[a], loaded_final[b])
+                    exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
+            for a, b in EXCLUSIVITY_PAIRS_V6:
+                if a in loaded_v6 and b in loaded_v6:
+                    ov = overlap_count_v6(loaded_v6[a], loaded_v6[b])
+                    exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
+            tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
     scorecard["tier1_guard"] = summarize_tier1_guard(loaded_final, loaded_v6, tier1_broad_overlaps)
     if tier1_broad_overlaps:
         print("\n=== TIER 1 BROAD-PREFIX GUARD (</24 v4 · </48 v6) ===", file=sys.stderr)
@@ -2015,19 +2337,8 @@ def main() -> None:
 
     # Wired-but-missing lists: an expected list (LIST_POLICIES /
     # LIST_POLICIES_V6 key) that the pipeline did not produce must be LOUD —
-    # in this output and in the manifest — never a silent skip. The v6
-    # builder's per-output report (build_outputs_ipv6.json in --report-dir)
-    # explains the common case: the builder ran but upstream published no
-    # usable ranges, so it wrote nothing.
-    build_outputs_v6: dict = {}
-    if args.report_dir:
-        outputs_path = os.path.join(args.report_dir, "build_outputs_ipv6.json")
-        if os.path.exists(outputs_path):
-            try:
-                with open(outputs_path, encoding="utf-8") as f:
-                    build_outputs_v6 = json.load(f).get("outputs", {})
-            except Exception as e:
-                print(f"[WARN] Could not read {outputs_path}: {e}", file=sys.stderr)
+    # in this output and in the manifest — never a silent skip. build_outputs_v6
+    # was loaded earlier from <report-dir>/build_outputs_ipv6.json.
 
     # Known empty-output explanations: the reason field is what a machine
     # consumer reads, so it must carry the actual explanation, not a
@@ -2074,20 +2385,137 @@ def main() -> None:
         for m in missing_lists:
             print(f"  [WARN] MISSING LIST {m['name']} ({m['family']}): {m['reason']}", file=sys.stderr)
 
+    failed_exclusivity = [e for e in exclusivity if not e.get("passed")]
+    invariant_failed = bool(
+        scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps or missing_lists
+    )
+
+    manifest_failed_builders = (
+        failed_builders if args.report_dir else list(prev_manifest.get("failed_builders", []))
+    )
+
+    # Emit GitHub Actions outputs before any strict-invariant early abort so the
+    # alert job always sees the exact flags that failed.
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a", encoding="utf-8") as f:
+            f.write(f"circuit_breaker_tripped={'true' if breakers_tripped else 'false'}\n")
+            f.write(f"failed_builders={'true' if manifest_failed_builders else 'false'}\n")
+            f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
+            f.write(f"dead_probes={'true' if scorecard.get('dead_probes') else 'false'}\n")
+            f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
+            f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
+            f.write(f"tier1_broad_overlaps={'true' if tier1_broad_overlaps else 'false'}\n")
+            f.write(f"source_anomalies={'true' if source_anomalies else 'false'}\n")
+            f.write(f"vpn_regression_alerts={'true' if scorecard.get('vpn_regression_alerts') else 'false'}\n")
+            f.write(f"external_recall_alerts={'true' if scorecard.get('external_recall_alerts') else 'false'}\n")
+
+    if args.strict_invariants and invariant_failed:
+        print(
+            "[ERROR] Cross-list/safety invariant check failed under --strict-invariants "
+            f"(overblock_fps={scorecard['overblock_fps']}, failed_exclusivity={len(failed_exclusivity)}, "
+            f"tier1_broad_overlaps={len(tier1_broad_overlaps)}, missing_lists={len(missing_lists)})",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # Commit surviving promoted lists, SIEM CSVs, and provenance ONLY AFTER all
+    # safety invariants pass. Derived artifacts are gated per-family/per-list so
+    # rejected staging outputs never leak into production lists/.
+    siem_promoted = False
+    if args.promote and args.staging:
+        if pending_promote_v4:
+            os.makedirs(args.target, exist_ok=True)
+            for src_path, dest_path in pending_promote_v4.values():
+                shutil.copy2(src_path, dest_path)
+        if pending_promote_v6:
+            os.makedirs(os.path.join(args.target, "ipv6"), exist_ok=True)
+            for src_path, dest_path in pending_promote_v6.values():
+                shutil.copy2(src_path, dest_path)
+
+        v4_had_trip = bool(stale_v4) or any(
+            str(m.get("circuit_breaker", "")).startswith("tripped") for m in manifest_lists.values()
+        )
+        v6_had_trip = bool(stale_v6) or any(
+            str(m.get("circuit_breaker", "")).startswith("tripped") for m in manifest_v6.values()
+        )
+        for csv_name, fam_tripped in (
+            ("siem_enrichment_ipv4.csv", v4_had_trip),
+            ("siem_enrichment_ipv6.csv", v6_had_trip),
+        ):
+            siem_src = os.path.join(args.staging, csv_name)
+            if os.path.exists(siem_src):
+                if fam_tripped:
+                    print(f"[WARN] Skipping promotion of {csv_name}: family had a tripped/rolled-back list", file=sys.stderr)
+                else:
+                    os.makedirs(args.target, exist_ok=True)
+                    shutil.copy2(siem_src, os.path.join(args.target, csv_name))
+                    siem_promoted = True
+
+        prov_src_dir = os.path.join(args.staging, "provenance")
+        if os.path.isdir(prov_src_dir):
+            promoted_names = set(pending_promote_v4.keys()) | set(pending_promote_v6.keys())
+            prov_dest_dir = os.path.join(args.target, "provenance")
+            os.makedirs(prov_dest_dir, exist_ok=True)
+            for prov_file in sorted(glob.glob(os.path.join(prov_src_dir, "*.json"))):
+                bname = os.path.basename(prov_file)
+                list_key = None
+                for suffix in ("_sources.json", "_providers.json"):
+                    if bname.endswith(suffix):
+                        list_key = bname[: -len(suffix)]
+                        break
+                if list_key is not None and list_key not in promoted_names:
+                    print(f"[WARN] Skipping promotion of provenance/{bname}: {list_key} was not promoted", file=sys.stderr)
+                    continue
+                shutil.copy2(prov_file, os.path.join(prov_dest_dir, bname))
+
+        # Promote full VPN host inventory artifacts (build_vpn_host_inventory.py
+        # writes <staging>/vpn_intel/{host_inventory.json,coverage_matrix.json,
+        # all_providers_*.txt,providers/*.txt}) in the same post-invariant
+        # commit phase as SIEM/provenance. Only when this run's inventory
+        # summary exists, so a failed inventory step keeps the last published
+        # inventory instead of overwriting it with partial staging.
+        if args.report_dir and os.path.exists(
+            os.path.join(args.report_dir, "host_inventory_summary.json")
+        ):
+            inv_src = os.path.join(args.staging, "vpn_intel")
+            inv_dest = os.path.join(args.target, "vpn_intel")
+            if os.path.isdir(inv_src):
+                os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
+                for fname in ("host_inventory.json", "coverage_matrix.json",
+                              "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
+                    src_f = os.path.join(inv_src, fname)
+                    if os.path.exists(src_f):
+                        shutil.copy2(src_f, os.path.join(inv_dest, fname))
+                for src_f in sorted(glob.glob(os.path.join(inv_src, "providers", "*.txt"))):
+                    shutil.copy2(src_f, os.path.join(inv_dest, "providers", os.path.basename(src_f)))
+
     if args.promote:
         write_sha256sums(args.target)
 
     res_src_names = {"Avastel_1day_proxy_bots", "Monosans_hourly_proxies", "IPLocate_30m_proxies", "Proxifly_5m_proxies"}
-    res_built_ok = any(s.get("name") in res_src_names and s.get("ok") for s in sources)
+    res_built_ok = any(
+        s.get("name") in res_src_names and s.get("ok") and not s.get("_carried_forward")
+        for s in sources
+    )
+    res_promoted = (not args.staging) or ("residential_proxies_ipv4" in pending_promote_v4)
     res_refreshed_utc = (
         now_str
-        if (args.promote and res_built_ok)
+        if (args.promote and res_built_ok and res_promoted)
         else (
             prev_manifest.get("residential_refreshed_utc")
             or manifest_lists.get("residential_proxies_ipv4", {}).get("updated_utc")
             or ""
         )
     )
+    siem_refreshed_utc = (
+        now_str
+        if (args.promote and siem_promoted)
+        else (prev_manifest.get("siem_refreshed_utc") or prev_global_utc or "")
+    )
+
+    # Strip internal _carried_forward marker before serializing manifest.json
+    clean_sources = [{k: v for k, v in s.items() if k != "_carried_forward"} for s in sources]
 
     blast_radius = compute_blast_radius(loaded_final, manifest_lists, tier1_broad_overlaps)
 
@@ -2099,6 +2527,7 @@ def main() -> None:
         # which run they describe.
         "updated_utc": now_str if args.promote else (prev_global_utc or now_str),
         "residential_refreshed_utc": res_refreshed_utc,
+        "siem_refreshed_utc": siem_refreshed_utc,
         "lists": manifest_lists,
         "ipv6_lists": manifest_v6,
         "exclusivity": exclusivity,
@@ -2107,9 +2536,10 @@ def main() -> None:
         "blast_radius": blast_radius,
         "source_anomalies": source_anomalies,
         "scorecard": scorecard,
-        "sources": sources,
+        "sources": clean_sources,
         "persistent_source_failures": [s["name"] for s in persistent_failures],
         "circuit_breakers_tripped": breakers_tripped,
+        "failed_builders": manifest_failed_builders,
         "recent_changes_file": "recent_changes.json",
         "recent_changes_count": len(recent_changes),
         "missing_lists": missing_lists,
@@ -2135,11 +2565,19 @@ def main() -> None:
     if args.promote and args.report_dir:
         asn_src = os.path.join(args.report_dir, "asn_breakdown.json")
         if os.path.exists(asn_src):
-            asn_dst = os.path.join(args.target, "asn_breakdown.json")
-            asn_tmp = f"{asn_dst}.tmp.{os.getpid()}"
-            shutil.copy2(asn_src, asn_tmp)
-            os.replace(asn_tmp, asn_dst)
-            print(f"Promoted {asn_dst} ({os.path.getsize(asn_dst) / 1024:,.1f} KB)")
+            any_tripped = bool(stale_v4 or stale_v6) or any(
+                str(m.get("circuit_breaker", "")).startswith("tripped")
+                for section in (manifest_lists, manifest_v6)
+                for m in section.values()
+            )
+            if any_tripped:
+                print("[WARN] Skipping promotion of asn_breakdown.json: one or more lists tripped/rolled back", file=sys.stderr)
+            else:
+                asn_dst = os.path.join(args.target, "asn_breakdown.json")
+                asn_tmp = f"{asn_dst}.tmp.{os.getpid()}"
+                shutil.copy2(asn_src, asn_tmp)
+                os.replace(asn_tmp, asn_dst)
+                print(f"Promoted {asn_dst} ({os.path.getsize(asn_dst) / 1024:,.1f} KB)")
     enriched_count = sum(
         1
         for section in (manifest_lists, manifest_v6)
@@ -2158,31 +2596,6 @@ def main() -> None:
     render_feed_xml(args.target, recent_changes)
     render_changelog(os.path.dirname(os.path.abspath(args.target)), recent_changes)
 
-    failed_exclusivity = [e for e in exclusivity if not e.get("passed")]
-    gh_out = os.environ.get("GITHUB_OUTPUT")
-    if gh_out:
-        with open(gh_out, "a", encoding="utf-8") as f:
-            f.write(f"circuit_breaker_tripped={'true' if breakers_tripped else 'false'}\n")
-            f.write(f"persistent_source_failures={'true' if persistent_failures else 'false'}\n")
-            f.write(f"dead_probes={'true' if scorecard.get('dead_probes') else 'false'}\n")
-            f.write(f"overblock_fps={scorecard['overblock_fps']}\n")
-            f.write(f"missing_lists={'true' if missing_lists else 'false'}\n")
-            f.write(f"tier1_broad_overlaps={'true' if tier1_broad_overlaps else 'false'}\n")
-            f.write(f"source_anomalies={'true' if source_anomalies else 'false'}\n")
-            f.write(f"vpn_regression_alerts={'true' if scorecard.get('vpn_regression_alerts') else 'false'}\n")
-            f.write(f"external_recall_alerts={'true' if scorecard.get('external_recall_alerts') else 'false'}\n")
-
-    invariant_failed = bool(
-        scorecard["overblock_fps"] > 0 or failed_exclusivity or tier1_broad_overlaps or missing_lists
-    )
-    if args.strict_invariants and invariant_failed:
-        print(
-            "[ERROR] Cross-list/safety invariant check failed under --strict-invariants "
-            f"(overblock_fps={scorecard['overblock_fps']}, failed_exclusivity={len(failed_exclusivity)}, "
-            f"tier1_broad_overlaps={len(tier1_broad_overlaps)}, missing_lists={len(missing_lists)})",
-            file=sys.stderr,
-        )
-        sys.exit(1)
     if args.strict_ci:
         if breakers_tripped or invariant_failed:
             sys.exit(1)

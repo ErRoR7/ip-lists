@@ -10,6 +10,8 @@ on:
       - "tests/**"
       - "lists/**"
       - "index.html"
+      - "sw.js"
+      - "cloudflare/**"
       - "docs/**"
       - "*.md"
       - ".github/workflows/**"

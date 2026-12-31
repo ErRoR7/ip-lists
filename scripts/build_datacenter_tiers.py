@@ -47,10 +47,14 @@ from lib.iputils import (
     fetch_azure_service_tags,
     filter_max_prefix,
     load_overrides,
+    load_source_cache,
+    nets_content_sha256,
     overlap_count,
     parse_v4,
+    save_source_cache,
     save_source_provenance,
     save_source_report,
+    shared_cache_has_family,
     subtract_intervals,
 )
 
@@ -81,15 +85,58 @@ def build_tier1(
     per_source: dict[str, list[ipaddress.IPv4Network]] = {}
     ok_count = 0
 
-    def record(name: str, url: str, fetched: list[ipaddress.IPv4Network]) -> None:
+    def record(name: str, url: str, fetched: list[ipaddress.IPv4Network], error: str = "") -> None:
         nonlocal ok_count
         fetched, _ = filter_max_prefix(fetched, min_prefixlen=8, label=name)
         if not fetched:
             raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
         nets.extend(fetched)
         per_source[name] = fetched
-        statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(fetched)))
+        statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(fetched), error=error))
         ok_count += 1
+
+    def fetch_cached(name: str, url: str, cache_name: str, parser_fn) -> None:
+        try:
+            raw = curl_get(url)
+            s_nets = parser_fn(raw)
+            s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=8, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
+            save_source_cache(
+                cache_name,
+                raw,
+                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v6"),
+            )
+            nets.extend(s_nets)
+            per_source[name] = s_nets
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            nonlocal ok_count
+            ok_count += 1
+        except Exception as e:
+            cached_raw = load_source_cache(cache_name)
+            if cached_raw:
+                try:
+                    c_nets = parser_fn(cached_raw)
+                    c_nets, _ = filter_max_prefix(c_nets, min_prefixlen=8, label=name)
+                    if c_nets:
+                        nets.extend(c_nets)
+                        per_source[name] = c_nets
+                        statuses.append(
+                            SourceStatus(
+                                name=name,
+                                url=url,
+                                ok=True,
+                                raw_entries=len(c_nets),
+                                error=f"used cache after: {e}",
+                            )
+                        )
+                        ok_count += 1
+                        print(f"[WARN] {name} failed ({e}); reused {len(c_nets)} cached IPv4 prefixes", file=sys.stderr)
+                        return
+                except Exception:
+                    pass
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
     # 1. jhassine/server-ip-addresses (Azure, AWS, GCP, Cloudflare, OCI)
     url = "https://raw.githubusercontent.com/jhassine/server-ip-addresses/master/data/datacenters.csv"
@@ -109,18 +156,16 @@ def build_tier1(
         print(f"[WARN] jhassine_datacenters failed: {e}", file=sys.stderr)
 
     # 2. Official AWS
-    url = "https://ip-ranges.amazonaws.com/ip-ranges.json"
-    try:
-        aws = json.loads(curl_get(url))
-        s_nets = [
+    fetch_cached(
+        "AWS_official",
+        "https://ip-ranges.amazonaws.com/ip-ranges.json",
+        "aws_ip_ranges.json",
+        lambda raw: [
             ipaddress.IPv4Network(p["ip_prefix"], strict=False)
-            for p in aws.get("prefixes", [])
+            for p in json.loads(raw).get("prefixes", [])
             if "ip_prefix" in p
-        ]
-        record("AWS_official", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="AWS_official", url=url, ok=False, error=str(e)))
-        print(f"[WARN] AWS_official failed: {e}", file=sys.stderr)
+        ],
+    )
 
     # 2b. Official Microsoft Azure ServiceTags
     try:
@@ -133,109 +178,106 @@ def build_tier1(
         print(f"[WARN] Azure_official failed: {e}", file=sys.stderr)
 
     # 3. Official Google (services + GCP)
-    for name, url in (
-        ("Google_services", "https://www.gstatic.com/ipranges/goog.json"),
-        ("Google_GCP", "https://www.gstatic.com/ipranges/cloud.json"),
+    for name, url, cache_name in (
+        ("Google_services", "https://www.gstatic.com/ipranges/goog.json", "google_goog.json"),
+        ("Google_GCP", "https://www.gstatic.com/ipranges/cloud.json", "google_cloud.json"),
     ):
-        try:
-            g = json.loads(curl_get(url))
-            s_nets = [
+        fetch_cached(
+            name,
+            url,
+            cache_name,
+            lambda raw: [
                 ipaddress.IPv4Network(p["ipv4Prefix"], strict=False)
-                for p in g.get("prefixes", [])
+                for p in json.loads(raw).get("prefixes", [])
                 if "ipv4Prefix" in p
-            ]
-            record(name, url, s_nets)
-        except Exception as e:
-            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
-            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+            ],
+        )
 
     # 4. Official Oracle Cloud (OCI)
-    url = "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json"
-    try:
-        oci = json.loads(curl_get(url))
-        s_nets = []
-        for reg in oci.get("regions", []):
-            for c in reg.get("cidrs", []):
-                cidr = c.get("cidr", "")
-                if cidr and ":" not in cidr:
-                    s_nets.append(ipaddress.IPv4Network(cidr, strict=False))
-        record("Oracle_OCI", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="Oracle_OCI", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Oracle_OCI failed: {e}", file=sys.stderr)
+    fetch_cached(
+        "Oracle_OCI",
+        "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json",
+        "oracle_oci_ipv4.json",
+        lambda raw: [
+            ipaddress.IPv4Network(c["cidr"], strict=False)
+            for reg in json.loads(raw).get("regions", [])
+            for c in reg.get("cidrs", [])
+            if c.get("cidr") and ":" not in c["cidr"]
+        ],
+    )
 
     # 5. Official Cloudflare
-    url = "https://www.cloudflare.com/ips-v4"
-    try:
-        s_nets = parse_v4(curl_get(url))
-        record("Cloudflare_CDN", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="Cloudflare_CDN", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Cloudflare_CDN failed: {e}", file=sys.stderr)
+    fetch_cached(
+        "Cloudflare_CDN",
+        "https://www.cloudflare.com/ips-v4",
+        "cloudflare_ips_v4.txt",
+        parse_v4,
+    )
 
-    # 6. Official Fastly CDN
-    url = "https://api.fastly.com/public-ip-list"
-    try:
-        f_json = json.loads(curl_get(url))
-        s_nets = [
+    # 6. Official Fastly CDN (shared cache with Fastly_CDN_v6 & guard fallback)
+    fetch_cached(
+        "Fastly_CDN",
+        "https://api.fastly.com/public-ip-list",
+        "fastly_public_ip_list.json",
+        lambda raw: [
             ipaddress.IPv4Network(c, strict=False)
-            for c in f_json.get("addresses", [])
+            for c in json.loads(raw).get("addresses", [])
             if ":" not in c
-        ]
-        record("Fastly_CDN", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="Fastly_CDN", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Fastly_CDN failed: {e}", file=sys.stderr)
+        ],
+    )
 
-    # 7. Official GitHub (uses GITHUB_TOKEN automatically via curl_get)
-    url = "https://api.github.com/meta"
-    try:
-        gh_json = json.loads(curl_get(url))
-        s_nets = []
-        for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
-            for c in gh_json.get(k, []):
-                if ":" not in c:
-                    s_nets.append(ipaddress.IPv4Network(c, strict=False))
-        record("GitHub_official", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="GitHub_official", url=url, ok=False, error=str(e)))
-        print(f"[WARN] GitHub_official failed: {e}", file=sys.stderr)
+    # 7. Official GitHub (uses GITHUB_TOKEN automatically via curl_get; shared cache)
+    fetch_cached(
+        "GitHub_official",
+        "https://api.github.com/meta",
+        "github_meta.json",
+        lambda raw: [
+            ipaddress.IPv4Network(c, strict=False)
+            for k in ("hooks", "web", "api", "git", "packages", "pages", "actions")
+            for c in json.loads(raw).get(k, [])
+            if ":" not in c
+        ],
+    )
 
-    # 8. Official Atlassian Cloud IP ranges (Jira, Confluence, Bitbucket, Trello, Opsgenie)
-    url = "https://ip-ranges.atlassian.com/"
-    try:
-        atl = json.loads(curl_get(url))
-        s_nets = []
-        for item in atl.get("items", []):
+    # 8. Official Atlassian Cloud IP ranges (shared cache with Atlassian_Cloud_v6)
+    def _parse_atlassian_v4(raw: str) -> list[ipaddress.IPv4Network]:
+        out = []
+        for item in json.loads(raw).get("items", []):
             cidr = (item.get("cidr") or "").strip() if isinstance(item, dict) else ""
             if cidr and ":" not in cidr:
                 try:
-                    s_nets.append(ipaddress.IPv4Network(cidr, strict=False))
+                    out.append(ipaddress.IPv4Network(cidr, strict=False))
                 except ValueError:
                     pass
-        record("Atlassian_Cloud", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="Atlassian_Cloud", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Atlassian_Cloud failed: {e}", file=sys.stderr)
+        return out
 
-    # 9. Official Microsoft 365 Worldwide Endpoints
-    url = "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7"
-    try:
-        m365 = json.loads(curl_get(url))
-        s_nets = []
-        seen_m365: set[str] = set()
-        for entry in m365:
+    fetch_cached(
+        "Atlassian_Cloud",
+        "https://ip-ranges.atlassian.com/",
+        "atlassian_ip_ranges.json",
+        _parse_atlassian_v4,
+    )
+
+    # 9. Official Microsoft 365 Worldwide Endpoints (shared cache with Microsoft_365_v6)
+    def _parse_m365_v4(raw: str) -> list[ipaddress.IPv4Network]:
+        out = []
+        seen: set[str] = set()
+        for entry in json.loads(raw):
             for ip_tok in entry.get("ips", []) if isinstance(entry, dict) else []:
-                if isinstance(ip_tok, str) and ":" not in ip_tok and ip_tok not in seen_m365:
-                    seen_m365.add(ip_tok)
+                if isinstance(ip_tok, str) and ":" not in ip_tok and ip_tok not in seen:
+                    seen.add(ip_tok)
                     try:
-                        s_nets.append(ipaddress.IPv4Network(ip_tok, strict=False))
+                        out.append(ipaddress.IPv4Network(ip_tok, strict=False))
                     except ValueError:
                         pass
-        record("Microsoft_365", url, s_nets)
-    except Exception as e:
-        statuses.append(SourceStatus(name="Microsoft_365", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Microsoft_365 failed: {e}", file=sys.stderr)
+        return out
+
+    fetch_cached(
+        "Microsoft_365",
+        "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7",
+        "m365_worldwide.json",
+        _parse_m365_v4,
+    )
 
     if ok_count < 3:
         raise RuntimeError(f"Tier 1 quorum not met: only {ok_count} upstream sources succeeded")
@@ -287,7 +329,15 @@ def build_tier3(
             raise RuntimeError("0 IPv4 prefixes parsed from SANS_DShield_Top20")
         nets.extend(s_nets)
         per_source["SANS_DShield_Top20"] = s_nets
-        statuses.append(SourceStatus(name="SANS_DShield_Top20", url=url, ok=True, raw_entries=len(s_nets)))
+        statuses.append(
+            SourceStatus(
+                name="SANS_DShield_Top20",
+                url=url,
+                ok=True,
+                raw_entries=len(s_nets),
+                content_sha256=nets_content_sha256(s_nets),
+            )
+        )
         ok_count += 1
     except Exception as e:
         statuses.append(SourceStatus(name="SANS_DShield_Top20", url=url, ok=False, error=str(e)))

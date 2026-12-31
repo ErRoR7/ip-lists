@@ -756,7 +756,7 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
         from datetime import datetime, timezone
         from lib.scorecard import ROTATING_HOSTNAME_SPECS, run_rotating_hostname_probes
 
-        self.assertEqual(len(ROTATING_HOSTNAME_SPECS), 18)
+        self.assertEqual(len(ROTATING_HOSTNAME_SPECS), 19)
         prov_names = {p for p, _k, _u in ROTATING_HOSTNAME_SPECS}
         self.assertNotIn("HideMyAss", prov_names)
         self.assertIn("VPN Unlimited", prov_names)

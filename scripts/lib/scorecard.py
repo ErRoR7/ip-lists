@@ -119,12 +119,13 @@ def run_dynamic_api_probes(
     idx_v4: IntervalIndex | None,
     idx_v6: IntervalIndexV6 | None,
     *,
-    sample_per_provider: int = 8,
-    timeout: int = 10,
+    sample_per_provider: int = 0,
+    timeout: int = 12,
 ) -> dict:
-    """Sample relays directly from live VPN APIs (unbiased complement to static
-    reference hostnames). Fail-open per provider so transient API errors never
-    break validation or refreshes."""
+    """Verify official live VPN API inventories against ultimate_vpn_ipv4/ipv6.
+    When ``sample_per_provider <= 0`` (default), tests 100% of every IP returned
+    by each API (full inventory test). Fail-open per provider so transient API
+    errors never break validation or refreshes."""
     import random
     import urllib.request
 
@@ -136,19 +137,26 @@ def run_dynamic_api_probes(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
 
-    def _sample(ips: list[str]) -> list[str]:
+    def _sample(ips: list[str]) -> tuple[list[str], int]:
         uniq = sorted(set(ips))
-        if len(uniq) <= sample_per_provider:
-            return uniq
-        return sorted(rng.sample(uniq, sample_per_provider))
+        total = len(uniq)
+        if sample_per_provider <= 0 or total <= sample_per_provider:
+            return uniq, total
+        return sorted(rng.sample(uniq, sample_per_provider)), total
 
-    def _record(list_name: str, prov: str, ips: list[str], idx) -> None:
+    def _record(list_name: str, prov: str, sampled: tuple[list[str], int], idx) -> None:
+        ips, fleet_size = sampled
         if not ips or idx is None:
             return
-        hits = sum(1 for ip in ips if idx.contains(ip))
+        missed = [ip for ip in ips if not idx.contains(ip)]
+        hits = len(ips) - len(missed)
         out[list_name][prov] = {
             "hits": hits,
             "resolved": len(ips),
+            "fleet_size": fleet_size,
+            "missed_count": len(missed),
+            "missed_ips": missed[:25],
+            "mode": "full" if len(ips) == fleet_size else "sample",
             "recall_pct": round(hits / len(ips) * 100, 1),
         }
 
@@ -163,12 +171,56 @@ def run_dynamic_api_probes(
     except Exception:
         pass
 
-    # NordVPN (v4)
+    # NordVPN (v4 — full fleet, not just first 250)
     try:
-        data = _fetch_json("https://api.nordvpn.com/v1/servers?limit=250")
+        data = _fetch_json("https://api.nordvpn.com/v1/servers?limit=10000")
         if isinstance(data, list):
             v4 = [r["station"] for r in data if isinstance(r, dict) and r.get("station")]
             _record("ultimate_vpn_ipv4", "NordVPN", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
+    # PIA (v4)
+    try:
+        req = urllib.request.Request(
+            "https://serverlist.piaservers.net/vpninfo/servers/v6",
+            headers={"User-Agent": "ErRoR7-ip-lists/2.0"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw_pia = resp.read().decode("utf-8", errors="replace")
+        pia_doc = json.loads(raw_pia.splitlines()[0]) if raw_pia.strip() else {}
+        if isinstance(pia_doc, dict):
+            v4 = [
+                str(s["ip"]).strip()
+                for reg in pia_doc.get("regions") or []
+                if isinstance(reg, dict)
+                for srvs in (reg.get("servers") or {}).values()
+                if isinstance(srvs, list)
+                for s in srvs
+                if isinstance(s, dict) and s.get("ip") and ":" not in str(s["ip"])
+            ]
+            _record("ultimate_vpn_ipv4", "PIA", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
+    # OVPN (v4)
+    try:
+        data = _fetch_json("https://www.ovpn.com/v2/api/client/entry")
+        v4: list[str] = []
+
+        def _walk_ovpn(node: object) -> None:
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k in ("ip", "ipAddress", "ipv4") and isinstance(v, str) and "." in v and ":" not in v:
+                        v4.append(v.strip())
+                    else:
+                        _walk_ovpn(v)
+            elif isinstance(node, list):
+                for item in node:
+                    _walk_ovpn(item)
+
+        _walk_ovpn(data)
+        _record("ultimate_vpn_ipv4", "OVPN", _sample(v4), idx_v4)
     except Exception:
         pass
 
@@ -202,6 +254,65 @@ def run_dynamic_api_probes(
                         v6.append(v)
             _record("ultimate_vpn_ipv4", "AirVPN", _sample(v4), idx_v4)
             _record("ultimate_vpn_ipv6", "AirVPN", _sample(v6), idx_v6)
+    except Exception:
+        pass
+
+    # RiseupVPN (v4)
+    try:
+        data = _fetch_json("https://api.black.riseup.net/3/config/eip-service.json")
+        if isinstance(data, dict):
+            v4 = [
+                str(g.get("ip_address")).strip()
+                for g in data.get("gateways") or []
+                if isinstance(g, dict) and g.get("ip_address") and ":" not in str(g.get("ip_address"))
+            ]
+            _record("ultimate_vpn_ipv4", "RiseupVPN", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
+    # NymVPN (v4 + v6, exit gateways only)
+    try:
+        data = _fetch_json("https://validator.nymtech.net/api/v1/nym-nodes/described")
+        items = data.get("data", data) if isinstance(data, dict) else data
+        if isinstance(items, list):
+            v4, v6 = [], []
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                desc = it.get("description") or {}
+                role = desc.get("declared_role") if isinstance(desc, dict) else None
+                if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+                    continue
+                hi = desc.get("host_information") or {}
+                for raw_ip in (hi.get("ip_address") if isinstance(hi, dict) else None) or []:
+                    s = str(raw_ip).strip()
+                    if not s:
+                        continue
+                    (v6 if ":" in s else v4).append(s)
+            _record("ultimate_vpn_ipv4", "NymVPN", _sample(v4), idx_v4)
+            _record("ultimate_vpn_ipv6", "NymVPN", _sample(v6), idx_v6)
+    except Exception:
+        pass
+
+    # Windscribe (v4)
+    try:
+        data = _fetch_json("https://assets.windscribe.com/serverlist/mob-v2/1/1")
+        if isinstance(data, dict):
+            v4 = []
+            for loc in data.get("data") or []:
+                if not isinstance(loc, dict):
+                    continue
+                for grp in loc.get("groups") or []:
+                    if not isinstance(grp, dict):
+                        continue
+                    if grp.get("ping_ip"):
+                        v4.append(str(grp["ping_ip"]).strip())
+                    for node in grp.get("nodes") or []:
+                        if isinstance(node, dict):
+                            for k in ("ip", "ip2", "ip3"):
+                                if node.get(k):
+                                    v4.append(str(node[k]).strip())
+            _record("ultimate_vpn_ipv4", "Windscribe", _sample(v4), idx_v4)
     except Exception:
         pass
 
@@ -400,6 +511,10 @@ def annotate_source_anomalies(
     anomalies: list[dict] = []
     for s in sources:
         name = s.get("name", "")
+        if s.get("_carried_forward"):
+            # Do not append duplicate raw_history entries or increment unchanged_runs
+            # for skipped builders (e.g. --skip-residential).
+            continue
         prev_s = prev_map.get(name, {})
         prev_hist = [int(x) for x in prev_s.get("raw_history", []) if isinstance(x, (int, float)) and x > 0]
         cur_raw = int(s.get("raw_entries") or 0)
@@ -422,8 +537,20 @@ def annotate_source_anomalies(
 
         prev_unchanged = int(prev_s.get("unchanged_runs", 0))
         prev_last_raw = int(prev_s.get("last_raw_entries", prev_s.get("raw_entries", 0)) or 0)
+        cur_hash = str(s.get("content_sha256") or "")
+        prev_hash = str(prev_s.get("content_sha256") or "")
         if promote and ok:
-            if cur_raw == prev_last_raw and cur_raw > 0:
+            if cur_hash:
+                # Prefer content fingerprint over raw count so fixed-size/capped
+                # feeds (e.g. DShield Top 20, CINS Army 15k) only alert when the
+                # actual IP set stops rotating. Reset once when migrating from
+                # count-only tracking.
+                if prev_hash and cur_hash == prev_hash:
+                    unchanged = prev_unchanged + 1
+                else:
+                    unchanged = 0
+                s["content_sha256"] = cur_hash
+            elif cur_raw == prev_last_raw and cur_raw > 0:
                 unchanged = prev_unchanged + 1
             else:
                 unchanged = 0
@@ -432,6 +559,8 @@ def annotate_source_anomalies(
             unchanged = prev_unchanged
             if prev_last_raw:
                 s["last_raw_entries"] = prev_last_raw
+            if not cur_hash and prev_hash:
+                s["content_sha256"] = prev_hash
         s["unchanged_runs"] = unchanged
 
         if name in STALE_DYNAMIC_SOURCES and unchanged >= STALE_RUN_THRESHOLD:
@@ -460,7 +589,9 @@ def compute_blast_radius(
         enr = meta.get("enrichment") or {}
         top_asns = []
         for a in (enr.get("top_asns") or [])[:5]:
-            top_asns.append({"asn": a.get("asn"), "org": a.get("org") or a.get("name") or "", "pct": a.get("pct")})
+            share = a.get("addresses_share")
+            pct = round(float(share) * 100.0, 2) if isinstance(share, (int, float)) else a.get("pct")
+            top_asns.append({"asn": a.get("asn"), "org": a.get("org") or a.get("name") or "", "pct": pct})
         out.append(
             {
                 "list": name,
@@ -1112,10 +1243,11 @@ def _next_external_recall_history(
 
 GLUETUN_SERVERS_BASE = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/"
 
-# All 18 live-hostname IPv4 providers (HideMyAss excluded: *.hma.rocks returns NXDOMAIN).
+# All 19 API/Gluetun live-hostname IPv4 providers (HideMyAss excluded: *.hma.rocks returns NXDOMAIN).
 ROTATING_HOSTNAME_SPECS: tuple[tuple[str, str, str], ...] = (
     ("Surfshark", "surfshark", "https://api.surfshark.com/v4/server/clusters/all"),
     ("Hide.me", "hideme", "https://api.hide.me/v1/network/free/en"),
+    ("NymVPN", "nym", "https://validator.nymtech.net/api/v1/nym-nodes/described"),
     ("CyberGhost", "gluetun", f"{GLUETUN_SERVERS_BASE}cyberghost.json"),
     ("PureVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}purevpn.json"),
     ("ExpressVPN", "gluetun", f"{GLUETUN_SERVERS_BASE}expressvpn.json"),
@@ -1157,6 +1289,24 @@ def _extract_hosts_for_spec(kind: str, data: object) -> list[str]:
                 for v in node:
                     _walk(v)
         _walk(data)
+    elif kind == "nym":
+        items = data.get("data", data) if isinstance(data, dict) else data
+        if isinstance(items, list):
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                desc = it.get("description") or {}
+                role = desc.get("declared_role") if isinstance(desc, dict) else None
+                if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+                    continue
+                hi = desc.get("host_information") or {}
+                h = hi.get("hostname") if isinstance(hi, dict) else None
+                if isinstance(h, str) and "." in h and " " not in h:
+                    hc = h.strip().lower().rstrip(".")
+                    try:
+                        ipaddress.ip_address(hc)
+                    except ValueError:
+                        hosts.add(hc)
     elif kind == "gluetun":
         servers = data.get("servers", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
         for srv in servers:
@@ -1175,16 +1325,17 @@ def run_rotating_hostname_probes(
     idx_v4: IntervalIndex | None,
     *,
     hard_excl_v4: IntervalIndex | None = None,
-    sample_per_provider: int = 12,
+    sample_per_provider: int = 250,
     timeout: int = 10,
     now_dt: datetime | None = None,
     fetcher=curl_get,
     resolver=None,
     resolved_out: set[str] | None = None,
 ) -> tuple[dict[str, dict], list[str], dict[str, int]]:
-    """Sample a rotating hourly subset of hostnames from every live-hostname VPN
-    provider, resolve via multi-resolver DoH, and return unbiased recall stats
-    plus safe missed IPv4s to feed into the Probe_Learned sticky cache."""
+    """Test VPN hostname fleets against ultimate_vpn_ipv4. Tests 100% of fleets
+    up to ``sample_per_provider`` hosts (default 250, covering most fleets fully)
+    and a rotating hourly subset above that cap. Uses DoH for Hide.me and smaller
+    pools (<=120 hosts) and runner DNS for larger sweeps to avoid DoH 429s."""
     import random
     from concurrent.futures import ThreadPoolExecutor
 
@@ -1206,20 +1357,21 @@ def run_rotating_hostname_probes(
             fleet = _extract_hosts_for_spec(kind, data)
             if not fleet:
                 continue
-            sample = fleet if len(fleet) <= sample_per_provider else sorted(rng.sample(fleet, sample_per_provider))
+            sample = fleet if (sample_per_provider <= 0 or len(fleet) <= sample_per_provider) else sorted(rng.sample(fleet, sample_per_provider))
         except Exception as e:
             print(f"[WARN] Rotating VPN probe fetch failed for {prov}: {e}", file=sys.stderr)
             continue
 
         resolved: set[str] = set()
+        use_doh_for_prov = (prov == "Hide.me") or (len(sample) <= 120)
 
-        def _res(h: str) -> set[str]:
+        def _res(h: str, _doh: bool = use_doh_for_prov) -> set[str]:
             try:
-                return resolver(h, "A", use_doh=True, timeout=4)
+                return resolver(h, "A", use_doh=_doh, timeout=4)
             except Exception:
                 return set()
 
-        with ThreadPoolExecutor(max_workers=12) as ex:
+        with ThreadPoolExecutor(max_workers=24) as ex:
             for ips in ex.map(_res, sample):
                 for ip_s in ips:
                     try:
@@ -1255,5 +1407,130 @@ def run_rotating_hostname_probes(
         }
 
     return summary, sorted(learned_all), learned_by_prov
+
+
+def build_vpn_test_suite(
+    live_dns_probes: dict,
+    dynamic_api_probes: dict,
+    rotating_hostname_probes: dict,
+    dead_probes: list[dict],
+    degraded_probes: list[dict],
+    safety_counts: dict,
+) -> dict:
+    """Aggregate all 4 VPN verification layers into a single PASS/WARN/FAIL test suite."""
+    # 1. Full official API inventory test (v4 + v6)
+    api_hits = 0
+    api_total = 0
+    api_providers = 0
+    api_below_99: list[str] = []
+    for fam, label in (("ultimate_vpn_ipv4", "v4"), ("ultimate_vpn_ipv6", "v6")):
+        for prov, st in sorted((dynamic_api_probes or {}).get(fam, {}).items()):
+            if not isinstance(st, dict):
+                continue
+            r = int(st.get("resolved", 0))
+            h = int(st.get("hits", 0))
+            if r <= 0:
+                continue
+            api_providers += 1
+            api_hits += h
+            api_total += r
+            pct = float(st.get("recall_pct", round(h / r * 100.0, 1)))
+            if pct < 99.0:
+                api_below_99.append(f"{prov} ({label}): {h}/{r} ({pct}%)")
+    api_pct = round(api_hits / api_total * 100.0, 2) if api_total else 100.0
+    api_passed = api_total > 0 and api_pct >= 99.0
+
+    # 2. Full / capped-250 hostname fleet sweep (v4)
+    fl_hosts = 0
+    fl_fleet = 0
+    fl_hits = 0
+    fl_res = 0
+    fl_learned = 0
+    fl_full_count = 0
+    fl_provs = 0
+    for st in (rotating_hostname_probes or {}).values():
+        if not isinstance(st, dict):
+            continue
+        fl_provs += 1
+        hs = int(st.get("hosts_sampled", 0))
+        fs = int(st.get("fleet_size", 0))
+        fl_hosts += hs
+        fl_fleet += fs
+        if fs > 0 and hs >= fs:
+            fl_full_count += 1
+        fl_hits += int(st.get("hits", 0))
+        fl_res += int(st.get("resolved", 0))
+        fl_learned += int(st.get("learned_new", 0))
+    fl_cov_pct = round(fl_hosts / fl_fleet * 100.0, 1) if fl_fleet else 0.0
+    fl_pct = round(fl_hits / fl_res * 100.0, 2) if fl_res else 100.0
+    fl_passed = fl_res > 0 and fl_pct >= 95.0
+
+    # 3. Curated static DNS anchors (v4 + v6)
+    st_hits = 0
+    st_res = 0
+    st_v4 = len((live_dns_probes or {}).get("ultimate_vpn_ipv4", {}))
+    st_v6 = len((live_dns_probes or {}).get("ultimate_vpn_ipv6", {}))
+    for fam in ("ultimate_vpn_ipv4", "ultimate_vpn_ipv6"):
+        for st in (live_dns_probes or {}).get(fam, {}).values():
+            if not isinstance(st, dict):
+                continue
+            st_hits += int(st.get("hits", 0))
+            st_res += int(st.get("resolved", 0))
+    st_pct = round(st_hits / st_res * 100.0, 2) if st_res else 100.0
+    dead_cnt = len(dead_probes or [])
+    deg_cnt = len(degraded_probes or [])
+    st_passed = dead_cnt == 0 and st_pct >= 95.0
+
+    # 4. Safety invariants (0 leaks / 0 bloat across both VPN lists)
+    safe_violations = {k: int(v) for k, v in (safety_counts or {}).items() if int(v) != 0}
+    safe_passed = len(safe_violations) == 0
+
+    if not safe_passed or (api_total > 0 and api_pct < 95.0):
+        status = "FAIL"
+    elif (not api_passed and api_total > 0) or (not fl_passed and fl_res > 0) or not st_passed:
+        status = "WARN"
+    else:
+        status = "PASS"
+
+    return {
+        "mode": "full",
+        "status": status,
+        "api_full_inventory": {
+            "providers_tested": api_providers,
+            "hits": api_hits,
+            "total_ips": api_total,
+            "missed": api_total - api_hits,
+            "recall_pct": api_pct,
+            "providers_below_99": api_below_99,
+            "passed": api_passed,
+        },
+        "hostname_fleet_sweep": {
+            "providers_tested": fl_provs,
+            "full_fleet_providers": fl_full_count,
+            "hosts_tested": fl_hosts,
+            "fleet_total": fl_fleet,
+            "coverage_pct": fl_cov_pct,
+            "hits": fl_hits,
+            "resolved_ips": fl_res,
+            "recall_pct": fl_pct,
+            "learned_new": fl_learned,
+            "passed": fl_passed,
+        },
+        "static_dns_anchors": {
+            "providers_v4": st_v4,
+            "providers_v6": st_v6,
+            "hits": st_hits,
+            "resolved": st_res,
+            "recall_pct": st_pct,
+            "dead_providers": dead_cnt,
+            "degraded_providers": deg_cnt,
+            "passed": st_passed,
+        },
+        "safety_invariants": {
+            "checks": {k: int(v) for k, v in (safety_counts or {}).items()},
+            "violations": safe_violations,
+            "passed": safe_passed,
+        },
+    }
 
 

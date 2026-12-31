@@ -16,6 +16,8 @@ build_presets.py
 from __future__ import annotations
 
 import argparse
+import ipaddress
+import json
 import os
 import sys
 
@@ -26,6 +28,7 @@ from lib.iputils import (
     TOTAL_IPV4,
     atomic_write_list,
     collapse_nets,
+    fetch_cdn_and_infra_guard,
     load_list_file,
     load_overrides,
     overlap_count,
@@ -36,6 +39,7 @@ from lib.iputils import (
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run final cross-list hygiene pass and build presets.")
     parser.add_argument("out_dir", nargs="?", default="lists")
+    parser.add_argument("--skip-siem", action="store_true", help="Skip rebuilding siem_enrichment_ipv4.csv")
     args = parser.parse_args()
 
     out_dir = args.out_dir
@@ -69,6 +73,37 @@ def main() -> None:
                 f"(carved out icloud_private_relay_ipv4)"
             )
             vpns = clean_vpns
+            # Keep VPN provenance sidecars consistent with the Private Relay carve-out
+            prov_dir = os.path.join(out_dir, "provenance")
+            for p_fname, p_key in (
+                ("ultimate_vpn_ipv4_providers.json", "providers"),
+                ("ultimate_vpn_ipv4_sources.json", "sources"),
+            ):
+                p_path = os.path.join(prov_dir, p_fname)
+                if not os.path.exists(p_path):
+                    continue
+                try:
+                    with open(p_path, encoding="utf-8") as pf:
+                        p_doc = json.load(pf)
+                    raw_map = p_doc.get(p_key) or {}
+                    new_map: dict[str, list[str]] = {}
+                    for k, cidrs in raw_map.items():
+                        pnets = []
+                        for c in cidrs:
+                            try:
+                                pnets.append(ipaddress.IPv4Network(c, strict=False))
+                            except ValueError:
+                                pass
+                        kept = subtract_intervals(pnets, private_relay)
+                        if kept:
+                            new_map[k] = [str(n.network_address) if n.prefixlen == 32 else str(n) for n in kept]
+                    p_doc[p_key] = new_map
+                    p_tmp = f"{p_path}.tmp.{os.getpid()}"
+                    with open(p_tmp, "w", encoding="utf-8") as pf:
+                        json.dump(p_doc, pf, separators=(",", ":"), sort_keys=True)
+                    os.replace(p_tmp, p_path)
+                except Exception as e:
+                    print(f"[WARN] Could not prune Private Relay from {p_fname}: {e}", file=sys.stderr)
 
     # 1. Final Tier 2 hygiene pass: ensure 0% overlap with Tier 1, Tier 3, Unannounced, VPNs, Bots, Private Relay
     if tier2:
@@ -87,7 +122,10 @@ def main() -> None:
         tier2 = clean_tier2
 
     # 2. Pre-built Auto-Updating Firewall Bundles (IPv4)
-    block_guard = BOGONS + NEVER_BLOCK_STATIC + never_block + good_bots
+    # Use full CDN/infra guard (Cloudflare, Fastly, GitHub + static Apple/Akamai/DNS)
+    # for IPv4/IPv6 parity; falls back cleanly to .source-cache or NEVER_BLOCK_STATIC.
+    cdn_guard = fetch_cdn_and_infra_guard()
+    block_guard = BOGONS + cdn_guard + never_block + good_bots
 
     bundles = [
         (
@@ -135,6 +173,9 @@ def main() -> None:
         print(f"  {fname:40} entries={len(nets):7,} ips={ips:11,} ({os.path.getsize(path) / 1024:,.1f} KB)")
 
     # 3. Build unified SIEM enrichment CSV (single-table lookup for Sentinel/Splunk/Exabeam/Elastic)
+    if args.skip_siem:
+        print("\n=== SIEM ENRICHMENT CSV ===\n  Skipped (--skip-siem; existing siem_enrichment_ipv4.csv preserved)")
+        return
     siem_specs = [
         ("malware_threats_ipv4.txt", "malware_c2", "critical", "block", "malware_threats_ipv4"),
         ("malware_consensus_ipv4.txt", "malware_consensus", "critical", "block", "malware_consensus_ipv4"),

@@ -27,7 +27,10 @@ from lib.iputils import (
     atomic_write_list,
     collapse_int_ips,
     curl_get,
+    fetch_cdn_and_infra_guard,
+    load_list_file,
     load_overrides,
+    nets_content_sha256,
     save_source_provenance,
     save_source_report,
 )
@@ -39,7 +42,10 @@ def main() -> None:
     parser.add_argument("--report-dir", default="")
     args = parser.parse_args()
 
-    exclusions = IntervalIndex(BOGONS + CORE_DNS_AND_APPLE + load_overrides("never_block.txt"))
+    out_dir = os.path.dirname(os.path.abspath(args.out_path))
+    good_bots = load_list_file(os.path.join(out_dir, "good_bots_ipv4.txt"))
+    cdn_guard = fetch_cdn_and_infra_guard()
+    exclusions = IntervalIndex(BOGONS + cdn_guard + good_bots + load_overrides("never_block.txt"))
     per_source: dict[str, set[int]] = {}
     statuses: list[SourceStatus] = []
 
@@ -66,7 +72,15 @@ def main() -> None:
         if not ips:
             raise RuntimeError("0 IPv4 exits parsed")
         per_source["TorProject_bulkexitlist"] = ips
-        statuses.append(SourceStatus(name="TorProject_bulkexitlist", url=url, ok=True, raw_entries=len(ips)))
+        statuses.append(
+            SourceStatus(
+                name="TorProject_bulkexitlist",
+                url=url,
+                ok=True,
+                raw_entries=len(ips),
+                content_sha256=nets_content_sha256(collapse_int_ips(ips)),
+            )
+        )
     except Exception as e:
         statuses.append(SourceStatus(name="TorProject_bulkexitlist", url=url, ok=False, error=str(e)))
         print(f"[WARN] TorProject bulkexitlist failed: {e}", file=sys.stderr)
@@ -85,7 +99,15 @@ def main() -> None:
         if not ips:
             raise RuntimeError("0 IPv4 exits parsed")
         per_source["TorProject_exit_addresses"] = ips
-        statuses.append(SourceStatus(name="TorProject_exit_addresses", url=url, ok=True, raw_entries=len(ips)))
+        statuses.append(
+            SourceStatus(
+                name="TorProject_exit_addresses",
+                url=url,
+                ok=True,
+                raw_entries=len(ips),
+                content_sha256=nets_content_sha256(collapse_int_ips(ips)),
+            )
+        )
     except Exception as e:
         statuses.append(SourceStatus(name="TorProject_exit_addresses", url=url, ok=False, error=str(e)))
         print(f"[WARN] TorProject exit-addresses failed: {e}", file=sys.stderr)
@@ -104,7 +126,15 @@ def main() -> None:
         if not ips:
             raise RuntimeError("0 IPv4 exits parsed")
         per_source["SecOps_tor_exit_nodes"] = ips
-        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes", url=url, ok=True, raw_entries=len(ips)))
+        statuses.append(
+            SourceStatus(
+                name="SecOps_tor_exit_nodes",
+                url=url,
+                ok=True,
+                raw_entries=len(ips),
+                content_sha256=nets_content_sha256(collapse_int_ips(ips)),
+            )
+        )
     except Exception as e:
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes", url=url, ok=False, error=str(e)))
         print(f"[WARN] SecOps tor-exit-nodes failed: {e}", file=sys.stderr)

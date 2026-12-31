@@ -75,11 +75,18 @@ def load_exclusion_index(list_dir: str) -> IntervalIndex:
     return IntervalIndex(load_exclusion_nets(list_dir))
 
 
-def reapply_exclusions_file(path: str, excl_nets: list[ipaddress.IPv4Network]) -> tuple[int, int]:
+def reapply_exclusions_file(
+    path: str,
+    excl_nets: list[ipaddress.IPv4Network],
+    *,
+    max_entries: int | None = None,
+) -> tuple[int, int]:
     """Re-subtract current exclusion CIDRs from an existing residential list.
 
-    Returns (removed_ips, final_entries). Writes atomically only when at least
-    one address was removed, preventing pointless churn on clean runs.
+    Returns (removed_ips, final_entries). Writes atomically when at least one
+    address was removed or an entry-cap trim was required, preventing pointless
+    churn on clean runs while keeping capped EDL lists within max_entries even
+    when carving an IP splits a collapsed subnet.
     """
     if not os.path.exists(path):
         return 0, 0
@@ -87,10 +94,15 @@ def reapply_exclusions_file(path: str, excl_nets: list[ipaddress.IPv4Network]) -
     if not existing:
         return 0, 0
     cleaned = subtract_intervals(existing, excl_nets)
+    trimmed = False
+    if max_entries is not None and len(cleaned) > max_entries:
+        cleaned.sort(key=lambda n: (n.prefixlen, int(n.network_address)))
+        cleaned = collapse_nets(cleaned[:max_entries])
+        trimmed = True
     before_ips = sum(n.num_addresses for n in existing)
     after_ips = sum(n.num_addresses for n in cleaned)
     removed_ips = before_ips - after_ips
-    if removed_ips > 0 and cleaned:
+    if (removed_ips > 0 or trimmed) and cleaned:
         atomic_write_list(path, cleaned)
     return removed_ips, len(cleaned)
 
@@ -112,8 +124,8 @@ def main() -> None:
     if args.reapply_exclusions:
         excl_nets = load_exclusion_nets(args.out_dir)
         print("=== RESIDENTIAL PROXY EXCLUSION RE-APPLY (offline) ===")
-        for label, p in (("full", out_full), ("top100k", out_top100k)):
-            removed_ips, final_cnt = reapply_exclusions_file(p, excl_nets)
+        for label, p, cap in (("full", out_full, None), ("top100k", out_top100k, EDL_CAP)):
+            removed_ips, final_cnt = reapply_exclusions_file(p, excl_nets, max_entries=cap)
             print(f"  {label:8}: removed {removed_ips:,} newly excluded IP(s) -> {final_cnt:,} entries")
         return
 

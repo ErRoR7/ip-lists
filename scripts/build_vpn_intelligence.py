@@ -182,31 +182,52 @@ def _analyze_provider_asns_and_clusters(
     c24_providers: dict[str, set[str]] = defaultdict(set)
     c24_asns: dict[str, Counter[int]] = defaultdict(Counter)
 
-    seen_v4_ints: set[int] = set()
+    # Deduplicate overlapping CIDRs across providers so multi-provider overlap
+    # cannot inflate c24_counts, asn_ips_v4, or class_counts_v4, and iterate
+    # over every /24 chunk of prefixes broader than /24.
+    all_v4_nets: list[ipaddress.IPv4Network] = []
     for prov, cidrs in (prov_v4.get("providers") or {}).items():
         for c in cidrs:
             try:
                 net = ipaddress.IPv4Network(c, strict=False)
             except ValueError:
                 continue
-            # Sample representative IP per /24 chunk for large subnets so runtime stays <1s
-            prefix_ips = net.num_addresses
-            ip_int = int(net.network_address)
-            c24 = f"{ipaddress.IPv4Address(ip_int & 0xFFFFFF00)}/24"
-            c24_counts[c24] += min(prefix_ips, 256)
-            c24_providers[c24].add(prov)
-            if tables is not None and ip_int not in seen_v4_ints:
-                seen_v4_ints.add(ip_int)
-                res = tables.lookup_asn(4, ip_int)
+            all_v4_nets.append(net)
+            first_c24 = int(net.network_address) & 0xFFFFFF00
+            last_c24 = int(net.broadcast_address) & 0xFFFFFF00
+            c24_cursor = first_c24
+            while c24_cursor <= last_c24:
+                c24 = f"{ipaddress.IPv4Address(c24_cursor)}/24"
+                c24_providers[c24].add(prov)
+                if tables is not None:
+                    res = tables.lookup_asn(4, c24_cursor if net.prefixlen <= 24 else int(net.network_address))
+                    if res:
+                        asn_providers[res[0]].add(prov)
+                c24_cursor += 256
+
+    for net in collapse_nets(all_v4_nets):
+        start_int = int(net.network_address)
+        end_int = int(net.broadcast_address)
+        first_c24 = start_int & 0xFFFFFF00
+        last_c24 = end_int & 0xFFFFFF00
+        c24_cursor = first_c24
+        while c24_cursor <= last_c24:
+            seg_lo = max(start_int, c24_cursor)
+            seg_hi = min(end_int, c24_cursor + 255)
+            seg_ips = seg_hi - seg_lo + 1
+            c24 = f"{ipaddress.IPv4Address(c24_cursor)}/24"
+            c24_counts[c24] += seg_ips
+            if tables is not None:
+                res = tables.lookup_asn(4, seg_lo)
                 if res:
                     asn_num, org = res
-                    asn_ips_v4[asn_num] += prefix_ips
+                    c24_asns[c24][asn_num] += seg_ips
+                    asn_ips_v4[asn_num] += seg_ips
                     asn_orgs[asn_num] = org
-                    asn_providers[asn_num].add(prov)
-                    c24_asns[c24][asn_num] += min(prefix_ips, 256)
-                    class_counts_v4[classify_vpn_asn_org(org)] += prefix_ips
+                    class_counts_v4[classify_vpn_asn_org(org)] += seg_ips
                 else:
-                    class_counts_v4["unknown"] += prefix_ips
+                    class_counts_v4["unknown"] += seg_ips
+            c24_cursor += 256
 
     total_v4_classified = sum(class_counts_v4.values())
     asn_breakdown = {
@@ -929,7 +950,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Merge sticky VPN cache and emit lists/vpn_intelligence.json")
     ap.add_argument("--lists-dir", default="lists")
     ap.add_argument("--report-dir", default="")
-    ap.add_argument("--dbip-dir", default=".dbip-cache")
+    ap.add_argument("--dbip-dir", default=os.path.join(repo_root(), ".dbip-cache"))
     ap.add_argument("--offline", action="store_true", help="Do not download DB-IP Lite dataset")
     args = ap.parse_args()
 
@@ -969,13 +990,9 @@ def main() -> None:
     dbip_vintage = ""
     try:
         ds_dir = os.path.abspath(args.dbip_dir)
-        if os.path.isdir(ds_dir) and not args.offline:
-            ensure_dataset(ds_dir, offline=True)
-        if os.path.isdir(ds_dir) and os.path.exists(os.path.join(ds_dir, "dbip-asn-ipv4.csv")):
-            tables = DbipTables(ds_dir)
-            meta_p = os.path.join(ds_dir, "metadata.json")
-            if os.path.exists(meta_p):
-                dbip_vintage = str(_load_json(meta_p).get("vintage") or "")
+        meta = ensure_dataset(ds_dir, offline=args.offline)
+        tables = DbipTables(ds_dir)
+        dbip_vintage = str(meta.get("vintage") or "")
     except Exception as e:
         print(f"[VPN-INTEL] [WARN] DB-IP Lite unavailable, skipping ASN classification: {e}", file=sys.stderr)
 

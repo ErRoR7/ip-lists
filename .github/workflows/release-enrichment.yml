@@ -52,7 +52,7 @@ jobs:
             --sidecar-gz-out dist/ip-enrichment.csv.gz \
             --per-list-dir dist/enriched
           ls -la dist/
-          ls -la dist/enriched/ | head -n 20
+          ls -la dist/enriched/ | sed -n '1,20p'
 
       - name: Create or update the weekly enrichment release
         env:

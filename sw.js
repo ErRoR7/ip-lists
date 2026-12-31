@@ -3,8 +3,8 @@
 //   - Network-first for HTML documents, lists/, and manifest.json so index.html
 //     stays in sync with manifest data when online and falls back to cache offline.
 //   - Stale-while-revalidate for static shell assets (icons, webmanifest).
-const CACHE_NAME = "ip-lists-shell-v5";
-const DATA_CACHE = "ip-lists-data-v5";
+const CACHE_NAME = "ip-lists-shell-v6";
+const DATA_CACHE = "ip-lists-data-v6";
 const MAX_DATA_CACHE_ENTRIES = 24;
 
 async function trimDataCache(cache) {
@@ -29,11 +29,17 @@ const SHELL_ASSETS = [
   "./favicon.ico",
   "./mask-icon.svg",
 ];
+const CRITICAL_SHELL_ASSETS = ["./", "./index.html"];
+const OPTIONAL_SHELL_ASSETS = SHELL_ASSETS.filter(a => !CRITICAL_SHELL_ASSETS.includes(a));
 
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(SHELL_ASSETS).catch(() => {}))
+      .then(async cache => {
+        // Critical shell must succeed or install aborts (preserving prior working SW/cache).
+        await cache.addAll(CRITICAL_SHELL_ASSETS);
+        await Promise.allSettled(OPTIONAL_SHELL_ASSETS.map(asset => cache.add(asset)));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -58,22 +64,30 @@ self.addEventListener("fetch", event => {
 
   const isData = url.pathname.includes("/lists/") || url.pathname.endsWith("manifest.json");
   const isProvenance = url.pathname.includes("/lists/provenance/");
+  const isLargeCsv = url.pathname.endsWith(".csv");
   const isHtml = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
-  if (isData && (url.searchParams.has("_") || isProvenance)) return;
+  if (isData && (url.searchParams.has("_") || isProvenance || isLargeCsv)) return;
   if (isData || isHtml) {
     const cacheName = isData ? DATA_CACHE : CACHE_NAME;
+    // Normalize HTML requests (including deep links like ?ip=... or ?asn=...) to one shell key
+    const cacheKey = isHtml ? "./index.html" : req;
     event.respondWith(
       fetch(req)
         .then(resp => {
           if (resp.ok) {
             const copy = resp.clone();
-            caches.open(cacheName)
-              .then(c => c.put(req, copy).then(() => (isData ? trimDataCache(c) : undefined)))
-              .catch(() => {});
+            event.waitUntil(
+              caches.open(cacheName)
+                .then(c => c.put(cacheKey, copy).then(() => (isData ? trimDataCache(c) : undefined)))
+                .catch(() => {})
+            );
           }
           return resp;
         })
-        .catch(() => caches.match(req))
+        .catch(async () => {
+          const hit = await caches.match(cacheKey);
+          return hit || new Response("Offline", { status: 503, statusText: "Service Unavailable" });
+        })
     );
     return;
   }
@@ -84,12 +98,16 @@ self.addEventListener("fetch", event => {
         .then(resp => {
           if (resp.ok) {
             const copy = resp.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
+            event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {}));
           }
           return resp;
         })
-        .catch(() => cached);
-      return cached || fetchPromise;
+        .catch(() => cached || new Response("Offline", { status: 503, statusText: "Service Unavailable" }));
+      if (cached) {
+        event.waitUntil(fetchPromise);
+        return cached;
+      }
+      return fetchPromise;
     })
   );
 });

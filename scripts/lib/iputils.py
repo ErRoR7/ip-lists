@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -90,6 +91,7 @@ class SourceStatus:
     shared_entries: int | None = None
     unique_ipv4: int | None = None
     unique_ipv6: str | None = None
+    content_sha256: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -418,28 +420,170 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+SOURCE_CACHE_TTL_SEC = 7 * 24 * 3600
+
+
+def source_cache_path(cache_name: str) -> str:
+    """Return path inside repo-level .source-cache/ (gitignored, cached in CI)."""
+    safe_name = os.path.basename(cache_name)
+    return os.path.join(repo_root(), ".source-cache", safe_name)
+
+
+def shared_cache_has_family(cache_name: str, text: str, family: str) -> bool:
+    """Return True if a shared dual-stack JSON cache payload contains prefixes for family ('v4' or 'v6')."""
+    base = os.path.basename(cache_name)
+    is_v6 = family == "v6"
+    try:
+        data = json.loads(text)
+    except Exception:
+        return False
+    if base == "aws_ip_ranges.json" and isinstance(data, dict):
+        key = "ipv6_prefixes" if is_v6 else "prefixes"
+        field = "ipv6_prefix" if is_v6 else "ip_prefix"
+        return any(isinstance(p, dict) and isinstance(p.get(field), str) for p in data.get(key, []))
+    if base in ("google_goog.json", "google_cloud.json") and isinstance(data, dict):
+        field = "ipv6Prefix" if is_v6 else "ipv4Prefix"
+        return any(isinstance(p, dict) and isinstance(p.get(field), str) for p in data.get("prefixes", []))
+    if base == "fastly_public_ip_list.json" and isinstance(data, dict):
+        key = "ipv6_addresses" if is_v6 else "addresses"
+        return any(isinstance(c, str) and ((":" in c) == is_v6) for c in data.get(key, []))
+    if base == "github_meta.json" and isinstance(data, dict):
+        for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
+            if any(isinstance(c, str) and ((":" in c) == is_v6) for c in data.get(k, [])):
+                return True
+        return False
+    if base == "atlassian_ip_ranges.json" and isinstance(data, dict):
+        for item in data.get("items", []):
+            cidr = (item.get("cidr") or "").strip() if isinstance(item, dict) else ""
+            if cidr and ((":" in cidr) == is_v6):
+                return True
+        return False
+    if base == "m365_worldwide.json" and isinstance(data, list):
+        for entry in data:
+            for ip_tok in entry.get("ips", []) if isinstance(entry, dict) else []:
+                if isinstance(ip_tok, str) and ((":" in ip_tok) == is_v6):
+                    return True
+        return False
+    return True
+
+
+def save_source_cache(cache_name: str, text: str, *, preserve_if=None) -> bool:
+    """Atomically save a validated upstream payload to .source-cache/.
+
+    When preserve_if is provided, refuses to overwrite an existing cache entry
+    for which preserve_if(existing) is True with a payload where preserve_if(text) is False.
+    """
+    if not text or not text.strip():
+        return False
+    path = source_cache_path(cache_name)
+    if preserve_if is not None and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as cf:
+                existing = cf.read()
+            if existing.strip() and preserve_if(existing) and not preserve_if(text):
+                print(
+                    f"[WARN] Refusing to overwrite {os.path.basename(cache_name)} cache with payload missing the other IP family",
+                    file=sys.stderr,
+                )
+                return False
+        except Exception:
+            pass
+    tmp = f"{path}.tmp.{os.getpid()}"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as cf:
+            cf.write(text)
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def load_source_cache(cache_name: str, ttl_sec: int = SOURCE_CACHE_TTL_SEC) -> str | None:
+    """Return cached upstream payload if present, non-empty, and newer than ttl_sec."""
+    path = source_cache_path(cache_name)
+    try:
+        if not os.path.exists(path):
+            return None
+        if (time.time() - os.path.getmtime(path)) > ttl_sec:
+            return None
+        with open(path, encoding="utf-8") as cf:
+            text = cf.read()
+        return text if text.strip() else None
+    except OSError:
+        return None
+
+
+def nets_content_sha256(nets: Iterable) -> str:
+    """Short deterministic SHA-256 fingerprint over sorted unique CIDR strings."""
+    h = hashlib.sha256()
+    for s in sorted({str(n) for n in nets}):
+        h.update(s.encode("ascii", errors="ignore"))
+        h.update(b"\n")
+    return h.hexdigest()[:16]
+
+
 def fetch_cdn_and_infra_guard() -> list[ipaddress.IPv4Network]:
     """Fetch critical CDN & infrastructure ranges (Cloudflare, Fastly, GitHub) + static core."""
     nets: list[ipaddress.IPv4Network] = list(CORE_DNS_AND_APPLE) + list(AKAMAI_CORE)
-    try:
-        nets.extend(parse_v4(curl_get("https://www.cloudflare.com/ips-v4")))
-    except Exception as e:
-        print(f"[WARN] Cloudflare guard fetch failed: {e}", file=sys.stderr)
-    try:
-        f_json = json.loads(curl_get("https://api.fastly.com/public-ip-list"))
-        for c in f_json.get("addresses", []):
-            if ":" not in c:
-                nets.append(ipaddress.IPv4Network(c, strict=False))
-    except Exception as e:
-        print(f"[WARN] Fastly guard fetch failed: {e}", file=sys.stderr)
-    try:
-        gh_json = json.loads(curl_get("https://api.github.com/meta"))
-        for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
-            for c in gh_json.get(k, []):
-                if ":" not in c:
-                    nets.append(ipaddress.IPv4Network(c, strict=False))
-    except Exception as e:
-        print(f"[WARN] GitHub meta guard fetch failed: {e}", file=sys.stderr)
+
+    def _fetch_with_fallback(url: str, cache_name: str, parser_fn, label: str) -> list[ipaddress.IPv4Network]:
+        try:
+            raw = curl_get(url)
+            parsed = parser_fn(raw)
+            if not parsed:
+                raise RuntimeError(f"0 IPv4 prefixes parsed from {label}")
+            save_source_cache(
+                cache_name,
+                raw,
+                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v6"),
+            )
+            return parsed
+        except Exception as e:
+            cached = load_source_cache(cache_name)
+            if cached:
+                try:
+                    parsed = parser_fn(cached)
+                    if parsed:
+                        print(f"[WARN] {label} guard fetch failed ({e}); reused {len(parsed)} cached prefixes", file=sys.stderr)
+                        return parsed
+                except Exception:
+                    pass
+            print(f"[WARN] {label} guard fetch failed: {e}", file=sys.stderr)
+            return []
+
+    nets.extend(_fetch_with_fallback(
+        "https://www.cloudflare.com/ips-v4",
+        "cloudflare_ips_v4.txt",
+        parse_v4,
+        "Cloudflare",
+    ))
+    nets.extend(_fetch_with_fallback(
+        "https://api.fastly.com/public-ip-list",
+        "fastly_public_ip_list.json",
+        lambda raw: [
+            ipaddress.IPv4Network(c, strict=False)
+            for c in json.loads(raw).get("addresses", [])
+            if ":" not in c
+        ],
+        "Fastly",
+    ))
+    nets.extend(_fetch_with_fallback(
+        "https://api.github.com/meta",
+        "github_meta.json",
+        lambda raw: [
+            ipaddress.IPv4Network(c, strict=False)
+            for k in ("hooks", "web", "api", "git", "packages", "pages", "actions")
+            for c in json.loads(raw).get(k, [])
+            if ":" not in c
+        ],
+        "GitHub meta",
+    ))
     return collapse_nets(nets)
 
 

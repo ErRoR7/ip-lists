@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   triage:
-    if: contains(github.event.issue.labels.*.name, 'false-positive')
+    if: >-
+      (github.event.action == 'opened' && contains(github.event.issue.labels.*.name, 'false-positive')) ||
+      (github.event.action == 'labeled' && github.event.label.name == 'false-positive')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -37,10 +39,13 @@ jobs:
           body = os.environ.get("ISSUE_BODY") or ""
           # Extract IP/CIDR safely from the issue body (supports Issue Form layout or free text).
           m = re.search(
-              r"(?:### IP Address or CIDR\s*\n+\s*)?([0-9a-fA-F:.]+(?:/\d{1,3})?)",
+              r"### IP Address or CIDR\s*\n+\s*`?([0-9a-fA-F:.]+(?:/\d{1,3})?)`?",
               body,
           )
-          candidates = re.findall(r"\b(?:\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?|[0-9a-fA-F:]{3,}(?:/\d{1,3})?)\b", body)
+          candidates = re.findall(
+              r"(?<![0-9a-fA-F:.])(?:\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?|[0-9a-fA-F:]{2,}(?:/\d{1,3})?)(?![0-9a-fA-F:./])",
+              body,
+          )
           target_net = None
           for tok in ([m.group(1)] if m else []) + candidates:
               if "." not in tok and ":" not in tok:

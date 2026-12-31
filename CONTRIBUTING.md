@@ -1,25 +1,23 @@
 # Contributing
 
-Thanks for your interest. This is a small, automation-first project: the
-lists are rebuilt by GitHub Actions every 3 hours, so most contributions
-are to the **pipeline code, sources, or docs** — never to the generated
-list files themselves.
+Thanks for your interest. GitHub Actions rebuilds the lists every 3 hours,
+so most contributions change the **pipeline code, sources, or docs** rather
+than the generated list files.
 
 ## Ground rules
 
 - **Do not hand-edit files under `lists/` or the AUTOGEN block of
-  `README.md`.** They are regenerated on every run; changes there will be
-  overwritten. `CHANGELOG.md` and `lists/feed.xml` are likewise generated
-  (by `scripts/validate_and_score.py`).
-- **Permanent list changes go through `config/`:** add a range to
+  `README.md`.** Every run regenerates them and overwrites manual edits.
+  `scripts/validate_and_score.py` also generates `CHANGELOG.md` and
+  `lists/feed.xml`.
+- **Permanent list changes go through `config/`.** Add a range to
   `config/never_block.txt` (never block it) or `config/force_block.txt`
   (always include it in threat lists), with a comment explaining why.
-- **New upstream sources** must be freely redistributable, plain-text or
-  JSON over HTTPS, and added with a `SourceStatus` report entry so source
-  health shows up in the manifest. IPv6 sources go in
-  `scripts/build_ipv6_lists.py`; keep IPv4/IPv6 parity where the data
-  exists, and where it doesn't, make the gap loud (see how `ai_bots_ipv6`
-  is handled) rather than silent.
+- **New upstream sources** must be freely redistributable and served as
+  plain text or JSON over HTTPS. Record a `SourceStatus` entry so source
+  health appears in the manifest. Put IPv6 sources in
+  `scripts/build_ipv6_lists.py` and keep IPv4/IPv6 parity where data exists.
+  When a feed is IPv4-only, make the gap explicit (as with `ai_bots_ipv6`).
 
 ## Development
 
@@ -31,14 +29,13 @@ python3 scripts/validate_and_score.py --target lists --no-delta --strict-ci
 python3 scripts/run_all.py                                            # full local build
 ```
 
-Before opening a PR: run the unit tests and the strict validator above,
-and keep the change scoped — pipeline behavior changes should say what
-consumer-visible output changes (new list, new manifest field, changed
-semantics) in the PR description.
+Before opening a PR, run the unit tests and strict validator above. Keep
+changes scoped. If pipeline behavior changes, list any consumer-visible
+impact (new list, new manifest field, or changed semantics) in the PR.
 
 ## Reporting problems
 
-- Wrong or stale list entries → open an issue with the IP/CIDR and the
-  list name; check `lists/manifest.json` (`sources`,
-  `allow_block_overlaps`) first — the entry may be intentional.
-- Security issues → see `SECURITY.md`; please use private reporting.
+- Wrong or stale list entries: check `lists/manifest.json` (`sources`,
+  `allow_block_overlaps`) first because the entry may be intentional. If it
+  is wrong, open an issue with the IP/CIDR and list name.
+- Security issues: see `SECURITY.md` and use private reporting.

@@ -123,8 +123,26 @@ assert.strictEqual(sandbox.validateAndParseQuery("01.2.3.4"), null);
 assert(sandbox.validateProfileObj({ name: "Test", family: "ipv4", lists: ["tor_exit_nodes_ipv4"], fmt: "txt", bare: false }));
 assert.strictEqual(sandbox.validateProfileObj({ name: "", family: "ipv4", lists: ["a"], fmt: "txt", bare: false }), null);
 
-// 6. Verify every SHELL_ASSETS entry in sw.js exists on disk (prevents atomic addAll failure)
+// 5b. Export & preset parity regression guards
+const cfRes = sandbox.formatExportedList(["1.2.3.4/32", "198.51.100.0/24"], false, "cloudflare", "block");
+assert(!cfRes.text.includes("#"), "Cloudflare Wirefilter export must not contain # comment lines");
+assert(cfRes.text.startsWith("ip.src in {"), "Cloudflare export must start with bare Wirefilter expression");
+const pfRes = sandbox.formatExportedList(["1.2.3.4/32"], false, "pfsense", "block");
+assert(pfRes.text.includes("<aliases>") && pfRes.text.includes("</aliases>"), "pfSense XML export must wrap <alias> in <aliases>");
+const presetsV6 = vm.runInContext("PRESET_BUNDLES.ipv6", sandbox);
+assert(presetsV6.find(b => b.key === "block_perimeter_plus_vpn_ipv6").members.includes("bad_bots_ipv6"));
+assert(presetsV6.find(b => b.key === "block_perimeter_plus_scanners_ipv6").members.includes("bad_bots_ipv6"));
+assert(presetsV6.find(b => b.key === "challenge_tag_all_ipv6").members.includes("ai_bots_ipv6"));
+// Prototype-property lookup must not crash getSourcesForKeys
+assert.strictEqual(sandbox.getSourcesForKeys(["constructor", "toString"]).length, 0);
+// IPv6 Broadest sort: /0 > /24 > /128
+const addrCol = vm.runInContext("CATALOG_SORT_COLS", sandbox).find(c => c.key === "addr");
+assert(addrCol.get(["a", { broadest_cidr: "/0" }], false) > addrCol.get(["b", { broadest_cidr: "/24" }], false));
+assert(addrCol.get(["b", { broadest_cidr: "/24" }], false) > addrCol.get(["c", { broadest_cidr: "/128" }], false));
+
+// 6. Compile sw.js and verify every SHELL_ASSETS entry exists on disk
 const swSrc = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+new vm.Script(swSrc, { filename: "sw.js" });
 const swMatch = swSrc.match(/SHELL_ASSETS\s*=\s*\[([\s\S]*?)\]/);
 assert(swMatch, "SHELL_ASSETS array not found in sw.js");
 const swAssets = [...swMatch[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]);
@@ -149,6 +167,29 @@ assert(ArrayBuffer.isView(packed) && packed.length > 5, "Binary IP packing faile
 const unpacked = sandbox._unpackIpTokensBinary(packed);
 assert.strictEqual(JSON.stringify([...unpacked].sort()), JSON.stringify([...mixedIps].sort()));
 assert.strictEqual(sandbox._packIpTokensBinary(["1.1.1.1", "example.com"]), null);
+
+// 9. VPN spot-check Show More slot limits (IPv4: top 23 + slot 24; IPv6: all <=12, else top 11 + row 12)
+const mkMap = (n) => {
+  const o = {};
+  for (let i = 1; i <= n; i++) o[`P${i}`] = { hits: 1, resolved: 1, recall_pct: 100 };
+  return o;
+};
+const v4Html24 = sandbox.renderVpnProbeRows(mkMap(24), "ultimate_vpn_ipv4", 24);
+assert.strictEqual((v4Html24.match(/class="vpn-row /g) || []).length, 23, "IPv4 with 24 providers must show 23 rows");
+assert(v4Html24.includes("Show more (+1)"), "IPv4 24th slot must be Show more (+1)");
+const v4Html30 = sandbox.renderVpnProbeRows(mkMap(30), "ultimate_vpn_ipv4", 24);
+assert.strictEqual((v4Html30.match(/class="vpn-row /g) || []).length, 23, "IPv4 with 30 providers must show 23 rows");
+assert(v4Html30.includes("Show more (+7)"), "IPv4 24th slot must be Show more (+7)");
+const v4Html23 = sandbox.renderVpnProbeRows(mkMap(23), "ultimate_vpn_ipv4", 24);
+assert.strictEqual((v4Html23.match(/class="vpn-row /g) || []).length, 23, "IPv4 with 23 providers must show all 23");
+assert(!v4Html23.includes("vpn-show-more"), "IPv4 with 23 providers must not show Show more");
+
+const v6Html12 = sandbox.renderVpnProbeRows(mkMap(12), "ultimate_vpn_ipv6", 12);
+assert.strictEqual((v6Html12.match(/class="vpn-row /g) || []).length, 12, "IPv6 with 12 providers must show all 12");
+assert(!v6Html12.includes("vpn-show-more"), "IPv6 with 12 providers must not show Show more");
+const v6Html15 = sandbox.renderVpnProbeRows(mkMap(15), "ultimate_vpn_ipv6", 12);
+assert.strictEqual((v6Html15.match(/class="vpn-row /g) || []).length, 11, "IPv6 with 15 providers must show 11 rows");
+assert(v6Html15.includes("Show more (+4)"), "IPv6 12th row must be Show more (+4)");
 
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +

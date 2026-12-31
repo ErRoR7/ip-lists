@@ -22,6 +22,7 @@ Writes lists/list_analysis.json (compact JSON) and lists/list_cohorts.json.
 from __future__ import annotations
 
 import argparse
+import bisect
 import hashlib
 import ipaddress
 import json
@@ -75,6 +76,9 @@ def _update_single_cohort(
 ) -> tuple[dict, dict]:
     """Update a single list's consistent-hash cohort and return (new_cohort_entry, churn_summary)."""
     est_size = len(items)
+    if prev_entry.get("unit") and prev_entry.get("unit") != unit:
+        # Unit flipped between IPs and CIDRs (incompatible key spaces); reset cleanly.
+        prev_entry = {}
     threshold = int(prev_entry.get("threshold") or _cohort_threshold_for_size(est_size))
     # Cap stored items safely if a list grew massively since threshold was seeded
     cur_sample = {k for k, b in items if _hash_u16(b) < threshold}
@@ -433,7 +437,13 @@ def _analyze_v6_list(
         for other_name, other_idx in sorted(all_v6_idx.items()):
             if other_name == name:
                 continue
-            ov = sum(1 for n in nets if other_idx.contains(str(n.network_address)))
+            ov = 0
+            for n in nets:
+                s = int(n.network_address)
+                e = int(n.broadcast_address)
+                i = bisect.bisect_right(other_idx.starts, s) - 1
+                if (i >= 0 and other_idx.ends[i] >= s) or (i + 1 < len(other_idx.starts) and other_idx.starts[i + 1] <= e):
+                    ov += 1
             if ov > 0:
                 overlaps.append({
                     "list": other_name,
@@ -538,23 +548,26 @@ def main() -> None:
                 merged.append((s, e))
         return merged
 
-    def _count_v6_entry_hits(src_starts: list[int], tgt_ivs: list[tuple[int, int]]) -> int:
-        # Both src_starts and tgt_ivs are sorted ascending -> O(N + M), zero string ops.
+    def _count_v6_entry_hits(src_ivs: list[tuple[int, int]], tgt_ivs: list[tuple[int, int]]) -> int:
+        # Both src_ivs (sorted by start) and tgt_ivs (merged & sorted) -> O(N + M) full interval overlap.
         hits = j = 0
         m = len(tgt_ivs)
-        for s in src_starts:
+        for s, e in src_ivs:
             while j < m and tgt_ivs[j][1] < s:
                 j += 1
-            if j < m and tgt_ivs[j][0] <= s <= tgt_ivs[j][1]:
+            if j < m and tgt_ivs[j][0] <= e:
                 hits += 1
         return hits
 
     v6_names = [n for n, nets in sorted(v6_lists.items()) if nets]
-    v6_starts = {n: sorted(int(x.network_address) for x in v6_lists[n]) for n in v6_names}
+    v6_entry_ivs = {
+        n: sorted((int(x.network_address), int(x.broadcast_address)) for x in v6_lists[n])
+        for n in v6_names
+    }
     v6_ivs = {n: _to_sorted_intervals_v6(v6_lists[n]) for n in v6_names}
     v6_overlaps: dict[str, dict[str, int]] = {n: {} for n in v6_names}
     for a in v6_names:
-        sa = v6_starts[a]
+        sa = v6_entry_ivs[a]
         for b in v6_names:
             if a == b:
                 continue

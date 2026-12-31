@@ -382,7 +382,8 @@ STATIC_HOST_FLEETS: dict[str, list[str]] = {
     "VPNTunnel": [f"{node}.vpntunnel.com" for node in
                   ("se", "nl", "ch", "pl", "de", "uk", "fr", "es", "no", "fi",
                    "dk", "cz", "ro", "bg", "at", "au", "ca", "us", "us-ny", "us-la",
-                   "us-mia", "us-chi", "us-dal", "jp", "sg")],
+                   "us-mia", "us-chi", "us-dal", "jp", "sg", "it", "be", "ie", "pt",
+                   "hu", "sk", "hr", "lv", "lt", "ee", "lu", "is")],
 }
 
 # Live API specs: (provider, source label, url, extractor kind, timeout)
