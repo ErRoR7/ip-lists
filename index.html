@@ -6994,6 +6994,7 @@ function openEnrichSearchModal(initialQuery = "") {
 }
 
 function showScorecardDetail(kind) {
+  if (!VALID_SCORECARD_KINDS.has(kind)) return;
   _renderScorecardDetail(kind);
   if (document.getElementById("sources-modal")?.classList.contains("open")) {
     setModalDeepLink({ scorecard: kind });

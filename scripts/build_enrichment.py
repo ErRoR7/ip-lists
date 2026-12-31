@@ -252,7 +252,6 @@ def _write_per_list_enriched(
 
     os.makedirs(per_list_dir, exist_ok=True)
     writers: dict[str, tuple[object, object, list[int], str, str]] = {}
-    ok_write = False
     try:
         for _ver, _ni, _pl, cidr, asn, org, cc, names_set, provs in sidecar_rows:
             fam = f"ipv{_ver}"
@@ -268,18 +267,22 @@ def _write_per_list_enriched(
                     writers[lst] = entry
                 entry[1].writerow([cidr, fam, asn, org, cc, provs])
                 entry[2][0] += 1
-        ok_write = True
-    finally:
-        for fh, _w, _cnt, tmp_p, fpath in writers.values():
+        for fh, _w, _cnt, _tmp_p, _fpath in writers.values():
             fh.close()
-            if ok_write:
-                os.replace(tmp_p, fpath)
-            else:
-                try:
-                    if os.path.exists(tmp_p):
-                        os.remove(tmp_p)
-                except OSError:
-                    pass
+        for _fh, _w, _cnt, tmp_p, fpath in writers.values():
+            os.replace(tmp_p, fpath)
+    except Exception:
+        for fh, _w, _cnt, tmp_p, _fpath in writers.values():
+            try:
+                fh.close()
+            except OSError:
+                pass
+            try:
+                if os.path.exists(tmp_p):
+                    os.remove(tmp_p)
+            except OSError:
+                pass
+        raise
 
     lists_meta: dict[str, dict] = {}
     for lst in sorted(writers):

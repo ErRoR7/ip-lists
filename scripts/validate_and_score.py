@@ -1911,6 +1911,42 @@ def main() -> None:
             print(f"  [ROLLBACK] {h_list} -> {reason}", file=sys.stderr)
             rolled_back_any = True
         if rolled_back_any:
+            if stale_v4:
+                _reconcile_mixed_vintage_exclusivity(
+                    pairs=EXCLUSIVITY_PAIRS,
+                    loaded=loaded_final,
+                    manifest_map=manifest_lists,
+                    pending_promote=pending_promote_v4,
+                    stale_names=stale_v4,
+                    breakers_tripped=breakers_tripped,
+                    overlap_fn=overlap_count,
+                    validate_prev_fn=lambda nm, dp: validate_single_list(
+                        name=nm, path=dp, prev_path=None, never_block=never_block, check_delta=False
+                    ),
+                )
+            if stale_v6:
+                _reconcile_mixed_vintage_exclusivity(
+                    pairs=EXCLUSIVITY_PAIRS_V6,
+                    loaded=loaded_v6,
+                    manifest_map=manifest_v6,
+                    pending_promote=pending_promote_v6,
+                    stale_names=stale_v6,
+                    breakers_tripped=breakers_tripped,
+                    overlap_fn=overlap_count_v6,
+                    validate_prev_fn=lambda nm, dp: validate_single_list_v6(
+                        name=nm, path=dp, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                    ),
+                    file_prefix="ipv6/",
+                )
+            exclusivity = []
+            for a, b in EXCLUSIVITY_PAIRS:
+                if a in loaded_final and b in loaded_final:
+                    ov = overlap_count(loaded_final[a], loaded_final[b])
+                    exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
+            for a, b in EXCLUSIVITY_PAIRS_V6:
+                if a in loaded_v6 and b in loaded_v6:
+                    ov = overlap_count_v6(loaded_v6[a], loaded_v6[b])
+                    exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
             tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
     scorecard["tier1_guard"] = summarize_tier1_guard(loaded_final, loaded_v6, tier1_broad_overlaps)
     if tier1_broad_overlaps:

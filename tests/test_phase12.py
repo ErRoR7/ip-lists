@@ -368,7 +368,8 @@ class TestSecurityAndFailClosed(unittest.TestCase):
                 with open(os.path.join(tmp, fname), "w", encoding="utf-8") as f:
                     f.write(cidr + "\n")
 
-            with mock.patch.object(sys, "argv", ["build_presets.py", tmp, "--skip-siem"]):
+            with mock.patch.object(build_presets, "fetch_cdn_and_infra_guard", return_value=[]), \
+                 mock.patch.object(sys, "argv", ["build_presets.py", tmp, "--skip-siem"]):
                 build_presets.main()
 
             self.assertTrue(os.path.exists(os.path.join(tmp, "block_high_confidence_ipv4.txt")))
@@ -513,6 +514,7 @@ class TestSecurityAndFailClosed(unittest.TestCase):
                 return "93.184.216.34\n"
 
             with mock.patch.object(btor, "curl_get", side_effect=fake_tor_curl), \
+                 mock.patch.object(btor, "fetch_cdn_and_infra_guard", return_value=[]), \
                  mock.patch.object(sys, "argv", ["build_tor_exit_list.py", tor_out, "--report-dir", rep_dir]):
                 btor.main()
 
@@ -737,6 +739,71 @@ class TestSecurityAndFailClosed(unittest.TestCase):
             # Clean target file must remain untouched!
             with open(os.path.join(target, "dc_tier2_medium_questionable.txt"), encoding="utf-8") as f:
                 self.assertEqual(f.read().strip(), "45.33.33.0/24")
+
+        # 8. Tier 1 broad-prefix rollback re-reconciles mixed-vintage exclusivity
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = os.path.join(tmp, "staging")
+            target = os.path.join(tmp, "target")
+            os.makedirs(staging)
+            os.makedirs(target)
+            with open(os.path.join(target, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.0.0/20\n")
+            with open(os.path.join(target, "malware_threats_ipv4.txt"), "w", encoding="utf-8") as f:
+                f.write("93.184.10.0/24\n")
+            with open(os.path.join(target, "bad_bots_ipv4.txt"), "w", encoding="utf-8") as f:
+                f.write("93.184.20.0/24\n")
+            with open(os.path.join(staging, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.0.0/20\n")
+            with open(os.path.join(staging, "malware_threats_ipv4.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.0.0/23\n")
+            with open(os.path.join(staging, "bad_bots_ipv4.txt"), "w", encoding="utf-8") as f:
+                f.write("93.184.10.0/24\n")
+            min_p2 = {
+                "dc_tier1_high_credibility": {"min_entries": 1, "min_prefixlen": 8, "max_drop_ratio": 0.9, "max_spike_ratio": 5.0, "enforce_never_block": False},
+                "malware_threats_ipv4": {"min_entries": 1, "min_prefixlen": 16, "max_drop_ratio": 0.9, "max_spike_ratio": 5.0, "enforce_never_block": False},
+                "bad_bots_ipv4": {"min_entries": 1, "min_prefixlen": 16, "max_drop_ratio": 0.9, "max_spike_ratio": 5.0, "enforce_never_block": False},
+            }
+            with mock.patch.dict(vas.LIST_POLICIES, min_p2, clear=True), \
+                 mock.patch.dict(vas.LIST_POLICIES_V6, {}, clear=True), \
+                 mock.patch.object(vas, "EXCLUSIVITY_PAIRS", [("malware_threats_ipv4", "bad_bots_ipv4")]), \
+                 mock.patch.object(vas, "EXCLUSIVITY_PAIRS_V6", []), \
+                 mock.patch.object(vas, "run_scorecard", return_value=fake_sc), \
+                 mock.patch.object(vas, "render_feed_xml"), \
+                 mock.patch.object(vas, "render_changelog"), \
+                 mock.patch.object(sys, "argv", ["validate_and_score.py", "--staging", staging, "--target", target, "--promote", "--no-delta", "--strict-invariants"]):
+                vas.main()
+            with open(os.path.join(target, "malware_threats_ipv4.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "93.184.10.0/24")
+            with open(os.path.join(target, "bad_bots_ipv4.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "93.184.20.0/24")
+            with open(os.path.join(target, "manifest.json"), encoding="utf-8") as mf:
+                m2 = json.load(mf)
+            self.assertTrue(all(e["passed"] for e in m2["exclusivity"]))
+            self.assertEqual(m2["lists"]["bad_bots_ipv4"]["circuit_breaker"], "tripped_kept_previous")
+
+        # 9. annotate_source_anomalies does not mutate _carried_forward sources
+        prev_cf = {"sources": [{"name": "Avastel_1day_proxy_bots", "ok": True, "raw_entries": 1000, "last_raw_entries": 1000, "unchanged_runs": 1, "raw_history": [1000]}]}
+        cur_cf = [{"name": "Avastel_1day_proxy_bots", "ok": True, "raw_entries": 1000, "last_raw_entries": 1000, "unchanged_runs": 1, "raw_history": [1000], "_carried_forward": True}]
+        sc.annotate_source_anomalies(cur_cf, prev_cf, promote=True)
+        self.assertEqual(cur_cf[0]["unchanged_runs"], 1)
+        self.assertEqual(cur_cf[0]["raw_history"], [1000])
+
+        # 10. build_vpn_intelligence attributes cross-ASN collapsed /23 per /24 segment
+        import build_vpn_intelligence as bvi
+        lo1, hi1 = int(ipaddress.IPv4Address("93.184.0.0")), int(ipaddress.IPv4Address("93.184.0.255"))
+        lo2, hi2 = int(ipaddress.IPv4Address("93.184.1.0")), int(ipaddress.IPv4Address("93.184.1.255"))
+        class _FakeTables:
+            def lookup_asn(self, _ver, ip_int):
+                if lo1 <= ip_int <= hi1: return (1111, "Mullvad VPN")
+                if lo2 <= ip_int <= hi2: return (2222, "Hetzner Online GmbH")
+                return None
+        asn_bd, _ = bvi._analyze_provider_asns_and_clusters(
+            {"providers": {"P1": ["93.184.0.0/24"], "P2": ["93.184.1.0/24"]}},
+            {"providers": {}},
+            _FakeTables(),
+        )
+        self.assertEqual(asn_bd["top_dedicated_asns"][0]["ips"], 256)
+        self.assertEqual(asn_bd["top_shared_hosting_asns"][0]["ips"], 256)
 
 
 if __name__ == "__main__":

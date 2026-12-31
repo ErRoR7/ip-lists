@@ -195,20 +195,19 @@ def _analyze_provider_asns_and_clusters(
             all_v4_nets.append(net)
             first_c24 = int(net.network_address) & 0xFFFFFF00
             last_c24 = int(net.broadcast_address) & 0xFFFFFF00
-            chunks = ((last_c24 - first_c24) >> 8) + 1
-            for k in range(min(chunks, 64)):
-                c24_base = first_c24 + (k << 8)
-                c24 = f"{ipaddress.IPv4Address(c24_base)}/24"
+            c24_cursor = first_c24
+            while c24_cursor <= last_c24:
+                c24 = f"{ipaddress.IPv4Address(c24_cursor)}/24"
                 c24_providers[c24].add(prov)
                 if tables is not None:
-                    res = tables.lookup_asn(4, c24_base if net.prefixlen <= 24 else int(net.network_address))
+                    res = tables.lookup_asn(4, c24_cursor if net.prefixlen <= 24 else int(net.network_address))
                     if res:
                         asn_providers[res[0]].add(prov)
+                c24_cursor += 256
 
     for net in collapse_nets(all_v4_nets):
         start_int = int(net.network_address)
         end_int = int(net.broadcast_address)
-        prefix_ips = net.num_addresses
         first_c24 = start_int & 0xFFFFFF00
         last_c24 = end_int & 0xFFFFFF00
         c24_cursor = first_c24
@@ -223,16 +222,12 @@ def _analyze_provider_asns_and_clusters(
                 if res:
                     asn_num, org = res
                     c24_asns[c24][asn_num] += seg_ips
+                    asn_ips_v4[asn_num] += seg_ips
+                    asn_orgs[asn_num] = org
+                    class_counts_v4[classify_vpn_asn_org(org)] += seg_ips
+                else:
+                    class_counts_v4["unknown"] += seg_ips
             c24_cursor += 256
-        if tables is not None:
-            res = tables.lookup_asn(4, start_int)
-            if res:
-                asn_num, org = res
-                asn_ips_v4[asn_num] += prefix_ips
-                asn_orgs[asn_num] = org
-                class_counts_v4[classify_vpn_asn_org(org)] += prefix_ips
-            else:
-                class_counts_v4["unknown"] += prefix_ips
 
     total_v4_classified = sum(class_counts_v4.values())
     asn_breakdown = {

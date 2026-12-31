@@ -56,13 +56,14 @@ export default {
         const detail = (await resp.text()).slice(0, 500);
         const retryable = resp.status === 429 || resp.status >= 500;
         lastError = new Error(`GitHub dispatch failed: HTTP ${resp.status} ${resp.statusText} — ${detail}`);
+        lastError.retryable = retryable;
         if (!retryable || attempt === maxAttempts) {
           throw lastError;
         }
         console.warn(`Attempt ${attempt}/${maxAttempts} got HTTP ${resp.status}; retrying...`);
       } catch (err) {
         lastError = err;
-        if (attempt === maxAttempts || (err instanceof Error && err.message.startsWith("GitHub dispatch failed: HTTP 4") && !err.message.includes("HTTP 429"))) {
+        if (attempt === maxAttempts || err?.retryable === false) {
           throw err;
         }
         console.warn(`Attempt ${attempt}/${maxAttempts} failed (${err}); retrying...`);

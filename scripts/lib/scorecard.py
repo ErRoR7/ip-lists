@@ -400,6 +400,10 @@ def annotate_source_anomalies(
     anomalies: list[dict] = []
     for s in sources:
         name = s.get("name", "")
+        if s.get("_carried_forward"):
+            # Do not append duplicate raw_history entries or increment unchanged_runs
+            # for skipped builders (e.g. --skip-residential).
+            continue
         prev_s = prev_map.get(name, {})
         prev_hist = [int(x) for x in prev_s.get("raw_history", []) if isinstance(x, (int, float)) and x > 0]
         cur_raw = int(s.get("raw_entries") or 0)

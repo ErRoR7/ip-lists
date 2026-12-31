@@ -177,31 +177,35 @@ rollback_promoted() {
 }
 
 promote_all() {
+  # Back up any existing SHA256SUMS.verified BEFORE touching list files so an
+  # early failure never causes rollback_promoted() to delete it.
+  if [[ -f "${OUT_DIR}/SHA256SUMS.verified" ]]; then
+    cp -f -- "${OUT_DIR}/SHA256SUMS.verified" "${BACKUP_DIR}/SHA256SUMS.verified" || return 1
+    HAD_VERIFIED_SUMS=1
+  fi
+
+  # Explicit `|| return 1` on every step because `if ! promote_all` disables `set -e`.
   for rel in "${LISTS[@]}"; do
     local dest="${OUT_DIR}/${rel}"
     if [[ -f "$dest" ]]; then
-      mkdir -p -- "${BACKUP_DIR}/$(dirname -- "$rel")"
-      cp -f -- "$dest" "${BACKUP_DIR}/${rel}"
+      mkdir -p -- "${BACKUP_DIR}/$(dirname -- "$rel")" || return 1
+      cp -f -- "$dest" "${BACKUP_DIR}/${rel}" || return 1
       BACKED_UP+=("$rel")
     else
       CREATED_NEW+=("$rel")
     fi
-    mkdir -p -- "$(dirname -- "$dest")"
+    mkdir -p -- "$(dirname -- "$dest")" || return 1
     local tmp_dest="${dest}.tmp.$$"
     TMP_DEST_FILES+=("$tmp_dest")
-    cp -f -- "${TMP_DIR}/${rel}" "$tmp_dest"
-    mv -f -- "$tmp_dest" "$dest"
+    cp -f -- "${TMP_DIR}/${rel}" "$tmp_dest" || return 1
+    mv -f -- "$tmp_dest" "$dest" || return 1
   done
 
-  if [[ -f "${OUT_DIR}/SHA256SUMS.verified" ]]; then
-    cp -f -- "${OUT_DIR}/SHA256SUMS.verified" "${BACKUP_DIR}/SHA256SUMS.verified"
-    HAD_VERIFIED_SUMS=1
-  fi
   # Persist the full downloaded SHA256SUMS.txt so `gh attestation verify` matches its digest
   local tmp_sums="${OUT_DIR}/SHA256SUMS.verified.tmp.$$"
   TMP_DEST_FILES+=("$tmp_sums")
-  cp -f -- "${TMP_DIR}/SHA256SUMS.txt" "$tmp_sums"
-  mv -f -- "$tmp_sums" "${OUT_DIR}/SHA256SUMS.verified"
+  cp -f -- "${TMP_DIR}/SHA256SUMS.txt" "$tmp_sums" || return 1
+  mv -f -- "$tmp_sums" "${OUT_DIR}/SHA256SUMS.verified" || return 1
 }
 
 if ! promote_all; then
