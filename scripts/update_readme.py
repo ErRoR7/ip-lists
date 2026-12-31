@@ -146,15 +146,28 @@ def main() -> None:
         sys.exit(1)
 
     block = f"{start_marker}\n{render_autogen_block(manifest)}\n{end_marker}"
-    updated = re.sub(
+    updated, count = re.subn(
         rf"{re.escape(start_marker)}.*?{re.escape(end_marker)}",
         lambda _: block,
         readme,
         flags=re.DOTALL,
     )
+    if count != 1:
+        print(
+            f"[ERROR] Expected exactly 1 {start_marker}..{end_marker} block in {args.readme}, matched {count}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
-    with open(args.readme, "w", encoding="utf-8", newline="\n") as f:
-        f.write(updated)
+    tmp_readme = f"{args.readme}.tmp.{os.getpid()}"
+    try:
+        with open(tmp_readme, "w", encoding="utf-8", newline="\n") as f:
+            f.write(updated)
+        os.replace(tmp_readme, args.readme)
+    except Exception:
+        if os.path.exists(tmp_readme):
+            os.remove(tmp_readme)
+        raise
     print(f"Updated {args.readme} from {args.manifest}")
 
 

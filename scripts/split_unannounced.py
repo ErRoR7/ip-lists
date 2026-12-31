@@ -44,37 +44,56 @@ def _load_list_file_v6(path: str) -> list:
         return parse_v6(f.read())
 
 
-def _rewrite_siem_v6_categories(staging_dir: str, unannounced_v6: list) -> None:
-    """Re-tag unannounced IPv6 CIDRs inside siem_enrichment_ipv6.csv."""
+def _rewrite_siem_v6_categories(
+    staging_dir: str,
+    unannounced_v6: list,
+    announced_v6: list | None = None,
+) -> None:
+    """Rewrite Tier 3 / unannounced IPv6 rows inside siem_enrichment_ipv6.csv."""
     siem_path = os.path.join(staging_dir, "siem_enrichment_ipv6.csv")
     if not os.path.exists(siem_path) or not unannounced_v6:
         return
-    unann_set = {str(n) for n in unannounced_v6}
     tmp_path = f"{siem_path}.tmp.{os.getpid()}"
-    retagged = 0
-    with open(siem_path, encoding="utf-8") as src, open(tmp_path, "w", encoding="utf-8", newline="\n") as dst:
-        for line in src:
-            stripped = line.rstrip("\r\n")
-            if stripped.endswith(",dc_tier3_low_reputability_ipv6"):
-                cidr = stripped.split(",", 1)[0]
-                if cidr in unann_set:
-                    dst.write(f"{cidr},unannounced_space,critical,block,unannounced_ranges_ipv6\n")
-                    retagged += 1
+    inserted = False
+
+    def _emit_split_rows(dst) -> None:
+        if announced_v6 is not None:
+            for n in announced_v6:
+                cidr = str(n.network_address) if n.prefixlen == 128 else str(n)
+                dst.write(f"{cidr},bulletproof_hosting,critical,block,dc_tier3_low_reputability_ipv6\n")
+        for n in unannounced_v6:
+            cidr = str(n.network_address) if n.prefixlen == 128 else str(n)
+            dst.write(f"{cidr},unannounced_space,critical,block,unannounced_ranges_ipv6\n")
+
+    try:
+        with open(siem_path, encoding="utf-8") as src, open(tmp_path, "w", encoding="utf-8", newline="\n") as dst:
+            for line in src:
+                stripped = line.rstrip("\r\n")
+                if stripped.endswith(",dc_tier3_low_reputability_ipv6") or stripped.endswith(",unannounced_ranges_ipv6"):
+                    if not inserted:
+                        _emit_split_rows(dst)
+                        inserted = True
                     continue
-            dst.write(f"{stripped}\n")
-    os.replace(tmp_path, siem_path)
-    print(f"  [SIEM v6] Re-tagged {retagged:,} row(s) as unannounced_ranges_ipv6")
+                dst.write(f"{stripped}\n")
+            if not inserted:
+                _emit_split_rows(dst)
+        os.replace(tmp_path, siem_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+    print(f"  [SIEM v6] Rewrote Tier 3 / unannounced rows ({len(unannounced_v6):,} unannounced_ranges_ipv6)")
 
 
-def _split_family(
+def _compute_split_family(
     *,
     label: str,
     version: int,
     tier3_path: str,
-    unann_path: str,
     prev_unann_path: str,
     tables: DbipTables | None,
-) -> tuple[list, list]:
+) -> tuple[list, list, bool]:
+    """Compute (announced, unannounced, should_write) without mutating disk."""
     load_fn = _load_list_file_v6 if version == 6 else load_list_file
     collapse_fn = collapse_nets_v6 if version == 6 else collapse_nets
     subtract_fn = subtract_intervals_v6 if version == 6 else subtract_intervals
@@ -82,7 +101,7 @@ def _split_family(
     tier3 = collapse_fn(load_fn(tier3_path))
     if not tier3:
         print(f"  [SKIP] {label}: {tier3_path} is empty or missing", file=sys.stderr)
-        return [], []
+        return [], [], False
 
     # Always classify only the freshly built Tier 3 pool so prefixes removed
     # by upstream feeds (e.g. Spamhaus DROP removals) are never retained.
@@ -101,18 +120,44 @@ def _split_family(
             f"still present in Tier 3 ({len(announced):,} remaining)",
             file=sys.stderr,
         )
+        if not unannounced:
+            print(
+                f"  [WARN] {label}: DB-IP fallback found 0 overlapping prior unannounced CIDRs; leaving Tier 3 intact",
+                file=sys.stderr,
+            )
+            return announced, [], False
 
     if not announced:
         raise RuntimeError(f"{label}: split produced empty Tier 3 list; refusing to write")
     if not unannounced:
         raise RuntimeError(f"{label}: split produced empty unannounced list; refusing to write")
 
-    atomic_write_list(tier3_path, announced)
-    atomic_write_list(unann_path, unannounced)
-    print(
-        f"  {label:6}: {len(announced):,} announced (Tier 3) + {len(unannounced):,} unannounced "
-        f"= {len(announced) + len(unannounced):,} total"
+    return announced, unannounced, True
+
+
+def _split_family(
+    *,
+    label: str,
+    version: int,
+    tier3_path: str,
+    unann_path: str,
+    prev_unann_path: str,
+    tables: DbipTables | None,
+) -> tuple[list, list]:
+    announced, unannounced, should_write = _compute_split_family(
+        label=label,
+        version=version,
+        tier3_path=tier3_path,
+        prev_unann_path=prev_unann_path,
+        tables=tables,
     )
+    if should_write:
+        atomic_write_list(tier3_path, announced)
+        atomic_write_list(unann_path, unannounced)
+        print(
+            f"  {label:6}: {len(announced):,} announced (Tier 3) + {len(unannounced):,} unannounced "
+            f"= {len(announced) + len(unannounced):,} total"
+        )
     return announced, unannounced
 
 
@@ -150,34 +195,49 @@ def main() -> None:
         print(f"[UNANNOUNCED] [WARN] Could not load DB-IP Lite dataset: {e}", file=sys.stderr)
         print("=== SPLIT UNANNOUNCED RANGES (FALLBACK: prior unannounced exclusion) ===")
 
-    # IPv4
+    # Compute & validate both families before mutating any staging files.
+    pending_writes: list[tuple[str, str, str, list, list]] = []
+    v6_result: tuple[list, list] | None = None
+
     if not args.skip_v4:
-        _split_family(
+        t3_v4 = os.path.join(args.staging, "dc_tier3_low_reputability.txt")
+        un_v4 = os.path.join(args.staging, "unannounced_ranges_ipv4.txt")
+        ann4, unann4, ok4 = _compute_split_family(
             label="IPv4",
             version=4,
-            tier3_path=os.path.join(args.staging, "dc_tier3_low_reputability.txt"),
-            unann_path=os.path.join(args.staging, "unannounced_ranges_ipv4.txt"),
-            prev_unann_path=(
-                "" if args.skip_union_prev else os.path.join(args.target, "unannounced_ranges_ipv4.txt")
-            ),
+            tier3_path=t3_v4,
+            prev_unann_path=("" if args.skip_union_prev else os.path.join(args.target, "unannounced_ranges_ipv4.txt")),
             tables=tables,
         )
+        if ok4:
+            pending_writes.append(("IPv4", t3_v4, un_v4, ann4, unann4))
 
-    # IPv6
     if not args.skip_v6:
-        _, unann_v6 = _split_family(
+        t3_v6 = os.path.join(args.staging, "ipv6", "dc_tier3_low_reputability_ipv6.txt")
+        un_v6 = os.path.join(args.staging, "ipv6", "unannounced_ranges_ipv6.txt")
+        ann6, unann6, ok6 = _compute_split_family(
             label="IPv6",
             version=6,
-            tier3_path=os.path.join(args.staging, "ipv6", "dc_tier3_low_reputability_ipv6.txt"),
-            unann_path=os.path.join(args.staging, "ipv6", "unannounced_ranges_ipv6.txt"),
+            tier3_path=t3_v6,
             prev_unann_path=(
-                ""
-                if args.skip_union_prev
-                else os.path.join(args.target, "ipv6", "unannounced_ranges_ipv6.txt")
+                "" if args.skip_union_prev else os.path.join(args.target, "ipv6", "unannounced_ranges_ipv6.txt")
             ),
             tables=tables,
         )
-        _rewrite_siem_v6_categories(args.staging, unann_v6)
+        if ok6:
+            pending_writes.append(("IPv6", t3_v6, un_v6, ann6, unann6))
+            v6_result = (ann6, unann6)
+
+    for label, tier3_path, unann_path, announced, unannounced in pending_writes:
+        atomic_write_list(tier3_path, announced)
+        atomic_write_list(unann_path, unannounced)
+        print(
+            f"  {label:6}: {len(announced):,} announced (Tier 3) + {len(unannounced):,} unannounced "
+            f"= {len(announced) + len(unannounced):,} total"
+        )
+
+    if v6_result is not None:
+        _rewrite_siem_v6_categories(args.staging, v6_result[1], v6_result[0])
 
 
 if __name__ == "__main__":

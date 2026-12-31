@@ -65,54 +65,67 @@ def ensure_dataset(dataset_dir: str, offline: bool = False) -> dict:
     pinned: dict[str, str] = pin.get("files", {})
     os.makedirs(dataset_dir, exist_ok=True)
     actual: dict[str, str] = {}
+    staged: list[tuple[str, str]] = []
 
-    for fname in DATASET_FILES:
-        path = os.path.join(dataset_dir, fname)
-        have = sha256_file(path) if os.path.exists(path) else ""
-        if offline:
-            if have:
-                print(
-                    f"[ENRICH] [WARN] Offline mode: reusing local {fname} without publisher checksum check.",
-                    file=sys.stderr,
-                )
+    try:
+        for fname in DATASET_FILES:
+            path = os.path.join(dataset_dir, fname)
+            have = sha256_file(path) if os.path.exists(path) else ""
+            if offline:
+                if have:
+                    print(
+                        f"[ENRICH] [WARN] Offline mode: reusing local {fname} without publisher checksum check.",
+                        file=sys.stderr,
+                    )
+                    actual[fname] = have
+                    continue
+                raise RuntimeError(f"dataset file missing and downloads disabled: {fname}")
+            # The publisher checksum is a few dozen bytes: fetch it even on a
+            # cache hit so a cached file is only reused while it still verifies
+            # against the publisher's record.
+            expected_raw = curl_get(f"{pin['checksum_base']}/{fname}.sha256", timeout=60, retries=3)
+            publisher_sha = expected_raw.split()[0].strip().lower()
+            if have and have == publisher_sha:
                 actual[fname] = have
                 continue
-            raise RuntimeError(f"dataset file missing and downloads disabled: {fname}")
-        # The publisher checksum is a few dozen bytes: fetch it even on a
-        # cache hit so a cached file is only reused while it still verifies
-        # against the publisher's record.
-        expected_raw = curl_get(f"{pin['checksum_base']}/{fname}.sha256", timeout=60, retries=3)
-        publisher_sha = expected_raw.split()[0].strip().lower()
-        if have and have == publisher_sha:
-            actual[fname] = have
-            continue
-        data = curl_get_bytes(f"{pin['release_base']}/{fname}", timeout=180, retries=3)
-        got_sha = hashlib.sha256(data).hexdigest()
-        if got_sha != publisher_sha:
-            raise RuntimeError(
-                f"{fname}: downloaded file fails the publisher checksum "
-                f"(got {got_sha}, publisher says {publisher_sha}) — refusing to use it"
-            )
-        tmp_path = f"{path}.tmp.{os.getpid()}"
-        with open(tmp_path, "wb") as f:
-            f.write(data)
-        os.replace(tmp_path, path)
-        actual[fname] = got_sha
+            data = curl_get_bytes(f"{pin['release_base']}/{fname}", timeout=180, retries=3)
+            got_sha = hashlib.sha256(data).hexdigest()
+            if got_sha != publisher_sha:
+                raise RuntimeError(
+                    f"{fname}: downloaded file fails the publisher checksum "
+                    f"(got {got_sha}, publisher says {publisher_sha}) — refusing to use it"
+                )
+            tmp_path = f"{path}.tmp.{os.getpid()}"
+            with open(tmp_path, "wb") as f:
+                f.write(data)
+            staged.append((tmp_path, path))
+            actual[fname] = got_sha
 
-    drifted = [fn for fn in DATASET_FILES if actual.get(fn) != pinned.get(fn)]
-    if drifted:
-        msg = (
-            "[ENRICH] [WARN] DB-IP Lite dataset has rolled forward past the pinned "
-            f"vintage {pin.get('vintage', '?')} for: {', '.join(drifted)}. "
-            "Downloads verified against the publisher checksum release. "
-            "Update config/dbip_lite.json to re-pin."
-        )
-        if os.environ.get("DBIP_STRICT_PIN") == "1":
-            raise RuntimeError(msg)
-        print(msg, file=sys.stderr)
-        vintage = f"rolling (post-{pin.get('vintage', '?')})"
-    else:
-        vintage = str(pin.get("vintage", "unknown"))
+        drifted = [fn for fn in DATASET_FILES if actual.get(fn) != pinned.get(fn)]
+        if drifted:
+            msg = (
+                "[ENRICH] [WARN] DB-IP Lite dataset has rolled forward past the pinned "
+                f"vintage {pin.get('vintage', '?')} for: {', '.join(drifted)}. "
+                "Downloads verified against the publisher checksum release. "
+                "Update config/dbip_lite.json to re-pin."
+            )
+            if os.environ.get("DBIP_STRICT_PIN") == "1":
+                raise RuntimeError(msg)
+            print(msg, file=sys.stderr)
+            vintage = f"rolling (post-{pin.get('vintage', '?')})"
+        else:
+            vintage = str(pin.get("vintage", "unknown"))
+
+        for tmp_path, path in staged:
+            os.replace(tmp_path, path)
+        staged.clear()
+    finally:
+        for tmp_path, _ in staged:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except OSError:
+                pass
 
     return {
         "source": pin.get("source", "DB-IP Lite via sapics/ip-location-db"),
@@ -142,6 +155,17 @@ class RangeTable:
             return self.values[i]
         return None
 
+    def overlaps(self, start: int, end: int) -> bool:
+        """Return True if any range in this table overlaps [start, end]."""
+        if not self.starts or end < start:
+            return False
+        i = bisect.bisect_right(self.starts, start) - 1
+        if i >= 0 and self.ends[i] >= start:
+            return True
+        if i + 1 < len(self.starts) and self.starts[i + 1] <= end:
+            return True
+        return False
+
 
 def _load_table(path: str, version: int, kind: str) -> RangeTable:
     addr = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
@@ -153,10 +177,12 @@ def _load_table(path: str, version: int, kind: str) -> RangeTable:
             if not row or len(row) < 3:
                 continue
             try:
-                starts.append(int(addr(row[0].strip())))
-                ends.append(int(addr(row[1].strip())))
+                s_int = int(addr(row[0].strip()))
+                e_int = int(addr(row[1].strip()))
             except ValueError:
                 continue
+            starts.append(s_int)
+            ends.append(e_int)
             if kind == "asn":
                 asn_raw = row[2].strip().upper().removeprefix("AS")
                 try:

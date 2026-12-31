@@ -96,9 +96,11 @@ jobs:
           git checkout -B "$BRANCH"
           git add config/dbip_lite.json
           git commit -m "chore: bump DB-IP Lite checksum pin to ${VINTAGE}"
+          git fetch origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null || true
           git push --force-with-lease origin "HEAD:${BRANCH}"
-          if gh pr view "$BRANCH" >/dev/null 2>&1; then
-            echo "PR already exists for ${BRANCH}."
+          OPEN_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$OPEN_PR" ]; then
+            echo "Open PR #${OPEN_PR} already exists for ${BRANCH}."
           else
             gh pr create \
               --base main \

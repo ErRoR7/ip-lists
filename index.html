@@ -1306,7 +1306,7 @@
                   <option value="juniper">Juniper JunOS prefix-list (.conf)</option>
                   <option value="cloudflare">Cloudflare WAF expression (.txt)</option>
                   <option value="paloalto">Palo Alto PAN-OS CLI (.txt)</option>
-                  <option value="pfsense">pfSense / OPNsense Alias (.xml)</option>
+                  <option value="pfsense">pfSense Alias (.xml)</option>
                   <option value="stix">STIX 2.1 Bundle (.json)</option>
                   <option value="misp">MISP Attributes (.csv)</option>
                 </select>
@@ -1557,9 +1557,9 @@ const META_INFO = {
   // IPv6 Bundles
   block_high_confidence_ipv6:       { label: "High-Confidence Block v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Unannounced + Malware + Tor (IPv6)" },
   block_strict_perimeter_ipv6:      { label: "Strict Perimeter v6",         posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Block on sight — Tier 3 + Unannounced + Malware + Tor + Bad Bots (IPv6)" },
-  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + VPNs (IPv6)" },
-  block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners\u00a0v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + Scanners (IPv6)" },
-  challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — VPNs + Tier 2 VPS + Scanners + Private Relay (IPv6)" },
+  block_perimeter_plus_vpn_ipv6:    { label: "Perimeter + VPNs v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + Bad Bots + VPNs (IPv6)" },
+  block_perimeter_plus_scanners_ipv6:{ label: "Perimeter + Scanners\u00a0v6",      posture: "bad",  tag: "BLOCK",     kind: "bundle", action: "Tier 3 + Unannounced + Malware + Tor + Bad Bots + Scanners (IPv6)" },
+  challenge_tag_all_ipv6:           { label: "Challenge / Tag Tier v6",       posture: "warn", tag: "CHALLENGE", kind: "bundle", action: "WAF challenge / SIEM tag — VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots (IPv6)" },
   allow_trusted_all_ipv6:           { label: "Trusted Allowlist v6",          posture: "good", tag: "ALLOW",     kind: "bundle", action: "Do not block — Tier 1 + Good Bots (IPv6)" },
   // IPv6 Base
   malware_threats_ipv6:             { label: "Malware & Active Threats (v6)", posture: "bad",  tag: "BLOCK",     kind: "base", action: "Block on sight (Blocklist.de IPv6)" },
@@ -1590,12 +1590,14 @@ const PRESET_BUNDLES = {
   ipv6: [
     { key: "block_high_confidence_ipv6",       title: "High-Confidence v6",    posture: "bad",  desc: "Tier 3, Unannounced, Malware & Tor", members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6"] },
     { key: "block_strict_perimeter_ipv6",      title: "Strict Perimeter v6", posture: "bad",  desc: "High-Confidence + Bad Bots",           members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "bad_bots_ipv6"] },
-    { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "High-Confidence + VPNs",               members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "ultimate_vpn_ipv6"] },
-    { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners\u00a0v6",posture:"bad", desc: "High-Confidence + Scanners",           members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "internet_scanners_ipv6"] },
-    { key: "challenge_tag_all_ipv6",           title: "Challenge / Tag v6",    posture: "warn", desc: "VPNs + Tier 2 + Scanners + Relay",     members: ["ultimate_vpn_ipv6", "dc_tier2_medium_questionable_ipv6", "internet_scanners_ipv6", "icloud_private_relay_ipv6"] },
+    { key: "block_perimeter_plus_vpn_ipv6",    title: "Perimeter + VPNs v6",   posture: "bad",  desc: "Strict Perimeter + VPNs",              members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "bad_bots_ipv6", "ultimate_vpn_ipv6"] },
+    { key: "block_perimeter_plus_scanners_ipv6",title: "Perimeter + Scanners\u00a0v6",posture:"bad", desc: "Strict Perimeter + Scanners",          members: ["dc_tier3_low_reputability_ipv6", "unannounced_ranges_ipv6", "malware_threats_ipv6", "tor_exit_nodes_ipv6", "bad_bots_ipv6", "internet_scanners_ipv6"] },
+    { key: "challenge_tag_all_ipv6",           title: "Challenge / Tag v6",    posture: "warn", desc: "VPNs, Tier 2, Scanners, Relay & AI",   members: ["ultimate_vpn_ipv6", "dc_tier2_medium_questionable_ipv6", "internet_scanners_ipv6", "icloud_private_relay_ipv6", "ai_bots_ipv6"] },
     { key: "allow_trusted_all_ipv6",           title: "Trusted Allowlist v6",  posture: "good", desc: "Tier 1 Cloud/CDNs + Good Bots",        members: ["dc_tier1_high_credibility_ipv6", "good_bots_ipv6"] },
   ],
 };
+
+const hasOwn = (obj, key) => Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
 
 // Authoritative mapping of each base list -> upstream source names in manifest.json
 const LIST_SOURCE_MAP = {
@@ -1953,7 +1955,7 @@ function getSourcesForKeys(listKeys) {
   const out = [];
 
   for (const k of uniqKeys) {
-    for (const sn of (LIST_SOURCE_MAP[k] || [])) {
+    for (const sn of (hasOwn(LIST_SOURCE_MAP, k) ? LIST_SOURCE_MAP[k] : [])) {
       if (seen.has(sn)) continue;
       const live = liveByName.get(sn);
       if (live) {
@@ -1964,7 +1966,7 @@ function getSourcesForKeys(listKeys) {
         out.push({ name: sn, ...FALLBACK_SOURCE_META[sn], scheduled: true, ok: true, targetList: k });
       }
     }
-    for (const b of (BUILTIN_LIST_SOURCES[k] || [])) {
+    for (const b of (hasOwn(BUILTIN_LIST_SOURCES, k) ? BUILTIN_LIST_SOURCES[k] : [])) {
       if (seen.has(b.name)) continue;
       seen.add(b.name);
       const extra = {};
@@ -2068,9 +2070,9 @@ const LIST_DESCRIPTIONS = {
   block_strict_perimeter_ipv6: "IPv6 Strict Perimeter: High-Confidence Block plus IPv6 Bad Bots (StopForumSpam). The IPv6 counterpart of block_strict_perimeter_ipv4 — best for public-facing dual-stack apps and login portals.",
   bad_bots_ipv6: "Known IPv6 forum spammers and abusive bots from StopForumSpam's 7-day listed IPv6 set (the IPv6 counterpart of the FireHOL StopForumSpam_7d source used for IPv4). Strictly cleaned of Tier 1 CDNs, Good Bots, AI crawlers, and malware-list ranges.",
   ai_bots_ipv6: "Official IPv6 crawler ranges for AI bots. Common Crawl (CCBot) currently publishes official IPv6 prefixes; OpenAI, Anthropic, Perplexity, and Mistral still publish IPv4-only ranges and are polled every refresh so any newly published IPv6 prefixes are picked up automatically.",
-  block_perimeter_plus_vpn_ipv6: "IPv6 High-Confidence Block plus commercial IPv6 VPN egress relays (X4BNet plus live Mullvad, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds).",
-  block_perimeter_plus_scanners_ipv6: "IPv6 High-Confidence Block plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
-  challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, and Apple iCloud Private Relay v6 for WAF challenges and SIEM tagging.",
+  block_perimeter_plus_vpn_ipv6: "IPv6 Strict Perimeter (Tier 3 + Unannounced + Malware + Tor + Bad Bots) plus commercial IPv6 VPN egress relays (X4BNet plus live Mullvad, AirVPN, ProtonVPN, Hide.me, AzireVPN, FrootVPN, and Xeovo feeds).",
+  block_perimeter_plus_scanners_ipv6: "IPv6 Strict Perimeter (Tier 3 + Unannounced + Malware + Tor + Bad Bots) plus IPv6 internet-wide scanners (OpenFilters) for dual-stack noise reduction.",
+  challenge_tag_all_ipv6: "Unified IPv6 Amber policy bundle combining VPNs v6, Tier 2 Datacenters v6, Internet Scanners v6, Apple iCloud Private Relay v6, and AI Crawlers v6 for WAF challenges and SIEM tagging.",
   allow_trusted_all_ipv6: "Unified IPv6 Green allowlist combining Tier 1 Cloud/CDNs v6 and Good Bots v6. Do not load into a deny rule.",
   malware_threats_ipv6: "Active IPv6 attackers and brute-force sources from Blocklist.de IPv6, cleaned of bogons, CDNs, and Good Bots.",
   dc_tier3_low_reputability_ipv6: "Announced high-risk IPv6 netblocks (with an origin AS in DB-IP Lite) published in Spamhaus DROP v6. Unannounced/no-ASN IPv6 prefixes are split into unannounced_ranges_ipv6. Safe to block on sight.",
@@ -4177,7 +4179,8 @@ function renderBuilder() {
 function selectBundle(bundleKey) {
   const b = (PRESET_BUNDLES[builderFamily] || []).find(x => x.key === bundleKey);
   if (!b) return;
-  selectedKeys = new Set(b.members);
+  const map = getFamilyMap(builderFamily);
+  selectedKeys = new Set(b.members.filter(k => hasOwn(map, k)));
   renderBuilder();
   syncBuilderDeepLink();
 }
@@ -4484,15 +4487,10 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
     };
   }
   if (fmt === "cloudflare") {
-    const postureNote = isAllow ? "ALLOWLIST (use action: Skip)" : "BLOCKLIST (use action: Block or Managed Challenge)";
-    const hdr = [
-      `# Cloudflare WAF Custom Rule expression — Posture: ${postureNote}`,
-      ...(cidrs.length > 1000 ? ["# Tip: >1,000 entries — prefer Cloudflare Custom IP Lists with Plain CIDRs (.txt) over an inline rule expression."] : []),
-    ].join("\n");
     return {
       ext: "txt",
       mime: "text/plain;charset=utf-8",
-      text: cidrs.length ? `${hdr}\nip.src in { ${cidrs.join(" ")} }\n` : `${hdr}\n# Empty list\n`,
+      text: cidrs.length ? `ip.src in { ${cidrs.join(" ")} }\n` : "",
     };
   }
   if (fmt === "paloalto") {
@@ -4513,13 +4511,16 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
   if (fmt === "pfsense") {
     const xml = [
       `<?xml version="1.0" encoding="UTF-8"?>`,
-      `<alias>`,
-      `  <name>${escXml(listName)}</name>`,
-      `  <type>network</type>`,
-      `  <address>${escXml(cidrs.join(" "))}</address>`,
-      `  <descr>${escXml(`ErRoR7/ip-lists (${postureMode}, ${cidrs.length} entries)`)}</descr>`,
-      `  <detail></detail>`,
-      `</alias>`,
+      `<!-- pfSense Aliases XML: paste the <alias> node into config.xml (restoring Aliases area replaces existing aliases) -->`,
+      `<aliases>`,
+      `  <alias>`,
+      `    <name>${escXml(listName)}</name>`,
+      `    <type>network</type>`,
+      `    <address>${escXml(cidrs.join(" "))}</address>`,
+      `    <descr>${escXml(`ErRoR7/ip-lists (${postureMode}, ${cidrs.length} entries)`)}</descr>`,
+      `    <detail></detail>`,
+      `  </alias>`,
+      `</aliases>`,
       "",
     ].join("\n");
     return { ext: "xml", mime: "application/xml;charset=utf-8", text: xml };
@@ -4632,7 +4633,7 @@ async function runBrowserMerge() {
   try {
     const map = getFamilyMap(builderFamily);
     const isV6 = builderFamily === "ipv6";
-    const urls = [...selectedKeys].map(k => `./lists/${map[k].file}`);
+    const urls = [...selectedKeys].filter(k => hasOwn(map, k) && map[k]?.file).map(k => `./lists/${map[k].file}`);
     const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })));
 
     const intervals = [];
@@ -4784,7 +4785,8 @@ function copyCurlCmd(btn, osMode = "unix") {
     out = match.meta.file.split("/").pop();
   } else {
     const map = getFamilyMap(builderFamily);
-    urls = [...selectedKeys].map(k => `${PAGES_BASE}/${map[k].file}`);
+    urls = [...selectedKeys].filter(k => hasOwn(map, k) && map[k]?.file).map(k => `${PAGES_BASE}/${map[k].file}`);
+    if (!urls.length) return;
     out = `custom_${builderFamily}.txt`;
   }
   if (osMode === "win") {
@@ -4844,8 +4846,8 @@ function applyBuilderConfig(cfg) {
     if (!k) continue;
     const bundle = bundles.find(b => b.key === k);
     if (bundle) {
-      bundle.members.forEach(m => { if (map[m]) nextSel.add(m); });
-    } else if (map[k] && (META_INFO[k]?.kind || "base") !== "bundle") {
+      bundle.members.forEach(m => { if (hasOwn(map, m)) nextSel.add(m); });
+    } else if (hasOwn(map, k) && ((hasOwn(META_INFO, k) ? META_INFO[k]?.kind : null) || "base") !== "bundle") {
       nextSel.add(k);
     }
   }
@@ -5359,7 +5361,11 @@ const CATALOG_SORT_COLS = [
   { key: "list", label: "List", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.label || k },
   { key: "entries", label: "CIDRs", first: "desc", type: "num", get: ([, m]) => Number(m.entries) || 0 },
   { key: "delta", label: "3h Delta", first: "desc", type: "num", get: ([, m]) => Number(m.delta_entries) || 0 },
-  { key: "addr", label: "Unique IPv4s", first: "desc", type: "num", get: ([, m], isV4) => isV4 ? (Number(m.unique_ipv4) || 0) : parseInt(String(m.broadest_cidr || "128").replace("/", ""), 10) || 128 },
+  { key: "addr", label: "Unique IPv4s", first: "desc", type: "num", get: ([, m], isV4) => {
+    if (isV4) return Number(m.unique_ipv4) || 0;
+    const pl = parseInt(String(m.broadest_cidr ?? "128").replace("/", ""), 10);
+    return Number.isFinite(pl) ? (128 - pl) : 0;
+  } },
   { key: "size", label: "Size", first: "desc", type: "num", get: ([, m]) => Number(m.size_bytes) || 0 },
   { key: "edl", label: "EDL", first: "asc", type: "num", get: ([, m]) => m.edl_cap === "<=50k" ? 0 : m.edl_cap === "<=100k" ? 1 : 2 },
   { key: "updated", label: "Recommended Action", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.action || "" },
@@ -6363,7 +6369,7 @@ async function showListAnalysisModal(listKey) {
     if (b) b.innerHTML = `${backBtnHtml}<div class="muted">Could not load <code>lists/list_analysis.json</code> (${escHtml(err.message)}).</div>`;
     return;
   }
-  const d = (doc.lists || {})[listKey];
+  const d = hasOwn(doc.lists, listKey) ? doc.lists[listKey] : null;
   if (!d) {
     const b = document.getElementById("sources-modal-body");
     if (b) b.innerHTML = `${backBtnHtml}<div class="muted">No precomputed analysis entry found for <code>${escHtml(listKey)}</code> yet.</div>`;
@@ -6446,7 +6452,7 @@ async function showListAnalysisModal(listKey) {
             <td class="mono">${Number(s.raw_entries || 0).toLocaleString()}</td>
             <td class="mono">${typeof s.unique_entries === "number" ? s.unique_entries.toLocaleString() : "—"}</td>
             <td class="mono">${typeof s.shared_entries === "number" ? s.shared_entries.toLocaleString() : "—"}</td>
-            <td class="mono">${isV4 ? (typeof s.unique_ipv4 === "number" ? s.unique_ipv4.toLocaleString() : "—") : escHtml(s.unique_ipv6 || "—")}</td>
+            <td class="mono">${isV4 ? (typeof s.unique_ipv4 === "number" ? s.unique_ipv4.toLocaleString() : "—") : escHtml(fmtSourceIpCount(s))}</td>
           </tr>`).join("")}</tbody>
         </table>
       </div>`
@@ -6988,6 +6994,13 @@ function openEnrichSearchModal(initialQuery = "") {
 }
 
 function showScorecardDetail(kind) {
+  _renderScorecardDetail(kind);
+  if (document.getElementById("sources-modal")?.classList.contains("open")) {
+    setModalDeepLink({ scorecard: kind });
+  }
+}
+
+function _renderScorecardDetail(kind) {
   if (!VALID_SCORECARD_KINDS.has(kind)) return;
   const sc = MANIFEST.scorecard || {};
   const anchors = sc.anchors || [];
@@ -7417,14 +7430,12 @@ function showScorecardDetail(kind) {
       body
     );
   }
-  if (document.getElementById("sources-modal")?.classList.contains("open")) {
-    setModalDeepLink({ scorecard: kind });
-  }
 }
 
 function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
-  const vpns = (MANIFEST.scorecard?.live_dns_probes || {})[listName] || {};
-  const st = vpns[prov];
+  const probes = MANIFEST.scorecard?.live_dns_probes;
+  const vpns = hasOwn(probes, listName) ? probes[listName] : {};
+  const st = hasOwn(vpns, prov) ? vpns[prov] : null;
   if (!st) return;
   const isV6 = listName.includes("ipv6");
   const recLabel = isV6 ? "AAAA" : "A";
@@ -7466,7 +7477,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
 
 function showDcTierModal(tierKey, focusProvider = "") {
   const dcTiers = { ...(MANIFEST.scorecard?.datacenter_tiers || {}), ...(MANIFEST.scorecard?.datacenter_tiers_v6 || {}) };
-  const data = dcTiers[tierKey];
+  const data = hasOwn(dcTiers, tierKey) ? dcTiers[tierKey] : null;
   if (!data) return;
   const info = META_INFO[tierKey] || { label: tierKey, posture: "warn" };
   const desc = LIST_DESCRIPTIONS[tierKey] || "";
@@ -10167,6 +10178,7 @@ function applyUpdatedManifest(data) {
   if (typeof ASN_BREAKDOWN_CACHE !== "undefined") ASN_BREAKDOWN_CACHE = null;
   if (typeof ENRICHED_INDEX_CACHE !== "undefined") ENRICHED_INDEX_CACHE = null;
   if (typeof DIFF_COMMITS_CACHE !== "undefined") DIFF_COMMITS_CACHE = null;
+  if (typeof LATEST_COMMIT_SHA !== "undefined") LATEST_COMMIT_SHA = null;
   _deployWaitUntilMs = 0;
   _lastCountdownTooltipKey = "";
 
@@ -10558,7 +10570,9 @@ function syncDeepLink(query, includeRes) {
   url.searchParams.set("ip", query);
   if (includeRes) url.searchParams.set("res", "1");
   url.hash = "";
-  try { history.replaceState(null, "", url.toString()); } catch (_) {}
+  if (!IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
+    try { history.replaceState(null, "", url.toString()); } catch (_) {}
+  }
   return url.toString();
 }
 
@@ -10607,23 +10621,11 @@ let LAST_RANDOM_IPS = [];
 
 function copyBulkShareLink(btn) {
   if (!LAST_BULK_TOKENS.length) return;
-  const url = new URL(window.location.href);
-  url.search = "";
-  url.searchParams.set("ips", LAST_BULK_TOKENS.join(","));
-  const incRes = document.getElementById("bulk-include-res")?.checked;
-  if (incRes) url.searchParams.set("res", "1");
-  url.hash = "";
-  const full = url.toString();
-  if (full.length > 2000) {
-    const statusEl = document.getElementById("lookup-status");
-    if (statusEl) {
-      statusEl.style.display = "block";
-      statusEl.textContent = `Share link too long (${full.length.toLocaleString()} chars, max 2,000). Narrow the batch or export CSV instead.`;
-    }
-    return;
-  }
-  try { history.replaceState(null, "", full); } catch (_) {}
-  copyText(full, btn);
+  const meta = {};
+  syncBulkDeepLink(meta, { explicit: true }).then(u => {
+    copyText(u, btn);
+    showLinkLimitNote("bulk-link-limit-note", btn, meta.skippedReason, "batch input", meta.infoNote);
+  });
 }
 
 // Segmented controls signal selection via .active; mirror it into
@@ -11496,9 +11498,9 @@ function renderCollapsedOutput(state, out, opts = {}) {
     ? `<div class="muted-xs" style="padding:5px 8px;border-top:1px solid var(--border);">Showing first ${SHOW_CAP} of ${state.ipTokens.length.toLocaleString()} entries — use Copy or Download for the full list.</div>`
     : "";
 
-  const overBulkCap = state.ipTokens.length > BULK_RAW_TOKEN_CAP;
+  const overBulkCap = state.ipTokens.length > BULK_LOOKUP_CAP;
   const bulkBtnTitle = overBulkCap
-    ? `Bulk Lookup accepts up to ${BULK_RAW_TOKEN_CAP.toLocaleString()} entries — use Copy or Download for larger lists`
+    ? `Bulk Lookup accepts up to ${BULK_LOOKUP_CAP.toLocaleString()} entries — use Copy or Download for larger lists`
     : "Send collapsed CIDRs to Bulk Lookup";
 
   const summaryHtml = state.summaryHtml
@@ -12255,7 +12257,7 @@ function downloadCidrCollapse() {
 }
 
 function sendCollapsedToBulk() {
-  if (!LAST_COLLAPSED_CIDRS.length || LAST_COLLAPSED_CIDRS.length > BULK_RAW_TOKEN_CAP) return;
+  if (!LAST_COLLAPSED_CIDRS.length || LAST_COLLAPSED_CIDRS.length > BULK_LOOKUP_CAP) return;
   setLookupMode("bulk");
   const bulk = document.getElementById("bulk-input");
   if (bulk) bulk.value = LAST_COLLAPSED_CIDRS.join("\n");
@@ -12283,7 +12285,8 @@ document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
     btn.classList.add("active");
     syncSegPressed("#builder-family-tabs");
     builderFamily = btn.dataset.family;
-    selectedKeys = new Set(PRESET_BUNDLES[builderFamily][0].members);
+    const famMap = getFamilyMap(builderFamily);
+    selectedKeys = new Set(PRESET_BUNDLES[builderFamily][0].members.filter(k => hasOwn(famMap, k)));
     renderBuilder();
     syncBuilderDeepLink();
   });
@@ -13059,8 +13062,8 @@ function hydrateDeepLinks() {
     }
 
     // 6. Modal deep links (opened on top of hydrated page)
-    const hasMetaKey = k => Boolean((MANIFEST?.lists || {})[k] || (MANIFEST?.ipv6_lists || {})[k]);
-    if (mList && (hasMetaKey(mList) || META_INFO[mList])) {
+    const hasMetaKey = k => hasOwn(MANIFEST?.lists, k) || hasOwn(MANIFEST?.ipv6_lists, k);
+    if (mList && (hasMetaKey(mList) || hasOwn(META_INFO, mList))) {
       showListSources(mList);
       if (mTab === "cidrs" && hasMetaKey(mList)) {
         openModalCidrBrowser(mList, mQuery);

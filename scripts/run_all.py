@@ -263,6 +263,27 @@ def main() -> None:
         )
 
         # 9d. Merge sticky rotating-DNS VPN caches & build VPN intelligence summary.
+        # Drop rejected VPN report artifacts first so a tripped circuit breaker
+        # never poisons lists/vpn_observed_cache.json or lists/vpn_intel/*.txt.
+        manifest_file = os.path.join(args.target, "manifest.json")
+        if os.path.exists(manifest_file):
+            try:
+                with open(manifest_file, encoding="utf-8") as mf:
+                    m_doc = json.load(mf)
+                v4_cb = str(m_doc.get("lists", {}).get("ultimate_vpn_ipv4", {}).get("circuit_breaker", ""))
+                v6_cb = str(m_doc.get("ipv6_lists", {}).get("ultimate_vpn_ipv6", {}).get("circuit_breaker", ""))
+                if v4_cb.startswith("tripped"):
+                    for fn in ("vpn_observed_cache_v4.json", "vpn_tier_exclusive_v4.json"):
+                        rp = os.path.join(reports, fn)
+                        if os.path.exists(rp):
+                            os.remove(rp)
+                if v6_cb.startswith("tripped"):
+                    for fn in ("vpn_observed_cache_v6.json", "vpn_tier_exclusive_v6.json"):
+                        rp = os.path.join(reports, fn)
+                        if os.path.exists(rp):
+                            os.remove(rp)
+            except Exception as e:
+                print(f"[WARN] Could not inspect manifest before VPN intel step: {e}", file=sys.stderr)
         run_step(
             "Build VPN intelligence & merge sticky seen-IP cache",
             [

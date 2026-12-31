@@ -409,11 +409,13 @@ class TestSecurityAndFailClosed(unittest.TestCase):
                 self.assertEqual(fastly_v4[0].raw_entries, 1)
                 self.assertIn("used cache after", fastly_v4[0].error)
 
-                # Tier 1 v6 shares the same cache file and succeeds when Fastly times out
+                # Tier 1 v6 shares the same cache file, enforces quorum by default, and succeeds with min_ok_sources=1
                 statuses_v6: list = []
                 with mock.patch.object(bv6, "curl_get", side_effect=RuntimeError("timeout")), \
                      mock.patch.object(bv6, "fetch_azure_service_tags", side_effect=RuntimeError("timeout")):
-                    t1_v6, _cdn_v6 = bv6.build_tier1_v6(statuses_v6)
+                    with self.assertRaises(RuntimeError):
+                        bv6.build_tier1_v6([])
+                    t1_v6, _cdn_v6 = bv6.build_tier1_v6(statuses_v6, min_ok_sources=1)
                 fastly_v6 = [s for s in statuses_v6 if s.name == "Fastly_CDN_v6"]
                 self.assertEqual(len(fastly_v6), 1)
                 self.assertTrue(fastly_v6[0].ok)
@@ -594,7 +596,7 @@ class TestSecurityAndFailClosed(unittest.TestCase):
                 # IPv6-only live payload must not wipe cached IPv4 prefixes in shared JSON
                 with mock.patch.object(bv6, "curl_get", return_value=v6_only_fastly), \
                      mock.patch.object(bv6, "fetch_azure_service_tags", side_effect=RuntimeError("skip")):
-                    bv6.build_tier1_v6([])
+                    bv6.build_tier1_v6([], min_ok_sources=1)
                 self.assertEqual(json.loads(ipu.load_source_cache("fastly_public_ip_list.json"))["addresses"], ["151.101.1.0/24"])
 
                 # Oracle_OCI_v6 / Akamai_v6 must reuse the shared atomic cache helper
@@ -603,11 +605,138 @@ class TestSecurityAndFailClosed(unittest.TestCase):
                 statuses_v6: list = []
                 with mock.patch.object(bv6, "curl_get", side_effect=RuntimeError("timeout")), \
                      mock.patch.object(bv6, "fetch_azure_service_tags", side_effect=RuntimeError("skip")):
-                    t1_v6, _ = bv6.build_tier1_v6(statuses_v6)
+                    t1_v6, _ = bv6.build_tier1_v6(statuses_v6, min_ok_sources=1)
                 oci_v6 = [s for s in statuses_v6 if s.name == "Oracle_OCI_v6"][0]
                 self.assertTrue(oci_v6.ok)
                 self.assertIn("used cache after", oci_v6.error)
                 self.assertTrue(any(ipaddress.IPv6Address("2603:c020::1") in n for n in t1_v6))
+
+    def test_neon_review_core_invariants_and_regressions(self) -> None:
+        import build_residential_proxy_list as brp
+        import lib.dbip as dbip
+        import lib.scorecard as sc
+        import validate_and_score as vas
+
+        # 1. dbip._load_table skips malformed end IP without misaligning starts/ends
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_csv = os.path.join(tmp, "dbip-asn-ipv4.csv")
+            with open(bad_csv, "w", encoding="utf-8", newline="") as f:
+                f.write("45.33.32.0,NOT_AN_IP,63949,BadRow\n")
+                f.write("45.33.33.0,45.33.33.255,63949,Akamai\n")
+            tbl = dbip._load_table(bad_csv, 4, "asn")
+            self.assertEqual(len(tbl), 1)
+            self.assertEqual(tbl.lookup(int(ipaddress.IPv4Address("45.33.33.10"))), (63949, "Akamai"))
+
+        # 2. RangeTable.overlaps detects /32 VPN inside a collapsed /24 supernet
+        p_int = int(ipaddress.IPv4Address("45.33.33.42"))
+        prov_tbl = dbip.RangeTable([p_int], [p_int], ["Mullvad"])
+        supernet = ipaddress.IPv4Network("45.33.33.0/24")
+        self.assertIsNone(prov_tbl.lookup(int(supernet.network_address)))
+        self.assertTrue(prov_tbl.overlaps(int(supernet.network_address), int(supernet.broadcast_address)))
+
+        # 3. compute_blast_radius derives non-null pct from addresses_share
+        br = sc.compute_blast_radius(
+            {"malware_threats_ipv4": [ipaddress.IPv4Network("45.33.33.0/24")]},
+            {
+                "malware_threats_ipv4": {
+                    "entries": 1,
+                    "unique_ipv4": 256,
+                    "pct_ipv4": 0.0001,
+                    "broadest_cidr": "/24",
+                    "enrichment": {"top_asns": [{"asn": 63949, "org": "Akamai", "addresses_share": 0.425}]},
+                }
+            },
+            [],
+        )
+        self.assertEqual(br[0]["top_asns"][0]["pct"], 42.5)
+
+        # 4. validate_single_list_v6 handles never_block_v6=None and enforces max_entries
+        with tempfile.TemporaryDirectory() as tmp:
+            v6_path = os.path.join(tmp, "dc_tier2_medium_questionable_top100k_ipv6.txt")
+            with open(v6_path, "w", encoding="utf-8") as f:
+                f.write("2606:2800:220::/48\n")
+            ok, errs, _meta, _c = vas.validate_single_list_v6(
+                "dc_tier2_medium_questionable_top100k_ipv6", v6_path, None, check_delta=False
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("never_block" in e for e in errs))
+            with mock.patch.dict(
+                vas.LIST_POLICIES_V6,
+                {"dc_tier2_medium_questionable_top100k_ipv6": {"min_entries": 1, "max_entries": 0, "min_prefixlen": 20}},
+            ):
+                ok2, errs2, _, _ = vas.validate_single_list_v6(
+                    "dc_tier2_medium_questionable_top100k_ipv6",
+                    v6_path,
+                    None,
+                    check_delta=False,
+                    never_block_v6=[ipaddress.IPv6Network("2001:4860:4860::8888/128")],
+                )
+                self.assertFalse(ok2)
+                self.assertTrue(any("> max" in e for e in errs2))
+
+        # 5. reapply_exclusions_file enforces max_entries cap when carving splits a subnet
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "residential_proxies_top100k_ipv4.txt")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            removed, final_cnt = brp.reapply_exclusions_file(
+                p, [ipaddress.IPv4Network("45.33.32.100/32")], max_entries=3
+            )
+            self.assertGreater(removed, 0)
+            self.assertLessEqual(final_cnt, 3)
+
+        # 6. load_source_reports carries forward skipped builders' sources
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_m = os.path.join(tmp, "manifest.json")
+            rep_d = os.path.join(tmp, "reports")
+            os.makedirs(rep_d)
+            with open(prev_m, "w", encoding="utf-8") as f:
+                json.dump({"sources": [{"name": "Avastel_1day_proxy_bots", "ok": False, "consecutive_failures": 2}]}, f)
+            with open(os.path.join(rep_d, "datacenter_tiers.json"), "w", encoding="utf-8") as f:
+                json.dump([{"name": "AWS_official", "ok": True, "raw_entries": 100}], f)
+            srcs, _ = vas.load_source_reports(rep_d, prev_m)
+            by_name = {s["name"]: s for s in srcs}
+            self.assertIn("Avastel_1day_proxy_bots", by_name)
+            self.assertEqual(by_name["Avastel_1day_proxy_bots"]["consecutive_failures"], 2)
+
+        # 7. --strict-invariants aborts BEFORE mutating target files
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = os.path.join(tmp, "staging")
+            target = os.path.join(tmp, "target")
+            os.makedirs(staging)
+            os.makedirs(target)
+            with open(os.path.join(target, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            with open(os.path.join(target, "dc_tier2_medium_questionable.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.33.0/24\n")
+            with open(os.path.join(staging, "dc_tier1_high_credibility.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            with open(os.path.join(staging, "dc_tier2_medium_questionable.txt"), "w", encoding="utf-8") as f:
+                f.write("45.33.32.0/24\n")
+            min_p = {
+                "dc_tier1_high_credibility": {"min_entries": 1, "min_prefixlen": 8, "max_drop": 0.5, "max_spike": 3.0, "enforce_never_block": False},
+                "dc_tier2_medium_questionable": {"min_entries": 1, "min_prefixlen": 8, "max_drop": 0.5, "max_spike": 3.0, "enforce_never_block": False},
+            }
+            fake_sc = {
+                "overblock_fps": 0, "overblock_checks": 0, "overblock_fp_pct": 0.0,
+                "recall_checks": 0, "recall_hits": 0, "recall_pct": 100.0,
+                "static_anchors_total": 0, "static_anchors_passed": 0, "anchors": [],
+                "dead_probes": [], "vpn_regression_alerts": [], "external_recall_alerts": [],
+            }
+            with mock.patch.dict(vas.LIST_POLICIES, min_p, clear=True), \
+                 mock.patch.dict(vas.LIST_POLICIES_V6, {}, clear=True), \
+                 mock.patch.object(vas, "EXCLUSIVITY_PAIRS", [("dc_tier1_high_credibility", "dc_tier2_medium_questionable")]), \
+                 mock.patch.object(vas, "EXCLUSIVITY_PAIRS_V6", []), \
+                 mock.patch.object(vas, "run_scorecard", return_value=fake_sc), \
+                 mock.patch.object(vas, "render_feed_xml"), \
+                 mock.patch.object(vas, "render_changelog"), \
+                 mock.patch.object(sys, "argv", ["validate_and_score.py", "--staging", staging, "--target", target, "--promote", "--strict-invariants"]):
+                with self.assertRaises(SystemExit) as cm:
+                    vas.main()
+            self.assertEqual(cm.exception.code, 1)
+            # Clean target file must remain untouched!
+            with open(os.path.join(target, "dc_tier2_medium_questionable.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "45.33.33.0/24")
 
 
 if __name__ == "__main__":

@@ -474,7 +474,9 @@ def compute_blast_radius(
         enr = meta.get("enrichment") or {}
         top_asns = []
         for a in (enr.get("top_asns") or [])[:5]:
-            top_asns.append({"asn": a.get("asn"), "org": a.get("org") or a.get("name") or "", "pct": a.get("pct")})
+            share = a.get("addresses_share")
+            pct = round(float(share) * 100.0, 2) if isinstance(share, (int, float)) else a.get("pct")
+            top_asns.append({"asn": a.get("asn"), "org": a.get("org") or a.get("name") or "", "pct": pct})
         out.append(
             {
                 "list": name,

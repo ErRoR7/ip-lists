@@ -24,30 +24,52 @@ export default {
     const ref = env.GITHUB_REF || "main";
     const url = `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`;
 
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "ip-lists-cron-worker",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        ref,
-        // Keep the 24h residential proxy refresh gated to >=20h since last full refresh.
-        inputs: { auto_residential: "true" },
-      }),
+    const payload = JSON.stringify({
+      ref,
+      // Keep the 24h residential proxy refresh gated to >=20h since last full refresh.
+      inputs: { auto_residential: "true" },
     });
+    const headers = {
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/vnd.github+json",
+      "User-Agent": "ip-lists-cron-worker",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+    };
 
-    if (!resp.ok) {
-      const detail = (await resp.text()).slice(0, 500);
-      throw new Error(`GitHub dispatch failed: HTTP ${resp.status} ${resp.statusText} — ${detail}`);
+    const maxAttempts = 3;
+    let lastError = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const resp = await fetch(url, {
+          method: "POST",
+          headers,
+          body: payload,
+          signal: AbortSignal.timeout(15000),
+        });
+        if (resp.ok) {
+          console.log(
+            `Dispatched ${repo}/${workflow} on ${ref} (attempt ${attempt}/${maxAttempts}, cron="${controller.cron}", scheduledTime=${new Date(controller.scheduledTime).toISOString()})`
+          );
+          return;
+        }
+        const detail = (await resp.text()).slice(0, 500);
+        const retryable = resp.status === 429 || resp.status >= 500;
+        lastError = new Error(`GitHub dispatch failed: HTTP ${resp.status} ${resp.statusText} — ${detail}`);
+        if (!retryable || attempt === maxAttempts) {
+          throw lastError;
+        }
+        console.warn(`Attempt ${attempt}/${maxAttempts} got HTTP ${resp.status}; retrying...`);
+      } catch (err) {
+        lastError = err;
+        if (attempt === maxAttempts || (err instanceof Error && err.message.startsWith("GitHub dispatch failed: HTTP 4") && !err.message.includes("HTTP 429"))) {
+          throw err;
+        }
+        console.warn(`Attempt ${attempt}/${maxAttempts} failed (${err}); retrying...`);
+      }
+      await new Promise(resolve => setTimeout(resolve, attempt * 2000));
     }
-
-    console.log(
-      `Dispatched ${repo}/${workflow} on ${ref} (cron="${controller.cron}", scheduledTime=${new Date(controller.scheduledTime).toISOString()})`
-    );
+    throw lastError || new Error("GitHub dispatch failed after retries.");
   },
 
   async fetch() {

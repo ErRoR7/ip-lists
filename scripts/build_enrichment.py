@@ -53,7 +53,9 @@ def _load_list(path: str, version: int) -> list:
             if not s or s.startswith("#"):
                 continue
             try:
-                nets.append(ipaddress.ip_network(s, strict=False))
+                n = ipaddress.ip_network(s, strict=False)
+                if n.version == version:
+                    nets.append(n)
             except ValueError:
                 pass
     return nets
@@ -179,10 +181,11 @@ def _build_asn_breakdown(
                 lst_st = lm.setdefault(lst, [0, 0])  # [entries, ipv4_addrs]
                 lst_st[0] += 1
                 lst_st[1] += size4
+            bcast_int = int(net.broadcast_address)
             for list_name, ptables in prov_tables.items():
                 if list_name in names:
                     for pname, tbl in ptables.items():
-                        if tbl.lookup(net_int) is not None:
+                        if tbl.overlaps(net_int, bcast_int):
                             pm = asn_provs.setdefault(asn, {})
                             pst = pm.setdefault(pname, [0, 0])
                             pst[0] += 1
@@ -248,7 +251,8 @@ def _write_per_list_enriched(
     from datetime import datetime, timezone
 
     os.makedirs(per_list_dir, exist_ok=True)
-    writers: dict[str, tuple[object, object, list[int]]] = {}
+    writers: dict[str, tuple[object, object, list[int], str, str]] = {}
+    ok_write = False
     try:
         for _ver, _ni, _pl, cidr, asn, org, cc, names_set, provs in sidecar_rows:
             fam = f"ipv{_ver}"
@@ -256,16 +260,26 @@ def _write_per_list_enriched(
                 entry = writers.get(lst)
                 if entry is None:
                     fpath = os.path.join(per_list_dir, f"{lst}.csv")
-                    fh = open(fpath, "w", encoding="utf-8", newline="")
+                    tmp_p = f"{fpath}.tmp.{os.getpid()}"
+                    fh = open(tmp_p, "w", encoding="utf-8", newline="")
                     w = csv.writer(fh, lineterminator="\n")
                     w.writerow(["cidr", "family", "asn", "org", "country", "vpn_provider"])
-                    entry = (fh, w, [0])
+                    entry = (fh, w, [0], tmp_p, fpath)
                     writers[lst] = entry
                 entry[1].writerow([cidr, fam, asn, org, cc, provs])
                 entry[2][0] += 1
+        ok_write = True
     finally:
-        for fh, _w, _cnt in writers.values():
+        for fh, _w, _cnt, tmp_p, fpath in writers.values():
             fh.close()
+            if ok_write:
+                os.replace(tmp_p, fpath)
+            else:
+                try:
+                    if os.path.exists(tmp_p):
+                        os.remove(tmp_p)
+                except OSError:
+                    pass
 
     lists_meta: dict[str, dict] = {}
     for lst in sorted(writers):
@@ -286,8 +300,16 @@ def _write_per_list_enriched(
         "columns": ["cidr", "family", "asn", "org", "country", "vpn_provider"],
         "lists": lists_meta,
     }
-    with open(os.path.join(per_list_dir, "index.json"), "w", encoding="utf-8") as idx_f:
-        json.dump(index_doc, idx_f, indent=2)
+    idx_path = os.path.join(per_list_dir, "index.json")
+    idx_tmp = f"{idx_path}.tmp.{os.getpid()}"
+    try:
+        with open(idx_tmp, "w", encoding="utf-8") as idx_f:
+            json.dump(index_doc, idx_f, indent=2)
+        os.replace(idx_tmp, idx_path)
+    except Exception:
+        if os.path.exists(idx_tmp):
+            os.remove(idx_tmp)
+        raise
     return index_doc
 
 
@@ -400,10 +422,11 @@ def main() -> None:
                 asn, org, cc = joined[(version, net_int, plen)]
                 names = membership[(version, net_int, plen)]
                 providers: set[str] = set()
+                bcast_int = int(net.broadcast_address)
                 for list_name, ptables in prov_tables.items():
                     if list_name in names:
                         for pname, tbl in ptables.items():
-                            if tbl.lookup(net_int) is not None:
+                            if tbl.overlaps(net_int, bcast_int):
                                 providers.add(pname)
                 rows.append(
                     (
@@ -443,12 +466,26 @@ def main() -> None:
             raw_bytes = 0
             gz_bytes = 0
             if args.sidecar_out:
-                with open(args.sidecar_out, "w", encoding="utf-8", newline="") as f:
-                    raw_bytes = _write(f)
+                sc_tmp = f"{args.sidecar_out}.tmp.{os.getpid()}"
+                try:
+                    with open(sc_tmp, "w", encoding="utf-8", newline="") as f:
+                        raw_bytes = _write(f)
+                    os.replace(sc_tmp, args.sidecar_out)
+                except Exception:
+                    if os.path.exists(sc_tmp):
+                        os.remove(sc_tmp)
+                    raise
             if args.sidecar_gz_out:
-                with gzip.open(args.sidecar_gz_out, "wt", encoding="utf-8", newline="") as f:
-                    written = _write(f)
-                    raw_bytes = raw_bytes or written
+                gz_tmp = f"{args.sidecar_gz_out}.tmp.{os.getpid()}"
+                try:
+                    with gzip.open(gz_tmp, "wt", encoding="utf-8", newline="") as f:
+                        written = _write(f)
+                        raw_bytes = raw_bytes or written
+                    os.replace(gz_tmp, args.sidecar_gz_out)
+                except Exception:
+                    if os.path.exists(gz_tmp):
+                        os.remove(gz_tmp)
+                    raise
                 gz_bytes = os.path.getsize(args.sidecar_gz_out)
             sidecar_stats = {"rows": len(rows), "raw_bytes": raw_bytes, "gz_bytes": gz_bytes}
             print(
@@ -468,8 +505,15 @@ def main() -> None:
         assert prov_tables is not None
         os.makedirs(args.report_dir, exist_ok=True)
         out_path = os.path.join(args.report_dir, "enrichment.json")
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(report, f, indent=2)
+        out_tmp = f"{out_path}.tmp.{os.getpid()}"
+        try:
+            with open(out_tmp, "w", encoding="utf-8") as f:
+                json.dump(report, f, indent=2)
+            os.replace(out_tmp, out_path)
+        except Exception:
+            if os.path.exists(out_tmp):
+                os.remove(out_tmp)
+            raise
         print(f"[ENRICH] Wrote {out_path} ({len(report['lists']) + len(report['ipv6_lists'])} lists)")
 
         top_asn_ids: set[int] = set()
@@ -480,8 +524,15 @@ def main() -> None:
                         top_asn_ids.add(row["asn"])
         asn_doc = _build_asn_breakdown(union, joined, membership, prov_tables, top_asn_ids, dataset)
         asn_path = os.path.join(args.report_dir, "asn_breakdown.json")
-        with open(asn_path, "w", encoding="utf-8") as f:
-            json.dump(asn_doc, f, separators=(",", ":"))
+        asn_tmp = f"{asn_path}.tmp.{os.getpid()}"
+        try:
+            with open(asn_tmp, "w", encoding="utf-8") as f:
+                json.dump(asn_doc, f, separators=(",", ":"))
+            os.replace(asn_tmp, asn_path)
+        except Exception:
+            if os.path.exists(asn_tmp):
+                os.remove(asn_tmp)
+            raise
         print(
             f"[ENRICH] Wrote {asn_path} ({asn_doc['asn_count']:,} ASNs, "
             f"{os.path.getsize(asn_path) / 1024:,.1f} KB)"

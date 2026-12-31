@@ -222,41 +222,74 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download built outputs artifact
+      - name: Download built outputs artifact into isolated staging directory
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built-lists
-          path: .
+          path: _artifact_stage
 
-      - name: Verify artifact allowlist & SHA256SUMS integrity before committing
+      - name: Verify staged artifact allowlist & SHA256SUMS integrity before copying into checkout
         run: |
           python3 - <<'PY'
-          import os, stat, sys
+          import os, shutil, stat, sys
+
+          stage = "_artifact_stage"
+          allowed_top = {"lists", "README.md", "CHANGELOG.md"}
           allowed_ext = {".txt", ".csv", ".json", ".xml", ".md"}
           bad = []
-          for root, dirs, files in os.walk("lists"):
-              for name in dirs + files:
-                  path = os.path.join(root, name)
-                  st = os.lstat(path)
-                  if stat.S_ISLNK(st.st_mode):
-                      bad.append(f"symlink: {path}")
-                  elif stat.S_ISREG(st.st_mode):
-                      ext = os.path.splitext(name)[1].lower()
-                      if ext not in allowed_ext:
-                          bad.append(f"disallowed extension: {path}")
-                      if st.st_mode & 0o111:
-                          bad.append(f"executable bit set: {path}")
-          for f in ("README.md", "CHANGELOG.md"):
-              if os.path.islink(f):
-                  bad.append(f"symlink: {f}")
+
+          if not os.path.isdir(stage):
+              bad.append("missing _artifact_stage directory")
+          else:
+              top_entries = set(os.listdir(stage))
+              unexpected_top = sorted(top_entries - allowed_top)
+              for name in unexpected_top:
+                  bad.append(f"unexpected top-level artifact entry: {name}")
+
+              lists_dir = os.path.join(stage, "lists")
+              if not os.path.isdir(lists_dir) or os.path.islink(lists_dir):
+                  bad.append("missing or symlinked lists/ directory in artifact")
+              else:
+                  for root, dirs, files in os.walk(lists_dir):
+                      for name in dirs + files:
+                          path = os.path.join(root, name)
+                          st = os.lstat(path)
+                          if stat.S_ISLNK(st.st_mode):
+                              bad.append(f"symlink: {path}")
+                          elif stat.S_ISREG(st.st_mode):
+                              ext = os.path.splitext(name)[1].lower()
+                              if ext not in allowed_ext:
+                                  bad.append(f"disallowed extension: {path}")
+                              if st.st_mode & 0o111:
+                                  bad.append(f"executable bit set: {path}")
+
+              for f in ("README.md", "CHANGELOG.md"):
+                  p = os.path.join(stage, f)
+                  if os.path.lexists(p):
+                      st = os.lstat(p)
+                      if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o111):
+                          bad.append(f"invalid or executable top-level file: {f}")
+
           if bad:
               print("Refusing to publish unexpected artifact files:", file=sys.stderr)
               for b in bad:
                   print(f"  - {b}", file=sys.stderr)
               sys.exit(1)
-          print("Artifact allowlist OK")
+          print("Staged artifact allowlist OK")
           PY
-          (cd lists && sha256sum -c --quiet SHA256SUMS.txt)
+          (cd _artifact_stage/lists && sha256sum -c --quiet SHA256SUMS.txt)
+          python3 - <<'PY'
+          import os, shutil
+          stage = "_artifact_stage"
+          shutil.rmtree("lists", ignore_errors=True)
+          shutil.copytree(os.path.join(stage, "lists"), "lists", symlinks=False)
+          for f in ("README.md", "CHANGELOG.md"):
+              src = os.path.join(stage, f)
+              if os.path.exists(src):
+                  shutil.copy2(src, f)
+          shutil.rmtree(stage)
+          print("Copied verified lists/, README.md, and CHANGELOG.md into checkout")
+          PY
 
       - name: Commit and push updated lists and README
         run: |

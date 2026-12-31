@@ -660,6 +660,12 @@ def main() -> None:
     all_live_nets = [n for nets in live_feeds.values() for n in nets]
     final_nets = subtract_intervals(safe_cidr + all_live_nets, hard_exclusions)
 
+    fresh_ok = sum(1 for s in statuses if s.ok and s.name != "Probe_Learned")
+    if fresh_ok < 2:
+        raise RuntimeError(
+            f"Ultimate VPN IPv4 quorum not met: only {fresh_ok} fresh upstream source(s) succeeded (refusing cache-only build)"
+        )
+
     if not final_nets:
         raise RuntimeError("Refusing to write empty ultimate_vpn_ipv4.txt")
 

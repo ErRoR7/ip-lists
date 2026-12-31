@@ -480,9 +480,10 @@ def main() -> None:
     ]
 
     print("\n=== FINAL LISTS SUMMARY ===")
-    for label, path, nets in outputs:
+    for _label, path, nets in outputs:
         if not nets:
             raise RuntimeError(f"Refusing to write empty list: {path}")
+    for label, path, nets in outputs:
         atomic_write_list(path, nets)
         ips = sum(n.num_addresses for n in nets)
         print(f"\n{label}")

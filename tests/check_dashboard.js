@@ -123,8 +123,26 @@ assert.strictEqual(sandbox.validateAndParseQuery("01.2.3.4"), null);
 assert(sandbox.validateProfileObj({ name: "Test", family: "ipv4", lists: ["tor_exit_nodes_ipv4"], fmt: "txt", bare: false }));
 assert.strictEqual(sandbox.validateProfileObj({ name: "", family: "ipv4", lists: ["a"], fmt: "txt", bare: false }), null);
 
-// 6. Verify every SHELL_ASSETS entry in sw.js exists on disk (prevents atomic addAll failure)
+// 5b. Export & preset parity regression guards
+const cfRes = sandbox.formatExportedList(["1.2.3.4/32", "198.51.100.0/24"], false, "cloudflare", "block");
+assert(!cfRes.text.includes("#"), "Cloudflare Wirefilter export must not contain # comment lines");
+assert(cfRes.text.startsWith("ip.src in {"), "Cloudflare export must start with bare Wirefilter expression");
+const pfRes = sandbox.formatExportedList(["1.2.3.4/32"], false, "pfsense", "block");
+assert(pfRes.text.includes("<aliases>") && pfRes.text.includes("</aliases>"), "pfSense XML export must wrap <alias> in <aliases>");
+const presetsV6 = vm.runInContext("PRESET_BUNDLES.ipv6", sandbox);
+assert(presetsV6.find(b => b.key === "block_perimeter_plus_vpn_ipv6").members.includes("bad_bots_ipv6"));
+assert(presetsV6.find(b => b.key === "block_perimeter_plus_scanners_ipv6").members.includes("bad_bots_ipv6"));
+assert(presetsV6.find(b => b.key === "challenge_tag_all_ipv6").members.includes("ai_bots_ipv6"));
+// Prototype-property lookup must not crash getSourcesForKeys
+assert.strictEqual(sandbox.getSourcesForKeys(["constructor", "toString"]).length, 0);
+// IPv6 Broadest sort: /0 > /24 > /128
+const addrCol = vm.runInContext("CATALOG_SORT_COLS", sandbox).find(c => c.key === "addr");
+assert(addrCol.get(["a", { broadest_cidr: "/0" }], false) > addrCol.get(["b", { broadest_cidr: "/24" }], false));
+assert(addrCol.get(["b", { broadest_cidr: "/24" }], false) > addrCol.get(["c", { broadest_cidr: "/128" }], false));
+
+// 6. Compile sw.js and verify every SHELL_ASSETS entry exists on disk
 const swSrc = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+new vm.Script(swSrc, { filename: "sw.js" });
 const swMatch = swSrc.match(/SHELL_ASSETS\s*=\s*\[([\s\S]*?)\]/);
 assert(swMatch, "SHELL_ASSETS array not found in sw.js");
 const swAssets = [...swMatch[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]);

@@ -27,6 +27,8 @@ from lib.iputils import (
     atomic_write_list,
     collapse_int_ips,
     curl_get,
+    fetch_cdn_and_infra_guard,
+    load_list_file,
     load_overrides,
     nets_content_sha256,
     save_source_provenance,
@@ -40,7 +42,10 @@ def main() -> None:
     parser.add_argument("--report-dir", default="")
     args = parser.parse_args()
 
-    exclusions = IntervalIndex(BOGONS + CORE_DNS_AND_APPLE + load_overrides("never_block.txt"))
+    out_dir = os.path.dirname(os.path.abspath(args.out_path))
+    good_bots = load_list_file(os.path.join(out_dir, "good_bots_ipv4.txt"))
+    cdn_guard = fetch_cdn_and_infra_guard()
+    exclusions = IntervalIndex(BOGONS + cdn_guard + good_bots + load_overrides("never_block.txt"))
     per_source: dict[str, set[int]] = {}
     statuses: list[SourceStatus] = []
 

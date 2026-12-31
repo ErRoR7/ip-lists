@@ -41,6 +41,7 @@ from lib.iputils import (
     annotate_source_overlap,
     atomic_write_list,
     curl_get,
+    fetch_cdn_and_infra_guard,
     filter_max_prefix,
     load_list_file,
     load_overrides,
@@ -87,10 +88,12 @@ def build_cloudflare_warp_egress(
     never_block: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
-    if not private_relay:
-        raise RuntimeError("Refusing to build Cloudflare_Geofeed_WARP without Apple Private Relay exclusions")
     geofeed_url = "https://api.cloudflare.com/local-ip-ranges.csv"
     cdn_url = "https://www.cloudflare.com/ips-v4"
+    if not private_relay:
+        err = "Refusing to build Cloudflare_Geofeed_WARP without Apple Private Relay exclusions"
+        statuses.append(SourceStatus(name="Cloudflare_Geofeed_WARP", url=geofeed_url, ok=False, error=err))
+        raise RuntimeError(err)
     try:
         geofeed_raw = curl_get(geofeed_url, timeout=60)
         geofeed_nets = parse_v4(geofeed_raw, sep=",")
@@ -123,10 +126,11 @@ def build_internet_scanners(
             raise RuntimeError("0 IPv4 prefixes parsed from OpenFilters internet scanners")
         statuses.append(SourceStatus(name="OpenFilters_internet_scanners", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"OpenFilters_internet_scanners": nets})
-        # Keep scanners clean of bogons, core DNS/CDN, good bots, and user never_block;
-        # note we do NOT subtract all of AWS/Azure/GCP since some scanners run on cloud VMs,
-        # but we DO subtract NEVER_BLOCK_STATIC (DNS/Apple/Akamai) + good_bots + never_block.
-        return subtract_intervals(nets, BOGONS + NEVER_BLOCK_STATIC + good_bots + never_block)
+        # Keep scanners clean of bogons, core DNS/CDN (Cloudflare, Fastly, GitHub,
+        # Apple, Akamai, Public DNS), good bots, and user never_block; note we do
+        # NOT subtract all of AWS/Azure/GCP since some scanners run on cloud VMs.
+        cdn_guard = fetch_cdn_and_infra_guard()
+        return subtract_intervals(nets, BOGONS + cdn_guard + good_bots + never_block)
     except Exception as e:
         statuses.append(SourceStatus(name="OpenFilters_internet_scanners", url=url, ok=False, error=str(e)))
         raise RuntimeError(f"OpenFilters_internet_scanners fetch failed: {e}") from e
@@ -163,19 +167,23 @@ def main() -> None:
     except Exception as e:
         print(f"[WARN] {e}", file=sys.stderr)
 
+    if args.report_dir:
+        save_source_report(args.report_dir, "special_lists", statuses)
+
+    if not outputs:
+        raise RuntimeError("All specialized IPv4 list builders failed; refusing to exit 0")
+
     print("=== SPECIALIZED LISTS SUMMARY ===")
     for label, path, nets in outputs:
         if not nets:
             raise RuntimeError(f"Refusing to write empty list: {path}")
+    for label, path, nets in outputs:
         atomic_write_list(path, nets)
         ips = sum(n.num_addresses for n in nets)
         print(f"\n{label}")
         print(f"  File:         {os.path.basename(path)} ({os.path.getsize(path) / 1024:,.1f} KB)")
         print(f"  Entries:      {len(nets):,} (0.0% bloat)")
         print(f"  Unique IPv4s: {ips:,} ({ips / TOTAL_IPV4 * 100:.4f}% of IPv4)")
-
-    if args.report_dir:
-        save_source_report(args.report_dir, "special_lists", statuses)
 
 
 if __name__ == "__main__":

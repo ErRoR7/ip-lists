@@ -87,26 +87,46 @@ else
 fi
 
 TMP_DIR="$(mktemp -d)"
+TMP_DEST_FILES=()
 cleanup() {
-  rm -rf "$TMP_DIR"
+  for f in "${TMP_DEST_FILES[@]:-}"; do
+    [[ -n "$f" ]] && rm -f -- "$f" || true
+  done
+  rm -rf -- "$TMP_DIR"
 }
 trap cleanup EXIT
 
+# Deduplicate LISTS while preserving order so backups are never overwritten by a duplicate arg
+DEDUP_LISTS=()
+for rel in "${LISTS[@]}"; do
+  seen=0
+  for existing in "${DEDUP_LISTS[@]:-}"; do
+    if [[ "$existing" == "$rel" ]]; then
+      seen=1
+      break
+    fi
+  done
+  if [[ "$seen" -eq 0 ]]; then
+    DEDUP_LISTS+=("$rel")
+  fi
+done
+LISTS=("${DEDUP_LISTS[@]}")
+
 echo "Downloading SHA256SUMS.txt from ${BASE_URL}..."
-curl -fsSL --proto =https --proto-redir =https --retry 3 --retry-delay 2 "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
+curl -fsSL --proto =https --proto-redir =https --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o "${TMP_DIR}/SHA256SUMS.txt" -- "${BASE_URL}/SHA256SUMS.txt"
 
 FILTERED_SUMS="${TMP_DIR}/SHA256SUMS.selected"
 : > "$FILTERED_SUMS"
 
 for rel in "${LISTS[@]}"; do
-  # Only allow safe relative list paths (no traversal, absolute paths, or regex chars)
-  if [[ ! "$rel" =~ ^[a-zA-Z0-9/_.-]+$ || "$rel" = /* || "$rel" == *".."* ]]; then
+  # Only allow safe relative list paths (no traversal, absolute paths, leading '-', or regex chars)
+  if [[ ! "$rel" =~ ^[a-zA-Z0-9/_.-]+$ || "$rel" = /* || "$rel" == -* || "$rel" == *".."* ]]; then
     echo "Error: invalid list path '${rel}'" >&2
     exit 2
   fi
-  mkdir -p "${TMP_DIR}/$(dirname "$rel")"
+  mkdir -p -- "${TMP_DIR}/$(dirname -- "$rel")"
   echo "Downloading ${rel}..."
-  curl -fsSL --proto =https --proto-redir =https --retry 3 --retry-delay 2 "${BASE_URL}/${rel}" -o "${TMP_DIR}/${rel}"
+  curl -fsSL --proto =https --proto-redir =https --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o "${TMP_DIR}/${rel}" -- "${BASE_URL}/${rel}"
 
   line="$(awk -v target="$rel" '$1 ~ /^[0-9a-fA-F]{64}$/ && $2 == target && NF == 2 { print; exit }' "${TMP_DIR}/SHA256SUMS.txt")"
   if [[ -z "$line" ]]; then
@@ -120,49 +140,82 @@ echo "Verifying SHA-256 checksums..."
 (cd "$TMP_DIR" && "${SHA_CMD[@]}" "$FILTERED_SUMS")
 
 echo "Promoting verified files to ${OUT_DIR}..."
-mkdir -p "$OUT_DIR"
+mkdir -p -- "$OUT_DIR"
 BACKUP_DIR="${TMP_DIR}/backup"
-mkdir -p "$BACKUP_DIR"
+mkdir -p -- "$BACKUP_DIR"
 BACKED_UP=()
 CREATED_NEW=()
-for rel in "${LISTS[@]}"; do
-  dest="${OUT_DIR}/${rel}"
-  if [[ -f "$dest" ]]; then
-    mkdir -p "${BACKUP_DIR}/$(dirname "$rel")"
-    cp -f "$dest" "${BACKUP_DIR}/${rel}"
-    BACKED_UP+=("$rel")
-  else
-    CREATED_NEW+=("$rel")
-  fi
-  mkdir -p "$(dirname "$dest")"
-  tmp_dest="${dest}.tmp.$$"
-  cp -f "${TMP_DIR}/${rel}" "$tmp_dest"
-  mv -f "$tmp_dest" "$dest"
-done
-
 HAD_VERIFIED_SUMS=0
-if [[ -f "${OUT_DIR}/SHA256SUMS.verified" ]]; then
-  cp -f "${OUT_DIR}/SHA256SUMS.verified" "${BACKUP_DIR}/SHA256SUMS.verified"
-  HAD_VERIFIED_SUMS=1
+
+rollback_promoted() {
+  set +e
+  echo "Rolling back synced lists in ${OUT_DIR}..." >&2
+  for rel in "${BACKED_UP[@]:-}"; do
+    [[ -z "$rel" ]] && continue
+    local dst="${OUT_DIR}/${rel}"
+    local rb_tmp="${dst}.rb.$$"
+    if cp -f -- "${BACKUP_DIR}/${rel}" "$rb_tmp"; then
+      mv -f -- "$rb_tmp" "$dst"
+    else
+      rm -f -- "$rb_tmp"
+    fi
+  done
+  for rel in "${CREATED_NEW[@]:-}"; do
+    [[ -z "$rel" ]] && continue
+    rm -f -- "${OUT_DIR}/${rel}"
+  done
+  if [[ "$HAD_VERIFIED_SUMS" -eq 1 ]]; then
+    local rb_sums="${OUT_DIR}/SHA256SUMS.verified.rb.$$"
+    if cp -f -- "${BACKUP_DIR}/SHA256SUMS.verified" "$rb_sums"; then
+      mv -f -- "$rb_sums" "${OUT_DIR}/SHA256SUMS.verified"
+    else
+      rm -f -- "$rb_sums"
+    fi
+  else
+    rm -f -- "${OUT_DIR}/SHA256SUMS.verified"
+  fi
+}
+
+promote_all() {
+  for rel in "${LISTS[@]}"; do
+    local dest="${OUT_DIR}/${rel}"
+    if [[ -f "$dest" ]]; then
+      mkdir -p -- "${BACKUP_DIR}/$(dirname -- "$rel")"
+      cp -f -- "$dest" "${BACKUP_DIR}/${rel}"
+      BACKED_UP+=("$rel")
+    else
+      CREATED_NEW+=("$rel")
+    fi
+    mkdir -p -- "$(dirname -- "$dest")"
+    local tmp_dest="${dest}.tmp.$$"
+    TMP_DEST_FILES+=("$tmp_dest")
+    cp -f -- "${TMP_DIR}/${rel}" "$tmp_dest"
+    mv -f -- "$tmp_dest" "$dest"
+  done
+
+  if [[ -f "${OUT_DIR}/SHA256SUMS.verified" ]]; then
+    cp -f -- "${OUT_DIR}/SHA256SUMS.verified" "${BACKUP_DIR}/SHA256SUMS.verified"
+    HAD_VERIFIED_SUMS=1
+  fi
+  # Persist the full downloaded SHA256SUMS.txt so `gh attestation verify` matches its digest
+  local tmp_sums="${OUT_DIR}/SHA256SUMS.verified.tmp.$$"
+  TMP_DEST_FILES+=("$tmp_sums")
+  cp -f -- "${TMP_DIR}/SHA256SUMS.txt" "$tmp_sums"
+  mv -f -- "$tmp_sums" "${OUT_DIR}/SHA256SUMS.verified"
+}
+
+if ! promote_all; then
+  echo "Error: promotion failed mid-sync." >&2
+  rollback_promoted
+  exit 1
 fi
-cp -f "$FILTERED_SUMS" "${OUT_DIR}/SHA256SUMS.verified"
 echo "Done: verified and synced ${#LISTS[@]} list(s)."
 
 if [[ -n "$RELOAD_CMD" ]]; then
   echo "Running reload command: ${RELOAD_CMD}"
   if ! bash -c "$RELOAD_CMD"; then
-    echo "Error: reload command failed; rolling back synced lists in ${OUT_DIR}..." >&2
-    for rel in "${BACKED_UP[@]}"; do
-      cp -f "${BACKUP_DIR}/${rel}" "${OUT_DIR}/${rel}"
-    done
-    for rel in "${CREATED_NEW[@]}"; do
-      rm -f "${OUT_DIR}/${rel}"
-    done
-    if [[ "$HAD_VERIFIED_SUMS" -eq 1 ]]; then
-      cp -f "${BACKUP_DIR}/SHA256SUMS.verified" "${OUT_DIR}/SHA256SUMS.verified"
-    else
-      rm -f "${OUT_DIR}/SHA256SUMS.verified"
-    fi
+    echo "Error: reload command failed." >&2
+    rollback_promoted
     exit 1
   fi
 fi

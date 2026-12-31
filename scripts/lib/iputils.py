@@ -437,6 +437,13 @@ def shared_cache_has_family(cache_name: str, text: str, family: str) -> bool:
         data = json.loads(text)
     except Exception:
         return False
+    if base == "aws_ip_ranges.json" and isinstance(data, dict):
+        key = "ipv6_prefixes" if is_v6 else "prefixes"
+        field = "ipv6_prefix" if is_v6 else "ip_prefix"
+        return any(isinstance(p, dict) and isinstance(p.get(field), str) for p in data.get(key, []))
+    if base in ("google_goog.json", "google_cloud.json") and isinstance(data, dict):
+        field = "ipv6Prefix" if is_v6 else "ipv4Prefix"
+        return any(isinstance(p, dict) and isinstance(p.get(field), str) for p in data.get("prefixes", []))
     if base == "fastly_public_ip_list.json" and isinstance(data, dict):
         key = "ipv6_addresses" if is_v6 else "addresses"
         return any(isinstance(c, str) and ((":" in c) == is_v6) for c in data.get(key, []))

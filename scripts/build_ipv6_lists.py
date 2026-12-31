@@ -105,28 +105,65 @@ def build_tier1_v6(
     statuses: list[SourceStatus],
     *,
     out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
+    min_ok_sources: int = 3,
 ) -> tuple[list[ipaddress.IPv6Network], list[ipaddress.IPv6Network]]:
     """Returns (tier1_v6, cdn_core_v6_guard)."""
     nets: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
     cdn_guard: list[ipaddress.IPv6Network] = [*CORE_DNS_V6, *APPLE_V6]
     per_source: dict[str, list[ipaddress.IPv6Network]] = {}
+    ok_count = 0
 
-    for name, url in [
-        ("AWS_official_v6", "https://ip-ranges.amazonaws.com/ip-ranges.json"),
-        ("Google_services_v6", "https://www.gstatic.com/ipranges/goog.json"),
-        ("Google_GCP_v6", "https://www.gstatic.com/ipranges/cloud.json"),
-    ]:
+    def fetch_cached_v6(name: str, url: str, cache_name: str, parser_fn, *, add_to_cdn: bool = True) -> None:
+        nonlocal ok_count
         try:
-            s_nets = parse_json_prefixes_v6(curl_get(url))
-            s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label=name)
+            raw = curl_get(url)
+            s_nets, _ = filter_max_prefix_v6(parser_fn(raw), min_prefixlen=24, label=name)
             if not s_nets:
                 raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
+            save_source_cache(
+                cache_name,
+                raw,
+                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v4"),
+            )
             nets.extend(s_nets)
+            if add_to_cdn:
+                cdn_guard.extend(s_nets)
             per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            ok_count += 1
         except Exception as e:
+            cached_raw = load_source_cache(cache_name)
+            if cached_raw:
+                try:
+                    c_nets, _ = filter_max_prefix_v6(parser_fn(cached_raw), min_prefixlen=24, label=name)
+                    if c_nets:
+                        nets.extend(c_nets)
+                        if add_to_cdn:
+                            cdn_guard.extend(c_nets)
+                        per_source[name] = c_nets
+                        statuses.append(
+                            SourceStatus(
+                                name=name,
+                                url=url,
+                                ok=True,
+                                raw_entries=len(c_nets),
+                                error=f"used cache after: {e}",
+                            )
+                        )
+                        ok_count += 1
+                        print(f"[WARN] {name} failed ({e}); reused {len(c_nets)} cached IPv6 prefixes", file=sys.stderr)
+                        return
+                except Exception:
+                    pass
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+
+    for name, url, cache_name in [
+        ("AWS_official_v6", "https://ip-ranges.amazonaws.com/ip-ranges.json", "aws_ip_ranges.json"),
+        ("Google_services_v6", "https://www.gstatic.com/ipranges/goog.json", "google_goog.json"),
+        ("Google_GCP_v6", "https://www.gstatic.com/ipranges/cloud.json", "google_cloud.json"),
+    ]:
+        fetch_cached_v6(name, url, cache_name, parse_json_prefixes_v6, add_to_cdn=False)
 
     # Official Microsoft Azure ServiceTags IPv6
     try:
@@ -137,6 +174,7 @@ def build_tier1_v6(
         nets.extend(s_nets)
         per_source["Azure_official_v6"] = s_nets
         statuses.append(SourceStatus(name="Azure_official_v6", url=az_url, ok=True, raw_entries=len(s_nets)))
+        ok_count += 1
     except Exception as e:
         statuses.append(SourceStatus(name="Azure_official_v6", url=AZURE_SERVICE_TAGS_PAGE, ok=False, error=str(e)))
         print(f"[WARN] Azure_official_v6 failed: {e}", file=sys.stderr)
@@ -170,6 +208,7 @@ def build_tier1_v6(
             if add_to_cdn:
                 cdn_guard.extend(s_nets)
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            ok_count += 1
         except Exception as e:
             cached_nets = []
             cached_raw = load_source_cache(cache_name)
@@ -190,50 +229,11 @@ def build_tier1_v6(
                 if add_to_cdn:
                     cdn_guard.extend(cached_nets)
                 statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(cached_nets), error=f"used cache after: {e}"))
+                ok_count += 1
                 print(f"[WARN] {name} failed ({e}); reused {len(cached_nets)} cached IPv6 prefixes", file=sys.stderr)
             else:
                 statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
                 print(f"[WARN] {name} failed (no fresh cache): {e}", file=sys.stderr)
-
-    def fetch_cached_v6(name: str, url: str, cache_name: str, parser_fn) -> None:
-        try:
-            raw = curl_get(url)
-            s_nets, _ = filter_max_prefix_v6(parser_fn(raw), min_prefixlen=24, label=name)
-            if not s_nets:
-                raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
-            save_source_cache(
-                cache_name,
-                raw,
-                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v4"),
-            )
-            nets.extend(s_nets)
-            cdn_guard.extend(s_nets)
-            per_source[name] = s_nets
-            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
-        except Exception as e:
-            cached_raw = load_source_cache(cache_name)
-            if cached_raw:
-                try:
-                    c_nets, _ = filter_max_prefix_v6(parser_fn(cached_raw), min_prefixlen=24, label=name)
-                    if c_nets:
-                        nets.extend(c_nets)
-                        cdn_guard.extend(c_nets)
-                        per_source[name] = c_nets
-                        statuses.append(
-                            SourceStatus(
-                                name=name,
-                                url=url,
-                                ok=True,
-                                raw_entries=len(c_nets),
-                                error=f"used cache after: {e}",
-                            )
-                        )
-                        print(f"[WARN] {name} failed ({e}); reused {len(c_nets)} cached IPv6 prefixes", file=sys.stderr)
-                        return
-                except Exception:
-                    pass
-            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
-            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
 
     # Cloudflare IPv6
     fetch_cached_v6(
@@ -314,6 +314,11 @@ def build_tier1_v6(
         "m365_worldwide.json",
         _parse_m365_v6,
     )
+
+    if ok_count < min_ok_sources:
+        raise RuntimeError(
+            f"Tier 1 IPv6 quorum not met: only {ok_count} upstream sources succeeded (need {min_ok_sources})"
+        )
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
     if out_per_source is not None:
@@ -515,6 +520,8 @@ def build_tor_v6(
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
     *,
+    cdn_guard_v6: list[ipaddress.IPv6Network] | None = None,
+    good_bots_v6: list[ipaddress.IPv6Network] | None = None,
     out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
 ) -> list[ipaddress.IPv6Network]:
     nets: list[ipaddress.IPv6Network] = []
@@ -552,7 +559,10 @@ def build_tor_v6(
     annotate_source_overlap(statuses, per_source, is_v6=True)
     if out_per_source is not None:
         out_per_source.update(per_source)
-    return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + never_block_v6)
+    return subtract_intervals_v6(
+        nets,
+        BOGONS_V6 + CORE_DNS_V6 + (cdn_guard_v6 or []) + (good_bots_v6 or []) + never_block_v6,
+    )
 
 
 def build_malware_v6(
@@ -1085,6 +1095,8 @@ def build_scanners_v6(
     good_bots_v6: list[ipaddress.IPv6Network],
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
+    *,
+    cdn_guard_v6: list[ipaddress.IPv6Network] | None = None,
 ) -> list[ipaddress.IPv6Network]:
     url = "https://raw.githubusercontent.com/OpenFilters/internet-scanners/main/cidr/scanners_v6.txt"
     try:
@@ -1094,7 +1106,10 @@ def build_scanners_v6(
             raise RuntimeError("0 valid IPv6 prefixes parsed from OpenFilters_scanners_v6")
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"OpenFilters_scanners_v6": nets}, is_v6=True)
-        return subtract_intervals_v6(nets, BOGONS_V6 + CORE_DNS_V6 + good_bots_v6 + never_block_v6)
+        return subtract_intervals_v6(
+            nets,
+            BOGONS_V6 + CORE_DNS_V6 + (cdn_guard_v6 or []) + good_bots_v6 + never_block_v6,
+        )
     except Exception as e:
         statuses.append(SourceStatus(name="OpenFilters_scanners_v6", url=url, ok=False, error=str(e)))
         return []
@@ -1120,59 +1135,91 @@ def main() -> None:
     malware_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
     vpn_v6_src: dict[str, list[ipaddress.IPv6Network]] = {}
 
+    def _load_seeded_v6(fname: str) -> list[ipaddress.IPv6Network]:
+        p = os.path.join(v6_dir, fname)
+        if not os.path.exists(p):
+            return []
+        try:
+            with open(p, encoding="utf-8") as sf:
+                return collapse_nets_v6(parse_v6(sf.read()))
+        except OSError:
+            return []
+
     tier1_v6, cdn_guard_v6 = build_tier1_v6(statuses, out_per_source=tier1_v6_src)
     tier3_v6 = build_tier3_v6(tier1_v6, never_block_v6, statuses)
     good_bots_v6 = build_good_bots_v6(statuses, out_per_source=good_v6_src)
-    ai_bots_v6 = build_ai_bots_v6(good_bots_v6, statuses, out_per_source=ai_v6_src)
+    eff_good_bots_v6 = good_bots_v6 or _load_seeded_v6("good_bots_ipv6.txt")
+    ai_bots_v6 = build_ai_bots_v6(eff_good_bots_v6, statuses, out_per_source=ai_v6_src)
+    eff_ai_bots_v6 = ai_bots_v6 or _load_seeded_v6("ai_bots_ipv6.txt")
     private_relay_v6 = build_private_relay_v6(never_block_v6, statuses)
-    warp_v6 = build_cloudflare_warp_egress_v6(private_relay_v6, never_block_v6, statuses)
-    tor_v6 = build_tor_v6(never_block_v6, statuses, out_per_source=tor_v6_src)
-    malware_v6 = build_malware_v6(cdn_guard_v6, good_bots_v6, ai_bots_v6, never_block_v6, force_block_v6, statuses, out_per_source=malware_v6_src)
+    eff_private_relay_v6 = private_relay_v6 or _load_seeded_v6("icloud_private_relay_ipv6.txt")
+    warp_v6 = build_cloudflare_warp_egress_v6(eff_private_relay_v6, never_block_v6, statuses)
+    tor_v6 = build_tor_v6(
+        never_block_v6,
+        statuses,
+        cdn_guard_v6=cdn_guard_v6,
+        good_bots_v6=eff_good_bots_v6,
+        out_per_source=tor_v6_src,
+    )
+    eff_tor_v6 = tor_v6 or _load_seeded_v6("tor_exit_nodes_ipv6.txt")
+    malware_v6 = build_malware_v6(
+        cdn_guard_v6, eff_good_bots_v6, eff_ai_bots_v6, never_block_v6, force_block_v6, statuses, out_per_source=malware_v6_src
+    )
+    eff_malware_v6 = malware_v6 or _load_seeded_v6("malware_threats_ipv6.txt")
     vpn_v6, vpn_v6_provenance = build_vpn_v6(
         tier1_v6,
-        tor_v6,
-        good_bots_v6,
-        ai_bots_v6,
+        eff_tor_v6,
+        eff_good_bots_v6,
+        eff_ai_bots_v6,
         never_block_v6,
         statuses,
         cache_out_dir=args.report_dir or args.out_dir,
         out_per_source=vpn_v6_src,
     )
-    if vpn_v6 and private_relay_v6:
-        vpn_v6 = subtract_intervals_v6(vpn_v6, private_relay_v6)
+    if vpn_v6 and eff_private_relay_v6:
+        vpn_v6 = subtract_intervals_v6(vpn_v6, eff_private_relay_v6)
         vpn_v6_provenance = {
             prov: kept
             for prov, pnets in vpn_v6_provenance.items()
-            if (kept := subtract_intervals_v6(pnets, private_relay_v6))
+            if (kept := subtract_intervals_v6(pnets, eff_private_relay_v6))
         }
-    tier2_v6 = build_tier2_v6(tier1_v6, tier3_v6, vpn_v6, good_bots_v6, ai_bots_v6, private_relay_v6, never_block_v6, statuses)
-    scanners_v6 = build_scanners_v6(good_bots_v6, never_block_v6, statuses)
-    bad_bots_v6 = build_bad_bots_v6(tier1_v6, cdn_guard_v6, good_bots_v6, ai_bots_v6, malware_v6, never_block_v6, statuses)
+    eff_vpn_v6 = vpn_v6 or _load_seeded_v6("ultimate_vpn_ipv6.txt")
+    eff_tier3_v6 = tier3_v6 or _load_seeded_v6("dc_tier3_low_reputability_ipv6.txt")
+    tier2_v6 = build_tier2_v6(
+        tier1_v6, eff_tier3_v6, eff_vpn_v6, eff_good_bots_v6, eff_ai_bots_v6, eff_private_relay_v6, never_block_v6, statuses
+    )
+    eff_tier2_v6 = tier2_v6 or _load_seeded_v6("dc_tier2_medium_questionable_ipv6.txt")
+    scanners_v6 = build_scanners_v6(eff_good_bots_v6, never_block_v6, statuses, cdn_guard_v6=cdn_guard_v6)
+    eff_scanners_v6 = scanners_v6 or _load_seeded_v6("internet_scanners_ipv6.txt")
+    bad_bots_v6 = build_bad_bots_v6(
+        tier1_v6, cdn_guard_v6, eff_good_bots_v6, eff_ai_bots_v6, eff_malware_v6, never_block_v6, statuses
+    )
+    eff_bad_bots_v6 = bad_bots_v6 or _load_seeded_v6("bad_bots_ipv6.txt")
 
-    block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + good_bots_v6 + never_block_v6
+    block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + eff_good_bots_v6 + never_block_v6
 
     hc_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + force_block_v6),
+        collapse_nets_v6(eff_tier3_v6 + eff_malware_v6 + eff_tor_v6 + force_block_v6),
         block_guard_v6,
     )
     strict_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + bad_bots_v6 + force_block_v6),
+        collapse_nets_v6(eff_tier3_v6 + eff_malware_v6 + eff_tor_v6 + eff_bad_bots_v6 + force_block_v6),
         block_guard_v6,
     )
     perim_vpn_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + bad_bots_v6 + vpn_v6 + force_block_v6),
+        collapse_nets_v6(eff_tier3_v6 + eff_malware_v6 + eff_tor_v6 + eff_bad_bots_v6 + eff_vpn_v6 + force_block_v6),
         block_guard_v6,
     )
     perim_scanners_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier3_v6 + malware_v6 + tor_v6 + bad_bots_v6 + scanners_v6 + force_block_v6),
+        collapse_nets_v6(eff_tier3_v6 + eff_malware_v6 + eff_tor_v6 + eff_bad_bots_v6 + eff_scanners_v6 + force_block_v6),
         block_guard_v6,
     )
     challenge_tag_v6 = subtract_intervals_v6(
-        collapse_nets_v6(vpn_v6 + tier2_v6 + scanners_v6 + private_relay_v6 + ai_bots_v6),
+        collapse_nets_v6(eff_vpn_v6 + eff_tier2_v6 + eff_scanners_v6 + eff_private_relay_v6 + eff_ai_bots_v6),
         block_guard_v6,
     )
     allow_trusted_v6 = subtract_intervals_v6(
-        collapse_nets_v6(tier1_v6 + good_bots_v6),
+        collapse_nets_v6(tier1_v6 + eff_good_bots_v6),
         BOGONS_V6,
     )
 
