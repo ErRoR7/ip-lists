@@ -701,7 +701,7 @@
         "se-sto.pvdata.host"
       ],
       "TorGuard": [
-        "ny.usa.torguardvpnaccess.com",
+        "us-ny.torguard.com",
         "uk.torguardvpnaccess.com",
         "nl.torguardvpnaccess.com",
         "ger.torguardvpnaccess.com",
@@ -846,7 +846,7 @@
         "us1.vyprvpn.com",
         "uk1.vyprvpn.com",
         "de1.vyprvpn.com",
-        "nl1.vyprvpn.com",
+        "se1.vyprvpn.com",
         "jp1.vyprvpn.com",
         "fr1.vyprvpn.com",
         "ch1.vyprvpn.com",
@@ -939,6 +939,66 @@
         "us1.isponeder.com",
         "us17.isponeder.com",
         "us9.isponeder.com"
+      ],
+      "FrootVPN": [
+        "se.frootvpn.com",
+        "nl.frootvpn.com",
+        "dk.frootvpn.com",
+        "ch.frootvpn.com",
+        "pl.frootvpn.com",
+        "cz.frootvpn.com",
+        "fr.frootvpn.com",
+        "no.frootvpn.com"
+      ],
+      "Xeovo": [
+        "uk.gw.xeovo.com",
+        "nl.gw.xeovo.com",
+        "de.gw.xeovo.com",
+        "se.gw.xeovo.com",
+        "ch.gw.xeovo.com",
+        "fr.gw.xeovo.com",
+        "jp.gw.xeovo.com",
+        "sg.gw.xeovo.com"
+      ],
+      "CryptoStorm": [
+        "newyork.cstorm.is",
+        "chicago.cstorm.is",
+        "atlanta.cstorm.is",
+        "seattle.cstorm.is",
+        "london.cstorm.is",
+        "frankfurt.cstorm.is",
+        "sweden.cstorm.is",
+        "tokyo.cstorm.is"
+      ],
+      "VPNTunnel": [
+        "se.vpntunnel.com",
+        "nl.vpntunnel.com",
+        "ch.vpntunnel.com",
+        "de.vpntunnel.com",
+        "uk.vpntunnel.com",
+        "fr.vpntunnel.com",
+        "us-ny.vpntunnel.com",
+        "sg.vpntunnel.com"
+      ],
+      "RiseupVPN": [
+        "vpn02-par.riseup.net",
+        "vpn04-ams.riseup.net",
+        "vpn05-par.riseup.net",
+        "vpn06-ams.riseup.net",
+        "vpn10-mtl.riseup.net",
+        "vpn13-ams.riseup.net",
+        "vpn18-mtl.riseup.net",
+        "vpn22-mia.riseup.net"
+      ],
+      "NymVPN": [
+        "exit-node.finland-24.nym.cat",
+        "exit1.nym.works",
+        "nym-exit.nl-11.silentriver.foo",
+        "nym-exit.hkg1.craftdome.app",
+        "gw-au-05.nym.aethergate.org",
+        "nym-gateway-06.swisscryptonodes.ch",
+        "node-25.privacymeow.fyi",
+        "nym-exit.ua04.bhsysmx.st"
       ]
     },
     "ultimate_vpn_ipv6": {
@@ -1013,7 +1073,7 @@
         "uk.gw.xeovo.com",
         "ch.gw.xeovo.com",
         "fr.gw.xeovo.com",
-        "ca.gw.xeovo.com",
+        "jp.gw.xeovo.com",
         "ro.gw.xeovo.com",
         "es.gw.xeovo.com",
         "sg.gw.xeovo.com"
@@ -1037,7 +1097,22 @@
         "pl.vpntunnel.com",
         "sg.vpntunnel.com",
         "au.vpntunnel.com",
-        "us-ny.vpntunnel.com"
+        "us-ny.vpntunnel.com",
+        "cz.vpntunnel.com",
+        "ie.vpntunnel.com",
+        "lu.vpntunnel.com"
+      ],
+      "NymVPN": [
+        "nym-exit.hkg1.craftdome.app",
+        "gw-au-05.nym.aethergate.org",
+        "nym-exit.ua04.bhsysmx.st",
+        "nym-exit-cz01.hermes-stakepool.de",
+        "bifrost.nym.blockfend.com",
+        "ca1.oceanus-nym-vpn-exit.ch",
+        "at1.pierrot-nym.net",
+        "nym-exit.johannesburg.unclelem.uk",
+        "nomad-3.nym.works",
+        "nymgw1.tinkerbase.org"
       ]
     }
   },

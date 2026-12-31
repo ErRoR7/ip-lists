@@ -730,7 +730,8 @@ VPNTUNNEL_V6_HOSTS = [
     for node in (
         "se", "nl", "ch", "pl", "de", "uk", "fr", "es", "no", "fi",
         "dk", "cz", "ro", "bg", "at", "au", "ca", "us", "us-ny", "us-la",
-        "us-mia", "us-chi", "us-dal", "jp", "sg",
+        "us-mia", "us-chi", "us-dal", "jp", "sg", "it", "be", "ie", "pt",
+        "hu", "sk", "hr", "lv", "lt", "ee", "lu", "is",
     )
 ]
 
@@ -902,6 +903,38 @@ def build_vpn_v6(
         statuses.append(SourceStatus(name="Live_VPNTunnel_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 resolved"))
     except Exception as e:
         statuses.append(SourceStatus(name="Live_VPNTunnel_v6", url=url, ok=False, error=str(e)))
+
+    # Live NymVPN IPv6 (exit gateways only: exit_ipr / exit_nr from public validator API)
+    url = "https://validator.nymtech.net/api/v1/nym-nodes/described"
+    try:
+        nym_data = json.loads(curl_get(url, timeout=35))
+        nym_items = nym_data.get("data", nym_data) if isinstance(nym_data, dict) else nym_data
+        nym_v6_ips: set[str] = set()
+        if isinstance(nym_items, list):
+            for it in nym_items:
+                if not isinstance(it, dict):
+                    continue
+                desc = it.get("description") or {}
+                role = desc.get("declared_role") if isinstance(desc, dict) else None
+                if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+                    continue
+                hi = desc.get("host_information") or {}
+                for raw_ip in (hi.get("ip_address") if isinstance(hi, dict) else None) or []:
+                    try:
+                        addr = ipaddress.IPv6Address(str(raw_ip).strip())
+                        if addr.is_global:
+                            nym_v6_ips.add(str(addr))
+                    except ValueError:
+                        pass
+        s_nets = [ipaddress.IPv6Network(f"{ip}/128") for ip in sorted(nym_v6_ips)]
+        if not s_nets:
+            raise RuntimeError("0 valid IPv6 exit gateways parsed from Live_NymVPN_v6")
+        nets.extend(s_nets)
+        per_provider["NymVPN"] = s_nets
+        per_source["Live_NymVPN_v6"] = s_nets
+        statuses.append(SourceStatus(name="Live_NymVPN_v6", url=url, ok=True, raw_entries=len(s_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_NymVPN_v6", url=url, ok=False, error=str(e)))
 
     # Live ProtonVPN AAAA resolution across Gluetun's protonvpn.json hostname fleet
     # (~580/1,013 hosts resolve public IPv6 — adds ~276 net-new exits beyond tn3w).

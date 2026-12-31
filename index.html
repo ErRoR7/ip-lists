@@ -569,6 +569,27 @@
     .vpn-metric {
       text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px;
     }
+    .vpn-show-more {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      width: 100%; height: 22px; margin-bottom: 6px; padding: 0 9px;
+      font: inherit; font-size: 12px; font-weight: 500; color: var(--link);
+      background: var(--surface); border: 1px dashed var(--border-strong, var(--border));
+      border-radius: 4px; cursor: pointer; text-align: left;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .vpn-show-more:hover, .vpn-show-more:focus-visible {
+      background: var(--surface-2); border-color: var(--link); outline: none;
+    }
+    .vpn-show-more .mono { font-size: 11.5px; color: var(--muted); }
+    .vpn-more-controls {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .vpn-more-controls input[type="search"] {
+      flex: 1 1 180px; min-width: 160px; padding: 6px 10px; font-size: 12.5px;
+      border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+    }
+    .vpn-more-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+    @media (max-width: 680px) { .vpn-more-list { grid-template-columns: 1fr; } }
     .bar-track { height: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; min-width: 44px; }
     .bar-val { height: 100%; background: var(--good); }
     .bar-val.mid { background: var(--warn); }
@@ -1619,7 +1640,8 @@ const LIST_SOURCE_MAP = {
   ultimate_vpn_ipv4: [
     "X4BNet_vpn", "az0_vpn_ip", "Gluetun_23_VPNs",
     "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
-    "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo", "Live_ProtonVPN",
+    "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo", "Live_CryptoStorm", "Live_VPNTunnel",
+    "Live_RiseupVPN", "Live_NymVPN", "Live_Windscribe", "Live_ProtonVPN",
     "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN", "Probe_Learned",
   ],
   tor_exit_nodes_ipv4: [
@@ -1678,7 +1700,7 @@ const LIST_SOURCE_MAP = {
     "Live_ProtonVPN_v6", "Live_ProtonVPN_DNS_v6", "Live_HideMe_v6", "Live_AzireVPN_v6",
     "Live_FrootVPN_v6", "Live_Xeovo_v6", "Live_CryptoStorm_v6",
     "Live_VPNTunnel_v6", "Live_Surfshark_v6", "Live_NordVPN_v6", "Live_PureVPN_v6",
-    "Probe_Learned_v6",
+    "Live_NymVPN_v6", "Probe_Learned_v6",
   ],
   tor_exit_nodes_ipv6: ["TorProject_Onionoo_v6", "SecOps_tor_exit_nodes_v6"],
   malware_threats_ipv6: ["Blocklist.de_v6", "Turris_Sentinel_v6"],
@@ -1767,6 +1789,36 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/expressvpn.json",
     scheduleTag: "SCHEDULED",
     note: "Direct multi-pass DNS + DoH resolution of ExpressVPN hostnames with 14d sticky cache",
+  },
+  Live_CryptoStorm: {
+    url: "https://cryptostorm.is",
+    scheduleTag: "SCHEDULED",
+    note: "Direct multi-pass DNS + DoH resolution of CryptoStorm *.cstorm.is IPv4 gateways with 14d sticky cache",
+  },
+  Live_VPNTunnel: {
+    url: "https://vpntunnel.com",
+    scheduleTag: "SCHEDULED",
+    note: "Direct multi-pass DNS + DoH resolution of VPNTunnel *.vpntunnel.com IPv4 gateways with 14d sticky cache",
+  },
+  Live_RiseupVPN: {
+    url: "https://api.black.riseup.net/3/config/eip-service.json",
+    scheduleTag: "SCHEDULED",
+    note: "Official RiseupVPN LEAP eip-service.json IPv4 gateway inventory",
+  },
+  Live_NymVPN: {
+    url: "https://validator.nymtech.net/api/v1/nym-nodes/described",
+    scheduleTag: "SCHEDULED",
+    note: "Official Nym validator API — active exit gateways (exit_ipr / exit_nr) IPv4 inventory",
+  },
+  Live_NymVPN_v6: {
+    url: "https://validator.nymtech.net/api/v1/nym-nodes/described",
+    scheduleTag: "SCHEDULED",
+    note: "Official Nym validator API — active exit gateways (exit_ipr / exit_nr) IPv6 inventory",
+  },
+  Live_Windscribe: {
+    url: "https://assets.windscribe.com/serverlist/mob-v2/1/1",
+    scheduleTag: "SCHEDULED",
+    note: "Official Windscribe mob-v2 public IPv4 serverlist inventory (supplements Gluetun snapshot)",
   },
   Live_ProtonVPN_DNS_v6: {
     url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/protonvpn.json",
@@ -3130,6 +3182,7 @@ document.addEventListener("click", e => {
   else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
   else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"), el.getAttribute("data-list") || "ultimate_vpn_ipv4");
+  else if (a === "vpn-show-more") showVpnMoreModal(el.getAttribute("data-list") || "ultimate_vpn_ipv4", Number(el.getAttribute("data-offset") || 0));
   else if (a === "dc-tier") showDcTierModal(el.getAttribute("data-tier"), el.getAttribute("data-provider") || "");
   else if (a === "scorecard-detail") showScorecardDetail(el.getAttribute("data-kind"));
   else if (a === "trace-lookup-source") traceLookupSource(el.getAttribute("data-key"), el);
@@ -7578,27 +7631,91 @@ function showDcTierModal(tierKey, focusProvider = "") {
   setModalDeepLink(focusProvider ? { dc: tierKey, provider: focusProvider } : { dc: tierKey });
 }
 
-function renderVpnProbeRows(provsMap, listName) {
+function _renderVpnProbeRow(prov, st, listName) {
   const ROTATING_DNS_PROVIDERS = new Set(["Hide.me"]);
-  return Object.entries(provsMap).map(([prov, st]) => {
-    const isDead = (st.resolved || 0) === 0;
-    const pct = st.recall_pct ?? 0;
-    const isRotating = ROTATING_DNS_PROVIDERS.has(prov);
-    const tip = isRotating
-      ? `${prov} uses TTL=0 round-robin DNS; low single-probe recall is expected. Click to view probed hostnames & resolved IPs.`
-      : `Click to view probed hostnames & resolved IPs for ${prov}`;
-    const provHtml = isRotating
-      ? `<span>${escHtml(prov)} <span class="muted-xs" title="TTL=0 round-robin DNS pool">↻</span></span>`
-      : `<span>${escHtml(prov)}</span>`;
-    const rightHtml = isDead
-      ? `<span class="tag tag-warn vpn-metric" style="justify-self:end;">DEAD (0/0)</span>`
-      : `<span class="mono muted vpn-metric">${st.hits}/${st.resolved} (${pct}%)</span>`;
-    return `<div class="vpn-row clickable" data-action="vpn-provider" data-list="${escHtml(listName)}" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="${escHtml(tip)}">
-      ${provHtml}
-      <div class="bar-track"><div class="bar-val ${isDead || pct < 80 ? "mid" : ""}" style="width:${isDead ? 0 : pct}%"></div></div>
-      ${rightHtml}
-    </div>`;
-  }).join("");
+  const isDead = (st.resolved || 0) === 0;
+  const pct = st.recall_pct ?? 0;
+  const isRotating = ROTATING_DNS_PROVIDERS.has(prov);
+  const tip = isRotating
+    ? `${prov} uses TTL=0 round-robin DNS; low single-probe recall is expected. Click to view probed hostnames & resolved IPs.`
+    : `Click to view probed hostnames & resolved IPs for ${prov}`;
+  const provHtml = isRotating
+    ? `<span>${escHtml(prov)} <span class="muted-xs" title="TTL=0 round-robin DNS pool">↻</span></span>`
+    : `<span>${escHtml(prov)}</span>`;
+  const rightHtml = isDead
+    ? `<span class="tag tag-warn vpn-metric" style="justify-self:end;">DEAD (0/0)</span>`
+    : `<span class="mono muted vpn-metric">${st.hits}/${st.resolved} (${pct}%)</span>`;
+  return `<div class="vpn-row clickable" data-action="vpn-provider" data-list="${escHtml(listName)}" data-prov="${escHtml(prov)}" tabindex="0" role="button" title="${escHtml(tip)}">
+    ${provHtml}
+    <div class="bar-track"><div class="bar-val ${isDead || pct < 80 ? "mid" : ""}" style="width:${isDead ? 0 : pct}%"></div></div>
+    ${rightHtml}
+  </div>`;
+}
+
+function renderVpnProbeRows(provsMap, listName, maxSlots = 0) {
+  const entries = Object.entries(provsMap || {});
+  const isV4Cap = maxSlots === 24 && entries.length > 23;
+  const isOtherCap = maxSlots > 0 && maxSlots !== 24 && entries.length > maxSlots;
+  if (isV4Cap || isOtherCap) {
+    const visibleCount = maxSlots - 1;
+    const shown = entries.slice(0, visibleCount);
+    const hiddenCount = entries.length - visibleCount;
+    const rowsHtml = shown.map(([prov, st]) => _renderVpnProbeRow(prov, st, listName)).join("");
+    const moreBtn = `<button type="button" class="vpn-show-more" data-action="vpn-show-more" data-list="${escHtml(listName)}" data-offset="${visibleCount}" title="View the remaining ${hiddenCount} provider${hiddenCount === 1 ? "" : "s"}">
+      <span>Show more (+${hiddenCount})</span>
+      <span class="mono">${entries.length} total ↗</span>
+    </button>`;
+    return rowsHtml + moreBtn;
+  }
+  return entries.map(([prov, st]) => _renderVpnProbeRow(prov, st, listName)).join("");
+}
+
+function showVpnMoreModal(listName = "ultimate_vpn_ipv4", offset = 23) {
+  const probes = MANIFEST.scorecard?.live_dns_probes;
+  const vpns = hasOwn(probes, listName) ? probes[listName] : {};
+  const entries = Object.entries(vpns || {});
+  if (!entries.length) return;
+  const safeOffset = Math.max(0, Math.min(Number(offset) || 0, entries.length));
+  const restEntries = entries.slice(safeOffset);
+  const isV6 = listName.includes("ipv6");
+  const fileLabel = isV6 ? `ipv6/${listName}.txt` : `${listName}.txt`;
+  let showAll = false;
+
+  const body = `<div class="modal-explain">Additional live DNS spot-checked VPN providers tested against <code>${escHtml(fileLabel)}</code>. Click any provider row to inspect its probed hostnames and resolved IPs.</div>
+  <div class="vpn-more-controls">
+    <input type="search" id="vpn-more-filter" placeholder="Filter providers…" aria-label="Filter VPN providers" autocomplete="off">
+    <button type="button" class="btn btn-xs" id="vpn-more-toggle" aria-pressed="false">Show all (${entries.length})</button>
+  </div>
+  <div id="vpn-more-grid" class="vpn-more-list"></div>
+  <div id="vpn-more-empty" class="muted-sm" style="display:none;padding:10px 0;">No providers match that filter.</div>`;
+
+  openDetailModal(
+    `More Live ${isV6 ? "IPv6 " : ""}VPN Spot-Checks`,
+    `${restEntries.length} additional provider${restEntries.length === 1 ? "" : "s"} beyond the ${safeOffset} shown inline (${entries.length} total)`,
+    `<span class="tag tag-neutral">${entries.length} PROVIDERS</span>`,
+    body
+  );
+
+  const grid = document.getElementById("vpn-more-grid");
+  const empty = document.getElementById("vpn-more-empty");
+  const inp = document.getElementById("vpn-more-filter");
+  const toggleBtn = document.getElementById("vpn-more-toggle");
+
+  const renderGrid = () => {
+    const q = (inp?.value || "").trim().toLowerCase();
+    const base = showAll ? entries : restEntries;
+    const filtered = q ? base.filter(([prov]) => prov.toLowerCase().includes(q)) : base;
+    if (grid) grid.innerHTML = filtered.map(([prov, st]) => _renderVpnProbeRow(prov, st, listName)).join("");
+    if (empty) empty.style.display = filtered.length === 0 ? "block" : "none";
+    if (toggleBtn) {
+      toggleBtn.textContent = showAll ? `Show remaining (${restEntries.length})` : `Show all (${entries.length})`;
+      toggleBtn.setAttribute("aria-pressed", showAll ? "true" : "false");
+    }
+  };
+
+  inp?.addEventListener("input", renderGrid);
+  toggleBtn?.addEventListener("click", () => { showAll = !showAll; renderGrid(); });
+  renderGrid();
 }
 
 function renderScorecard() {
@@ -7684,7 +7801,7 @@ function renderScorecard() {
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
   const vpnCount = Object.keys(vpns).length;
   document.getElementById("vpn-spot-title").textContent = `Live VPN Endpoint Spot-Check (${vpnCount} Providers)`;
-  document.getElementById("vpn-bars").innerHTML = renderVpnProbeRows(vpns, "ultimate_vpn_ipv4");
+  document.getElementById("vpn-bars").innerHTML = renderVpnProbeRows(vpns, "ultimate_vpn_ipv4", 24);
 
   const vpnsV6 = (sc.live_dns_probes || {}).ultimate_vpn_ipv6 || {};
   const vpnV6Count = Object.keys(vpnsV6).length;
@@ -7693,7 +7810,7 @@ function renderScorecard() {
     if (vpnV6Count > 0) {
       vpnV6Wrap.style.display = "block";
       document.getElementById("vpn-v6-title").textContent = `Live IPv6 VPN Spot-Check (${vpnV6Count} Providers)`;
-      document.getElementById("vpn-v6-bars").innerHTML = renderVpnProbeRows(vpnsV6, "ultimate_vpn_ipv6");
+      document.getElementById("vpn-v6-bars").innerHTML = renderVpnProbeRows(vpnsV6, "ultimate_vpn_ipv6", 12);
     } else {
       vpnV6Wrap.style.display = "none";
     }

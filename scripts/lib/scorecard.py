@@ -205,6 +205,65 @@ def run_dynamic_api_probes(
     except Exception:
         pass
 
+    # RiseupVPN (v4)
+    try:
+        data = _fetch_json("https://api.black.riseup.net/3/config/eip-service.json")
+        if isinstance(data, dict):
+            v4 = [
+                str(g.get("ip_address")).strip()
+                for g in data.get("gateways") or []
+                if isinstance(g, dict) and g.get("ip_address") and ":" not in str(g.get("ip_address"))
+            ]
+            _record("ultimate_vpn_ipv4", "RiseupVPN", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
+    # NymVPN (v4 + v6, exit gateways only)
+    try:
+        data = _fetch_json("https://validator.nymtech.net/api/v1/nym-nodes/described")
+        items = data.get("data", data) if isinstance(data, dict) else data
+        if isinstance(items, list):
+            v4, v6 = [], []
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                desc = it.get("description") or {}
+                role = desc.get("declared_role") if isinstance(desc, dict) else None
+                if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+                    continue
+                hi = desc.get("host_information") or {}
+                for raw_ip in (hi.get("ip_address") if isinstance(hi, dict) else None) or []:
+                    s = str(raw_ip).strip()
+                    if not s:
+                        continue
+                    (v6 if ":" in s else v4).append(s)
+            _record("ultimate_vpn_ipv4", "NymVPN", _sample(v4), idx_v4)
+            _record("ultimate_vpn_ipv6", "NymVPN", _sample(v6), idx_v6)
+    except Exception:
+        pass
+
+    # Windscribe (v4)
+    try:
+        data = _fetch_json("https://assets.windscribe.com/serverlist/mob-v2/1/1")
+        if isinstance(data, dict):
+            v4 = []
+            for loc in data.get("data") or []:
+                if not isinstance(loc, dict):
+                    continue
+                for grp in loc.get("groups") or []:
+                    if not isinstance(grp, dict):
+                        continue
+                    if grp.get("ping_ip"):
+                        v4.append(str(grp["ping_ip"]).strip())
+                    for node in grp.get("nodes") or []:
+                        if isinstance(node, dict):
+                            for k in ("ip", "ip2", "ip3"):
+                                if node.get(k):
+                                    v4.append(str(node[k]).strip())
+            _record("ultimate_vpn_ipv4", "Windscribe", _sample(v4), idx_v4)
+    except Exception:
+        pass
+
     # Drop empty sections cleanly
     return {k: v for k, v in out.items() if v}
 

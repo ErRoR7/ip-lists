@@ -168,6 +168,29 @@ const unpacked = sandbox._unpackIpTokensBinary(packed);
 assert.strictEqual(JSON.stringify([...unpacked].sort()), JSON.stringify([...mixedIps].sort()));
 assert.strictEqual(sandbox._packIpTokensBinary(["1.1.1.1", "example.com"]), null);
 
+// 9. VPN spot-check Show More slot limits (IPv4: top 23 + slot 24; IPv6: all <=12, else top 11 + row 12)
+const mkMap = (n) => {
+  const o = {};
+  for (let i = 1; i <= n; i++) o[`P${i}`] = { hits: 1, resolved: 1, recall_pct: 100 };
+  return o;
+};
+const v4Html24 = sandbox.renderVpnProbeRows(mkMap(24), "ultimate_vpn_ipv4", 24);
+assert.strictEqual((v4Html24.match(/class="vpn-row /g) || []).length, 23, "IPv4 with 24 providers must show 23 rows");
+assert(v4Html24.includes("Show more (+1)"), "IPv4 24th slot must be Show more (+1)");
+const v4Html30 = sandbox.renderVpnProbeRows(mkMap(30), "ultimate_vpn_ipv4", 24);
+assert.strictEqual((v4Html30.match(/class="vpn-row /g) || []).length, 23, "IPv4 with 30 providers must show 23 rows");
+assert(v4Html30.includes("Show more (+7)"), "IPv4 24th slot must be Show more (+7)");
+const v4Html23 = sandbox.renderVpnProbeRows(mkMap(23), "ultimate_vpn_ipv4", 24);
+assert.strictEqual((v4Html23.match(/class="vpn-row /g) || []).length, 23, "IPv4 with 23 providers must show all 23");
+assert(!v4Html23.includes("vpn-show-more"), "IPv4 with 23 providers must not show Show more");
+
+const v6Html12 = sandbox.renderVpnProbeRows(mkMap(12), "ultimate_vpn_ipv6", 12);
+assert.strictEqual((v6Html12.match(/class="vpn-row /g) || []).length, 12, "IPv6 with 12 providers must show all 12");
+assert(!v6Html12.includes("vpn-show-more"), "IPv6 with 12 providers must not show Show more");
+const v6Html15 = sandbox.renderVpnProbeRows(mkMap(15), "ultimate_vpn_ipv6", 12);
+assert.strictEqual((v6Html15.match(/class="vpn-row /g) || []).length, 11, "IPv6 with 15 providers must show 11 rows");
+assert(v6Html15.includes("Show more (+4)"), "IPv6 12th row must be Show more (+4)");
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

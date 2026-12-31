@@ -121,6 +121,11 @@ LIVE_PROVIDER_NAMES = {
     "Live_AzireVPN": "AzireVPN",
     "Live_FrootVPN": "FrootVPN",
     "Live_Xeovo": "Xeovo",
+    "Live_CryptoStorm": "CryptoStorm",
+    "Live_VPNTunnel": "VPNTunnel",
+    "Live_RiseupVPN": "RiseupVPN",
+    "Live_NymVPN": "NymVPN",
+    "Live_Windscribe": "Windscribe",
     "Live_ProtonVPN": "Proton VPN",
     "Live_CyberGhost": "CyberGhost",
     "Live_PureVPN": "PureVPN",
@@ -155,6 +160,100 @@ XEOVO_HOSTS = [
     f"{cc}.gw.xeovo.com"
     for cc in ("us", "ca", "uk", "gb", "nl", "de", "se", "no", "fi", "ch", "fr", "es", "it", "pl", "ro", "bg", "at", "be", "cz", "dk", "jp", "sg", "au", "hk", "lu", "lv", "is", "md")
 ]
+
+CRYPTOSTORM_HOSTS = [
+    f"{node}.cstorm.is"
+    for node in (
+        "newyork", "chicago", "atlanta", "miami", "losangeles", "seattle", "dallas",
+        "montreal", "toronto", "london", "amsterdam", "frankfurt", "paris", "zurich",
+        "sweden", "finland", "norway", "denmark", "romania", "poland", "spain",
+        "italy", "austria", "czech", "tokyo", "singapore", "sydney",
+    )
+]
+
+VPNTUNNEL_HOSTS = [
+    f"{node}.vpntunnel.com"
+    for node in (
+        "se", "nl", "ch", "pl", "de", "uk", "fr", "es", "no", "fi",
+        "dk", "cz", "ro", "bg", "at", "au", "ca", "us", "us-ny", "us-la",
+        "us-mia", "us-chi", "us-dal", "jp", "sg", "it", "be", "ie", "pt",
+        "hu", "sk", "hr", "lv", "lt", "ee", "lu", "is",
+    )
+]
+
+
+def extract_riseup_ips(data: object) -> list[str]:
+    """Extract global IPv4 gateway addresses from RiseupVPN's LEAP eip-service.json."""
+    ips: set[str] = set()
+    if isinstance(data, dict):
+        for gw in data.get("gateways") or []:
+            if not isinstance(gw, dict):
+                continue
+            raw_ip = str(gw.get("ip_address") or "").strip()
+            if not raw_ip or ":" in raw_ip:
+                continue
+            try:
+                addr = ipaddress.IPv4Address(raw_ip)
+                if addr.is_global:
+                    ips.add(str(addr))
+            except ValueError:
+                pass
+    return sorted(ips)
+
+
+def extract_nym_exit_ips(data: object, version: int = 4) -> list[str]:
+    """Extract global exit-gateway IPs (exit_ipr / exit_nr) from Nym's described nodes API."""
+    items = data.get("data", data) if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return []
+    ips: set[str] = set()
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        desc = it.get("description") or {}
+        if not isinstance(desc, dict):
+            continue
+        role = desc.get("declared_role") or {}
+        if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+            continue
+        hi = desc.get("host_information") or {}
+        if not isinstance(hi, dict):
+            continue
+        for raw_ip in hi.get("ip_address") or []:
+            try:
+                addr = ipaddress.ip_address(str(raw_ip).strip())
+                if addr.version == version and addr.is_global:
+                    ips.add(str(addr))
+            except ValueError:
+                pass
+    return sorted(ips)
+
+
+def extract_windscribe_ips(data: object) -> list[str]:
+    """Extract global IPv4 endpoints from Windscribe's public mob-v2 serverlist JSON."""
+    ips: set[str] = set()
+    if not isinstance(data, dict):
+        return []
+    for loc in data.get("data") or []:
+        if not isinstance(loc, dict):
+            continue
+        for grp in loc.get("groups") or []:
+            if not isinstance(grp, dict):
+                continue
+            raw_candidates: list[object] = [grp.get("ping_ip")]
+            for node in grp.get("nodes") or []:
+                if isinstance(node, dict):
+                    raw_candidates.extend([node.get("ip"), node.get("ip2"), node.get("ip3")])
+            for raw_ip in raw_candidates:
+                if not raw_ip:
+                    continue
+                try:
+                    addr = ipaddress.IPv4Address(str(raw_ip).strip())
+                    if addr.is_global:
+                        ips.add(str(addr))
+                except ValueError:
+                    pass
+    return sorted(ips)
 
 
 def extract_azirevpn_pools(data: object) -> list[str]:
@@ -587,6 +686,69 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_Xeovo", url=xe_url, ok=False, error=str(e)))
         print(f"[WARN] Live_Xeovo failed: {e}", file=sys.stderr)
+
+    # CryptoStorm (*.cstorm.is -> A records)
+    cs_url = "https://cryptostorm.is"
+    try:
+        cs_nets = resolve_ipv4_nets(CRYPTOSTORM_HOSTS, passes=2, workers=16)
+        if not cs_nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from CryptoStorm gateways")
+        live_feeds["Live_CryptoStorm"] = cs_nets
+        statuses.append(SourceStatus(name="Live_CryptoStorm", url=cs_url, ok=True, raw_entries=len(cs_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_CryptoStorm", url=cs_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_CryptoStorm failed: {e}", file=sys.stderr)
+
+    # VPNTunnel (*.vpntunnel.com -> A records)
+    vt_url = "https://vpntunnel.com"
+    try:
+        vt_nets = resolve_ipv4_nets(VPNTUNNEL_HOSTS, passes=2, workers=16)
+        if not vt_nets:
+            raise RuntimeError("0 IPv4 endpoints resolved from VPNTunnel gateways")
+        live_feeds["Live_VPNTunnel"] = vt_nets
+        statuses.append(SourceStatus(name="Live_VPNTunnel", url=vt_url, ok=True, raw_entries=len(vt_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_VPNTunnel", url=vt_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_VPNTunnel failed: {e}", file=sys.stderr)
+
+    # RiseupVPN (official LEAP eip-service.json API)
+    rs_url = "https://api.black.riseup.net/3/config/eip-service.json"
+    try:
+        rs_ips = extract_riseup_ips(json.loads(curl_get(rs_url, timeout=25)))
+        if not rs_ips:
+            raise RuntimeError("0 IPv4 gateways parsed from RiseupVPN API")
+        rs_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in rs_ips]
+        live_feeds["Live_RiseupVPN"] = rs_nets
+        statuses.append(SourceStatus(name="Live_RiseupVPN", url=rs_url, ok=True, raw_entries=len(rs_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_RiseupVPN", url=rs_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_RiseupVPN failed: {e}", file=sys.stderr)
+
+    # NymVPN (exit gateways only: exit_ipr / exit_nr from public validator API)
+    nym_url = "https://validator.nymtech.net/api/v1/nym-nodes/described"
+    try:
+        nym_ips = extract_nym_exit_ips(json.loads(curl_get(nym_url, timeout=35)), version=4)
+        if not nym_ips:
+            raise RuntimeError("0 IPv4 exit gateways parsed from NymVPN API")
+        nym_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in nym_ips]
+        live_feeds["Live_NymVPN"] = nym_nets
+        statuses.append(SourceStatus(name="Live_NymVPN", url=nym_url, ok=True, raw_entries=len(nym_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_NymVPN", url=nym_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_NymVPN failed: {e}", file=sys.stderr)
+
+    # Windscribe (official mob-v2 public serverlist JSON)
+    ws_url = "https://assets.windscribe.com/serverlist/mob-v2/1/1"
+    try:
+        ws_ips = extract_windscribe_ips(json.loads(curl_get(ws_url, timeout=30)))
+        if not ws_ips:
+            raise RuntimeError("0 IPv4 endpoints parsed from Windscribe API")
+        ws_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in ws_ips]
+        live_feeds["Live_Windscribe"] = ws_nets
+        statuses.append(SourceStatus(name="Live_Windscribe", url=ws_url, ok=True, raw_entries=len(ws_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_Windscribe", url=ws_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_Windscribe failed: {e}", file=sys.stderr)
 
     # ProtonVPN (daily-refreshed exit+entry IPv4 list from tn3w/ProtonVPN-IPs)
     pv_url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_ips.txt"

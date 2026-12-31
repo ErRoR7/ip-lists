@@ -805,6 +805,62 @@ class TestSecurityAndFailClosed(unittest.TestCase):
         self.assertEqual(asn_bd["top_dedicated_asns"][0]["ips"], 256)
         self.assertEqual(asn_bd["top_shared_hosting_asns"][0]["ips"], 256)
 
+    def test_new_vpn_provider_extractors(self) -> None:
+        import build_ultimate_vpn_list as buv
+
+        # RiseupVPN: keeps only global IPv4 gateways
+        riseup_payload = {
+            "gateways": [
+                {"ip_address": "51.15.9.205"},
+                {"ip_address": "10.0.0.1"},
+                {"ip_address": "2001:db8::1"},
+                {"ip_address": "not-an-ip"},
+            ]
+        }
+        self.assertEqual(buv.extract_riseup_ips(riseup_payload), ["51.15.9.205"])
+
+        # NymVPN: includes only exit_ipr / exit_nr nodes, separates v4/v6, drops bogons
+        nym_payload = [
+            {
+                "description": {
+                    "declared_role": {"mixnode": True, "entry": True, "exit_ipr": False, "exit_nr": False},
+                    "host_information": {"ip_address": ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"]},
+                }
+            },
+            {
+                "description": {
+                    "declared_role": {"exit_ipr": True, "exit_nr": False},
+                    "host_information": {"ip_address": ["185.100.86.129", "10.0.0.2", "2001:ac8:a:1c:0:2:0:6", "fe80::1"]},
+                }
+            },
+            {
+                "description": {
+                    "declared_role": {"exit_ipr": False, "exit_nr": True},
+                    "host_information": {"ip_address": ["104.36.229.164"]},
+                }
+            },
+        ]
+        self.assertEqual(buv.extract_nym_exit_ips(nym_payload, version=4), ["104.36.229.164", "185.100.86.129"])
+        self.assertEqual(buv.extract_nym_exit_ips(nym_payload, version=6), ["2001:ac8:a:1c:0:2:0:6"])
+
+        # Windscribe: collects ping_ip + node ip/ip2/ip3, drops non-global & invalid
+        ws_payload = {
+            "data": [
+                {
+                    "groups": [
+                        {
+                            "ping_ip": "198.44.137.19",
+                            "nodes": [
+                                {"ip": "93.184.10.1", "ip2": "93.184.10.2", "ip3": "192.168.1.1"},
+                                {"ip": "bad", "ip2": "93.184.10.2"},
+                            ],
+                        }
+                    ]
+                }
+            ]
+        }
+        self.assertEqual(buv.extract_windscribe_ips(ws_payload), ["198.44.137.19", "93.184.10.1", "93.184.10.2"])
+
 
 if __name__ == "__main__":
     unittest.main()
