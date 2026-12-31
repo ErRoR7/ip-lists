@@ -1,0 +1,639 @@
+#!/usr/bin/env python3
+"""
+scripts/lib/vpn_hosts.py
+Full VPN hostname inventory: harvest EVERY known server hostname per provider
+from every public source this project already trusts (Gluetun provider JSONs,
+live provider APIs, curated gateway lists, reference probe hosts) plus
+additional providers with verifiable public server lists, then resolve every
+host (A + AAAA) each run.
+
+This replaces the old spot check (8-16 reference hosts/provider and a
+12-host/hour rotating sample) with a full-fleet check. Nothing here weakens
+existing guardrails: callers filter every learned/published IP through the
+same hard exclusions (bogons, never_block, Tier 1, Tor, good/AI bots) used
+by validate_and_score.py, and only bare host IPs are ever emitted (no CIDR
+expansion, so no broad-prefix risk).
+
+Fetched content is data: hostnames are validated against a strict pattern
+and per-provider domain expectations where a source is a generic scrape.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import re
+import sys
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+
+from lib.iputils import curl_get, doh_resolve_records
+
+GLUETUN_BASE = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/"
+
+# filename -> display name (mirrors build_ultimate_vpn_list.GLUETUN_PROVIDER_NAMES;
+# duplicated here so this lib has no builder import cycle — a unit test pins
+# the two registries together).
+GLUETUN_PROVIDER_NAMES = {
+    "airvpn.json": "AirVPN",
+    "cyberghost.json": "CyberGhost",
+    "expressvpn.json": "ExpressVPN",
+    "fastestvpn.json": "FastestVPN",
+    "giganews.json": "Giganews",
+    "hidemyass.json": "HideMyAss",
+    "ipvanish.json": "IPVanish",
+    "ivpn.json": "IVPN",
+    "mullvad.json": "Mullvad",
+    "nordvpn.json": "NordVPN",
+    "ovpn.json": "OVPN",
+    "privado.json": "Privado",
+    "private internet access.json": "Private Internet Access",
+    "privatevpn.json": "PrivateVPN",
+    "protonvpn.json": "Proton VPN",
+    "purevpn.json": "PureVPN",
+    "slickvpn.json": "SlickVPN",
+    "surfshark.json": "Surfshark",
+    "torguard.json": "TorGuard",
+    "vpn unlimited.json": "VPN Unlimited",
+    "vpnsecure.json": "VPNSecure",
+    "vyprvpn.json": "VyprVPN",
+    "windscribe.json": "Windscribe",
+}
+
+# Canonical display-name aliases (reference_ips / provenance spellings).
+PROVIDER_ALIASES = {
+    "PIA": "Private Internet Access",
+    "ProtonVPN": "Proton VPN",
+    "Proton": "Proton VPN",
+}
+
+_HOST_RE = re.compile(
+    r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$"
+)
+
+
+def canonical_provider(name: str) -> str:
+    return PROVIDER_ALIASES.get(name, name)
+
+
+def provider_slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "_", canonical_provider(name).lower()).strip("_")
+    return s or "unknown"
+
+
+def clean_host(raw: object) -> str | None:
+    """Return a validated lowercase hostname, or None. Rejects IPs, wildcards,
+    underscores, and anything that is not a plain dotted DNS name."""
+    if not isinstance(raw, str):
+        return None
+    h = raw.strip().lower().rstrip(".")
+    if not h or "*" in h or "_" in h or " " in h:
+        return None
+    try:
+        ipaddress.ip_address(h)
+        return None  # bare IP, not a hostname
+    except ValueError:
+        pass
+    return h if _HOST_RE.match(h) else None
+
+
+@dataclass
+class HostRecord:
+    host: str
+    sources: set[str] = field(default_factory=set)
+    listed_ipv4: set[str] = field(default_factory=set)
+    listed_ipv6: set[str] = field(default_factory=set)
+
+
+@dataclass
+class ProviderHarvest:
+    provider: str
+    hosts: dict[str, HostRecord] = field(default_factory=dict)
+    source_status: list[dict] = field(default_factory=list)
+
+    def add(self, host: object, source: str, ipv4: object = None, ipv6: object = None) -> None:
+        h = clean_host(host)
+        if h is None:
+            return
+        rec = self.hosts.setdefault(h, HostRecord(host=h))
+        rec.sources.add(source)
+        for val, acc, cls in ((ipv4, rec.listed_ipv4, ipaddress.IPv4Address),
+                              (ipv6, rec.listed_ipv6, ipaddress.IPv6Address)):
+            if isinstance(val, str) and val.strip():
+                try:
+                    acc.add(str(cls(val.strip())))
+                except ValueError:
+                    pass
+
+
+# ---------------------------------------------------------------------------
+# Extractors (pure; unit-tested with fixture payloads)
+# ---------------------------------------------------------------------------
+
+def extract_gluetun(data: object, harvest: ProviderHarvest, source: str) -> int:
+    servers = data.get("servers", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    n = 0
+    for srv in servers:
+        if not isinstance(srv, dict):
+            continue
+        host = srv.get("hostname")
+        if clean_host(host) is None:
+            continue
+        ips = [i for i in (srv.get("ips") or []) if isinstance(i, str)]
+        for key in ("ip", "wg_ip", "ovpn_ip"):
+            if isinstance(srv.get(key), str):
+                ips.append(srv[key])
+        v4 = [i for i in ips if ":" not in i]
+        v6 = [i for i in ips if ":" in i]
+        harvest.add(host, source, ipv4=v4[0] if v4 else None, ipv6=v6[0] if v6 else None)
+        rec = harvest.hosts[clean_host(host)]  # type: ignore[index]
+        for i in v4:
+            try:
+                rec.listed_ipv4.add(str(ipaddress.IPv4Address(i)))
+            except ValueError:
+                pass
+        for i in v6:
+            try:
+                rec.listed_ipv6.add(str(ipaddress.IPv6Address(i)))
+            except ValueError:
+                pass
+        n += 1
+    return n
+
+
+def extract_nord(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    if isinstance(data, list):
+        for row in data:
+            if isinstance(row, dict) and clean_host(row.get("hostname")):
+                harvest.add(row["hostname"], source,
+                            ipv4=row.get("station"), ipv6=row.get("ipv6_station"))
+                n += 1
+    return n
+
+
+def extract_mullvad(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    if isinstance(data, list):
+        for row in data:
+            if isinstance(row, dict):
+                host = row.get("fqdn") or row.get("hostname")
+                if clean_host(host):
+                    harvest.add(host, source, ipv4=row.get("ipv4_addr_in"),
+                                ipv6=row.get("ipv6_addr_in"))
+                    n += 1
+                socks = row.get("socks_name")
+                if clean_host(socks):
+                    harvest.add(socks, source + ":socks")
+    return n
+
+
+def extract_pia(raw: str, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    try:
+        doc = json.loads(raw.splitlines()[0])
+    except Exception:
+        return 0
+    for reg in doc.get("regions", []) if isinstance(doc, dict) else []:
+        if not isinstance(reg, dict):
+            continue
+        dns = reg.get("dns")
+        if clean_host(dns):
+            harvest.add(dns, source)
+            n += 1
+        for srvs in (reg.get("servers") or {}).values():
+            for s in srvs or []:
+                if isinstance(s, dict) and clean_host(s.get("cn")):
+                    harvest.add(s["cn"], source, ipv4=s.get("ip"))
+                    n += 1
+    return n
+
+
+def extract_ivpn(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    if isinstance(data, dict):
+        for proto in ("wireguard", "openvpn"):
+            for srv in data.get(proto, []) or []:
+                if not isinstance(srv, dict):
+                    continue
+                if clean_host(srv.get("gateway")):
+                    harvest.add(srv["gateway"], source)
+                    n += 1
+                for h in srv.get("hosts", []) or []:
+                    if not isinstance(h, dict):
+                        continue
+                    for key in ("hostname", "dns_name"):
+                        if clean_host(h.get(key)):
+                            harvest.add(h[key], source, ipv4=h.get("host"))
+                            n += 1
+    return n
+
+
+def extract_airvpn(data: object, harvest: ProviderHarvest, source: str) -> int:
+    """AirVPN status API lists entry IPs per named server but no hostname;
+    the public DNS names are <cc>.vpn.airdns.org / <cc>.ipv6.vpn.airdns.org
+    (already the reference-probe hosts). Harvest those per country_code
+    present in the API — derived from API data, not invented — and attach
+    the listed entry IPs to a synthetic per-server record keyed by the
+    country host so no listed IP is lost."""
+    n = 0
+    if isinstance(data, dict):
+        for srv in data.get("servers", []) or []:
+            if not isinstance(srv, dict):
+                continue
+            cc = str(srv.get("country_code") or "").strip().lower()
+            if not re.fullmatch(r"[a-z]{2}", cc):
+                continue
+            for host in (f"{cc}.vpn.airdns.org", f"{cc}.ipv6.vpn.airdns.org"):
+                harvest.add(host, source)
+                rec = harvest.hosts[host]
+                for k, v in srv.items():
+                    if not isinstance(v, str):
+                        continue
+                    if k.startswith("ip_v4_"):
+                        try:
+                            rec.listed_ipv4.add(str(ipaddress.IPv4Address(v)))
+                        except ValueError:
+                            pass
+                    elif k.startswith("ip_v6_"):
+                        try:
+                            rec.listed_ipv6.add(str(ipaddress.IPv6Address(v)))
+                        except ValueError:
+                            pass
+                n += 1
+    return n
+
+
+def extract_surfshark(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    if isinstance(data, list):
+        for row in data:
+            if isinstance(row, dict) and clean_host(row.get("connectionName")):
+                harvest.add(row["connectionName"], source)
+                n += 1
+    return n
+
+
+def extract_hideme(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+
+    def walk(node: object) -> None:
+        nonlocal n
+        if isinstance(node, dict):
+            h = clean_host(node.get("hostname"))
+            if h and h.endswith(".hideservers.net"):
+                harvest.add(h, source)
+                # v4/v6 sibling names are the provider's documented scheme
+                # (build_ipv6_lists.extract_hideme_v6_hosts does the same).
+                if h.endswith("-v4.hideservers.net"):
+                    harvest.add(h[: -len("-v4.hideservers.net")] + "-v6.hideservers.net", source)
+                elif h.endswith("-v6.hideservers.net"):
+                    harvest.add(h[: -len("-v6.hideservers.net")] + "-v4.hideservers.net", source)
+                n += 1
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(data)
+    return n
+
+
+def extract_ovpn(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    if isinstance(data, dict):
+        for dc in data.get("datacenters", []) or []:
+            if not isinstance(dc, dict):
+                continue
+            for pool in dc.get("pools", []) or []:
+                if clean_host(pool):
+                    harvest.add(pool, source)
+                    n += 1
+            for srv in dc.get("servers", []) or []:
+                if isinstance(srv, dict) and clean_host(srv.get("ptr")):
+                    harvest.add(srv["ptr"], source, ipv4=srv.get("ip"))
+                    n += 1
+    return n
+
+
+def extract_azire(data: object, harvest: ProviderHarvest, source: str) -> int:
+    n = 0
+    if isinstance(data, dict):
+        for loc in data.get("locations", []) or []:
+            if isinstance(loc, dict) and clean_host(loc.get("pool")):
+                harvest.add(loc["pool"], source)
+                n += 1
+    return n
+
+
+def extract_generic_hosts(data: object, harvest: ProviderHarvest, source: str,
+                          *, domain_suffixes: tuple[str, ...] = ()) -> int:
+    """Recursively harvest hostname-like string values from a JSON payload.
+    When domain_suffixes is given, only hosts under those suffixes count —
+    this is the anti-poisoning gate for generic third-party payloads."""
+    n = 0
+
+    def walk(node: object) -> None:
+        nonlocal n
+        if isinstance(node, dict):
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+        elif isinstance(node, str):
+            h = clean_host(node)
+            if h and (not domain_suffixes or any(h == s or h.endswith("." + s) for s in domain_suffixes)):
+                if h not in harvest.hosts:
+                    n += 1
+                harvest.add(h, source)
+
+    walk(data)
+    return n
+
+
+def extract_hosts_from_text(text: str, harvest: ProviderHarvest, source: str,
+                            *, domain_suffixes: tuple[str, ...] = ()) -> int:
+    """Harvest hostnames from a text/HTML/config payload, suffix-gated."""
+    n = 0
+    for cand in re.findall(r"\b[a-z0-9][a-z0-9.-]*\.[a-z]{2,24}\b", text.lower()):
+        h = clean_host(cand)
+        if h and (not domain_suffixes or any(h == s or h.endswith("." + s) for s in domain_suffixes)):
+            if h not in harvest.hosts:
+                n += 1
+            harvest.add(h, source)
+    return n
+
+
+# Curated gateway fleets (mirrors build_ultimate_vpn_list / build_ipv6_lists;
+# unit test pins these to the builder constants).
+STATIC_HOST_FLEETS: dict[str, list[str]] = {
+    "FrootVPN": [f"{cc}.frootvpn.com" for cc in
+                 ("se", "nl", "dk", "ch", "pl", "cz", "de", "uk", "fr", "es", "no", "fi", "us", "ca", "ro", "bg", "at")],
+    "Xeovo": [f"{cc}.gw.xeovo.com" for cc in
+              ("us", "ca", "uk", "gb", "nl", "de", "se", "no", "fi", "ch", "fr", "es", "it", "pl", "ro", "bg", "at", "be", "cz", "dk", "jp", "sg", "au", "hk", "lu", "lv", "is", "md")],
+    "CryptoStorm": [f"{node}.cstorm.is" for node in
+                    ("newyork", "chicago", "atlanta", "miami", "losangeles", "seattle", "dallas",
+                     "montreal", "toronto", "london", "amsterdam", "frankfurt", "paris", "zurich",
+                     "sweden", "finland", "norway", "denmark", "romania", "poland", "spain",
+                     "italy", "austria", "czech", "tokyo", "singapore", "sydney")],
+    "VPNTunnel": [f"{node}.vpntunnel.com" for node in
+                  ("se", "nl", "ch", "pl", "de", "uk", "fr", "es", "no", "fi",
+                   "dk", "cz", "ro", "bg", "at", "au", "ca", "us", "us-ny", "us-la",
+                   "us-mia", "us-chi", "us-dal", "jp", "sg")],
+}
+
+# Live API specs: (provider, source label, url, extractor kind, timeout)
+LIVE_API_SPECS: tuple[tuple[str, str, str, str, int], ...] = (
+    ("NordVPN", "nord_api", "https://api.nordvpn.com/v1/servers?limit=10000", "nord", 45),
+    ("Mullvad", "mullvad_api", "https://api.mullvad.net/www/relays/all/", "mullvad", 35),
+    ("Private Internet Access", "pia_api", "https://serverlist.piaservers.net/vpninfo/servers/v6", "pia", 35),
+    ("IVPN", "ivpn_api", "https://api.ivpn.net/v5/servers.json", "ivpn", 35),
+    ("AirVPN", "airvpn_api", "https://airvpn.org/api/status/", "airvpn", 35),
+    ("Surfshark", "surfshark_api", "https://api.surfshark.com/v4/server/clusters/all", "surfshark", 35),
+    ("Hide.me", "hideme_api", "https://api.hide.me/v1/network/free/en", "hideme", 30),
+    ("OVPN", "ovpn_api", "https://www.ovpn.com/v2/api/client/entry", "ovpn", 30),
+    ("AzireVPN", "azire_api", "https://api.azirevpn.com/v3/locations", "azire", 30),
+)
+
+_EXTRACTORS = {
+    "nord": extract_nord,
+    "mullvad": extract_mullvad,
+    "ivpn": extract_ivpn,
+    "airvpn": extract_airvpn,
+    "surfshark": extract_surfshark,
+    "hideme": extract_hideme,
+    "ovpn": extract_ovpn,
+    "azire": extract_azire,
+}
+
+
+def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
+                extra_specs: tuple = (), log=lambda *a: None) -> dict[str, ProviderHarvest]:
+    """Harvest every hostname from every source. A failing source is recorded
+    in that provider's source_status and never aborts the harvest."""
+    harvests: dict[str, ProviderHarvest] = {}
+
+    def get(provider: str) -> ProviderHarvest:
+        provider = canonical_provider(provider)
+        return harvests.setdefault(provider, ProviderHarvest(provider=provider))
+
+    # 1. Gluetun provider JSONs (all 23) — every hostname, not just rotating 3.
+    def fetch_gluetun(item: tuple[str, str]) -> tuple[str, str, object, str]:
+        fname, provider = item
+        url = GLUETUN_BASE + urllib.parse.quote(fname)
+        try:
+            return fname, provider, json.loads(fetcher(url, timeout=25)), ""
+        except Exception as e:  # noqa: BLE001 - recorded, not raised
+            return fname, provider, None, str(e)
+
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        for fname, provider, data, err in ex.map(fetch_gluetun, sorted(GLUETUN_PROVIDER_NAMES.items())):
+            hv = get(provider)
+            if err or data is None:
+                hv.source_status.append({"source": f"gluetun:{fname}", "ok": False, "error": err or "no data", "hosts": 0})
+                log(f"[WARN] inventory gluetun {fname} failed: {err}")
+            else:
+                n = extract_gluetun(data, hv, f"gluetun:{fname}")
+                hv.source_status.append({"source": f"gluetun:{fname}", "ok": n > 0, "hosts": n,
+                                         **({} if n else {"error": "0 hostnames extracted"})})
+
+    # 2. Live provider APIs.
+    for provider, label, url, kind, timeout in LIVE_API_SPECS:
+        hv = get(provider)
+        try:
+            raw = fetcher(url, timeout=timeout)
+            n = extract_pia(raw, hv, label) if kind == "pia" else _EXTRACTORS[kind](json.loads(raw), hv, label)
+            hv.source_status.append({"source": label, "ok": n > 0, "hosts": n,
+                                     **({} if n else {"error": "0 hostnames extracted"})})
+            if not n:
+                log(f"[WARN] inventory {label} extracted 0 hostnames")
+        except Exception as e:  # noqa: BLE001
+            hv.source_status.append({"source": label, "ok": False, "hosts": 0, "error": str(e)})
+            log(f"[WARN] inventory {label} failed: {e}")
+
+    # 3. Additional providers with verifiable public sources (see
+    #    config/vpn_provider_coverage.json; specs injected by caller so the
+    #    registry stays data, not code).
+    for spec in extra_specs:
+        provider = spec["provider"]
+        hv = get(provider)
+        label = spec.get("source", "extra")
+        suffixes = tuple(spec.get("domain_suffixes") or ())
+        if not spec.get("url"):
+            for host in spec.get("static_hosts") or []:
+                hv.add(host, label + ":static")
+            hv.source_status.append({"source": label, "ok": bool(hv.hosts),
+                                     "hosts": len(spec.get("static_hosts") or [])})
+            continue
+        try:
+            if spec.get("kind") == "zip_text":
+                # Public OpenVPN config bundle (e.g. FastVPN/Namecheap):
+                # harvest `remote <host>` lines, suffix-gated. Member count
+                # and size are capped; fetched content is data only.
+                import io
+                import zipfile
+
+                from lib.iputils import curl_get_bytes
+
+                blob = curl_get_bytes(spec["url"], timeout=int(spec.get("timeout", 60)))
+                n = 0
+                with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+                    for info in zf.infolist()[:2000]:
+                        if info.is_dir() or info.file_size > 1_000_000:
+                            continue
+                        text = zf.read(info).decode("utf-8", errors="ignore")
+                        n += extract_hosts_from_text(text, hv, label, domain_suffixes=suffixes)
+            elif spec.get("kind") == "vpntunnel":
+                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 30)))
+                n = 0
+                for row in json.loads(raw):
+                    if not isinstance(row, dict):
+                        continue
+                    alias = clean_host(row.get("alias"))
+                    if not alias or not alias.endswith(".vpntunnel.com"):
+                        continue
+                    hv.add(alias, label, ipv4=row.get("primary_ip"))
+                    rec = hv.hosts[alias]
+                    for srv in row.get("servers") or []:
+                        for ip_s in (srv.get("ips") or []) if isinstance(srv, dict) else []:
+                            try:
+                                rec.listed_ipv4.add(str(ipaddress.IPv4Address(ip_s)))
+                            except (ValueError, TypeError):
+                                pass
+                    n += 1
+            else:
+                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 30)))
+                if spec.get("kind") == "json":
+                    n = extract_generic_hosts(json.loads(raw), hv, label, domain_suffixes=suffixes)
+                else:
+                    n = extract_hosts_from_text(raw, hv, label, domain_suffixes=suffixes)
+            hv.source_status.append({"source": label, "ok": n > 0, "hosts": n,
+                                     **({} if n else {"error": "0 hostnames extracted"})})
+        except Exception as e:  # noqa: BLE001
+            hv.source_status.append({"source": label, "ok": False, "hosts": 0, "error": str(e)})
+            log(f"[WARN] inventory {label} ({provider}) failed: {e}")
+        for host in spec.get("static_hosts") or []:
+            hv.add(host, label + ":static")
+
+    # 4. Curated static gateway fleets.
+    for provider, hosts in STATIC_HOST_FLEETS.items():
+        hv = get(provider)
+        for h in hosts:
+            hv.add(h, "curated_static_fleet")
+        hv.source_status.append({"source": "curated_static_fleet", "ok": True, "hosts": len(hosts)})
+
+    # 5. Reference probe hosts (the old spot-check set is a subset now).
+    if reference_probes:
+        for _list_name, providers in reference_probes.items():
+            if not isinstance(providers, dict):
+                continue
+            for provider, hosts in providers.items():
+                hv = get(provider)
+                for h in hosts or []:
+                    hv.add(h, "reference_probes")
+
+    return harvests
+
+
+# ---------------------------------------------------------------------------
+# Resolution
+# ---------------------------------------------------------------------------
+
+def resolve_hosts(hosts: list[str], *, workers: int = 48, timeout: int = 4,
+                  doh_endpoints: int = 2, resolver=None,
+                  retry_failed: bool = True) -> dict[str, dict[str, list[str]]]:
+    """Resolve A+AAAA for every host concurrently via multi-resolver DoH.
+
+    Primary pass: one DoH endpoint per query, rotating across the first
+    `doh_endpoints` resolvers (Cloudflare, Google by default) so no single
+    resolver sees the whole fleet. Retry pass: hosts that resolved nothing
+    are retried against the remaining DoH endpoints (DNS.SB, AliDNS).
+    System DNS is deliberately not used: it adds no pool diversity beyond
+    DoH and can return synthetic answers behind intercepting resolvers.
+    Partial failure is normal: a host that resolves nothing maps to empty
+    lists, never an exception."""
+    from lib import iputils
+
+    endpoints = iputils.DOH_ENDPOINTS[: max(1, doh_endpoints)]
+    retry_endpoints = iputils.DOH_ENDPOINTS[max(1, doh_endpoints):] or endpoints
+
+    def doh_query(host: str, rtype: str, endpoint) -> set[str]:
+        import urllib.request
+
+        _label, base = endpoint
+        code = 28 if rtype == "AAAA" else 1
+        q = urllib.parse.quote(host, safe="")
+        req = urllib.request.Request(
+            f"{base}?name={q}&type={rtype}",
+            headers={"accept": "application/dns-json", "User-Agent": iputils.UA},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            # Validate answer ownership: accept A/AAAA only for the queried
+            # name or a CNAME target chained from it. Some resolvers return
+            # unrelated records; those must never enter the inventory.
+            answers = data.get("Answer") or [] if isinstance(data, dict) else []
+            allowed = {host.rstrip(".").lower()}
+            for ans in answers:
+                if isinstance(ans, dict) and ans.get("type") == 5:
+                    name = str(ans.get("name") or "").rstrip(".").lower()
+                    if name in allowed:
+                        allowed.add(str(ans.get("data") or "").rstrip(".").lower())
+            return {
+                str(ans["data"]).strip()
+                for ans in answers
+                if isinstance(ans, dict) and ans.get("type") == code
+                and str(ans.get("name") or "").rstrip(".").lower() in allowed
+                and isinstance(ans.get("data"), str)
+            }
+        except Exception:
+            return set()
+
+    def clean(raw, cls) -> list[str]:
+        good = set()
+        for a in raw or []:
+            try:
+                ip = cls(str(a).strip())
+                if ip.is_global:
+                    good.add(str(ip))
+            except ValueError:
+                pass
+        return sorted(good, key=lambda s: int(cls(s)))
+
+    unique = sorted(set(hosts))
+    results: dict[str, dict[str, list[str]]] = {
+        h: {"ipv4": [], "ipv6": []} for h in unique
+    }
+
+    def run_pass(tasks, endpoint_pool) -> None:
+        def one(task):
+            idx, host, rtype = task
+            if resolver is not None:
+                try:
+                    raw = resolver(host, rtype)
+                except Exception:
+                    raw = set()
+            else:
+                raw = doh_query(host, rtype, endpoint_pool[idx % len(endpoint_pool)])
+            cls = ipaddress.IPv6Address if rtype == "AAAA" else ipaddress.IPv4Address
+            return host, rtype, clean(raw, cls)
+
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            for host, rtype, ips in ex.map(one, tasks):
+                key = "ipv6" if rtype == "AAAA" else "ipv4"
+                if ips:
+                    merged = sorted(set(results[host][key]) | set(ips),
+                                    key=lambda s: int(ipaddress.ip_address(s)))
+                    results[host][key] = merged
+
+    run_pass([(i, h, t) for i, h in enumerate(unique) for t in ("A", "AAAA")], endpoints)
+    if retry_failed:
+        failed = [h for h in unique if not results[h]["ipv4"] and not results[h]["ipv6"]]
+        if failed:
+            run_pass([(i, h, t) for i, h in enumerate(failed) for t in ("A", "AAAA")],
+                     retry_endpoints)
+    return results

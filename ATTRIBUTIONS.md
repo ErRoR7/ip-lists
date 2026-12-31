@@ -7,7 +7,7 @@ The build scripts, automation, configuration, and documentation in this reposito
 | [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) (uses [IPLocate](https://www.iplocate.io/) ASN data) | `ultimate_vpn`, `dc_tier2_medium_questionable` | MIT (scripts/lists); upstream IPLocate database under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [az0/vpn_ip](https://github.com/az0/vpn_ip) | `ultimate_vpn` | Public VPN IP dataset |
 | [qdm12/gluetun-servers](https://github.com/qdm12/gluetun-servers) | `ultimate_vpn` | MIT |
-| Direct VPN Provider Public APIs & Server Inventories (Mullvad, NordVPN, IVPN, AirVPN, PIA, OVPN, ProtonVPN, AzireVPN, Surfshark, Hide.me, FrootVPN, Xeovo, CyberGhost, PureVPN, ExpressVPN, CryptoStorm, VPNTunnel) | `ultimate_vpn` | Official public provider endpoints & DNS |
+| Direct VPN Provider Public APIs & Server Inventories (Mullvad, NordVPN, IVPN, AirVPN, PIA, OVPN, ProtonVPN, AzireVPN, Surfshark, Hide.me, FrootVPN, Xeovo, CyberGhost, PureVPN, ExpressVPN, CryptoStorm, VPNTunnel, Trust.Zone, FastVPN/Namecheap config bundle, VPN.AC, StrongVPN) | `ultimate_vpn`, `vpn_intel/host_inventory` | Official public provider endpoints & DNS |
 | [RIPEstat Data API](https://stat.ripe.net/) (announced BGP prefixes) | `dc_tier1_high_credibility_ipv6` (Oracle OCI, Akamai), `ultimate_vpn_ipv6` (Surfshark `AS209854`, NordVPN `AS136787`, PureVPN `AS206264`) | RIPE NCC public BGP routing data |
 | [jhassine/server-ip-addresses](https://github.com/jhassine/server-ip-addresses) | `dc_tier1_high_credibility`, `ultimate_vpn` | MIT |
 | [Spamhaus DROP v4 & v6](https://www.spamhaus.org/drop/) | `dc_tier3_low_reputability` | Free for non-commercial & operational firewall use per Spamhaus terms |

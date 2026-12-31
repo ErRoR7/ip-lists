@@ -181,6 +181,21 @@ def main() -> None:
             allow_fail=True,
         )
 
+        # 8b. Full VPN hostname inventory: harvest EVERY known server hostname
+        #     per provider and resolve all of them A+AAAA. Supersedes the
+        #     scorecard spot check / rotating sampler when it succeeds
+        #     (validate_and_score consumes host_inventory_summary.json);
+        #     fail-open so a DNS/source outage falls back to spot probes and
+        #     keeps the last published inventory.
+        if not args.no_live_probes:
+            run_step(
+                "Build full VPN host inventory (all providers, all hosts)",
+                [py, os.path.join(scripts_dir, "build_vpn_host_inventory.py"),
+                 "--lists-dir", staging, "--report-dir", reports],
+                allow_fail=True,
+                timeout=1800,
+            )
+
         # 9. Validate, enforce circuit breakers, promote safe lists, run scorecard, write manifest.json
         val_cmd = [
             py,

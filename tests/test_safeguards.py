@@ -562,8 +562,10 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             os.makedirs(os.path.join(tmp, "ipv6"))
-            # .1 is in curated_live_new AND ultimate_vpn_ipv4 (must stay in curated_live_new_ipv4.txt, 0 in tier_b_exclusive)
-            # .2 is in curated_live_new AND malware_threats_ipv4 (must be excluded from curated_live_new_ipv4.txt)
+            # Joel Dec 31, 2026: .1 is in curated_live_new AND ultimate_vpn_ipv4
+            # (already covered -> must NOT stay in curated_live_new_ipv4.txt)
+            # .2 is in curated_live_new AND malware_threats_ipv4 (excluded)
+            # .9 is truly net-new (only survivor)
             with open(os.path.join(tmp, "ultimate_vpn_ipv4.txt"), "w") as f:
                 f.write("45.33.32.1\n")
             with open(os.path.join(tmp, "malware_threats_ipv4.txt"), "w") as f:
@@ -573,7 +575,7 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                     {
                         "tier_a": [],
                         "tier_b": ["45.33.32.1/32"],
-                        "curated_live_new": ["45.33.32.1/32", "45.33.32.2/32"],
+                        "curated_live_new": ["45.33.32.1/32", "45.33.32.2/32", "45.33.32.9/32"],
                     },
                     f,
                 )
@@ -583,7 +585,7 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             self.assertEqual(by_key["curated_live_new_ipv4"]["basis"], "net_new_feeds_ultimate_vpn")
             self.assertEqual(by_key["tier_b_exclusive_ipv4"]["entries"], 0)
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
-                self.assertEqual(f.read().strip(), "45.33.32.1")
+                self.assertEqual(f.read().strip(), "45.33.32.9")
 
     def test_probe_learned_loop_and_cache_cap(self) -> None:
         import json

@@ -6285,12 +6285,17 @@ async function showVpnIntelligenceModal() {
     return `<tr><td><b>${escHtml(p)}</b></td><td class="mono">${r.hosts_sampled}/${r.fleet_size}</td><td class="mono">${r.hits}/${r.resolved}</td><td><span class="tag ${cls}">${pct.toFixed(1)}%</span></td><td class="mono">${r.learned_new > 0 ? `+${r.learned_new}` : "0"}</td></tr>`;
   }).join("");
   const plInfo = d.probe_learned || MANIFEST?.scorecard?.probe_learned || {};
+  const inv = MANIFEST?.scorecard?.host_inventory || {};
+  const invTotals = inv.totals || {};
+  const fullFleet = Number(invTotals.unique_hostnames || 0) > 0;
   const rotSection = rotKeys.length
     ? `<div style="height:14px;"></div>
-    <div class="group-label" style="margin-bottom:6px;">7. Rotating Hostname Fleet Sampler (${rotKeys.length} Providers · ${Number(plInfo.cached_v4 ?? plInfo.ipv4_count ?? 0).toLocaleString()} v4 learned cached)</div>
-    <div class="muted-xs" style="margin-bottom:6px;">Samples 12 random hostnames per provider each refresh (hourly seed) via multi-resolver DoH. Safe missed IPs feed <code>Probe_Learned</code> → <code>curated_live_new_ipv4.txt</code> → <code>ultimate_vpn_ipv4.txt</code>.</div>
+    <div class="group-label" style="margin-bottom:6px;">7. ${fullFleet ? `Full VPN Host Inventory (${Number(invTotals.providers || rotKeys.length).toLocaleString()} Providers · ${Number(invTotals.unique_hostnames).toLocaleString()} Hosts · ${Number(invTotals.unique_ipv4 || 0).toLocaleString()} v4 / ${Number(invTotals.unique_ipv6 || 0).toLocaleString()} v6 IPs)` : `Rotating Hostname Fleet Sampler (${rotKeys.length} Providers · ${Number(plInfo.cached_v4 ?? plInfo.ipv4_count ?? 0).toLocaleString()} v4 learned cached)`}</div>
+    <div class="muted-xs" style="margin-bottom:6px;">${fullFleet
+      ? `Every known server hostname per provider resolved A+AAAA each refresh via multi-resolver DoH — no sampling. Full host→IP map: <a href="./lists/vpn_intel/host_inventory.json" target="_blank" rel="noopener noreferrer">host_inventory.json</a> · per-provider lists under <code>lists/vpn_intel/providers/</code> · <a href="./lists/vpn_intel/all_providers_ipv4.txt" target="_blank" rel="noopener noreferrer">all_providers_ipv4.txt</a> · <a href="./lists/vpn_intel/coverage_matrix.json" target="_blank" rel="noopener noreferrer">coverage_matrix.json</a>. Safe missed IPs feed <code>Probe_Learned</code> → <code>ultimate_vpn_ipv4.txt</code>.`
+      : `Samples 12 random hostnames per provider each refresh (hourly seed) via multi-resolver DoH. Safe missed IPs feed <code>Probe_Learned</code> → <code>curated_live_new_ipv4.txt</code> → <code>ultimate_vpn_ipv4.txt</code>.`}</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
-      <table><thead><tr><th>Provider</th><th>Sampled / Fleet</th><th>Hits / IPs</th><th>Recall</th><th>Learned</th></tr></thead><tbody>${rotRows}</tbody></table>
+      <table><thead><tr><th>Provider</th><th>${fullFleet ? "Hosts Checked / Fleet" : "Sampled / Fleet"}</th><th>Hits / IPs</th><th>Recall</th><th>Learned</th></tr></thead><tbody>${rotRows}</tbody></table>
     </div>`
     : "";
 
