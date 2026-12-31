@@ -4,8 +4,16 @@
   <link href="https://error7.github.io/ip-lists/lists/feed.xml" rel="self"/>
   <link href="https://error7.github.io/ip-lists/"/>
   <id>https://error7.github.io/ip-lists/lists/feed.xml</id>
-  <updated>2026-12-31T13:06:00Z</updated>
+  <updated>2026-12-31T16:08:00Z</updated>
   <author><name>ErRoR7</name></author>
+  <entry>
+    <title>IP list refresh 2026-12-31 16:08 UTC — 21 lists changed</title>
+    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
+    <id>tag:error7.github.io,2026:ip-lists/refresh-20261231T160800Z</id>
+    <updated>2026-12-31T16:08:00Z</updated>
+    <published>2026-12-31T16:08:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 18,870 entries (+21 / -13)</div><div>block_high_confidence_ipv4: 40,453 entries (+3,207 / -1,977)</div><div>block_perimeter_plus_scanners_ipv4: 77,290 entries (+2,801 / -1,635)</div><div>block_perimeter_plus_vpn_ipv4: 81,503 entries (+3,203 / -1,998)</div><div>block_strict_perimeter_ipv4: 58,536 entries (+3,195 / -1,972)</div><div>challenge_tag_all_ipv4: 66,669 entries (+4 / -3)</div><div>cloudflare_warp_egress_ipv4: 2,316 entries (+10 / -6)</div><div>dc_tier2_medium_questionable: 91,878 entries (+200 / -169)</div><div>malware_consensus_ipv4: 13,587 entries (+525 / -446)</div><div>malware_threats_ipv4: 39,766 entries (+3,227 / -1,986)</div><div>ultimate_vpn_ipv4: 25,359 entries (+79 / -67)</div><div>bad_bots_ipv6: 1,242 entries (+18 / -0)</div><div>block_high_confidence_ipv6: 1,225 entries (+23 / -33)</div><div>block_perimeter_plus_scanners_ipv6: 7,819 entries (+40 / -30)</div><div>block_perimeter_plus_vpn_ipv6: 5,530 entries (+42 / -33)</div><div>block_strict_perimeter_ipv6: 2,464 entries (+41 / -33)</div><div>cloudflare_warp_egress_ipv6: 27,965 entries (+1 / -0)</div><div>dc_tier2_medium_questionable_ipv6: 157,274 entries (+48 / -1)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+22 / -22)</div><div>malware_threats_ipv6: 574 entries (+23 / -33)</div><div>ultimate_vpn_ipv6: 4,105 entries (+1 / -0)</div></div></summary>
+  </entry>
   <entry>
     <title>IP list refresh 2026-12-31 13:06 UTC — 25 lists changed</title>
     <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
@@ -317,13 +325,5 @@
     <updated>2026-12-26T16:09:00Z</updated>
     <published>2026-12-26T16:09:00Z</published>
     <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>bad_bots_ipv4: 20,663 entries (+8 / -7)</div><div>block_high_confidence_ipv4: 37,841 entries (+1,532 / -1,560)</div><div>block_perimeter_plus_scanners_ipv4: 76,122 entries (+1,209 / -898)</div><div>block_perimeter_plus_vpn_ipv4: 80,978 entries (+1,498 / -1,515)</div><div>block_strict_perimeter_ipv4: 57,745 entries (+1,528 / -1,551)</div><div>challenge_tag_all_ipv4: 66,724 entries (+65 / -70)</div><div>dc_tier2_medium_questionable: 93,317 entries (+64 / -69)</div><div>malware_consensus_ipv4: 13,665 entries (+318 / -367)</div><div>malware_threats_ipv4: 37,345 entries (+1,544 / -1,573)</div><div>tor_exit_nodes_ipv4: 776 entries (+0 / -2)</div><div>bad_bots_ipv6: 1,445 entries (+35 / -0)</div><div>block_high_confidence_ipv6: 1,045 entries (+28 / -40)</div><div>block_perimeter_plus_scanners_ipv6: 7,836 entries (+60 / -36)</div><div>block_perimeter_plus_vpn_ipv6: 5,467 entries (+75 / -44)</div><div>block_strict_perimeter_ipv6: 2,488 entries (+63 / -40)</div><div>challenge_tag_all_ipv6: 25,274 entries (+18 / -12)</div><div>dc_tier2_medium_questionable_ipv6: 153,045 entries (+252 / -13)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+127 / -127)</div><div>malware_threats_ipv6: 395 entries (+28 / -40)</div><div>ultimate_vpn_ipv6: 3,845 entries (+12 / -4)</div></div></summary>
-  </entry>
-  <entry>
-    <title>IP list refresh 2026-12-26 13:08 UTC — 23 lists changed</title>
-    <link href="https://error7.github.io/ip-lists/lists/manifest.json"/>
-    <id>tag:error7.github.io,2026:ip-lists/refresh-20261226T130800Z</id>
-    <updated>2026-12-26T13:08:00Z</updated>
-    <published>2026-12-26T13:08:00Z</published>
-    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><div>allow_trusted_all_ipv4: 3,843 entries (+0 / -1)</div><div>bad_bots_ipv4: 20,662 entries (+1,172 / -1,451)</div><div>block_high_confidence_ipv4: 37,869 entries (+1,762 / -1,861)</div><div>block_perimeter_plus_scanners_ipv4: 75,811 entries (+2,476 / -2,614)</div><div>block_perimeter_plus_vpn_ipv4: 80,995 entries (+2,585 / -3,035)</div><div>block_strict_perimeter_ipv4: 57,768 entries (+2,811 / -3,253)</div><div>challenge_tag_all_ipv4: 66,729 entries (+1 / -1)</div><div>cloudflare_warp_egress_ipv4: 2,235 entries (+7 / -3)</div><div>dc_tier1_high_credibility: 3,683 entries (+0 / -1)</div><div>dc_tier2_medium_questionable: 93,322 entries (+1 / -1)</div><div>malware_consensus_ipv4: 13,714 entries (+281 / -458)</div><div>malware_threats_ipv4: 37,374 entries (+1,843 / -1,902)</div><div>tor_exit_nodes_ipv4: 778 entries (+0 / -2)</div><div>bad_bots_ipv6: 1,410 entries (+27 / -0)</div><div>block_high_confidence_ipv6: 1,057 entries (+24 / -30)</div><div>block_perimeter_plus_scanners_ipv6: 7,812 entries (+50 / -30)</div><div>block_perimeter_plus_vpn_ipv6: 5,436 entries (+55 / -30)</div><div>block_strict_perimeter_ipv6: 2,465 entries (+51 / -30)</div><div>dc_tier2_medium_questionable_ipv6: 152,806 entries (+200 / -4)</div><div>dc_tier2_medium_questionable_top100k_ipv6: 100,000 entries (+100 / -100)</div><div>malware_threats_ipv6: 407 entries (+24 / -29)</div><div>tor_exit_nodes_ipv6: 570 entries (+0 / -1)</div><div>ultimate_vpn_ipv6: 3,837 entries (+4 / -0)</div></div></summary>
   </entry>
 </feed>
