@@ -429,23 +429,72 @@ def source_cache_path(cache_name: str) -> str:
     return os.path.join(repo_root(), ".source-cache", safe_name)
 
 
-def save_source_cache(cache_name: str, text: str) -> None:
-    """Atomically save a validated upstream payload to .source-cache/."""
+def shared_cache_has_family(cache_name: str, text: str, family: str) -> bool:
+    """Return True if a shared dual-stack JSON cache payload contains prefixes for family ('v4' or 'v6')."""
+    base = os.path.basename(cache_name)
+    is_v6 = family == "v6"
+    try:
+        data = json.loads(text)
+    except Exception:
+        return False
+    if base == "fastly_public_ip_list.json" and isinstance(data, dict):
+        key = "ipv6_addresses" if is_v6 else "addresses"
+        return any(isinstance(c, str) and ((":" in c) == is_v6) for c in data.get(key, []))
+    if base == "github_meta.json" and isinstance(data, dict):
+        for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
+            if any(isinstance(c, str) and ((":" in c) == is_v6) for c in data.get(k, [])):
+                return True
+        return False
+    if base == "atlassian_ip_ranges.json" and isinstance(data, dict):
+        for item in data.get("items", []):
+            cidr = (item.get("cidr") or "").strip() if isinstance(item, dict) else ""
+            if cidr and ((":" in cidr) == is_v6):
+                return True
+        return False
+    if base == "m365_worldwide.json" and isinstance(data, list):
+        for entry in data:
+            for ip_tok in entry.get("ips", []) if isinstance(entry, dict) else []:
+                if isinstance(ip_tok, str) and ((":" in ip_tok) == is_v6):
+                    return True
+        return False
+    return True
+
+
+def save_source_cache(cache_name: str, text: str, *, preserve_if=None) -> bool:
+    """Atomically save a validated upstream payload to .source-cache/.
+
+    When preserve_if is provided, refuses to overwrite an existing cache entry
+    for which preserve_if(existing) is True with a payload where preserve_if(text) is False.
+    """
     if not text or not text.strip():
-        return
+        return False
     path = source_cache_path(cache_name)
+    if preserve_if is not None and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as cf:
+                existing = cf.read()
+            if existing.strip() and preserve_if(existing) and not preserve_if(text):
+                print(
+                    f"[WARN] Refusing to overwrite {os.path.basename(cache_name)} cache with payload missing the other IP family",
+                    file=sys.stderr,
+                )
+                return False
+        except Exception:
+            pass
     tmp = f"{path}.tmp.{os.getpid()}"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as cf:
             cf.write(text)
         os.replace(tmp, path)
+        return True
     except OSError:
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
         except OSError:
             pass
+        return False
 
 
 def load_source_cache(cache_name: str, ttl_sec: int = SOURCE_CACHE_TTL_SEC) -> str | None:
@@ -482,7 +531,11 @@ def fetch_cdn_and_infra_guard() -> list[ipaddress.IPv4Network]:
             parsed = parser_fn(raw)
             if not parsed:
                 raise RuntimeError(f"0 IPv4 prefixes parsed from {label}")
-            save_source_cache(cache_name, raw)
+            save_source_cache(
+                cache_name,
+                raw,
+                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v6"),
+            )
             return parsed
         except Exception as e:
             cached = load_source_cache(cache_name)

@@ -1256,6 +1256,7 @@ def run_scorecard(
 def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[dict], list[dict]]:
     prev_sources: list[dict] = []
     prev_streaks: dict[str, int] = {}
+    prev_cache_streaks: dict[str, int] = {}
     if os.path.exists(prev_manifest_path):
         try:
             with open(prev_manifest_path, encoding="utf-8") as f:
@@ -1263,11 +1264,15 @@ def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[
             prev_sources = prev.get("sources", [])
             for s in prev_sources:
                 prev_streaks[s["name"]] = int(s.get("consecutive_failures", 0))
+                prev_cache_streaks[s["name"]] = int(s.get("cache_fallback_runs", 0))
         except Exception:
             pass
 
     if not report_dir or not os.path.isdir(report_dir):
-        return prev_sources, [s for s in prev_sources if int(s.get("consecutive_failures", 0)) >= 3]
+        return prev_sources, [
+            s for s in prev_sources
+            if int(s.get("consecutive_failures", 0)) >= 3 or int(s.get("cache_fallback_runs", 0)) >= 3
+        ]
 
     sources: list[dict] = []
     persistent: list[dict] = []
@@ -1277,10 +1282,14 @@ def load_source_reports(report_dir: str, prev_manifest_path: str) -> tuple[list[
                 data = json.load(f)
                 if isinstance(data, list):
                     for s in data:
-                        streak = 0 if s.get("ok") else prev_streaks.get(s["name"], 0) + 1
+                        ok = bool(s.get("ok"))
+                        used_cache = ok and str(s.get("error") or "").startswith("used cache after:")
+                        streak = 0 if ok else prev_streaks.get(s["name"], 0) + 1
+                        cache_streak = (prev_cache_streaks.get(s["name"], 0) + 1) if used_cache else 0
                         s["consecutive_failures"] = streak
+                        s["cache_fallback_runs"] = cache_streak
                         sources.append(s)
-                        if streak >= 3:
+                        if streak >= 3 or cache_streak >= 3:
                             persistent.append(s)
         except Exception as e:
             print(f"[WARN] Could not read report {p}: {e}", file=sys.stderr)

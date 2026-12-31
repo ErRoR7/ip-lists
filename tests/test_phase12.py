@@ -454,6 +454,161 @@ class TestSecurityAndFailClosed(unittest.TestCase):
         self.assertEqual(by_name["FireHOL_webserver"]["unchanged_runs"], STALE_RUN_THRESHOLD)
         self.assertEqual([a["source"] for a in anomalies], ["FireHOL_webserver"])
 
+    def test_persistent_cache_fallbacks_alert_after_three_runs(self) -> None:
+        import validate_and_score as vas
+
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_path = os.path.join(tmp, "manifest.json")
+            rep_dir = os.path.join(tmp, "reports")
+            os.makedirs(rep_dir)
+
+            for run in range(1, 4):
+                with open(os.path.join(rep_dir, "dc.json"), "w", encoding="utf-8") as f:
+                    json.dump([{
+                        "name": "AWS_official",
+                        "url": "https://ip-ranges.amazonaws.com/ip-ranges.json",
+                        "ok": True,
+                        "raw_entries": 10913,
+                        "error": "used cache after: curl timeout",
+                    }], f)
+                sources, persistent = vas.load_source_reports(rep_dir, prev_path)
+                with open(prev_path, "w", encoding="utf-8") as f:
+                    json.dump({"sources": sources}, f)
+                self.assertEqual(sources[0]["consecutive_failures"], 0)
+                self.assertEqual(sources[0].get("cache_fallback_runs"), run)
+                if run < 3:
+                    self.assertEqual(persistent, [])
+                else:
+                    self.assertEqual([s["name"] for s in persistent], ["AWS_official"])
+
+            # Next live fetch clears the fallback streak and alert
+            with open(os.path.join(rep_dir, "dc.json"), "w", encoding="utf-8") as f:
+                json.dump([{
+                    "name": "AWS_official",
+                    "url": "https://ip-ranges.amazonaws.com/ip-ranges.json",
+                    "ok": True,
+                    "raw_entries": 10913,
+                    "error": "",
+                }], f)
+            sources, persistent = vas.load_source_reports(rep_dir, prev_path)
+            self.assertEqual(sources[0].get("cache_fallback_runs"), 0)
+            self.assertEqual(persistent, [])
+
+    def test_all_stale_dynamic_sources_emit_content_sha256(self) -> None:
+        import build_ipv6_lists as bv6
+        import build_tor_exit_list as btor
+        from lib.scorecard import STALE_DYNAMIC_SOURCES
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rep_dir = os.path.join(tmp, "reports")
+            os.makedirs(rep_dir)
+
+            # Tor IPv4 builder
+            tor_out = os.path.join(tmp, "tor.txt")
+            def fake_tor_curl(url: str, timeout: int = 25) -> str:
+                if "exit-addresses" in url:
+                    return "ExitAddress 93.184.216.34 2026-12-31 00:00:00\n"
+                return "93.184.216.34\n"
+
+            with mock.patch.object(btor, "curl_get", side_effect=fake_tor_curl), \
+                 mock.patch.object(sys, "argv", ["build_tor_exit_list.py", tor_out, "--report-dir", rep_dir]):
+                btor.main()
+
+            # Tor / Malware / Bad-bot IPv6 builders
+            statuses_v6: list = []
+            def fake_v6_curl(url: str, timeout: int = 35) -> str:
+                if "onionoo" in url:
+                    return json.dumps({"relays": [{"r": True, "a": ["93.184.216.34", "2606:2800:220:1::1"]}]})
+                if "greylist-latest.csv" in url:
+                    return "2606:2800:220:1::2,123\n"
+                return "2606:2800:220:1::3\n"
+
+            import io, zipfile
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                zf.writestr("listed_ip_7_ipv6.txt", "2606:2800:220:1::4\n")
+            fake_zip = buf.getvalue()
+
+            with mock.patch.object(bv6, "curl_get", side_effect=fake_v6_curl), \
+                 mock.patch.object(bv6, "curl_get_bytes", return_value=fake_zip):
+                bv6.build_tor_v6([], statuses_v6)
+                bv6.build_malware_v6([], [], [], [], [], statuses_v6)
+                bv6.build_bad_bots_v6([], [], [], [], [], [], statuses_v6)
+
+            seen_hashes: dict[str, str] = {}
+            for p in os.listdir(rep_dir):
+                with open(os.path.join(rep_dir, p), encoding="utf-8") as rf:
+                    for row in json.load(rf):
+                        seen_hashes[row["name"]] = str(row.get("content_sha256") or "")
+            for s in statuses_v6:
+                seen_hashes[s.name] = str(s.content_sha256 or "")
+
+            v6_and_tor = {
+                "TorProject_bulkexitlist",
+                "TorProject_exit_addresses",
+                "SecOps_tor_exit_nodes",
+                "TorProject_Onionoo_v6",
+                "SecOps_tor_exit_nodes_v6",
+                "Blocklist.de_v6",
+                "Turris_Sentinel_v6",
+                "StopForumSpam_7d_v6",
+            }
+            self.assertTrue(v6_and_tor.issubset(STALE_DYNAMIC_SOURCES))
+            missing_hash = sorted(n for n in v6_and_tor if not seen_hashes.get(n))
+            self.assertEqual(missing_hash, [], f"Missing content_sha256 for: {missing_hash}")
+
+    def test_shared_source_cache_preserves_other_family_and_ignores_poison(self) -> None:
+        import lib.iputils as ipu
+        import build_datacenter_tiers as bdt
+        import build_ipv6_lists as bv6
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, ".source-cache")
+            good_fastly = json.dumps({
+                "addresses": ["151.101.1.0/24"],
+                "ipv6_addresses": ["2a04:4e42::/32"],
+            })
+            v6_only_fastly = json.dumps({
+                "addresses": [],
+                "ipv6_addresses": ["2a04:4e42::/32"],
+            })
+
+            def fake_cache_path(name: str) -> str:
+                return os.path.join(cache_dir, os.path.basename(name))
+
+            with mock.patch.object(ipu, "source_cache_path", side_effect=fake_cache_path):
+                ipu.save_source_cache("fastly_public_ip_list.json", good_fastly)
+
+                # Poisoned payloads must not overwrite a valid cached file
+                for bad_payload in (
+                    json.dumps({"addresses": []}),
+                    "<html>502 Bad Gateway</html>",
+                    json.dumps({"addresses": ["10.0.0.0/4"]}),
+                ):
+                    with mock.patch.object(bdt, "curl_get", return_value=bad_payload), \
+                         mock.patch.object(bdt, "fetch_azure_service_tags", side_effect=RuntimeError("skip")):
+                        with self.assertRaises(RuntimeError):
+                            bdt.build_tier1([])
+                    self.assertEqual(ipu.load_source_cache("fastly_public_ip_list.json"), good_fastly)
+
+                # IPv6-only live payload must not wipe cached IPv4 prefixes in shared JSON
+                with mock.patch.object(bv6, "curl_get", return_value=v6_only_fastly), \
+                     mock.patch.object(bv6, "fetch_azure_service_tags", side_effect=RuntimeError("skip")):
+                    bv6.build_tier1_v6([])
+                self.assertEqual(json.loads(ipu.load_source_cache("fastly_public_ip_list.json"))["addresses"], ["151.101.1.0/24"])
+
+                # Oracle_OCI_v6 / Akamai_v6 must reuse the shared atomic cache helper
+                ripe_payload = json.dumps({"data": {"prefixes": [{"prefix": "2603:c020::/32"}]}})
+                ipu.save_source_cache("Oracle_OCI_v6.json", ripe_payload)
+                statuses_v6: list = []
+                with mock.patch.object(bv6, "curl_get", side_effect=RuntimeError("timeout")), \
+                     mock.patch.object(bv6, "fetch_azure_service_tags", side_effect=RuntimeError("skip")):
+                    t1_v6, _ = bv6.build_tier1_v6(statuses_v6)
+                oci_v6 = [s for s in statuses_v6 if s.name == "Oracle_OCI_v6"][0]
+                self.assertTrue(oci_v6.ok)
+                self.assertIn("used cache after", oci_v6.error)
+                self.assertTrue(any(ipaddress.IPv6Address("2603:c020::1") in n for n in t1_v6))
+
 
 if __name__ == "__main__":
     unittest.main()

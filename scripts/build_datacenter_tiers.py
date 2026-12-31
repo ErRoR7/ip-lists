@@ -54,6 +54,7 @@ from lib.iputils import (
     save_source_cache,
     save_source_provenance,
     save_source_report,
+    shared_cache_has_family,
     subtract_intervals,
 )
 
@@ -101,7 +102,11 @@ def build_tier1(
             s_nets, _ = filter_max_prefix(s_nets, min_prefixlen=8, label=name)
             if not s_nets:
                 raise RuntimeError(f"0 valid IPv4 prefixes parsed from {name}")
-            save_source_cache(cache_name, raw)
+            save_source_cache(
+                cache_name,
+                raw,
+                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v6"),
+            )
             nets.extend(s_nets)
             per_source[name] = s_nets
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))

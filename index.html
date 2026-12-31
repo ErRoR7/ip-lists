@@ -121,7 +121,7 @@
       display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px;
     }
     .repo-title h1 {
-      margin: 0; font-size: 16px; font-family: var(--mono); font-weight: 700; letter-spacing: -0.01em;
+      margin: 0; font-size: 16px; font-family: var(--mono); font-weight: 600;
     }
     .repo-title .ver {
       font-size: 12px; color: var(--muted); font-family: var(--mono);
@@ -4088,7 +4088,7 @@ function renderKPIs() {
   st.style.color = clean ? "var(--good)" : "var(--warn)";
   const missing = MANIFEST.missing_lists || [];
   const missingLink = missing.length
-    ? ` · <button type="button" class="t-sub-link warn" data-action="scorecard-detail" data-kind="missing" data-stop title="Click to inspect missing expected feed details">⚠ ${missing.length} expected feed${missing.length === 1 ? "" : "s"} missing</button>`
+    ? ` · <button type="button" class="t-sub-link warn" data-action="scorecard-detail" data-kind="missing" data-stop title="Click to inspect missing expected feed details">${missing.length} expected feed${missing.length === 1 ? "" : "s"} missing</button>`
     : "";
   document.getElementById("kpi-feeds").innerHTML =
     `<button type="button" class="t-sub-link" data-action="jump-catalog" data-tab="ipv4" data-stop title="Jump to IPv4 lists in Feed Catalog">${v4} IPv4</button>` +
@@ -4103,7 +4103,7 @@ function renderKPIs() {
     const updMs = Date.parse(String(MANIFEST.updated_utc || "").replace(" UTC", "Z").replace(" ", "T"));
     if (!isNaN(updMs) && Date.now() - updMs > 4 * 3600 * 1000) {
       const severe = Date.now() - updMs > 24 * 3600 * 1000;
-      staleEl.innerHTML = `${severe ? "⛔" : "⚠"} <b>These lists ${severe ? "are severely stale" : "may be stale"}:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(fmtUtcAndLocal(MANIFEST.updated_utc))}). The pipeline normally refreshes every 3 hours — check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
+      staleEl.innerHTML = `<b>These lists ${severe ? "are severely stale" : "may be stale"}:</b> the last successful refresh was <b>${escHtml(fmtAge(MANIFEST.updated_utc))}</b> (${escHtml(fmtUtcAndLocal(MANIFEST.updated_utc))}). The pipeline normally refreshes every 3 hours. Check the <a href="https://github.com/ErRoR7/ip-lists/actions" target="_blank" rel="noopener noreferrer">GitHub Actions runs</a>.`;
       staleEl.classList.toggle("error", severe);
       staleEl.classList.add("show");
     } else {
@@ -4696,7 +4696,7 @@ async function runBrowserMerge() {
     lastMergedIsV6 = isV6;
     lastMergedPosture = [...selectedKeys].every(k => META_INFO[k]?.posture === "good") ? "allow" : "block";
     const ignoredNote = ignoredExcl.length
-      ? ` · ⚠ ${ignoredExcl.length} exclusion${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
+      ? ` · ${ignoredExcl.length} exclusion${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
       : "";
 
     if (cidrs.length === 0) {
@@ -4761,7 +4761,7 @@ async function downloadAllLists(btn) {
     await Promise.all(workers);
     const chunks = [`# ErRoR7/ip-lists — all published lists, concatenated\n# Generated ${new Date().toISOString()} · manifest updated ${MANIFEST.updated_utc || "unknown"}\n`, ...results];
     downloadBlob(chunks, "ip-lists_all.txt", "text/plain;charset=utf-8");
-    btn.textContent = "Downloaded ✓";
+    btn.textContent = "Downloaded";
   } catch (err) {
     btn.textContent = `Failed: ${err.message}`;
   } finally {
@@ -7893,9 +7893,12 @@ function renderSourcesHealthTable() {
         }).join("")
       : `<span class="muted">—</span>`;
     const fails = Number(s.consecutive_failures || 0);
+    const cacheRuns = Number(s.cache_fallback_runs || 0);
     const statusBadge = fails >= 3
       ? `<span class="tag tag-bad">3+ FAILS (${fails})</span>`
-      : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
+      : cacheRuns >= 3
+        ? `<span class="tag tag-warn">CACHED (${cacheRuns})</span>`
+        : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
     const failCell = fails >= 3
       ? `<span class="tag tag-bad">${fails}</span>`
       : fails > 0
@@ -9157,7 +9160,7 @@ function renderAsnModalBody() {
       <button type="button" class="btn btn-xs" data-action="asn-dl-csv">Export CSV</button>
     </div>
     <div class="asn-btn-group">
-      <button type="button" class="filter-pill ${st.collapsed ? "active" : ""}" data-action="asn-toggle-collapse" aria-pressed="${String(st.collapsed)}" title="Merge adjacent and overlapping prefixes into minimal CIDR blocks for firewall rules">${st.collapsed ? "Collapsed ✓" : "Collapse CIDRs"}${savedPct > 0 ? ` (−${savedPct}%)` : ""}</button>
+      <button type="button" class="filter-pill ${st.collapsed ? "active" : ""}" data-action="asn-toggle-collapse" aria-pressed="${String(st.collapsed)}" title="Merge adjacent and overlapping prefixes into minimal CIDR blocks for firewall rules">${st.collapsed ? "Collapsed" : "Collapse CIDRs"}${savedPct > 0 ? ` (−${savedPct}%)` : ""}</button>
     </div>
   </div>`;
 

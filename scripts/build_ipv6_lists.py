@@ -53,11 +53,13 @@ from lib.iputils import (
     load_overrides_v6,
     load_source_cache,
     multi_resolve_host,
+    nets_content_sha256,
     parse_v6,
     repo_root,
     save_source_cache,
     save_source_provenance,
     save_source_report,
+    shared_cache_has_family,
     subtract_intervals_v6,
 )
 from lib.vpn_cache import load_vpn_cache, update_rotating_source_cache
@@ -143,13 +145,12 @@ def build_tier1_v6(
     # (Oracle's public_ip_ranges.json currently publishes IPv4-only CIDRs.)
     # Persist last known-good JSON in .source-cache/ (cached in CI) so a
     # transient RIPEstat timeout never dumps Tier 1 ranges into Tier 2.
-    cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".source-cache")
     for name, asn, add_to_cdn in [
         ("Oracle_OCI_v6", "AS31898", False),
         ("Akamai_v6", "AS20940", True),
     ]:
         url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
-        cache_file = os.path.join(cache_dir, f"{name}.json")
+        cache_name = f"{name}.json"
         try:
             raw_json = curl_get(url, timeout=35)
             data = json.loads(raw_json)
@@ -163,12 +164,7 @@ def build_tier1_v6(
                     s_nets.append(net)
             if not s_nets:
                 raise RuntimeError("0 IPv6 prefixes returned")
-            try:
-                os.makedirs(cache_dir, exist_ok=True)
-                with open(cache_file, "w", encoding="utf-8") as cf:
-                    cf.write(raw_json)
-            except OSError:
-                pass
+            save_source_cache(cache_name, raw_json)
             nets.extend(s_nets)
             per_source[name] = s_nets
             if add_to_cdn:
@@ -176,10 +172,10 @@ def build_tier1_v6(
             statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
         except Exception as e:
             cached_nets = []
-            cache_ttl_sec = 7 * 24 * 3600
-            if os.path.exists(cache_file) and (time.time() - os.path.getmtime(cache_file)) <= cache_ttl_sec:
+            cached_raw = load_source_cache(cache_name)
+            if cached_raw:
                 try:
-                    data = json.loads(open(cache_file, encoding="utf-8").read())
+                    data = json.loads(cached_raw)
                     for p in data.get("data", {}).get("prefixes", []):
                         pref = p.get("prefix", "")
                         if ":" in pref:
@@ -205,7 +201,11 @@ def build_tier1_v6(
             s_nets, _ = filter_max_prefix_v6(parser_fn(raw), min_prefixlen=24, label=name)
             if not s_nets:
                 raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
-            save_source_cache(cache_name, raw)
+            save_source_cache(
+                cache_name,
+                raw,
+                preserve_if=lambda payload, cn=cache_name: shared_cache_has_family(cn, payload, "v4"),
+            )
             nets.extend(s_nets)
             cdn_guard.extend(s_nets)
             per_source[name] = s_nets
@@ -530,7 +530,7 @@ def build_tor_v6(
             raise RuntimeError("0 valid IPv6 exits parsed from TorProject_Onionoo_v6")
         nets.extend(s_nets)
         per_source["TorProject_Onionoo_v6"] = s_nets
-        statuses.append(SourceStatus(name="TorProject_Onionoo_v6", url=onionoo_url, ok=True, raw_entries=len(s_nets)))
+        statuses.append(SourceStatus(name="TorProject_Onionoo_v6", url=onionoo_url, ok=True, raw_entries=len(s_nets), content_sha256=nets_content_sha256(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="TorProject_Onionoo_v6", url=onionoo_url, ok=False, error=str(e)))
         print(f"[WARN] TorProject_Onionoo_v6 failed: {e}", file=sys.stderr)
@@ -544,7 +544,7 @@ def build_tor_v6(
             raise RuntimeError("0 valid IPv6 exits parsed from SecOps_tor_exit_nodes_v6")
         nets.extend(s_nets)
         per_source["SecOps_tor_exit_nodes_v6"] = s_nets
-        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=secops_url, ok=True, raw_entries=len(s_nets)))
+        statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=secops_url, ok=True, raw_entries=len(s_nets), content_sha256=nets_content_sha256(s_nets)))
     except Exception as e:
         statuses.append(SourceStatus(name="SecOps_tor_exit_nodes_v6", url=secops_url, ok=False, error=str(e)))
         print(f"[WARN] SecOps_tor_exit_nodes_v6 failed: {e}", file=sys.stderr)
@@ -578,7 +578,7 @@ def build_malware_v6(
                 raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
             nets.extend(s_nets)
             per_source[name] = s_nets
-            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets), content_sha256=nets_content_sha256(s_nets)))
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
             print(f"[WARN] {name} failed: {e}", file=sys.stderr)
@@ -615,7 +615,7 @@ def build_bad_bots_v6(
         if not s_nets:
             raise RuntimeError("0 valid IPv6 entries parsed from StopForumSpam_7d_v6")
         nets.extend(s_nets)
-        statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=True, raw_entries=len(s_nets)))
+        statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=True, raw_entries=len(s_nets), content_sha256=nets_content_sha256(s_nets)))
         annotate_source_overlap(statuses, {"StopForumSpam_7d_v6": s_nets}, is_v6=True)
     except Exception as e:
         statuses.append(SourceStatus(name="StopForumSpam_7d_v6", url=url, ok=False, error=str(e)))
