@@ -422,8 +422,20 @@ def annotate_source_anomalies(
 
         prev_unchanged = int(prev_s.get("unchanged_runs", 0))
         prev_last_raw = int(prev_s.get("last_raw_entries", prev_s.get("raw_entries", 0)) or 0)
+        cur_hash = str(s.get("content_sha256") or "")
+        prev_hash = str(prev_s.get("content_sha256") or "")
         if promote and ok:
-            if cur_raw == prev_last_raw and cur_raw > 0:
+            if cur_hash:
+                # Prefer content fingerprint over raw count so fixed-size/capped
+                # feeds (e.g. DShield Top 20, CINS Army 15k) only alert when the
+                # actual IP set stops rotating. Reset once when migrating from
+                # count-only tracking.
+                if prev_hash and cur_hash == prev_hash:
+                    unchanged = prev_unchanged + 1
+                else:
+                    unchanged = 0
+                s["content_sha256"] = cur_hash
+            elif cur_raw == prev_last_raw and cur_raw > 0:
                 unchanged = prev_unchanged + 1
             else:
                 unchanged = 0
@@ -432,6 +444,8 @@ def annotate_source_anomalies(
             unchanged = prev_unchanged
             if prev_last_raw:
                 s["last_raw_entries"] = prev_last_raw
+            if not cur_hash and prev_hash:
+                s["content_sha256"] = prev_hash
         s["unchanged_runs"] = unchanged
 
         if name in STALE_DYNAMIC_SOURCES and unchanged >= STALE_RUN_THRESHOLD:

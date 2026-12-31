@@ -51,6 +51,7 @@ from lib.iputils import (
     filter_max_prefix,
     load_list_file,
     load_overrides,
+    nets_content_sha256,
     overlap_count,
     parse_v4,
     save_source_provenance,
@@ -328,7 +329,15 @@ def build_malware_threats(
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1
-            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            statuses.append(
+                SourceStatus(
+                    name=name,
+                    url=url,
+                    ok=True,
+                    raw_entries=len(s_nets),
+                    content_sha256=nets_content_sha256(s_nets),
+                )
+            )
             print(f"  {name:20}: {len(s_nets):6,} raw entries")
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
@@ -374,7 +383,15 @@ def build_bad_bots(
             nets.extend(s_nets)
             per_source[name] = s_nets
             ok_count += 1
-            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+            statuses.append(
+                SourceStatus(
+                    name=name,
+                    url=url,
+                    ok=True,
+                    raw_entries=len(s_nets),
+                    content_sha256=nets_content_sha256(s_nets),
+                )
+            )
             print(f"  {name:20}: {len(s_nets):6,} raw entries")
         except Exception as e:
             statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))

@@ -374,6 +374,86 @@ class TestSecurityAndFailClosed(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(tmp, "block_high_confidence_ipv4.txt")))
             self.assertFalse(os.path.exists(os.path.join(tmp, "siem_enrichment_ipv4.csv")))
 
+    def test_source_cache_fallback_for_fastly_and_guard(self) -> None:
+        import lib.iputils as ipu
+        import build_datacenter_tiers as bdt
+        import build_ipv6_lists as bv6
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, ".source-cache")
+            fastly_payload = json.dumps({
+                "addresses": ["151.101.1.0/24"],
+                "ipv6_addresses": ["2a04:4e42::/32"],
+            })
+
+            def fake_cache_path(name: str) -> str:
+                return os.path.join(cache_dir, os.path.basename(name))
+
+            with mock.patch.object(ipu, "source_cache_path", side_effect=fake_cache_path):
+                ipu.save_source_cache("fastly_public_ip_list.json", fastly_payload)
+                self.assertEqual(ipu.load_source_cache("fastly_public_ip_list.json"), fastly_payload)
+                # Guard fallback reuses cached Fastly ranges on timeout
+                with mock.patch.object(ipu, "curl_get", side_effect=RuntimeError("timeout")):
+                    guard = ipu.fetch_cdn_and_infra_guard()
+                self.assertTrue(any(ipaddress.IPv4Address("151.101.1.69") in n for n in guard))
+
+                # Tier 1 v4 fallback reuses cached Fastly ranges without dropping into Tier 2
+                statuses_v4: list = []
+                with mock.patch.object(bdt, "curl_get", side_effect=RuntimeError("timeout")), \
+                     mock.patch.object(bdt, "fetch_azure_service_tags", side_effect=RuntimeError("timeout")):
+                    with self.assertRaises(RuntimeError):
+                        bdt.build_tier1(statuses_v4)
+                fastly_v4 = [s for s in statuses_v4 if s.name == "Fastly_CDN"]
+                self.assertEqual(len(fastly_v4), 1)
+                self.assertTrue(fastly_v4[0].ok)
+                self.assertEqual(fastly_v4[0].raw_entries, 1)
+                self.assertIn("used cache after", fastly_v4[0].error)
+
+                # Tier 1 v6 shares the same cache file and succeeds when Fastly times out
+                statuses_v6: list = []
+                with mock.patch.object(bv6, "curl_get", side_effect=RuntimeError("timeout")), \
+                     mock.patch.object(bv6, "fetch_azure_service_tags", side_effect=RuntimeError("timeout")):
+                    t1_v6, _cdn_v6 = bv6.build_tier1_v6(statuses_v6)
+                fastly_v6 = [s for s in statuses_v6 if s.name == "Fastly_CDN_v6"]
+                self.assertEqual(len(fastly_v6), 1)
+                self.assertTrue(fastly_v6[0].ok)
+                self.assertIn("used cache after", fastly_v6[0].error)
+                self.assertTrue(any(ipaddress.IPv6Address("2a04:4e42::64") in n for n in t1_v6))
+
+                # Expired cache is ignored
+                p = fake_cache_path("fastly_public_ip_list.json")
+                old_ts = os.path.getmtime(p) - (8 * 24 * 3600)
+                os.utime(p, (old_ts, old_ts))
+                self.assertIsNone(ipu.load_source_cache("fastly_public_ip_list.json"))
+
+    def test_stale_anomaly_uses_content_sha256(self) -> None:
+        from lib.iputils import nets_content_sha256
+        from lib.scorecard import STALE_RUN_THRESHOLD, annotate_source_anomalies
+
+        h1 = nets_content_sha256([ipaddress.IPv4Network("198.51.100.0/24")])
+        h2 = nets_content_sha256([ipaddress.IPv4Network("203.0.113.0/24")])
+        self.assertNotEqual(h1, h2)
+
+        # Migrating from count-only (unchanged=70) to hashed resets the false streak
+        prev = {
+            "sources": [
+                {"name": "SANS_DShield_Top20", "raw_entries": 20, "last_raw_entries": 20, "unchanged_runs": 70},
+                {"name": "CINS_Army", "raw_entries": 15000, "last_raw_entries": 15000, "unchanged_runs": STALE_RUN_THRESHOLD - 1, "content_sha256": h1},
+                {"name": "FireHOL_webserver", "raw_entries": 975, "last_raw_entries": 975, "unchanged_runs": STALE_RUN_THRESHOLD - 1, "content_sha256": h1},
+            ]
+        }
+        cur = [
+            {"name": "SANS_DShield_Top20", "ok": True, "raw_entries": 20, "content_sha256": h1},
+            {"name": "CINS_Army", "ok": True, "raw_entries": 15000, "content_sha256": h2},
+            {"name": "FireHOL_webserver", "ok": True, "raw_entries": 975, "content_sha256": h1},
+        ]
+        anomalies = annotate_source_anomalies(cur, prev, promote=True)
+        by_name = {s["name"]: s for s in cur}
+        self.assertEqual(by_name["SANS_DShield_Top20"]["unchanged_runs"], 0)
+        self.assertEqual(by_name["CINS_Army"]["unchanged_runs"], 0)
+        self.assertEqual(by_name["FireHOL_webserver"]["unchanged_runs"], STALE_RUN_THRESHOLD)
+        self.assertEqual([a["source"] for a in anomalies], ["FireHOL_webserver"])
+
 
 if __name__ == "__main__":
     unittest.main()

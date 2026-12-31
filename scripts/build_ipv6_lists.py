@@ -51,9 +51,11 @@ from lib.iputils import (
     fetch_azure_service_tags,
     filter_max_prefix_v6,
     load_overrides_v6,
+    load_source_cache,
     multi_resolve_host,
     parse_v6,
     repo_root,
+    save_source_cache,
     save_source_provenance,
     save_source_report,
     subtract_intervals_v6,
@@ -197,104 +199,121 @@ def build_tier1_v6(
                 statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
                 print(f"[WARN] {name} failed (no fresh cache): {e}", file=sys.stderr)
 
+    def fetch_cached_v6(name: str, url: str, cache_name: str, parser_fn) -> None:
+        try:
+            raw = curl_get(url)
+            s_nets, _ = filter_max_prefix_v6(parser_fn(raw), min_prefixlen=24, label=name)
+            if not s_nets:
+                raise RuntimeError(f"0 valid IPv6 prefixes parsed from {name}")
+            save_source_cache(cache_name, raw)
+            nets.extend(s_nets)
+            cdn_guard.extend(s_nets)
+            per_source[name] = s_nets
+            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(s_nets)))
+        except Exception as e:
+            cached_raw = load_source_cache(cache_name)
+            if cached_raw:
+                try:
+                    c_nets, _ = filter_max_prefix_v6(parser_fn(cached_raw), min_prefixlen=24, label=name)
+                    if c_nets:
+                        nets.extend(c_nets)
+                        cdn_guard.extend(c_nets)
+                        per_source[name] = c_nets
+                        statuses.append(
+                            SourceStatus(
+                                name=name,
+                                url=url,
+                                ok=True,
+                                raw_entries=len(c_nets),
+                                error=f"used cache after: {e}",
+                            )
+                        )
+                        print(f"[WARN] {name} failed ({e}); reused {len(c_nets)} cached IPv6 prefixes", file=sys.stderr)
+                        return
+                except Exception:
+                    pass
+            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
+            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+
     # Cloudflare IPv6
-    url = "https://www.cloudflare.com/ips-v6"
-    try:
-        s_nets = parse_v6(curl_get(url))
-        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Cloudflare_CDN_v6")
-        if not s_nets:
-            raise RuntimeError("0 valid IPv6 prefixes parsed from Cloudflare_CDN_v6")
-        nets.extend(s_nets)
-        cdn_guard.extend(s_nets)
-        per_source["Cloudflare_CDN_v6"] = s_nets
-        statuses.append(SourceStatus(name="Cloudflare_CDN_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Cloudflare_CDN_v6", url=url, ok=False, error=str(e)))
+    fetch_cached_v6(
+        "Cloudflare_CDN_v6",
+        "https://www.cloudflare.com/ips-v6",
+        "cloudflare_ips_v6.txt",
+        parse_v6,
+    )
 
-    # Fastly IPv6
-    url = "https://api.fastly.com/public-ip-list"
-    try:
-        f_json = json.loads(curl_get(url))
-        s_nets = [ipaddress.IPv6Network(c, strict=False) for c in f_json.get("ipv6_addresses", []) if ":" in c]
-        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Fastly_CDN_v6")
-        if not s_nets:
-            raise RuntimeError("0 valid IPv6 prefixes parsed from Fastly_CDN_v6")
-        nets.extend(s_nets)
-        cdn_guard.extend(s_nets)
-        per_source["Fastly_CDN_v6"] = s_nets
-        statuses.append(SourceStatus(name="Fastly_CDN_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Fastly_CDN_v6", url=url, ok=False, error=str(e)))
+    # Fastly IPv6 (shared cache with Fastly_CDN)
+    fetch_cached_v6(
+        "Fastly_CDN_v6",
+        "https://api.fastly.com/public-ip-list",
+        "fastly_public_ip_list.json",
+        lambda raw: [
+            ipaddress.IPv6Network(c, strict=False)
+            for c in json.loads(raw).get("ipv6_addresses", [])
+            if ":" in c
+        ],
+    )
 
-    # GitHub IPv6
-    url = "https://api.github.com/meta"
-    try:
-        gh_json = json.loads(curl_get(url))
-        s_nets = []
+    # GitHub IPv6 (shared cache with GitHub_official)
+    def _parse_github_v6(raw: str) -> list[ipaddress.IPv6Network]:
+        gh_json = json.loads(raw)
+        out = []
         for k in ("hooks", "web", "api", "git", "packages", "pages", "actions"):
             for c in gh_json.get(k, []):
                 if ":" in c:
                     try:
-                        s_nets.append(ipaddress.IPv6Network(c, strict=False))
+                        out.append(ipaddress.IPv6Network(c, strict=False))
                     except ValueError:
                         pass
-        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="GitHub_official_v6")
-        if not s_nets:
-            raise RuntimeError("0 valid IPv6 prefixes parsed from GitHub_official_v6")
-        nets.extend(s_nets)
-        cdn_guard.extend(s_nets)
-        per_source["GitHub_official_v6"] = s_nets
-        statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="GitHub_official_v6", url=url, ok=False, error=str(e)))
+        return out
 
-    # Atlassian Cloud IPv6 (Jira, Confluence, Bitbucket, Trello, Opsgenie)
-    url = "https://ip-ranges.atlassian.com/"
-    try:
-        atl = json.loads(curl_get(url))
-        s_nets = []
-        for item in atl.get("items", []):
+    fetch_cached_v6(
+        "GitHub_official_v6",
+        "https://api.github.com/meta",
+        "github_meta.json",
+        _parse_github_v6,
+    )
+
+    # Atlassian Cloud IPv6 (shared cache with Atlassian_Cloud)
+    def _parse_atlassian_v6(raw: str) -> list[ipaddress.IPv6Network]:
+        out = []
+        for item in json.loads(raw).get("items", []):
             cidr = (item.get("cidr") or "").strip() if isinstance(item, dict) else ""
             if cidr and ":" in cidr:
                 try:
-                    s_nets.append(ipaddress.IPv6Network(cidr, strict=False))
+                    out.append(ipaddress.IPv6Network(cidr, strict=False))
                 except ValueError:
                     pass
-        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Atlassian_Cloud_v6")
-        if not s_nets:
-            raise RuntimeError("0 valid IPv6 prefixes parsed from Atlassian_Cloud_v6")
-        nets.extend(s_nets)
-        cdn_guard.extend(s_nets)
-        per_source["Atlassian_Cloud_v6"] = s_nets
-        statuses.append(SourceStatus(name="Atlassian_Cloud_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Atlassian_Cloud_v6", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Atlassian_Cloud_v6 failed: {e}", file=sys.stderr)
+        return out
 
-    # Microsoft 365 Worldwide Endpoints IPv6
-    url = "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7"
-    try:
-        m365 = json.loads(curl_get(url))
-        s_nets = []
+    fetch_cached_v6(
+        "Atlassian_Cloud_v6",
+        "https://ip-ranges.atlassian.com/",
+        "atlassian_ip_ranges.json",
+        _parse_atlassian_v6,
+    )
+
+    # Microsoft 365 Worldwide Endpoints IPv6 (shared cache with Microsoft_365)
+    def _parse_m365_v6(raw: str) -> list[ipaddress.IPv6Network]:
+        out = []
         seen_m365: set[str] = set()
-        for entry in m365:
+        for entry in json.loads(raw):
             for ip_tok in entry.get("ips", []) if isinstance(entry, dict) else []:
                 if isinstance(ip_tok, str) and ":" in ip_tok and ip_tok not in seen_m365:
                     seen_m365.add(ip_tok)
                     try:
-                        s_nets.append(ipaddress.IPv6Network(ip_tok, strict=False))
+                        out.append(ipaddress.IPv6Network(ip_tok, strict=False))
                     except ValueError:
                         pass
-        s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=24, label="Microsoft_365_v6")
-        if not s_nets:
-            raise RuntimeError("0 valid IPv6 prefixes parsed from Microsoft_365_v6")
-        nets.extend(s_nets)
-        cdn_guard.extend(s_nets)
-        per_source["Microsoft_365_v6"] = s_nets
-        statuses.append(SourceStatus(name="Microsoft_365_v6", url=url, ok=True, raw_entries=len(s_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Microsoft_365_v6", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Microsoft_365_v6 failed: {e}", file=sys.stderr)
+        return out
+
+    fetch_cached_v6(
+        "Microsoft_365_v6",
+        "https://endpoints.office.com/endpoints/worldwide?clientrequestid=b10c5ed1-bad1-445f-b386-b919946339a7",
+        "m365_worldwide.json",
+        _parse_m365_v6,
+    )
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
     if out_per_source is not None:
