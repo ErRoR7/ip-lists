@@ -70,6 +70,7 @@ from lib.scorecard import (
     _parse_dshield_block_txt,
     _summarize_vpn_probes,
     annotate_source_anomalies,
+    build_vpn_test_suite,
     check_tier1_block_prefixes,
     check_tier1_block_prefixes_v6,
     compute_blast_radius,
@@ -919,6 +920,7 @@ def run_scorecard(
 
     live_results: dict[str, dict] = {}
     dead_probes: list[dict] = []
+    degraded_probes: list[dict] = []
     learned_v4: set[str] = set()
     learned_v6: set[str] = set()
     seen_v4: set[str] = set()
@@ -1008,6 +1010,7 @@ def run_scorecard(
                         continue
                 if prov_learned:
                     learned_by_provider[f"{prov} ({'v6' if is_v6 else 'v4'})"] = prov_learned
+                dead_hosts = [pr["host"] for pr in host_details if not pr["ips"]]
                 prov_scores[prov] = {
                     "hits": hits,
                     "resolved": len(resolved),
@@ -1015,10 +1018,19 @@ def run_scorecard(
                     "missed_count": len(missed_ips),
                     "missed_ips": missed_ips[:25],
                     "learned_new": prov_learned,
+                    "dead_host_count": len(dead_hosts),
+                    "dead_hosts": dead_hosts,
                     "probes": host_details,
                 }
                 if len(resolved) == 0:
                     dead_probes.append({"list": list_name, "provider": prov, "hosts": list(hosts)})
+                elif dead_hosts:
+                    degraded_probes.append({
+                        "list": list_name,
+                        "provider": prov,
+                        "dead_hosts": dead_hosts,
+                        "total_hosts": len(hosts),
+                    })
             live_results[list_name] = prov_scores
 
         rot_seen_v4: set[str] = set()
@@ -1234,6 +1246,7 @@ def run_scorecard(
         "anchors": anchor_results,
         "live_dns_probes": live_results,
         "dead_probes": dead_probes,
+        "degraded_probes": degraded_probes,
         "datacenter_tiers": dc_tier_results,
         "datacenter_tiers_v6": dc_tier_results_v6,
     }
@@ -1249,6 +1262,28 @@ def run_scorecard(
         out_sc["probe_learned"] = probe_learned_summary
         if rot_summary:
             out_sc["rotating_hostname_probes"] = rot_summary
+        vpn_v4 = loaded_lists.get("ultimate_vpn_ipv4", [])
+        vpn_v6 = loaded_v6.get("ultimate_vpn_ipv6", [])
+        safety_counts = {
+            "tier1_overlap_v4": overlap_count(vpn_v4, loaded_lists.get("dc_tier1_high_credibility", [])),
+            "tier1_overlap_v6": overlap_count_v6(vpn_v6, loaded_v6.get("dc_tier1_high_credibility_ipv6", [])),
+            "bogon_overlap_v4": overlap_count(vpn_v4, list(BOGONS)),
+            "bogon_overlap_v6": overlap_count_v6(vpn_v6, list(BOGONS_V6)),
+            "never_block_overlap_v4": overlap_count(vpn_v4, list(load_overrides("never_block.txt"))),
+            "never_block_overlap_v6": overlap_count_v6(vpn_v6, list(load_overrides_v6("never_block.txt"))),
+            "private_relay_overlap_v4": overlap_count(vpn_v4, loaded_lists.get("icloud_private_relay_ipv4", [])),
+            "private_relay_overlap_v6": overlap_count_v6(vpn_v6, loaded_v6.get("icloud_private_relay_ipv6", [])),
+            "bloat_v4": max(0, len(vpn_v4) - len(collapse_nets(vpn_v4))),
+            "bloat_v6": max(0, len(vpn_v6) - len(collapse_nets_v6(vpn_v6))),
+        }
+        out_sc["vpn_test_suite"] = build_vpn_test_suite(
+            live_results,
+            dyn_probes,
+            rot_summary,
+            dead_probes,
+            degraded_probes,
+            safety_counts,
+        )
         ext_recall = run_external_recall_benchmarks(indices)
         if ext_recall:
             out_sc["external_recall"] = ext_recall
@@ -1803,6 +1838,10 @@ def main() -> None:
         print(f"  [WARN] Dead VPN probes ({len(scorecard['dead_probes'])}):", file=sys.stderr)
         for dp in scorecard["dead_probes"]:
             print(f"    - {dp['list']} / {dp['provider']}: 0 resolved ({', '.join(dp['hosts'])})", file=sys.stderr)
+    if scorecard.get("degraded_probes"):
+        print(f"  [INFO] Degraded VPN probe hostnames ({len(scorecard['degraded_probes'])} provider(s)):")
+        for dp in scorecard["degraded_probes"]:
+            print(f"    - {dp['list']} / {dp['provider']}: {len(dp['dead_hosts'])}/{dp['total_hosts']} dead ({', '.join(dp['dead_hosts'])})")
 
     manifest_path = os.path.join(args.target, "manifest.json")
     sources, persistent_failures = load_source_reports(args.report_dir, manifest_path)
@@ -1823,6 +1862,9 @@ def main() -> None:
         prev_dead = prev_manifest.get("scorecard", {}).get("dead_probes")
         if prev_dead is not None:
             scorecard["dead_probes"] = prev_dead
+        prev_deg = prev_manifest.get("scorecard", {}).get("degraded_probes")
+        if prev_deg is not None:
+            scorecard["degraded_probes"] = prev_deg
     if not args.live_probes and "critical_domains" not in scorecard:
         prev_crit = prev_manifest.get("scorecard", {}).get("critical_domains")
         if prev_crit:
@@ -1847,6 +1889,24 @@ def main() -> None:
         prev_rot = prev_manifest.get("scorecard", {}).get("rotating_hostname_probes")
         if prev_rot:
             scorecard["rotating_hostname_probes"] = prev_rot
+    if not args.live_probes and "vpn_test_suite" not in scorecard:
+        prev_suite = prev_manifest.get("scorecard", {}).get("vpn_test_suite")
+        if prev_suite:
+            scorecard["vpn_test_suite"] = prev_suite
+    if args.live_probes and scorecard.get("vpn_test_suite"):
+        vts = scorecard["vpn_test_suite"]
+        api_s = vts["api_full_inventory"]
+        fl_s = vts["hostname_fleet_sweep"]
+        st_s = vts["static_dns_anchors"]
+        sf_s = vts["safety_invariants"]
+        safe_txt = "PASS" if sf_s["passed"] else f"FAIL({sf_s['violations']})"
+        print(
+            f"  FULL VPN TEST SUITE [{vts['status']}]: "
+            f"API={api_s['hits']}/{api_s['total_ips']} ({api_s['recall_pct']}%, {api_s['providers_tested']} APIs) | "
+            f"Fleet={fl_s['hits']}/{fl_s['resolved_ips']} ({fl_s['recall_pct']}%, {fl_s['hosts_tested']}/{fl_s['fleet_total']} hosts) | "
+            f"Static={st_s['hits']}/{st_s['resolved']} ({st_s['recall_pct']}%, dead={st_s['dead_providers']}, degraded={st_s['degraded_providers']}) | "
+            f"Safety={safe_txt}"
+        )
     if not args.live_probes and "probe_learned" not in scorecard:
         prev_pl = prev_manifest.get("scorecard", {}).get("probe_learned")
         if prev_pl:

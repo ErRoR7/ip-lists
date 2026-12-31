@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 import validate_and_score as vs
 from generate_weekly_gap_report import build_report
-from lib.iputils import BOGONS_V6, _curl_cmd
+from lib.iputils import BOGONS_V6, IntervalIndex, _curl_cmd
 from lib.vpn_cache import update_rotating_source_cache
 from update_readme import render_autogen_block
 
@@ -896,6 +896,62 @@ class TestSecurityAndFailClosed(unittest.TestCase):
             with open(os.path.join(v6_dir, "malware_threats_ipv6.txt"), encoding="utf-8") as f:
                 self.assertEqual(f.read().strip(), "2a01:4f8:1c1c::99/128")
             self.assertTrue(os.path.exists(os.path.join(out_dir, "provenance", "ultimate_vpn_ipv6_providers.json")))
+
+    def test_vpn_check_upgrades_nym_rotating_and_fleet_size(self) -> None:
+        import lib.scorecard as sc
+
+        # 1. _extract_hosts_for_spec("nym") keeps only exit FQDNs
+        nym_data = [
+            {"description": {"declared_role": {"exit_ipr": False, "exit_nr": False}, "host_information": {"hostname": "mix.example.net"}}},
+            {"description": {"declared_role": {"exit_ipr": True, "exit_nr": False}, "host_information": {"hostname": "1.2.3.4"}}},
+            {"description": {"declared_role": {"exit_ipr": False, "exit_nr": True}, "host_information": {"hostname": "Exit1.Nym.Works."}}},
+        ]
+        self.assertEqual(sc._extract_hosts_for_spec("nym", nym_data), ["exit1.nym.works"])
+
+        # 2. run_dynamic_api_probes records fleet_size and uses full NordVPN fleet limit
+        seen_urls: list[str] = []
+
+        class _FakeResp:
+            def __init__(self, body: str):
+                self._b = body.encode("utf-8")
+            def read(self):
+                return self._b
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        def _fake_urlopen(req, timeout=10):
+            u = req.full_url if hasattr(req, "full_url") else str(req)
+            seen_urls.append(u)
+            if "nordvpn" in u:
+                return _FakeResp(json.dumps([{"station": "93.184.10.1"}, {"station": "93.184.10.2"}]))
+            if "piaservers" in u:
+                return _FakeResp(json.dumps({"regions": [{"servers": {"ovpnudp": [{"ip": "93.184.10.1"}]}}]}) + "\nSIG")
+            if "ovpn.com" in u:
+                return _FakeResp(json.dumps({"data": [{"ip": "93.184.10.2"}]}))
+            raise RuntimeError("skip")
+
+        idx4 = IntervalIndex([ipaddress.IPv4Network("93.184.10.0/30")])
+        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            res = sc.run_dynamic_api_probes(idx4, None)
+        self.assertTrue(any("limit=10000" in u for u in seen_urls))
+        self.assertEqual(res["ultimate_vpn_ipv4"]["NordVPN"]["fleet_size"], 2)
+        self.assertEqual(res["ultimate_vpn_ipv4"]["NordVPN"]["mode"], "full")
+        self.assertEqual(res["ultimate_vpn_ipv4"]["PIA"]["hits"], 1)
+        self.assertEqual(res["ultimate_vpn_ipv4"]["OVPN"]["hits"], 1)
+
+        # 3. Full VPN test suite rolls up PASS / WARN / FAIL across all 4 layers
+        live = {"ultimate_vpn_ipv4": {"A": {"hits": 10, "resolved": 10}}, "ultimate_vpn_ipv6": {}}
+        rot = {"A": {"hosts_sampled": 10, "fleet_size": 10, "hits": 10, "resolved": 10, "learned_new": 0}}
+        safe_ok = {"tier1_overlap_v4": 0, "bloat_v4": 0}
+        suite_pass = sc.build_vpn_test_suite(live, res, rot, [], [], safe_ok)
+        self.assertEqual(suite_pass["status"], "PASS")
+        self.assertTrue(suite_pass["api_full_inventory"]["passed"])
+        suite_warn = sc.build_vpn_test_suite(live, res, rot, [{"provider": "X"}], [], safe_ok)
+        self.assertEqual(suite_warn["status"], "WARN")
+        suite_fail = sc.build_vpn_test_suite(live, res, rot, [], [], {"tier1_overlap_v4": 1})
+        self.assertEqual(suite_fail["status"], "FAIL")
 
 
 if __name__ == "__main__":
