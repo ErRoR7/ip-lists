@@ -846,6 +846,7 @@ def run_scorecard(
     live_probes: bool = False,
     *,
     learned_out: dict | None = None,
+    inventory_summary: dict | None = None,
 ) -> dict:
     ref_path = config_path("reference_ips.json")
     with open(ref_path, encoding="utf-8") as f:
@@ -922,7 +923,55 @@ def run_scorecard(
     seen_v4: set[str] = set()
     seen_v6: set[str] = set()
     learned_by_provider: dict[str, int] = {}
-    if live_probes:
+    rot_summary: dict = {}
+    if live_probes and inventory_summary:
+        # Full-fleet check (build_vpn_host_inventory.py): every known hostname
+        # per provider was resolved this run, superseding both the static
+        # spot-check hosts and the 12-host rotating sampler. Recall is now
+        # over ALL hosts; missed IPs arrive already hard-exclusion filtered
+        # and feed the same Probe_Learned 14d sticky cache.
+        inv_learned = inventory_summary.get("learned") or {}
+        learned_v4.update(inv_learned.get("ipv4") or [])
+        learned_v6.update(inv_learned.get("ipv6") or [])
+        seen_v4.update(inv_learned.get("seen_ipv4") or [])
+        seen_v6.update(inv_learned.get("seen_ipv6") or [])
+        learned_by_provider.update(inv_learned.get("by_provider") or {})
+        live_results = {"ultimate_vpn_ipv4": {}, "ultimate_vpn_ipv6": {}}
+        for prov, st in sorted((inventory_summary.get("providers") or {}).items()):
+            for fam, list_name in (("v4", "ultimate_vpn_ipv4"), ("v6", "ultimate_vpn_ipv6")):
+                hits = int(st.get(f"hits_{fam}") or 0)
+                missed = int(st.get(f"missed_{fam}") or 0)
+                resolved = hits + missed
+                if not resolved and not st.get("hosts_attempted"):
+                    continue
+                live_results[list_name][prov] = {
+                    "hits": hits,
+                    "resolved": resolved,
+                    "recall_pct": st.get(f"recall_{fam}_pct"),
+                    "missed_count": missed,
+                    "missed_ips": list(st.get(f"missed_{fam}_sample") or [])[:25],
+                    "learned_new": int((inv_learned.get("by_provider") or {}).get(f"{prov} (full)", 0)) if fam == "v4" else 0,
+                    "hosts_attempted": int(st.get("hosts_attempted") or 0),
+                    "hosts_resolved": int(st.get("hosts_resolved") or 0),
+                    "hosts_failed": int(st.get("hosts_failed") or 0),
+                    "probe_mode": "full_inventory",
+                    "probes": [],
+                }
+                if resolved == 0 and st.get("hosts_attempted"):
+                    dead_probes.append({"list": list_name, "provider": prov,
+                                        "hosts": [f"{st['hosts_attempted']} inventory hosts, 0 resolved"]})
+            rot_summary[prov] = {
+                "hosts_sampled": int(st.get("hosts_attempted") or 0),
+                "fleet_size": int(st.get("hosts_attempted") or 0),
+                "hosts_resolved": int(st.get("hosts_resolved") or 0),
+                "hosts_failed": int(st.get("hosts_failed") or 0),
+                "hits": int(st.get("hits_v4") or 0),
+                "resolved": int(st.get("hits_v4") or 0) + int(st.get("missed_v4") or 0),
+                "recall_pct": st.get("recall_v4_pct"),
+                "learned_new": int((inv_learned.get("by_provider") or {}).get(f"{prov} (full)", 0)),
+                "full_fleet": True,
+            }
+    if live_probes and not inventory_summary:
         hard_excl_v4 = IntervalIndex(
             list(BOGONS)
             + list(load_overrides("never_block.txt"))
@@ -1035,9 +1084,6 @@ def run_scorecard(
         learned_v4.update(rot_learned_v4)
         for k, v in rot_learned_by_prov.items():
             learned_by_provider[k] = v
-    else:
-        rot_summary = {}
-
     probe_learned_summary = {
         "ipv4_count": len(learned_v4),
         "ipv6_count": len(learned_v6),
@@ -1245,6 +1291,17 @@ def run_scorecard(
         if dyn_probes:
             out_sc["dynamic_api_probes"] = dyn_probes
         out_sc["probe_learned"] = probe_learned_summary
+        if inventory_summary:
+            out_sc["host_inventory"] = {
+                "generated_utc": inventory_summary.get("generated_utc"),
+                "totals": inventory_summary.get("totals") or {},
+                "providers": {
+                    prov: {k: st.get(k) for k in (
+                        "slug", "hosts_attempted", "hosts_resolved", "hosts_failed",
+                        "unique_ipv4", "unique_ipv6", "recall_v4_pct", "recall_v6_pct")}
+                    for prov, st in sorted((inventory_summary.get("providers") or {}).items())
+                },
+            }
         if rot_summary:
             out_sc["rotating_hostname_probes"] = rot_summary
         ext_recall = run_external_recall_benchmarks(indices)
@@ -1302,6 +1359,12 @@ def write_sha256sums(target_dir: str) -> None:
         entries.append((sha256_file(p), f"ipv6/{os.path.basename(p)}"))
     for p in sorted(glob.glob(os.path.join(target_dir, "vpn_intel", "*.txt"))):
         entries.append((sha256_file(p), f"vpn_intel/{os.path.basename(p)}"))
+    for p in sorted(glob.glob(os.path.join(target_dir, "vpn_intel", "providers", "*.txt"))):
+        entries.append((sha256_file(p), f"vpn_intel/providers/{os.path.basename(p)}"))
+    for json_name in ("host_inventory.json", "coverage_matrix.json"):
+        p = os.path.join(target_dir, "vpn_intel", json_name)
+        if os.path.exists(p):
+            entries.append((sha256_file(p), f"vpn_intel/{json_name}"))
     out = os.path.join(target_dir, "SHA256SUMS.txt")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         for digest, rel in entries:
@@ -1465,6 +1528,26 @@ def main() -> None:
             for prov_file in sorted(glob.glob(os.path.join(prov_src_dir, "*.json"))):
                 shutil.copy2(prov_file, os.path.join(prov_dest_dir, os.path.basename(prov_file)))
 
+    # Promote full VPN host inventory artifacts (build_vpn_host_inventory.py
+    # writes <staging>/vpn_intel/{host_inventory.json,coverage_matrix.json,
+    # all_providers_*.txt,providers/*.txt}). Only promote when this run's
+    # inventory summary exists, so a failed inventory step keeps the last
+    # published inventory instead of overwriting it with a partial staging.
+    if args.promote and args.staging and args.report_dir and os.path.exists(
+        os.path.join(args.report_dir, "host_inventory_summary.json")
+    ):
+        inv_src = os.path.join(args.staging, "vpn_intel")
+        inv_dest = os.path.join(args.target, "vpn_intel")
+        if os.path.isdir(inv_src):
+            os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
+            for fname in ("host_inventory.json", "coverage_matrix.json",
+                          "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
+                src_f = os.path.join(inv_src, fname)
+                if os.path.exists(src_f):
+                    shutil.copy2(src_f, os.path.join(inv_dest, fname))
+            for src_f in sorted(glob.glob(os.path.join(inv_src, "providers", "*.txt"))):
+                shutil.copy2(src_f, os.path.join(inv_dest, "providers", os.path.basename(src_f)))
+
     # IPv6 Validation & Promotion
     manifest_v6: dict[str, dict] = {}
     loaded_v6: dict[str, list[ipaddress.IPv6Network]] = {}
@@ -1567,7 +1650,19 @@ def main() -> None:
 
     # Reference IP Accuracy Scorecard (IPv4 + IPv6)
     probe_learned: dict = {}
-    scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes, learned_out=probe_learned)
+    inventory_summary = None
+    if args.live_probes and args.report_dir:
+        inv_path = os.path.join(args.report_dir, "host_inventory_summary.json")
+        if os.path.exists(inv_path):
+            try:
+                with open(inv_path, encoding="utf-8") as inv_f:
+                    inventory_summary = json.load(inv_f)
+                print(f"  Full host inventory: {inventory_summary.get('totals', {}).get('providers', '?')} providers, "
+                      f"{inventory_summary.get('totals', {}).get('unique_hostnames', '?')} hosts (spot check superseded)")
+            except Exception as e:
+                print(f"[WARN] Could not read {inv_path}: {e}; falling back to spot-check probes", file=sys.stderr)
+    scorecard = run_scorecard(loaded_final, loaded_v6, live_probes=args.live_probes,
+                              learned_out=probe_learned, inventory_summary=inventory_summary)
     if args.promote and args.live_probes and args.report_dir and (
         probe_learned.get("ipv4")
         or probe_learned.get("ipv6")
@@ -1641,6 +1736,10 @@ def main() -> None:
         prev_rot = prev_manifest.get("scorecard", {}).get("rotating_hostname_probes")
         if prev_rot:
             scorecard["rotating_hostname_probes"] = prev_rot
+    if not args.live_probes and "host_inventory" not in scorecard:
+        prev_inv = prev_manifest.get("scorecard", {}).get("host_inventory")
+        if prev_inv:
+            scorecard["host_inventory"] = prev_inv
     if not args.live_probes and "probe_learned" not in scorecard:
         prev_pl = prev_manifest.get("scorecard", {}).get("probe_learned")
         if prev_pl:

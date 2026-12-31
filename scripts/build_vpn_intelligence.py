@@ -454,6 +454,31 @@ def _nets_to_iv(nets: list) -> list[tuple[int, int]]:
     return [(int(n.network_address), int(n.broadcast_address)) for n in nets]
 
 
+def _provenance_intervals(lists_dir: str, prov: dict, *, is_v6: bool = False) -> list[tuple[int, int]]:
+    """Coverage intervals from per-provider provenance AND per-source
+    provenance ranges (e.g. Live_PureVPN's 5.254.106.12/30). A bare IP inside
+    any containing range here is NOT net-new, even when the range itself was
+    collapsed/merged differently in ultimate_vpn_* (Joel, Dec 31, 2026)."""
+    cls = ipaddress.IPv6Network if is_v6 else ipaddress.IPv4Network
+    iv: list[tuple[int, int]] = []
+
+    def add(cidrs) -> None:
+        for c in cidrs or []:
+            try:
+                n = cls(c, strict=False)
+            except ValueError:
+                continue
+            iv.append((int(n.network_address), int(n.broadcast_address)))
+
+    for cidrs in (prov.get("providers") or {}).values():
+        add(cidrs)
+    src_name = "ultimate_vpn_ipv6_sources.json" if is_v6 else "ultimate_vpn_ipv4_sources.json"
+    src_doc = _load_json(os.path.join(lists_dir, "provenance", src_name))
+    for cidrs in (src_doc.get("sources") or {}).values():
+        add(cidrs)
+    return iv
+
+
 def _build_exclusive_exports(
     lists_dir: str,
     report_dir: str,
@@ -520,7 +545,11 @@ def _build_exclusive_exports(
     never_v6 = load_overrides_v6("never_block.txt")
     base_excl_v4 = _nets_to_iv(list(BOGONS) + list(never_v4))
     other_excl_iv_v4 = _merge_iv(other_iv_v4 + base_excl_v4)
-    all_excl_iv_v4 = _merge_iv(other_excl_iv_v4 + vpn_iv_v4)
+    # "Already covered anywhere" = every other list + ultimate_vpn_ipv4 +
+    # per-provider/per-source provenance ranges (containing CIDRs count).
+    all_excl_iv_v4 = _merge_iv(
+        other_excl_iv_v4 + vpn_iv_v4 + _provenance_intervals(lists_dir, prov_v4)
+    )
 
     # Build integer interval unions for IPv6 (including ultimate_vpn_ipv6)
     v6_dir = os.path.join(lists_dir, "ipv6")
@@ -539,7 +568,9 @@ def _build_exclusive_exports(
             else:
                 other_iv_v6.extend(iv6)
     other_excl_iv_v6 = _merge_iv(other_iv_v6 + _nets_to_iv(list(BOGONS_V6) + list(never_v6)))
-    all_excl_iv_v6 = _merge_iv(other_excl_iv_v6 + vpn_iv_v6)
+    all_excl_iv_v6 = _merge_iv(
+        other_excl_iv_v6 + vpn_iv_v6 + _provenance_intervals(lists_dir, prov_v6, is_v6=True)
+    )
 
     # Tier A & B IPv4 novel (strictly NOT in ultimate_vpn_ipv4 or ANY other list)
     cand_v4 = os.path.join(report_dir, "vpn_tier_exclusive_v4.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v4.json")
@@ -559,9 +590,12 @@ def _build_exclusive_exports(
                     pass
     ta_v4_final = _subtract_nets_by_iv(ta_v4_raw, all_excl_iv_v4)
     tb_v4_final = _subtract_nets_by_iv(tb_v4_raw, all_excl_iv_v4)
-    # Net-new live rotating-DNS + sticky-cache IPs not in X4BNet, az0, Gluetun,
-    # Tier A APIs, or any non-VPN list — these FEED into ultimate_vpn_ipv4.txt,
-    # so subtract other_excl_iv_v4 (NOT all_excl_iv_v4).
+    # Truly net-new live rotating-DNS + sticky-cache IPs: subtract coverage
+    # from EVERY other list, ultimate_vpn_ipv4, and provider/source
+    # provenance ranges — an IP inside a containing CIDR anywhere (e.g.
+    # 5.254.106.12 inside Live_PureVPN's 5.254.106.12/30) is not net-new
+    # (Joel, Dec 31, 2026). Survivors feed ultimate_vpn_ipv4 next run via
+    # the sticky cache and then drop out of this export once merged.
     curated_raw_v4: list[ipaddress.IPv4Network] = []
     if ex_v4 and isinstance(ex_v4.get("curated_live_new"), list):
         curated_raw_v4 = [ipaddress.IPv4Network(c, strict=False) for c in ex_v4["curated_live_new"]]
@@ -569,7 +603,7 @@ def _build_exclusive_exports(
         curated_raw_v4 = list(tb_v4_raw)
     if probe_learned_v4_nets:
         curated_raw_v4.extend(probe_learned_v4_nets)
-    curated_live_new_v4 = _subtract_nets_by_iv(curated_raw_v4, other_excl_iv_v4) if curated_raw_v4 else []
+    curated_live_new_v4 = _subtract_nets_by_iv(curated_raw_v4, all_excl_iv_v4) if curated_raw_v4 else []
     basis_v4 = "novel_not_in_any_list"
     note_v4 = "Strictly absent from ultimate_vpn_ipv4 and ALL existing lists (0 when already merged into ultimate_vpn_ipv4)."
 
@@ -606,9 +640,7 @@ def _build_exclusive_exports(
                     pass
     ta_v6_final = _subtract_nets_by_iv(ta_v6_raw, all_excl_iv_v6, is_v6=True)
     tb_v6_final = _subtract_nets_by_iv(tb_v6_raw, all_excl_iv_v6, is_v6=True)
-    # Net-new live rotating-DNS + sticky-cache IPv6 exits not in X4BNet_vpn_v6,
-    # Tier A APIs, or any non-VPN IPv6 list — feeds into ultimate_vpn_ipv6.txt,
-    # so subtract other_excl_iv_v6 (NOT all_excl_iv_v6).
+    # Truly net-new IPv6 exits: same containing-range rule as IPv4 above.
     curated_raw_v6: list[ipaddress.IPv6Network] = []
     if ex_v6 and isinstance(ex_v6.get("curated_live_new"), list):
         curated_raw_v6 = [ipaddress.IPv6Network(c, strict=False) for c in ex_v6["curated_live_new"]]
@@ -616,7 +648,7 @@ def _build_exclusive_exports(
         curated_raw_v6 = list(tb_v6_raw)
     if probe_learned_v6_nets:
         curated_raw_v6.extend(probe_learned_v6_nets)
-    curated_live_new_v6 = _subtract_nets_by_iv(curated_raw_v6, other_excl_iv_v6, is_v6=True) if curated_raw_v6 else []
+    curated_live_new_v6 = _subtract_nets_by_iv(curated_raw_v6, all_excl_iv_v6, is_v6=True) if curated_raw_v6 else []
     basis_v6 = "novel_not_in_any_list"
     note_v6 = "Strictly absent from ultimate_vpn_ipv6 and ALL existing IPv6 lists (0 when already merged into ultimate_vpn_ipv6)."
 
@@ -635,6 +667,13 @@ def _build_exclusive_exports(
         existing_nets = _load_v6_list(path) if family == "ipv6" else load_list_file(path)
         if not existing_nets:
             return None
+        # Even the preserve-existing fallback obeys the containing-range
+        # rule: rewrite the file minus anything already covered anywhere.
+        excl = all_excl_iv_v6 if family == "ipv6" else all_excl_iv_v4
+        filtered = _subtract_nets_by_iv(existing_nets, excl, is_v6=(family == "ipv6"))
+        if sum(n.num_addresses for n in filtered) != sum(n.num_addresses for n in existing_nets):
+            atomic_write_list(path, filtered, bare_host=True)
+            existing_nets = filtered
         print(
             f"[VPN-INTEL] [WARN] Staging vpn_tier_exclusive file missing; preserving existing {filename} ({len(existing_nets)} entries).",
             file=sys.stderr,
@@ -665,13 +704,15 @@ def _build_exclusive_exports(
             continue
     tc_v6_final = _subtract_nets_by_iv(tc_v6_nets, all_excl_iv_v6, is_v6=True) if tc_v6_nets else []
 
+    # Probe-learned exports obey the same containing-range rule: an IP
+    # already covered by ultimate_vpn_* or any provenance range is not new.
     probe_learned_v4_final = (
-        _subtract_nets_by_iv(list(probe_learned_v4_nets), other_excl_iv_v4)
+        _subtract_nets_by_iv(list(probe_learned_v4_nets), all_excl_iv_v4)
         if probe_learned_v4_nets
         else []
     )
     probe_learned_v6_final = (
-        _subtract_nets_by_iv(list(probe_learned_v6_nets), other_excl_iv_v6, is_v6=True)
+        _subtract_nets_by_iv(list(probe_learned_v6_nets), all_excl_iv_v6, is_v6=True)
         if probe_learned_v6_nets
         else []
     )

@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Unit tests for the full VPN hostname inventory (lib/vpn_hosts.py)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+from lib.vpn_hosts import (  # noqa: E402
+    GLUETUN_PROVIDER_NAMES,
+    STATIC_HOST_FLEETS,
+    ProviderHarvest,
+    canonical_provider,
+    clean_host,
+    extract_airvpn,
+    extract_generic_hosts,
+    extract_gluetun,
+    extract_hosts_from_text,
+    extract_ivpn,
+    extract_mullvad,
+    extract_nord,
+    extract_ovpn,
+    extract_pia,
+    harvest_all,
+    provider_slug,
+    resolve_hosts,
+)
+
+
+class TestCleanHost(unittest.TestCase):
+    def test_valid(self):
+        self.assertEqual(clean_host("UK765.NordVPN.com."), "uk765.nordvpn.com")
+        self.assertEqual(clean_host("a.b-c.example.co.uk"), "a.b-c.example.co.uk")
+
+    def test_rejects_ips_wildcards_junk(self):
+        for bad in ("1.2.3.4", "::1", "*.example.com", "a_b.example.com",
+                    "localhost", "", None, 42, "exa mple.com", "-bad.example.com"):
+            self.assertIsNone(clean_host(bad), bad)
+
+
+class TestExtractors(unittest.TestCase):
+    def hv(self, name="TestVPN"):
+        return ProviderHarvest(provider=name)
+
+    def test_gluetun_hosts_and_listed_ips(self):
+        hv = self.hv()
+        n = extract_gluetun({"servers": [
+            {"hostname": "us1.example.com", "ips": ["45.1.2.3", "2001:db8::1"]},
+            {"hostname": "45.9.9.9", "ips": ["45.9.9.9"]},
+            {"hostname": "", "ips": []},
+        ]}, hv, "gluetun:test.json")
+        self.assertEqual(n, 1)
+        rec = hv.hosts["us1.example.com"]
+        self.assertIn("45.1.2.3", rec.listed_ipv4)
+        self.assertIn("2001:db8::1", rec.listed_ipv6)
+
+    def test_nord_mullvad_ivpn_ovpn(self):
+        hv = self.hv("NordVPN")
+        extract_nord([{"hostname": "uk1.nordvpn.com", "station": "89.1.2.3",
+                       "ipv6_station": ""}], hv, "nord_api")
+        self.assertIn("89.1.2.3", hv.hosts["uk1.nordvpn.com"].listed_ipv4)
+
+        hv = self.hv("Mullvad")
+        extract_mullvad([{"fqdn": "se-mma-wg-001.relays.mullvad.net",
+                          "ipv4_addr_in": "45.1.1.1", "ipv6_addr_in": "2a04::1",
+                          "socks_name": "se-mma-wg-socks5-001.relays.mullvad.net"}], hv, "mullvad_api")
+        self.assertEqual(len(hv.hosts), 2)
+
+        hv = self.hv("IVPN")
+        extract_ivpn({"wireguard": [{"gateway": "ar.wg.ivpn.net", "hosts": [
+            {"hostname": "ar1.wg.ivpn.net", "dns_name": "ar1.gw.ivpn.net",
+             "host": "149.22.83.100"}]}], "openvpn": []}, hv, "ivpn_api")
+        self.assertEqual(len(hv.hosts), 3)
+        self.assertIn("149.22.83.100", hv.hosts["ar1.wg.ivpn.net"].listed_ipv4)
+
+        hv = self.hv("OVPN")
+        extract_ovpn({"datacenters": [{"pools": ["pool-1.prd.at.vienna.ovpn.com"],
+                                       "servers": [{"ptr": "vpn44.prd.vienna.ovpn.com",
+                                                    "ip": "37.120.212.227"}]}]}, hv, "ovpn_api")
+        self.assertEqual(len(hv.hosts), 2)
+
+    def test_pia_and_airvpn(self):
+        hv = self.hv("Private Internet Access")
+        raw = json.dumps({"regions": [{"dns": "us-new-york.pvt.site", "servers": {
+            "ovpnudp": [{"cn": "us-new-york.privacy.network", "ip": "45.2.2.2"}]}}]}) + "\n{}"
+        extract_pia(raw, hv, "pia_api")
+        self.assertEqual(len(hv.hosts), 2)
+
+        hv = self.hv("AirVPN")
+        extract_airvpn({"servers": [{"country_code": "ch", "ip_v4_in1": "185.156.175.170",
+                                     "ip_v6_in1": "2001:ac8::1"}]}, hv, "airvpn_api")
+        self.assertIn("ch.vpn.airdns.org", hv.hosts)
+        self.assertIn("185.156.175.170", hv.hosts["ch.vpn.airdns.org"].listed_ipv4)
+
+    def test_generic_suffix_gate_blocks_poisoning(self):
+        hv = self.hv("Example")
+        data = {"servers": [{"hostname": "us1.example-vpn.com"},
+                            {"hostname": "evil.attacker.com"},
+                            {"hostname": "1.1.1.1"}]}
+        n = extract_generic_hosts(data, hv, "extra", domain_suffixes=("example-vpn.com",))
+        self.assertEqual(n, 1)
+        self.assertNotIn("evil.attacker.com", hv.hosts)
+
+        hv2 = self.hv("Example")
+        extract_hosts_from_text("remote us2.example-vpn.com 1194\nremote bad.other.net 443",
+                                hv2, "extra", domain_suffixes=("example-vpn.com",))
+        self.assertEqual(sorted(hv2.hosts), ["us2.example-vpn.com"])
+
+
+class TestHarvestAllPartialFailure(unittest.TestCase):
+    def test_one_source_failing_does_not_kill_harvest(self):
+        def fetcher(url, timeout=30):
+            if "nordvpn" in url or "api.nordvpn" in url:
+                raise RuntimeError("boom")
+            if "gluetun" in url:
+                return json.dumps({"servers": [{"hostname": "h1.gluetun-test.example.com",
+                                                "ips": ["45.3.3.3"]}]})
+            if "mullvad" in url:
+                return json.dumps([{"fqdn": "se1.relays.mullvad.net",
+                                    "ipv4_addr_in": "45.4.4.4"}])
+            return json.dumps({})
+
+        harvests = harvest_all(fetcher=fetcher, reference_probes={
+            "ultimate_vpn_ipv4": {"NordVPN": ["us1.nordvpn.com"]}})
+        # Nord API failed but reference host still harvested; status recorded.
+        self.assertIn("us1.nordvpn.com", harvests["NordVPN"].hosts)
+        self.assertTrue(any(not s["ok"] for s in harvests["NordVPN"].source_status))
+        self.assertIn("se1.relays.mullvad.net", harvests["Mullvad"].hosts)
+        self.assertIn("FrootVPN", harvests)  # static fleet always present
+
+
+class TestResolveHosts(unittest.TestCase):
+    def test_global_only_and_partial_failure(self):
+        def resolver(host, rtype):
+            if host == "dead.example.com":
+                raise RuntimeError("nxdomain-ish")
+            if rtype == "A":
+                return {"45.5.5.5", "10.0.0.1", "not-an-ip"}
+            return {"2606:4700::1", "fe80::1"}
+
+        out = resolve_hosts(["ok.example.com", "dead.example.com"],
+                            resolver=resolver, workers=2)
+        self.assertEqual(out["ok.example.com"]["ipv4"], ["45.5.5.5"])
+        self.assertEqual(out["ok.example.com"]["ipv6"], ["2606:4700::1"])
+        self.assertEqual(out["dead.example.com"], {"ipv4": [], "ipv6": []})
+
+
+class TestRegistryPins(unittest.TestCase):
+    def test_gluetun_registry_matches_builder(self):
+        import build_ultimate_vpn_list as buv
+        self.assertEqual(GLUETUN_PROVIDER_NAMES, buv.GLUETUN_PROVIDER_NAMES)
+        self.assertEqual(sorted(GLUETUN_PROVIDER_NAMES), sorted(buv.GLUETUN_PROVIDERS))
+
+    def test_static_fleets_match_builders(self):
+        import build_ipv6_lists as b6
+        import build_ultimate_vpn_list as buv
+        self.assertEqual(STATIC_HOST_FLEETS["FrootVPN"], buv.FROOTVPN_HOSTS)
+        self.assertEqual(STATIC_HOST_FLEETS["Xeovo"], buv.XEOVO_HOSTS)
+        self.assertEqual(STATIC_HOST_FLEETS["CryptoStorm"], b6.CRYPTOSTORM_V6_HOSTS)
+        self.assertEqual(STATIC_HOST_FLEETS["VPNTunnel"], b6.VPNTUNNEL_V6_HOSTS)
+
+    def test_slug_and_alias(self):
+        self.assertEqual(provider_slug("Private Internet Access"), "private_internet_access")
+        self.assertEqual(provider_slug("Hide.me"), "hide_me")
+        self.assertEqual(canonical_provider("PIA"), "Private Internet Access")
+
+
+class TestScorecardInventoryIntegration(unittest.TestCase):
+    def test_full_inventory_supersedes_spot_check(self):
+        import ipaddress
+
+        from lib.iputils import IntervalIndex  # noqa: F401  (import sanity)
+        from validate_and_score import run_scorecard
+
+        summary = {
+            "generated_utc": "2026-12-31T00:00:00Z",
+            "totals": {"providers": 1, "unique_hostnames": 3},
+            "providers": {"TestVPN": {
+                "slug": "testvpn", "hosts_attempted": 3, "hosts_resolved": 2,
+                "hosts_failed": 1, "unique_ipv4": 2, "unique_ipv6": 1,
+                "hits_v4": 1, "missed_v4": 1, "hits_v6": 1, "missed_v6": 0,
+                "recall_v4_pct": 50.0, "recall_v6_pct": 100.0,
+                "missed_v4_sample": ["45.6.6.6"], "missed_v6_sample": [],
+            }},
+            "learned": {"ipv4": ["45.6.6.6"], "ipv6": [],
+                        "seen_ipv4": ["45.6.6.6", "45.6.6.7"], "seen_ipv6": ["2606::1"],
+                        "by_provider": {"TestVPN (full)": 1}},
+        }
+        learned_out: dict = {}
+        sc = run_scorecard(
+            {"ultimate_vpn_ipv4": [ipaddress.IPv4Network("45.6.6.7/32")]},
+            {"ultimate_vpn_ipv6": [ipaddress.IPv6Network("2606::1/128")]},
+            live_probes=True, learned_out=learned_out, inventory_summary=summary,
+        )
+        prov = sc["live_dns_probes"]["ultimate_vpn_ipv4"]["TestVPN"]
+        self.assertEqual(prov["probe_mode"], "full_inventory")
+        self.assertEqual(prov["hosts_attempted"], 3)
+        self.assertEqual(prov["recall_pct"], 50.0)
+        self.assertEqual(learned_out["ipv4"], ["45.6.6.6"])
+        self.assertTrue(sc["rotating_hostname_probes"]["TestVPN"]["full_fleet"])
+        self.assertEqual(sc["host_inventory"]["totals"]["unique_hostnames"], 3)
+        self.assertEqual(sc["probe_learned"]["ipv4_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestCuratedContainingRangeExclusion(unittest.TestCase):
+    """Joel Dec 31, 2026: 5.254.106.12 must not be in curated_live_new when
+    Live_PureVPN's 5.254.106.12/30 already covers it."""
+
+    def test_ip_inside_provenance_slash30_is_not_net_new(self):
+        import ipaddress
+        import tempfile
+
+        import build_vpn_intelligence as bvi
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lists = os.path.join(tmp, "lists")
+            reports = os.path.join(tmp, "reports")
+            os.makedirs(os.path.join(lists, "ipv6"))
+            os.makedirs(os.path.join(lists, "provenance"))
+            os.makedirs(reports)
+            with open(os.path.join(lists, "ultimate_vpn_ipv4.txt"), "w") as f:
+                f.write("5.254.106.12/30\n")
+            with open(os.path.join(lists, "provenance",
+                                   "ultimate_vpn_ipv4_sources.json"), "w") as f:
+                json.dump({"list": "ultimate_vpn_ipv4",
+                           "sources": {"Live_PureVPN": ["5.254.106.12/30"]}}, f)
+            with open(os.path.join(reports, "vpn_tier_exclusive_v4.json"), "w") as f:
+                json.dump({"tier_a": [], "tier_b": [],
+                           "curated_live_new": ["5.254.106.12", "5.254.106.14",
+                                                "45.9.9.9"]}, f)
+            prov_v4 = {"providers": {"PureVPN": ["5.254.106.12/30"]}}
+            bvi._build_exclusive_exports(
+                lists, reports, prov_v4, {}, {},
+                probe_learned_v4_nets=[ipaddress.IPv4Network("5.254.106.12/32"),
+                                       ipaddress.IPv4Network("45.9.9.9/32")],
+                probe_learned_v6_nets=[],
+            )
+            for fname in ("curated_live_new_ipv4.txt", "probe_learned_ipv4.txt"):
+                with open(os.path.join(lists, "vpn_intel", fname)) as f:
+                    body = f.read()
+                self.assertNotIn("5.254.106.12", body, fname)
+                self.assertNotIn("5.254.106.14", body, fname)
+                self.assertIn("45.9.9.9", body, fname)

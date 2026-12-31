@@ -1,0 +1,440 @@
+{
+  "description": "VPN provider coverage registry for the full host inventory. Entries with url+kind are harvested every run (suffix-gated); static_hosts are individually verified examples; no-public-source/defunct entries document the Dec 31, 2026 audit so gaps are explicit, never silently missing. Gluetun upstream checked Dec 31, 2026: exactly the known 23 provider JSONs, no additions.",
+  "audited_utc": "2026-12-31",
+  "providers": [
+    {
+      "provider": "VPNTunnel",
+      "status": "covered",
+      "source": "vpntunnel_status_api",
+      "url": "https://vpntunnel.com/ajax/server-status",
+      "kind": "vpntunnel",
+      "domain_suffixes": [
+        "vpntunnel.com"
+      ],
+      "notes": "Unauthenticated JSON: alias hostnames + server IPs. Also curated static fleet."
+    },
+    {
+      "provider": "Trust.Zone",
+      "status": "covered",
+      "source": "trustzone_servers_page",
+      "url": "https://trust.zone/servers",
+      "kind": "text",
+      "domain_suffixes": [
+        "trust.zone"
+      ],
+      "notes": "Public server page lists *.trust.zone hostnames (69 at audit)."
+    },
+    {
+      "provider": "FastVPN",
+      "status": "covered",
+      "source": "fastvpn_config_bundle",
+      "url": "https://vpn.ncapi.io/groupedServerList.zip",
+      "kind": "zip_text",
+      "domain_suffixes": [
+        "vpn.wlvpn.com"
+      ],
+      "timeout": 60,
+      "notes": "Namecheap FastVPN public OpenVPN bundle; ~2,878 remote hosts *.vpn.wlvpn.com (WLVPN white-label). Same fleet as Namecheap VPN."
+    },
+    {
+      "provider": "Namecheap VPN",
+      "status": "partial",
+      "source": "fastvpn_config_bundle",
+      "url": "",
+      "notes": "Same product/fleet as FastVPN (WLVPN); counted under FastVPN to avoid double attribution."
+    },
+    {
+      "provider": "VPN.AC",
+      "status": "partial",
+      "source": "vpnac_status_page",
+      "url": "https://vpn.ac/status",
+      "kind": "text",
+      "domain_suffixes": [
+        "vpn.ac"
+      ],
+      "notes": "Status page lists <cc><n>.vpn.ac hosts (verified resolving) but bot-walled (403) from some IPs; harvest records failure honestly."
+    },
+    {
+      "provider": "StrongVPN",
+      "status": "partial",
+      "source": "strongvpn_locations",
+      "url": "https://strongvpn.com/locations/",
+      "kind": "text",
+      "domain_suffixes": [
+        "strongconnectivity.com"
+      ],
+      "notes": "Locations table + str-<city><nnn>.strongconnectivity.com pattern; page may bot-wall."
+    },
+    {
+      "provider": "CryptoStorm",
+      "status": "partial",
+      "source": "curated_static_fleet + github.com/cryptostorm/conf",
+      "url": "",
+      "notes": "Static *.cstorm.is fleet harvested/resolved A+AAAA; config repo per-node .ovpn is the upstream source."
+    },
+    {
+      "provider": "TunnelBear",
+      "status": "partial",
+      "source": "verified examples only",
+      "url": "",
+      "static_hosts": [
+        "au.lazerpenguin.com",
+        "us.lazerpenguin.com",
+        "fr.lazerpenguin.com"
+      ],
+      "notes": "No official public list (manual configs withdrawn); <cc>.lazerpenguin.com examples verified resolving. Country enumeration would be guessing."
+    },
+    {
+      "provider": "F-Secure Freedome",
+      "status": "partial",
+      "source": "verified examples only",
+      "url": "",
+      "static_hosts": [
+        "freedome-fi-gw.freedome-vpn.net",
+        "freedome-gb-gw.freedome-vpn.net"
+      ],
+      "notes": "No official list; freedome-<cc>-gw pattern examples verified resolving."
+    },
+    {
+      "provider": "ZoogVPN",
+      "status": "partial",
+      "source": "verified examples only",
+      "url": "",
+      "static_hosts": [
+        "nl.zgfree.info",
+        "de1.webunlim.com",
+        "nl7.webunlim.com"
+      ],
+      "notes": "Server list account-gated; setup-guide examples verified resolving."
+    },
+    {
+      "provider": "Mozilla VPN",
+      "status": "covered",
+      "source": "mullvad_api (Mozilla runs on Mullvad)",
+      "url": "",
+      "notes": "Mozilla API requires auth; exits are Mullvad relays, already inventoried under Mullvad. Subset unverified."
+    },
+    {
+      "provider": "Tailscale Mullvad Exit",
+      "status": "covered",
+      "source": "mullvad_api",
+      "url": "",
+      "notes": "Mullvad exit nodes are Mullvad relays, inventoried under Mullvad."
+    },
+    {
+      "provider": "Malwarebytes Privacy",
+      "status": "partial",
+      "source": "azire_api (runs on AzireVPN infra)",
+      "url": "",
+      "notes": "No public hostname list; acquired AzireVPN, exits overlap AzireVPN fleet (exact overlap unverified)."
+    },
+    {
+      "provider": "iCloud Private Relay",
+      "status": "covered",
+      "source": "separate list",
+      "url": "",
+      "notes": "Apple egress prefixes in icloud_private_relay lists, not hostnames."
+    },
+    {
+      "provider": "Cloudflare WARP",
+      "status": "partial",
+      "source": "separate list",
+      "url": "",
+      "notes": "No public WARP egress list; cloudflare_warp_egress list is ASN/range based."
+    },
+    {
+      "provider": "Astrill",
+      "status": "partial",
+      "source": "members-only server list",
+      "url": "",
+      "notes": "*.astrill.net pattern from wiki; authoritative DNS REFUSED public DoH at audit (geo-fenced suspected)."
+    },
+    {
+      "provider": "Perfect Privacy",
+      "status": "partial",
+      "source": "api/serverinfo.json unreachable at audit",
+      "url": "",
+      "notes": "<city>.perfect-privacy.com pattern; DoH SERVFAIL (no reachable authority) at audit."
+    },
+    {
+      "provider": "Ivacy",
+      "status": "partial",
+      "source": "support server list (stale)",
+      "url": "",
+      "notes": "Listed *-ovpn-udp.ivacy.net hosts NXDOMAIN at audit; current fleet unverified."
+    },
+    {
+      "provider": "BolehVPN",
+      "status": "no-public-source",
+      "source": "configs login-gated",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Planet VPN",
+      "status": "no-public-source",
+      "source": "locations only, configs premium-gated",
+      "url": "",
+      "notes": "Same as Free VPN Planet."
+    },
+    {
+      "provider": "LimeVPN",
+      "status": "no-public-source",
+      "source": "configs account-gated",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "AdGuard VPN",
+      "status": "no-public-source",
+      "source": "proprietary TrustTunnel, no configs/API",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Celo",
+      "status": "no-public-source",
+      "source": "no public hostname list found",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Urban VPN",
+      "status": "no-public-source",
+      "source": "P2P/free-proxy model",
+      "url": "",
+      "notes": "Exits are user IPs; no fleet list."
+    },
+    {
+      "provider": "Hola",
+      "status": "no-public-source",
+      "source": "P2P exit model",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Amnezia",
+      "status": "no-public-source",
+      "source": "self-hosted, no fleet",
+      "url": "",
+      "notes": "Exits are user VPS IPs."
+    },
+    {
+      "provider": "Outline",
+      "status": "no-public-source",
+      "source": "self-hosted, no fleet",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Lantern",
+      "status": "no-public-source",
+      "source": "circumvention infra, unpublished",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Psiphon",
+      "status": "no-public-source",
+      "source": "circumvention infra, unpublished",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Hotspot Shield",
+      "status": "no-public-source",
+      "source": "Point Wild Hydra, no manual configs",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Betternet",
+      "status": "no-public-source",
+      "source": "Point Wild Hydra",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Touch VPN",
+      "status": "no-public-source",
+      "source": "Point Wild Hydra",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Total VPN",
+      "status": "no-public-source",
+      "source": "Point Wild",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Norton Secure VPN",
+      "status": "no-public-source",
+      "source": "AV-bundled, no configs",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Avast SecureLine",
+      "status": "no-public-source",
+      "source": "AV-bundled, no configs",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "AVG Secure VPN",
+      "status": "no-public-source",
+      "source": "AV-bundled, shares Avast infra",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Kaspersky VPN",
+      "status": "no-public-source",
+      "source": "configs account-gated; Hydra network",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Bitdefender VPN",
+      "status": "no-public-source",
+      "source": "no own network, no configs",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "McAfee VPN",
+      "status": "no-public-source",
+      "source": "bundled, no manual configs",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "ESET VPN",
+      "status": "no-public-source",
+      "source": "suite-bundled",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Trend Micro VPN",
+      "status": "no-public-source",
+      "source": "suite-bundled",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Panda VPN",
+      "status": "no-public-source",
+      "source": "suite-bundled",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "ZoneAlarm VPN",
+      "status": "no-public-source",
+      "source": "suite-bundled",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "iTop VPN",
+      "status": "no-public-source",
+      "source": "proprietary protocol, in-app list only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "VPN Proxy Master",
+      "status": "no-public-source",
+      "source": "free mobile app, in-app only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "X-VPN",
+      "status": "no-public-source",
+      "source": "free mobile app, in-app only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Turbo VPN",
+      "status": "no-public-source",
+      "source": "free mobile app, in-app only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Snap VPN",
+      "status": "no-public-source",
+      "source": "free mobile app, in-app only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Secure VPN",
+      "status": "no-public-source",
+      "source": "free mobile app, in-app only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Aloha",
+      "status": "no-public-source",
+      "source": "free mobile app, in-app only",
+      "url": "",
+      "notes": "No unauthenticated hostname list/API/config bundle found at Dec 31, 2026 audit."
+    },
+    {
+      "provider": "Atlas VPN",
+      "status": "defunct",
+      "source": "shut down 2024-04-24, migrated to NordVPN",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "SaferVPN",
+      "status": "defunct",
+      "source": "ceased 2023-12-15, merged into StrongVPN",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "Buffered",
+      "status": "defunct",
+      "source": "absorbed into Encrypt.me/NetProtect",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "WeVPN",
+      "status": "defunct",
+      "source": "shut down April 2023",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "RA4W",
+      "status": "defunct",
+      "source": "site dead ~2024, domain repurposed (unverified date)",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "BullGuard VPN",
+      "status": "defunct",
+      "source": "discontinued July 2022",
+      "url": "",
+      "notes": ""
+    },
+    {
+      "provider": "VPN.ht",
+      "status": "defunct",
+      "source": "homepage unresponsive since Nov 2026 (unverified)",
+      "url": "",
+      "notes": ""
+    }
+  ]
+}
