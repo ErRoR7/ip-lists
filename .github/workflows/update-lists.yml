@@ -15,6 +15,10 @@ on:
         description: "Skip rebuilding SIEM enrichment CSVs (reuse existing)"
         type: boolean
         default: false
+      vpn_only:
+        description: "Rebuild only VPN lists (IPv4 + IPv6), VPN presets, intel, and scorecard"
+        type: boolean
+        default: false
       auto_residential:
         description: "Refresh residential proxy lists only if >=20h since last full refresh (used by external cron)"
         type: boolean
@@ -190,6 +194,9 @@ jobs:
             ARGS="$ARGS --skip-siem"
           fi
 
+          if [ "${{ inputs.vpn_only }}" = "true" ]; then
+            ARGS="$ARGS --vpn-only"
+          fi
           if [ "${{ inputs.no_delta }}" = "true" ]; then
             ARGS="$ARGS --no-delta"
           fi

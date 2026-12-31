@@ -52,9 +52,12 @@ def main() -> None:
     parser.add_argument("--target", default="lists", help="Target directory for published lists")
     parser.add_argument("--skip-residential", action="store_true", help="Skip rebuilding residential proxy lists (reuse existing)")
     parser.add_argument("--skip-siem", action="store_true", help="Skip rebuilding SIEM enrichment CSVs (reuse existing)")
+    parser.add_argument("--vpn-only", action="store_true", help="Rebuild only VPN lists (IPv4 + IPv6), VPN presets, intel, and scorecard using existing non-VPN lists")
     parser.add_argument("--no-live-probes", action="store_true", help="Disable live DNS probes in scorecard")
     parser.add_argument("--no-delta", action="store_true", help="Disable delta circuit breakers (e.g., initial migration)")
     args = parser.parse_args()
+
+    effective_skip_siem = args.skip_siem or args.vpn_only
 
     py = sys.executable
     scripts_dir = os.path.dirname(os.path.abspath(__file__))
@@ -91,124 +94,159 @@ def main() -> None:
                             os.path.join(staging, "provenance", fname),
                         )
 
-        # 1. Datacenter Tiers (Tier 1, 2, 3)
-        dc_ok = run_step(
-            "Build 3-tier datacenter lists",
-            [py, os.path.join(scripts_dir, "build_datacenter_tiers.py"), staging, "--report-dir", reports],
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 2. Tor Exit Nodes
-        run_step(
-            "Build Tor exit node list",
-            [py, os.path.join(scripts_dir, "build_tor_exit_list.py"), os.path.join(staging, "tor_exit_nodes_ipv4.txt"), "--report-dir", reports],
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 3. Good Bots, AI Bots, Malware Threats, Bad Bots
-        run_step(
-            "Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists",
-            [py, os.path.join(scripts_dir, "build_threat_and_bot_lists.py"), staging, "--report-dir", reports],
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 4. VPNs (depends on Tier 1, Tor, Good/AI Bots)
-        run_step(
-            "Build VPN list",
-            [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 5. Specialized Lists (iCloud Private Relay, Internet Scanners)
-        run_step(
-            "Build iCloud Private Relay & Internet Scanners lists",
-            [py, os.path.join(scripts_dir, "build_special_lists.py"), staging, "--report-dir", reports],
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 6. High-Value IPv6 Lists (standalone; runs before unannounced split)
-        v6_cmd = [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports]
-        if args.skip_siem:
-            v6_cmd.append("--skip-siem")
-        v6_ok = run_step(
-            "Build high-value IPv6 lists",
-            v6_cmd,
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 6b. Separate unannounced ranges (no origin AS in DB-IP Lite) from Tier 3
-        split_cmd = [
-            py,
-            os.path.join(scripts_dir, "split_unannounced.py"),
-            "--staging",
-            staging,
-            "--target",
-            args.target,
-        ]
-        if not dc_ok:
-            split_cmd.append("--skip-v4")
-        if not v6_ok:
-            split_cmd.append("--skip-v6")
-        run_step(
-            "Split Unannounced Ranges from Tier 3 Datacenters (DB-IP Lite)",
-            split_cmd,
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 7. Final Tier 2 hygiene pass, High-Confidence Preset, and SIEM Enrichment CSV
-        presets_cmd = [py, os.path.join(scripts_dir, "build_presets.py"), staging]
-        if args.skip_siem:
-            presets_cmd.append("--skip-siem")
-        run_step(
-            "Run Tier 2 hygiene pass, High-Confidence preset & SIEM CSV",
-            presets_cmd,
-            allow_fail=True,
-            failures=failed_builders,
-        )
-
-        # 7b. Residential Proxies (optional skip on non-daily runs to limit git history bloat)
-        if not args.skip_residential:
+        if args.vpn_only:
+            print("Running in --vpn-only mode (reusing seeded non-VPN lists, skipping enrichment & SIEM CSVs).", flush=True)
+            # 1. IPv4 VPN list
             run_step(
-                "Build Residential Proxy lists (Full + Top 100k EDL)",
-                [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--report-dir", reports],
+                "Build VPN list",
+                [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
                 allow_fail=True,
                 failures=failed_builders,
             )
+
+            # 2. IPv6 VPN list & VPN-dependent IPv6 presets
+            run_step(
+                "Build IPv6 VPN list (--vpn-only)",
+                [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports, "--vpn-only", "--skip-siem"],
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 3. IPv4 Private Relay carve-out, Tier 2 hygiene, and preset bundles
+            run_step(
+                "Run Tier 2 hygiene pass & High-Confidence preset (--skip-siem)",
+                [py, os.path.join(scripts_dir, "build_presets.py"), staging, "--skip-siem"],
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 4. Keep reused residential proxy lists disjoint from any newly added VPN IPs
+            if os.path.exists(os.path.join(staging, "residential_proxies_ipv4.txt")):
+                run_step(
+                    "Re-apply exclusions to reused Residential Proxy lists (--vpn-only)",
+                    [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--reapply-exclusions"],
+                    allow_fail=True,
+                    failures=failed_builders,
+                )
         else:
-            run_step(
-                "Re-apply exclusions to reused Residential Proxy lists (--skip-residential)",
-                [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--reapply-exclusions"],
+            # 1. Datacenter Tiers (Tier 1, 2, 3)
+            dc_ok = run_step(
+                "Build 3-tier datacenter lists",
+                [py, os.path.join(scripts_dir, "build_datacenter_tiers.py"), staging, "--report-dir", reports],
                 allow_fail=True,
                 failures=failed_builders,
             )
 
-        # 8. ASN / org / registered-country enrichment aggregates (DB-IP
-        # Lite). Fail-open by design: a dataset or checksum failure must
-        # never block the list pipeline — validate_and_score.py then
-        # carries the previous manifest's enrichment forward. The failure
-        # is still loud in this step's output and in the run log.
-        run_step(
-            "Build enrichment aggregates (DB-IP Lite)",
-            [
+            # 2. Tor Exit Nodes
+            run_step(
+                "Build Tor exit node list",
+                [py, os.path.join(scripts_dir, "build_tor_exit_list.py"), os.path.join(staging, "tor_exit_nodes_ipv4.txt"), "--report-dir", reports],
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 3. Good Bots, AI Bots, Malware Threats, Bad Bots
+            run_step(
+                "Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists",
+                [py, os.path.join(scripts_dir, "build_threat_and_bot_lists.py"), staging, "--report-dir", reports],
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 4. VPNs (depends on Tier 1, Tor, Good/AI Bots)
+            run_step(
+                "Build VPN list",
+                [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 5. Specialized Lists (iCloud Private Relay, Internet Scanners)
+            run_step(
+                "Build iCloud Private Relay & Internet Scanners lists",
+                [py, os.path.join(scripts_dir, "build_special_lists.py"), staging, "--report-dir", reports],
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 6. High-Value IPv6 Lists (standalone; runs before unannounced split)
+            v6_cmd = [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports]
+            if effective_skip_siem:
+                v6_cmd.append("--skip-siem")
+            v6_ok = run_step(
+                "Build high-value IPv6 lists",
+                v6_cmd,
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 6b. Separate unannounced ranges (no origin AS in DB-IP Lite) from Tier 3
+            split_cmd = [
                 py,
-                os.path.join(scripts_dir, "build_enrichment.py"),
-                "--lists-dir",
+                os.path.join(scripts_dir, "split_unannounced.py"),
+                "--staging",
                 staging,
-                "--report-dir",
-                reports,
-                "--target-dir",
+                "--target",
                 args.target,
-            ],
-            allow_fail=True,
-            failures=failed_builders,
-        )
+            ]
+            if not dc_ok:
+                split_cmd.append("--skip-v4")
+            if not v6_ok:
+                split_cmd.append("--skip-v6")
+            run_step(
+                "Split Unannounced Ranges from Tier 3 Datacenters (DB-IP Lite)",
+                split_cmd,
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 7. Final Tier 2 hygiene pass, High-Confidence Preset, and SIEM Enrichment CSV
+            presets_cmd = [py, os.path.join(scripts_dir, "build_presets.py"), staging]
+            if effective_skip_siem:
+                presets_cmd.append("--skip-siem")
+            run_step(
+                "Run Tier 2 hygiene pass, High-Confidence preset & SIEM CSV",
+                presets_cmd,
+                allow_fail=True,
+                failures=failed_builders,
+            )
+
+            # 7b. Residential Proxies (optional skip on non-daily runs to limit git history bloat)
+            if not args.skip_residential:
+                run_step(
+                    "Build Residential Proxy lists (Full + Top 100k EDL)",
+                    [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--report-dir", reports],
+                    allow_fail=True,
+                    failures=failed_builders,
+                )
+            else:
+                run_step(
+                    "Re-apply exclusions to reused Residential Proxy lists (--skip-residential)",
+                    [py, os.path.join(scripts_dir, "build_residential_proxy_list.py"), staging, "--reapply-exclusions"],
+                    allow_fail=True,
+                    failures=failed_builders,
+                )
+
+            # 8. ASN / org / registered-country enrichment aggregates (DB-IP
+            # Lite). Fail-open by design: a dataset or checksum failure must
+            # never block the list pipeline — validate_and_score.py then
+            # carries the previous manifest's enrichment forward. The failure
+            # is still loud in this step's output and in the run log.
+            run_step(
+                "Build enrichment aggregates (DB-IP Lite)",
+                [
+                    py,
+                    os.path.join(scripts_dir, "build_enrichment.py"),
+                    "--lists-dir",
+                    staging,
+                    "--report-dir",
+                    reports,
+                    "--target-dir",
+                    args.target,
+                ],
+                allow_fail=True,
+                failures=failed_builders,
+            )
 
         # Persist any failed builder steps so validate_and_score.py records them
         # in manifest.json, surfaces them in README/alerts, and prevents silent
@@ -235,32 +273,33 @@ def main() -> None:
         val_cmd.append("--strict-invariants")
         run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
 
-        # 9b. Residential proxy deep analytics (runs AFTER promote so it reads
-        # the freshly promoted lists, diffs, and manifest.json).
-        run_step(
-            "Analyze residential proxy IPs",
-            [
-                py,
-                os.path.join(scripts_dir, "analyze_residential_proxies.py"),
-                "--lists-dir",
-                args.target,
-                "--report-dir",
-                reports,
-            ],
-            allow_fail=True,
-        )
+        if not args.vpn_only:
+            # 9b. Residential proxy deep analytics (runs AFTER promote so it reads
+            # the freshly promoted lists, diffs, and manifest.json).
+            run_step(
+                "Analyze residential proxy IPs",
+                [
+                    py,
+                    os.path.join(scripts_dir, "analyze_residential_proxies.py"),
+                    "--lists-dir",
+                    args.target,
+                    "--report-dir",
+                    reports,
+                ],
+                allow_fail=True,
+            )
 
-        # 9c. Deep analytics for every published IPv4 and IPv6 list.
-        run_step(
-            "Analyze all published IPv4 & IPv6 lists",
-            [
-                py,
-                os.path.join(scripts_dir, "analyze_all_lists.py"),
-                "--lists-dir",
-                args.target,
-            ],
-            allow_fail=True,
-        )
+            # 9c. Deep analytics for every published IPv4 and IPv6 list.
+            run_step(
+                "Analyze all published IPv4 & IPv6 lists",
+                [
+                    py,
+                    os.path.join(scripts_dir, "analyze_all_lists.py"),
+                    "--lists-dir",
+                    args.target,
+                ],
+                allow_fail=True,
+            )
 
         # 9d. Merge sticky rotating-DNS VPN caches & build VPN intelligence summary.
         # Drop rejected VPN report artifacts first so a tripped circuit breaker

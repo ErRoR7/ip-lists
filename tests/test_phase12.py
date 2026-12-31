@@ -861,6 +861,42 @@ class TestSecurityAndFailClosed(unittest.TestCase):
         }
         self.assertEqual(buv.extract_windscribe_ips(ws_payload), ["198.44.137.19", "93.184.10.1", "93.184.10.2"])
 
+    def test_ipv6_vpn_only_mode_reuses_seeded_lists(self) -> None:
+        import build_ipv6_lists as bv6
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = os.path.join(tmp, "lists")
+            rep_dir = os.path.join(tmp, "reports")
+            v6_dir = os.path.join(out_dir, "ipv6")
+            os.makedirs(v6_dir)
+            os.makedirs(rep_dir)
+            # Seed Tier 1 (required), Tier 2 (contains one overlapping VPN IP), and untouched malware
+            with open(os.path.join(v6_dir, "dc_tier1_high_credibility_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2606:4700:4700::/48\n")
+            with open(os.path.join(v6_dir, "dc_tier2_medium_questionable_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2001:ac8:20::1/128\n2604:a880:1:20::1/128\n")
+            with open(os.path.join(v6_dir, "malware_threats_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2a01:4f8:1c1c::99/128\n")
+            with open(os.path.join(v6_dir, "icloud_private_relay_ipv6.txt"), "w", encoding="utf-8") as f:
+                f.write("2606:54c0::1/128\n")
+
+            fake_vpn = [ipaddress.IPv6Network("2001:ac8:20::1/128")]
+            fake_prov = {"AirVPN": fake_vpn}
+            with mock.patch.object(bv6, "build_tier1_v6", side_effect=AssertionError("must not rebuild tier1")), \
+                 mock.patch.object(bv6, "build_malware_v6", side_effect=AssertionError("must not rebuild malware")), \
+                 mock.patch.object(bv6, "build_vpn_v6", return_value=(fake_vpn, fake_prov)), \
+                 mock.patch.object(sys, "argv", ["build_ipv6_lists.py", out_dir, "--report-dir", rep_dir, "--vpn-only", "--skip-siem"]):
+                bv6.main()
+
+            # VPN list written, Tier 2 carved disjoint from VPN, malware untouched
+            with open(os.path.join(v6_dir, "ultimate_vpn_ipv6.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "2001:ac8:20::1")
+            with open(os.path.join(v6_dir, "dc_tier2_medium_questionable_ipv6.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "2604:a880:1:20::1")
+            with open(os.path.join(v6_dir, "malware_threats_ipv6.txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "2a01:4f8:1c1c::99/128")
+            self.assertTrue(os.path.exists(os.path.join(out_dir, "provenance", "ultimate_vpn_ipv6_providers.json")))
+
 
 if __name__ == "__main__":
     unittest.main()

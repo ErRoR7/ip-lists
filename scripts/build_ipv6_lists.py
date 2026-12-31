@@ -1153,6 +1153,7 @@ def main() -> None:
     parser.add_argument("out_dir", nargs="?", default="lists")
     parser.add_argument("--report-dir", default="")
     parser.add_argument("--skip-siem", action="store_true", help="Skip rebuilding siem_enrichment_ipv6.csv")
+    parser.add_argument("--vpn-only", action="store_true", help="Rebuild only ultimate_vpn_ipv6 and VPN-dependent IPv6 presets from seeded lists")
     args = parser.parse_args()
 
     v6_dir = os.path.join(args.out_dir, "ipv6")
@@ -1177,6 +1178,91 @@ def main() -> None:
                 return collapse_nets_v6(parse_v6(sf.read()))
         except OSError:
             return []
+
+    if args.vpn_only:
+        tier1_v6 = _load_seeded_v6("dc_tier1_high_credibility_ipv6.txt")
+        if not tier1_v6:
+            raise RuntimeError("Missing seeded dc_tier1_high_credibility_ipv6.txt for --vpn-only mode")
+        eff_good_bots_v6 = _load_seeded_v6("good_bots_ipv6.txt")
+        eff_ai_bots_v6 = _load_seeded_v6("ai_bots_ipv6.txt")
+        eff_private_relay_v6 = _load_seeded_v6("icloud_private_relay_ipv6.txt")
+        eff_tor_v6 = _load_seeded_v6("tor_exit_nodes_ipv6.txt")
+        eff_malware_v6 = _load_seeded_v6("malware_threats_ipv6.txt")
+        eff_tier3_v6 = _load_seeded_v6("dc_tier3_low_reputability_ipv6.txt")
+        eff_bad_bots_v6 = _load_seeded_v6("bad_bots_ipv6.txt")
+        eff_scanners_v6 = _load_seeded_v6("internet_scanners_ipv6.txt")
+        seeded_tier2_v6 = _load_seeded_v6("dc_tier2_medium_questionable_ipv6.txt")
+        cdn_guard_v6 = tier1_v6
+        vpn_v6, vpn_v6_provenance = build_vpn_v6(
+            tier1_v6,
+            eff_tor_v6,
+            eff_good_bots_v6,
+            eff_ai_bots_v6,
+            never_block_v6,
+            statuses,
+            cache_out_dir=args.report_dir or args.out_dir,
+            out_per_source=vpn_v6_src,
+        )
+        if vpn_v6 and eff_private_relay_v6:
+            vpn_v6 = subtract_intervals_v6(vpn_v6, eff_private_relay_v6)
+            vpn_v6_provenance = {
+                prov: kept
+                for prov, pnets in vpn_v6_provenance.items()
+                if (kept := subtract_intervals_v6(pnets, eff_private_relay_v6))
+            }
+        eff_vpn_v6 = vpn_v6 or _load_seeded_v6("ultimate_vpn_ipv6.txt")
+        tier2_v6 = subtract_intervals_v6(
+            seeded_tier2_v6,
+            BOGONS_V6 + tier1_v6 + eff_tier3_v6 + eff_vpn_v6 + eff_good_bots_v6 + eff_ai_bots_v6 + eff_private_relay_v6 + never_block_v6,
+        )
+        block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + eff_good_bots_v6 + never_block_v6
+        perim_vpn_v6 = subtract_intervals_v6(
+            collapse_nets_v6(eff_tier3_v6 + eff_malware_v6 + eff_tor_v6 + eff_bad_bots_v6 + eff_vpn_v6 + force_block_v6),
+            block_guard_v6,
+        )
+        challenge_tag_v6 = subtract_intervals_v6(
+            collapse_nets_v6(eff_vpn_v6 + (tier2_v6 or seeded_tier2_v6) + eff_scanners_v6 + eff_private_relay_v6 + eff_ai_bots_v6),
+            block_guard_v6,
+        )
+        outputs = [
+            ("ultimate_vpn_ipv6.txt", vpn_v6),
+            ("dc_tier2_medium_questionable_ipv6.txt", tier2_v6),
+            ("dc_tier2_medium_questionable_top100k_ipv6.txt", build_top100k_v6(tier2_v6)),
+            ("block_perimeter_plus_vpn_ipv6.txt", perim_vpn_v6),
+            ("challenge_tag_all_ipv6.txt", challenge_tag_v6),
+        ]
+        print("=== IPv6 VPN-ONLY SUMMARY ===")
+        outputs_report: dict[str, dict] = {}
+        for fname, nets in outputs:
+            outputs_report[fname[: -len(".txt")]] = {"entries": len(nets), "written": bool(nets)}
+            if not nets:
+                print(f"  [EMPTY] {fname}: 0 entries — nothing written", file=sys.stderr)
+                continue
+            path = os.path.join(v6_dir, fname)
+            atomic_write_list(path, nets)
+            print(f"  {fname:38} entries={len(nets):6,} ({os.path.getsize(path) / 1024:,.1f} KB)")
+        prov_dir = os.path.join(args.out_dir, "provenance")
+        os.makedirs(prov_dir, exist_ok=True)
+        prov_path = os.path.join(prov_dir, "ultimate_vpn_ipv6_providers.json")
+        prov_tmp = f"{prov_path}.tmp.{os.getpid()}"
+        with open(prov_tmp, "w", encoding="utf-8") as pf:
+            json.dump(
+                {
+                    "list": "ultimate_vpn_ipv6",
+                    "providers": {k: [str(n) for n in v] for k, v in vpn_v6_provenance.items()},
+                },
+                pf,
+                indent=2,
+                sort_keys=True,
+            )
+        os.replace(prov_tmp, prov_path)
+        save_source_provenance(args.out_dir, "ultimate_vpn_ipv6", vpn_v6_src, is_v6=True, allowed_nets=vpn_v6)
+        if args.report_dir:
+            save_source_report(args.report_dir, "ipv6_lists", statuses)
+            os.makedirs(args.report_dir, exist_ok=True)
+            with open(os.path.join(args.report_dir, "build_outputs_ipv6.json"), "w", encoding="utf-8") as f:
+                json.dump({"builder": "build_ipv6_lists", "outputs": outputs_report}, f, indent=2)
+        return
 
     tier1_v6, cdn_guard_v6 = build_tier1_v6(statuses, out_per_source=tier1_v6_src)
     tier3_v6 = build_tier3_v6(tier1_v6, never_block_v6, statuses)
