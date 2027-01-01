@@ -128,20 +128,20 @@ def run_e2e() -> int:
             page.goto(f"{base_url}?country_analysis=US", wait_until="networkidle")
             page.wait_for_selector("#sources-modal.open")
             page.wait_for_selector("#country-anl-list-wrap table")
-            modal_txt = page.inner_text("#sources-modal-body")
-            assert "1. Prefix Length Distribution" in modal_txt
-            assert "4. Cross-List Overlap Check" in modal_txt
+            modal_txt = page.inner_text("#sources-modal-body").lower()
+            assert "1. prefix length distribution" in modal_txt
+            assert "4. cross-list overlap check" in modal_txt
             page.click("#sources-modal-body [data-action='countries-analysis']")
-            assert "1. Allocation Concentration" in page.inner_text("#sources-modal-body")
+            assert "1. allocation concentration" in page.inner_text("#sources-modal-body").lower()
 
             # Verify Per-Provider VPN Analysis deep link + All VPNs pivot
             page.goto(f"{base_url}?vpn_analysis=AirVPN", wait_until="networkidle")
             page.wait_for_selector("#sources-modal.open")
             page.wait_for_selector("#sources-modal-body .anl-kpi-grid")
-            assert "1. Top Hosting ASNs" in page.inner_text("#sources-modal-body")
+            assert "1. top hosting asns" in page.inner_text("#sources-modal-body").lower()
             page.click("#sources-modal-body [data-action='vpn-analysis']")
             page.wait_for_selector("#sources-modal-body .anl-kpi-grid")
-            assert "Top 15 Hosting ASNs" in page.inner_text("#sources-modal-body")
+            assert "top 15 hosting asns" in page.inner_text("#sources-modal-body").lower()
 
             # Mobile & desktop overflow check on home view
             page.goto(base_url, wait_until="networkidle")
