@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-01T00:27:01Z",
+ "generated_utc": "2027-01-01T01:05:57Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -44,6 +44,17 @@
    "hosts_resolved": 0,
    "unique_ipv4": 0,
    "unique_ipv6": 0
+  },
+  {
+   "provider": "Anonine",
+   "status": "partial",
+   "source": "haugene_anonine_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (53 *.anonine.net hosts, 4/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 53,
+   "hosts_resolved": 40,
+   "unique_ipv4": 57,
+   "unique_ipv6": 39
   },
   {
    "provider": "Astrill",
@@ -145,6 +156,17 @@
    "unique_ipv6": 0
   },
   {
+   "provider": "BulletVPN",
+   "status": "covered",
+   "source": "haugene_bulletvpn_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (158 *.bulletvpn.com hosts, 5/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 158,
+   "hosts_resolved": 124,
+   "unique_ipv4": 124,
+   "unique_ipv6": 0
+  },
+  {
    "provider": "BullGuard VPN",
    "status": "defunct",
    "source": "discontinued July 2022",
@@ -153,6 +175,17 @@
    "hosts": 0,
    "hosts_resolved": 0,
    "unique_ipv4": 0,
+   "unique_ipv6": 0
+  },
+  {
+   "provider": "CactusVPN",
+   "status": "covered",
+   "source": "cactusvpn_ovpn_zip",
+   "url": "https://billing.cactusvpn.com/downloads/openvpn-configs/CactusVPN-OpenVPN-Config.zip",
+   "notes": "Official CactusVPN OpenVPN config bundle; 38 *.cactussstp.com remotes (5/5 sample live at Dec 31, 2026 audit).",
+   "hosts": 38,
+   "hosts_resolved": 38,
+   "unique_ipv4": 38,
    "unique_ipv6": 0
   },
   {
@@ -196,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2863,
+   "unique_ipv4": 2860,
    "unique_ipv6": 0
   },
   {
@@ -218,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 506,
+   "unique_ipv4": 519,
    "unique_ipv6": 0
   },
   {
@@ -266,6 +299,17 @@
    "unique_ipv6": 14
   },
   {
+   "provider": "GhostPath",
+   "status": "covered",
+   "source": "haugene_ghostpath_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (142 *.gpvpn.com hosts, 6/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 142,
+   "hosts_resolved": 133,
+   "unique_ipv4": 131,
+   "unique_ipv6": 0
+  },
+  {
    "provider": "Giganews",
    "status": "covered",
    "source": "gluetun:giganews.json",
@@ -277,6 +321,17 @@
    "unique_ipv6": 0
   },
   {
+   "provider": "GooseVPN",
+   "status": "covered",
+   "source": "haugene_goosevpn_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (54 *.goosevpn.com hosts, 6/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 54,
+   "hosts_resolved": 50,
+   "unique_ipv4": 50,
+   "unique_ipv6": 0
+  },
+  {
    "provider": "Hide.me",
    "status": "covered",
    "source": "hideme_api",
@@ -284,8 +339,8 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 101,
-   "unique_ipv6": 100
+   "unique_ipv4": 99,
+   "unique_ipv6": 98
   },
   {
    "provider": "HideMyAss",
@@ -334,9 +389,9 @@
   {
    "provider": "IPVanish",
    "status": "covered",
-   "source": "gluetun:ipvanish.json",
-   "url": "",
-   "notes": "",
+   "source": "ipvanish_ovpn_zip",
+   "url": "https://configs.ipvanish.com/configs/configs.zip",
+   "notes": "Official IPVanish OpenVPN config bundle supplementing Gluetun; 2,000+ *.ipvanish.com remotes (5/5 sample live at Dec 31, 2026 audit).",
    "hosts": 2099,
    "hosts_resolved": 2099,
    "unique_ipv4": 2123,
@@ -356,12 +411,12 @@
   {
    "provider": "Ivacy",
    "status": "partial",
-   "source": "support server list (stale)",
-   "url": "",
-   "notes": "Listed *-ovpn-udp.ivacy.net hosts NXDOMAIN at audit; current fleet unverified.",
-   "hosts": 0,
-   "hosts_resolved": 0,
-   "unique_ipv4": 0,
+   "source": "haugene_ivacy_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (146 *.dns2use.com hosts, 3/6 sample live at Dec 31, 2026 audit; some legacy nodes retired).",
+   "hosts": 146,
+   "hosts_resolved": 75,
+   "unique_ipv4": 81,
    "unique_ipv6": 0
   },
   {
@@ -491,10 +546,21 @@
    "source": "nym_api",
    "url": "",
    "notes": "",
-   "hosts": 598,
-   "hosts_resolved": 598,
-   "unique_ipv4": 598,
-   "unique_ipv6": 419
+   "hosts": 597,
+   "hosts_resolved": 597,
+   "unique_ipv4": 597,
+   "unique_ipv6": 424
+  },
+  {
+   "provider": "OctaneVPN",
+   "status": "covered",
+   "source": "haugene_octanevpn_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (125 *.octanevpn.com hosts, 6/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 125,
+   "hosts_resolved": 125,
+   "unique_ipv4": 2,
+   "unique_ipv6": 2
   },
   {
    "provider": "Outline",
@@ -570,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3982,
+   "unique_ipv4": 3985,
    "unique_ipv6": 0
   },
   {
@@ -587,13 +653,13 @@
   {
    "provider": "Proton VPN",
    "status": "covered",
-   "source": "gluetun:protonvpn.json",
-   "url": "",
-   "notes": "",
-   "hosts": 1014,
-   "hosts_resolved": 1014,
-   "unique_ipv4": 1168,
-   "unique_ipv6": 581
+   "source": "proton_tn3w_mirror",
+   "url": "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_logicals.json",
+   "notes": "Daily-updated tn3w/ProtonVPN-IPs logicals mirror supplementing Gluetun (+249 domains, +177 entry/exit IPs at Dec 31, 2026 audit).",
+   "hosts": 1263,
+   "hosts_resolved": 1263,
+   "unique_ipv4": 1345,
+   "unique_ipv6": 645
   },
   {
    "provider": "Psiphon",
@@ -614,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 546,
+   "unique_ipv4": 557,
    "unique_ipv6": 0
   },
   {
@@ -702,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 854,
+   "unique_ipv4": 853,
    "unique_ipv6": 0
   },
   {
@@ -719,9 +785,9 @@
   {
    "provider": "TorGuard",
    "status": "covered",
-   "source": "gluetun:torguard.json",
-   "url": "",
-   "notes": "",
+   "source": "torguard_ovpn_zip",
+   "url": "https://torguard.net/downloads/OpenVPN-TCP-Linux.zip",
+   "notes": "Official TorGuard TCP OpenVPN bundle supplementing Gluetun; 52 *.torguard.com remotes (5/5 sample live at Dec 31, 2026 audit).",
    "hosts": 59,
    "hosts_resolved": 59,
    "unique_ipv4": 419,
@@ -767,19 +833,19 @@
    "url": "https://trust.zone/servers",
    "notes": "Public server page lists *.trust.zone hostnames (69 at audit).",
    "hosts": 70,
-   "hosts_resolved": 69,
-   "unique_ipv4": 75,
+   "hosts_resolved": 70,
+   "unique_ipv4": 76,
    "unique_ipv6": 0
   },
   {
    "provider": "TunnelBear",
-   "status": "partial",
-   "source": "verified examples only",
-   "url": "",
-   "notes": "No official public list (manual configs withdrawn); <cc>.lazerpenguin.com examples verified resolving. Country enumeration would be guessing.",
-   "hosts": 3,
-   "hosts_resolved": 3,
-   "unique_ipv4": 60,
+   "status": "covered",
+   "source": "tunnelbear_s3_ovpn_zip",
+   "url": "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip",
+   "notes": "Official TunnelBear Linux OpenVPN S3 zip bundle; 23 *.lazerpenguin.com remotes (5/5 sample live at Dec 31, 2026 audit).",
+   "hosts": 23,
+   "hosts_resolved": 21,
+   "unique_ipv4": 420,
    "unique_ipv6": 0
   },
   {
@@ -828,13 +894,13 @@
   },
   {
    "provider": "VPN.AC",
-   "status": "partial",
-   "source": "vpnac_status_page (403 bot-wall)",
-   "url": "",
-   "notes": "Status page and /api/servers return HTTP 403 from automated/CI fetches. Cleared URL so harvests do not spam failed fetches.",
-   "hosts": 0,
-   "hosts_resolved": 0,
-   "unique_ipv4": 0,
+   "status": "covered",
+   "source": "haugene_vpnac_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Direct status page returns HTTP 403 from CI; harvested via haugene/vpn-configs-contrib OpenVPN remotes (85 *.vpn.ac hosts, 6/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 85,
+   "hosts_resolved": 85,
+   "unique_ipv4": 148,
    "unique_ipv6": 0
   },
   {
@@ -846,6 +912,17 @@
    "hosts": 0,
    "hosts_resolved": 0,
    "unique_ipv4": 0,
+   "unique_ipv6": 0
+  },
+  {
+   "provider": "VPNFacile",
+   "status": "covered",
+   "source": "haugene_vpnfacile_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Community OpenVPN mirror (54 *.vpnfacile.net hosts, 6/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 54,
+   "hosts_resolved": 54,
+   "unique_ipv4": 7,
    "unique_ipv6": 0
   },
   {
@@ -898,9 +975,9 @@
    "source": "gluetun:windscribe.json, windscribe_api",
    "url": "",
    "notes": "",
-   "hosts": 775,
-   "hosts_resolved": 775,
-   "unique_ipv4": 1116,
+   "hosts": 782,
+   "hosts_resolved": 782,
+   "unique_ipv4": 1124,
    "unique_ipv6": 0
   },
   {
@@ -938,13 +1015,13 @@
   },
   {
    "provider": "ZoogVPN",
-   "status": "partial",
-   "source": "verified examples only",
-   "url": "",
-   "notes": "Server list account-gated; setup-guide examples verified resolving.",
-   "hosts": 3,
-   "hosts_resolved": 3,
-   "unique_ipv4": 3,
+   "status": "covered",
+   "source": "haugene_zoogvpn_ovpn",
+   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+   "notes": "Harvested via haugene/vpn-configs-contrib OpenVPN remotes (93 hosts, 6/6 sample live at Dec 31, 2026 audit).",
+   "hosts": 94,
+   "hosts_resolved": 79,
+   "unique_ipv4": 79,
    "unique_ipv6": 0
   }
  ]

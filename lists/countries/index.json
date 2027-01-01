@@ -1,0 +1,2266 @@
+{
+ "schema_version": 1,
+ "generated_utc": "2027-01-01T01:10:47Z",
+ "dbip_vintage": "2026-12",
+ "attribution": "IP geolocation by DB-IP (https://db-ip.com), CC BY 4.0.",
+ "source_url": "https://db-ip.com/db/download/ip-to-country-lite",
+ "totals": {
+  "countries": 250,
+  "ipv4_entries": 602571,
+  "ipv6_entries": 791030,
+  "ipv4_ips": 3702258432,
+  "runtime_seconds": 55.3
+ },
+ "countries": [
+  {
+   "code": "AD",
+   "slug": "ad",
+   "ipv4_entries": 121,
+   "ipv4_ips": 87556,
+   "ipv6_entries": 150,
+   "ipv4_file": "lists/countries/ad_ipv4.txt",
+   "ipv6_file": "lists/countries/ad_ipv6.txt"
+  },
+  {
+   "code": "AE",
+   "slug": "ae",
+   "ipv4_entries": 1696,
+   "ipv4_ips": 6437703,
+   "ipv6_entries": 1511,
+   "ipv4_file": "lists/countries/ae_ipv4.txt",
+   "ipv6_file": "lists/countries/ae_ipv6.txt"
+  },
+  {
+   "code": "AF",
+   "slug": "af",
+   "ipv4_entries": 268,
+   "ipv4_ips": 236982,
+   "ipv6_entries": 196,
+   "ipv4_file": "lists/countries/af_ipv4.txt",
+   "ipv6_file": "lists/countries/af_ipv6.txt"
+  },
+  {
+   "code": "AG",
+   "slug": "ag",
+   "ipv4_entries": 95,
+   "ipv4_ips": 40492,
+   "ipv6_entries": 78,
+   "ipv4_file": "lists/countries/ag_ipv4.txt",
+   "ipv6_file": "lists/countries/ag_ipv6.txt"
+  },
+  {
+   "code": "AI",
+   "slug": "ai",
+   "ipv4_entries": 51,
+   "ipv4_ips": 12978,
+   "ipv6_entries": 70,
+   "ipv4_file": "lists/countries/ai_ipv4.txt",
+   "ipv6_file": "lists/countries/ai_ipv6.txt"
+  },
+  {
+   "code": "AL",
+   "slug": "al",
+   "ipv4_entries": 443,
+   "ipv4_ips": 361423,
+   "ipv6_entries": 1030,
+   "ipv4_file": "lists/countries/al_ipv4.txt",
+   "ipv6_file": "lists/countries/al_ipv6.txt"
+  },
+  {
+   "code": "AM",
+   "slug": "am",
+   "ipv4_entries": 317,
+   "ipv4_ips": 608420,
+   "ipv6_entries": 319,
+   "ipv4_file": "lists/countries/am_ipv4.txt",
+   "ipv6_file": "lists/countries/am_ipv6.txt"
+  },
+  {
+   "code": "AO",
+   "slug": "ao",
+   "ipv4_entries": 297,
+   "ipv4_ips": 1196823,
+   "ipv6_entries": 132,
+   "ipv4_file": "lists/countries/ao_ipv4.txt",
+   "ipv6_file": "lists/countries/ao_ipv6.txt"
+  },
+  {
+   "code": "AQ",
+   "slug": "aq",
+   "ipv4_entries": 14,
+   "ipv4_ips": 1791,
+   "ipv6_entries": 132,
+   "ipv4_file": "lists/countries/aq_ipv4.txt",
+   "ipv6_file": "lists/countries/aq_ipv6.txt"
+  },
+  {
+   "code": "AR",
+   "slug": "ar",
+   "ipv4_entries": 3640,
+   "ipv4_ips": 19816410,
+   "ipv6_entries": 2038,
+   "ipv4_file": "lists/countries/ar_ipv4.txt",
+   "ipv6_file": "lists/countries/ar_ipv6.txt"
+  },
+  {
+   "code": "AS",
+   "slug": "as",
+   "ipv4_entries": 47,
+   "ipv4_ips": 5844,
+   "ipv6_entries": 160,
+   "ipv4_file": "lists/countries/as_ipv4.txt",
+   "ipv6_file": "lists/countries/as_ipv6.txt"
+  },
+  {
+   "code": "AT",
+   "slug": "at",
+   "ipv4_entries": 3818,
+   "ipv4_ips": 11537672,
+   "ipv6_entries": 2691,
+   "ipv4_file": "lists/countries/at_ipv4.txt",
+   "ipv6_file": "lists/countries/at_ipv6.txt"
+  },
+  {
+   "code": "AU",
+   "slug": "au",
+   "ipv4_entries": 12477,
+   "ipv4_ips": 57136956,
+   "ipv6_entries": 140334,
+   "ipv4_file": "lists/countries/au_ipv4.txt",
+   "ipv6_file": "lists/countries/au_ipv6.txt"
+  },
+  {
+   "code": "AW",
+   "slug": "aw",
+   "ipv4_entries": 41,
+   "ipv4_ips": 114266,
+   "ipv6_entries": 61,
+   "ipv4_file": "lists/countries/aw_ipv4.txt",
+   "ipv6_file": "lists/countries/aw_ipv6.txt"
+  },
+  {
+   "code": "AX",
+   "slug": "ax",
+   "ipv4_entries": 26,
+   "ipv4_ips": 23520,
+   "ipv6_entries": 70,
+   "ipv4_file": "lists/countries/ax_ipv4.txt",
+   "ipv6_file": "lists/countries/ax_ipv6.txt"
+  },
+  {
+   "code": "AZ",
+   "slug": "az",
+   "ipv4_entries": 316,
+   "ipv4_ips": 788672,
+   "ipv6_entries": 422,
+   "ipv4_file": "lists/countries/az_ipv4.txt",
+   "ipv6_file": "lists/countries/az_ipv6.txt"
+  },
+  {
+   "code": "BA",
+   "slug": "ba",
+   "ipv4_entries": 352,
+   "ipv4_ips": 892292,
+   "ipv6_entries": 152,
+   "ipv4_file": "lists/countries/ba_ipv4.txt",
+   "ipv6_file": "lists/countries/ba_ipv6.txt"
+  },
+  {
+   "code": "BB",
+   "slug": "bb",
+   "ipv4_entries": 172,
+   "ipv4_ips": 130846,
+   "ipv6_entries": 78,
+   "ipv4_file": "lists/countries/bb_ipv4.txt",
+   "ipv6_file": "lists/countries/bb_ipv6.txt"
+  },
+  {
+   "code": "BD",
+   "slug": "bd",
+   "ipv4_entries": 2505,
+   "ipv4_ips": 2112644,
+   "ipv6_entries": 2093,
+   "ipv4_file": "lists/countries/bd_ipv4.txt",
+   "ipv6_file": "lists/countries/bd_ipv6.txt"
+  },
+  {
+   "code": "BE",
+   "slug": "be",
+   "ipv4_entries": 4583,
+   "ipv4_ips": 15148858,
+   "ipv6_entries": 67080,
+   "ipv4_file": "lists/countries/be_ipv4.txt",
+   "ipv6_file": "lists/countries/be_ipv6.txt"
+  },
+  {
+   "code": "BF",
+   "slug": "bf",
+   "ipv4_entries": 100,
+   "ipv4_ips": 355321,
+   "ipv6_entries": 109,
+   "ipv4_file": "lists/countries/bf_ipv4.txt",
+   "ipv6_file": "lists/countries/bf_ipv6.txt"
+  },
+  {
+   "code": "BG",
+   "slug": "bg",
+   "ipv4_entries": 2040,
+   "ipv4_ips": 4312495,
+   "ipv6_entries": 1172,
+   "ipv4_file": "lists/countries/bg_ipv4.txt",
+   "ipv6_file": "lists/countries/bg_ipv6.txt"
+  },
+  {
+   "code": "BH",
+   "slug": "bh",
+   "ipv4_entries": 253,
+   "ipv4_ips": 1355320,
+   "ipv6_entries": 715,
+   "ipv4_file": "lists/countries/bh_ipv4.txt",
+   "ipv6_file": "lists/countries/bh_ipv6.txt"
+  },
+  {
+   "code": "BI",
+   "slug": "bi",
+   "ipv4_entries": 33,
+   "ipv4_ips": 43520,
+   "ipv6_entries": 72,
+   "ipv4_file": "lists/countries/bi_ipv4.txt",
+   "ipv6_file": "lists/countries/bi_ipv6.txt"
+  },
+  {
+   "code": "BJ",
+   "slug": "bj",
+   "ipv4_entries": 71,
+   "ipv4_ips": 160696,
+   "ipv6_entries": 88,
+   "ipv4_file": "lists/countries/bj_ipv4.txt",
+   "ipv6_file": "lists/countries/bj_ipv6.txt"
+  },
+  {
+   "code": "BL",
+   "slug": "bl",
+   "ipv4_entries": 7,
+   "ipv4_ips": 2304,
+   "ipv6_entries": 58,
+   "ipv4_file": "lists/countries/bl_ipv4.txt",
+   "ipv6_file": "lists/countries/bl_ipv6.txt"
+  },
+  {
+   "code": "BM",
+   "slug": "bm",
+   "ipv4_entries": 177,
+   "ipv4_ips": 139854,
+   "ipv6_entries": 73,
+   "ipv4_file": "lists/countries/bm_ipv4.txt",
+   "ipv6_file": "lists/countries/bm_ipv6.txt"
+  },
+  {
+   "code": "BN",
+   "slug": "bn",
+   "ipv4_entries": 90,
+   "ipv4_ips": 227583,
+   "ipv6_entries": 95,
+   "ipv4_file": "lists/countries/bn_ipv4.txt",
+   "ipv6_file": "lists/countries/bn_ipv6.txt"
+  },
+  {
+   "code": "BO",
+   "slug": "bo",
+   "ipv4_entries": 247,
+   "ipv4_ips": 1223039,
+   "ipv6_entries": 174,
+   "ipv4_file": "lists/countries/bo_ipv4.txt",
+   "ipv6_file": "lists/countries/bo_ipv6.txt"
+  },
+  {
+   "code": "BQ",
+   "slug": "bq",
+   "ipv4_entries": 13,
+   "ipv4_ips": 26208,
+   "ipv6_entries": 42,
+   "ipv4_file": "lists/countries/bq_ipv4.txt",
+   "ipv6_file": "lists/countries/bq_ipv6.txt"
+  },
+  {
+   "code": "BR",
+   "slug": "br",
+   "ipv4_entries": 11457,
+   "ipv4_ips": 87096485,
+   "ipv6_entries": 11211,
+   "ipv4_file": "lists/countries/br_ipv4.txt",
+   "ipv6_file": "lists/countries/br_ipv6.txt"
+  },
+  {
+   "code": "BS",
+   "slug": "bs",
+   "ipv4_entries": 111,
+   "ipv4_ips": 169616,
+   "ipv6_entries": 114,
+   "ipv4_file": "lists/countries/bs_ipv4.txt",
+   "ipv6_file": "lists/countries/bs_ipv6.txt"
+  },
+  {
+   "code": "BT",
+   "slug": "bt",
+   "ipv4_entries": 77,
+   "ipv4_ips": 56591,
+   "ipv6_entries": 124,
+   "ipv4_file": "lists/countries/bt_ipv4.txt",
+   "ipv6_file": "lists/countries/bt_ipv6.txt"
+  },
+  {
+   "code": "BV",
+   "slug": "bv",
+   "ipv4_entries": 1,
+   "ipv4_ips": 256,
+   "ipv6_entries": 18,
+   "ipv4_file": "lists/countries/bv_ipv4.txt",
+   "ipv6_file": "lists/countries/bv_ipv6.txt"
+  },
+  {
+   "code": "BW",
+   "slug": "bw",
+   "ipv4_entries": 113,
+   "ipv4_ips": 184560,
+   "ipv6_entries": 99,
+   "ipv4_file": "lists/countries/bw_ipv4.txt",
+   "ipv6_file": "lists/countries/bw_ipv6.txt"
+  },
+  {
+   "code": "BY",
+   "slug": "by",
+   "ipv4_entries": 340,
+   "ipv4_ips": 1904015,
+   "ipv6_entries": 261,
+   "ipv4_file": "lists/countries/by_ipv4.txt",
+   "ipv6_file": "lists/countries/by_ipv6.txt"
+  },
+  {
+   "code": "BZ",
+   "slug": "bz",
+   "ipv4_entries": 143,
+   "ipv4_ips": 121368,
+   "ipv6_entries": 136,
+   "ipv4_file": "lists/countries/bz_ipv4.txt",
+   "ipv6_file": "lists/countries/bz_ipv6.txt"
+  },
+  {
+   "code": "CA",
+   "slug": "ca",
+   "ipv4_entries": 41127,
+   "ipv4_ips": 98916171,
+   "ipv6_entries": 24007,
+   "ipv4_file": "lists/countries/ca_ipv4.txt",
+   "ipv6_file": "lists/countries/ca_ipv6.txt"
+  },
+  {
+   "code": "CC",
+   "slug": "cc",
+   "ipv4_entries": 6,
+   "ipv4_ips": 252,
+   "ipv6_entries": 41,
+   "ipv4_file": "lists/countries/cc_ipv4.txt",
+   "ipv6_file": "lists/countries/cc_ipv6.txt"
+  },
+  {
+   "code": "CD",
+   "slug": "cd",
+   "ipv4_entries": 191,
+   "ipv4_ips": 240037,
+   "ipv6_entries": 120,
+   "ipv4_file": "lists/countries/cd_ipv4.txt",
+   "ipv6_file": "lists/countries/cd_ipv6.txt"
+  },
+  {
+   "code": "CF",
+   "slug": "cf",
+   "ipv4_entries": 21,
+   "ipv4_ips": 10652,
+   "ipv6_entries": 72,
+   "ipv4_file": "lists/countries/cf_ipv4.txt",
+   "ipv6_file": "lists/countries/cf_ipv6.txt"
+  },
+  {
+   "code": "CG",
+   "slug": "cg",
+   "ipv4_entries": 65,
+   "ipv4_ips": 149548,
+   "ipv6_entries": 90,
+   "ipv4_file": "lists/countries/cg_ipv4.txt",
+   "ipv6_file": "lists/countries/cg_ipv6.txt"
+  },
+  {
+   "code": "CH",
+   "slug": "ch",
+   "ipv4_entries": 5625,
+   "ipv4_ips": 23472343,
+   "ipv6_entries": 51514,
+   "ipv4_file": "lists/countries/ch_ipv4.txt",
+   "ipv6_file": "lists/countries/ch_ipv6.txt"
+  },
+  {
+   "code": "CI",
+   "slug": "ci",
+   "ipv4_entries": 316,
+   "ipv4_ips": 1751818,
+   "ipv6_entries": 118,
+   "ipv4_file": "lists/countries/ci_ipv4.txt",
+   "ipv6_file": "lists/countries/ci_ipv6.txt"
+  },
+  {
+   "code": "CK",
+   "slug": "ck",
+   "ipv4_entries": 9,
+   "ipv4_ips": 9984,
+   "ipv6_entries": 59,
+   "ipv4_file": "lists/countries/ck_ipv4.txt",
+   "ipv6_file": "lists/countries/ck_ipv6.txt"
+  },
+  {
+   "code": "CL",
+   "slug": "cl",
+   "ipv4_entries": 2028,
+   "ipv4_ips": 10753757,
+   "ipv6_entries": 1230,
+   "ipv4_file": "lists/countries/cl_ipv4.txt",
+   "ipv6_file": "lists/countries/cl_ipv6.txt"
+  },
+  {
+   "code": "CM",
+   "slug": "cm",
+   "ipv4_entries": 166,
+   "ipv4_ips": 624204,
+   "ipv6_entries": 118,
+   "ipv4_file": "lists/countries/cm_ipv4.txt",
+   "ipv6_file": "lists/countries/cm_ipv6.txt"
+  },
+  {
+   "code": "CN",
+   "slug": "cn",
+   "ipv4_entries": 8010,
+   "ipv4_ips": 351976119,
+   "ipv6_entries": 7202,
+   "ipv4_file": "lists/countries/cn_ipv4.txt",
+   "ipv6_file": "lists/countries/cn_ipv6.txt"
+  },
+  {
+   "code": "CO",
+   "slug": "co",
+   "ipv4_entries": 2578,
+   "ipv4_ips": 18039633,
+   "ipv6_entries": 2360,
+   "ipv4_file": "lists/countries/co_ipv4.txt",
+   "ipv6_file": "lists/countries/co_ipv6.txt"
+  },
+  {
+   "code": "CR",
+   "slug": "cr",
+   "ipv4_entries": 569,
+   "ipv4_ips": 2420853,
+   "ipv6_entries": 288,
+   "ipv4_file": "lists/countries/cr_ipv4.txt",
+   "ipv6_file": "lists/countries/cr_ipv6.txt"
+  },
+  {
+   "code": "CU",
+   "slug": "cu",
+   "ipv4_entries": 135,
+   "ipv4_ips": 259184,
+   "ipv6_entries": 104,
+   "ipv4_file": "lists/countries/cu_ipv4.txt",
+   "ipv6_file": "lists/countries/cu_ipv6.txt"
+  },
+  {
+   "code": "CV",
+   "slug": "cv",
+   "ipv4_entries": 53,
+   "ipv4_ips": 62416,
+   "ipv6_entries": 114,
+   "ipv4_file": "lists/countries/cv_ipv4.txt",
+   "ipv6_file": "lists/countries/cv_ipv6.txt"
+  },
+  {
+   "code": "CW",
+   "slug": "cw",
+   "ipv4_entries": 147,
+   "ipv4_ips": 185702,
+   "ipv6_entries": 79,
+   "ipv4_file": "lists/countries/cw_ipv4.txt",
+   "ipv6_file": "lists/countries/cw_ipv6.txt"
+  },
+  {
+   "code": "CX",
+   "slug": "cx",
+   "ipv4_entries": 0,
+   "ipv4_ips": 0,
+   "ipv6_entries": 46,
+   "ipv4_file": "lists/countries/cx_ipv4.txt",
+   "ipv6_file": "lists/countries/cx_ipv6.txt"
+  },
+  {
+   "code": "CY",
+   "slug": "cy",
+   "ipv4_entries": 731,
+   "ipv4_ips": 1066880,
+   "ipv6_entries": 623,
+   "ipv4_file": "lists/countries/cy_ipv4.txt",
+   "ipv6_file": "lists/countries/cy_ipv6.txt"
+  },
+  {
+   "code": "CZ",
+   "slug": "cz",
+   "ipv4_entries": 3091,
+   "ipv4_ips": 8694148,
+   "ipv6_entries": 5670,
+   "ipv4_file": "lists/countries/cz_ipv4.txt",
+   "ipv6_file": "lists/countries/cz_ipv6.txt"
+  },
+  {
+   "code": "DE",
+   "slug": "de",
+   "ipv4_entries": 31309,
+   "ipv4_ips": 142521748,
+   "ipv6_entries": 24850,
+   "ipv4_file": "lists/countries/de_ipv4.txt",
+   "ipv6_file": "lists/countries/de_ipv6.txt"
+  },
+  {
+   "code": "DJ",
+   "slug": "dj",
+   "ipv4_entries": 50,
+   "ipv4_ips": 73290,
+   "ipv6_entries": 188,
+   "ipv4_file": "lists/countries/dj_ipv4.txt",
+   "ipv6_file": "lists/countries/dj_ipv6.txt"
+  },
+  {
+   "code": "DK",
+   "slug": "dk",
+   "ipv4_entries": 2909,
+   "ipv4_ips": 12963571,
+   "ipv6_entries": 1547,
+   "ipv4_file": "lists/countries/dk_ipv4.txt",
+   "ipv6_file": "lists/countries/dk_ipv6.txt"
+  },
+  {
+   "code": "DM",
+   "slug": "dm",
+   "ipv4_entries": 43,
+   "ipv4_ips": 19328,
+   "ipv6_entries": 63,
+   "ipv4_file": "lists/countries/dm_ipv4.txt",
+   "ipv6_file": "lists/countries/dm_ipv6.txt"
+  },
+  {
+   "code": "DO",
+   "slug": "do",
+   "ipv4_entries": 710,
+   "ipv4_ips": 2094304,
+   "ipv6_entries": 590,
+   "ipv4_file": "lists/countries/do_ipv4.txt",
+   "ipv6_file": "lists/countries/do_ipv6.txt"
+  },
+  {
+   "code": "DZ",
+   "slug": "dz",
+   "ipv4_entries": 155,
+   "ipv4_ips": 4795941,
+   "ipv6_entries": 151,
+   "ipv4_file": "lists/countries/dz_ipv4.txt",
+   "ipv6_file": "lists/countries/dz_ipv6.txt"
+  },
+  {
+   "code": "EC",
+   "slug": "ec",
+   "ipv4_entries": 924,
+   "ipv4_ips": 2894627,
+   "ipv6_entries": 514,
+   "ipv4_file": "lists/countries/ec_ipv4.txt",
+   "ipv6_file": "lists/countries/ec_ipv6.txt"
+  },
+  {
+   "code": "EE",
+   "slug": "ee",
+   "ipv4_entries": 1068,
+   "ipv4_ips": 1704759,
+   "ipv6_entries": 1203,
+   "ipv4_file": "lists/countries/ee_ipv4.txt",
+   "ipv6_file": "lists/countries/ee_ipv6.txt"
+  },
+  {
+   "code": "EG",
+   "slug": "eg",
+   "ipv4_entries": 614,
+   "ipv4_ips": 24289246,
+   "ipv6_entries": 223,
+   "ipv4_file": "lists/countries/eg_ipv4.txt",
+   "ipv6_file": "lists/countries/eg_ipv6.txt"
+  },
+  {
+   "code": "EH",
+   "slug": "eh",
+   "ipv4_entries": 0,
+   "ipv4_ips": 0,
+   "ipv6_entries": 27,
+   "ipv4_file": "lists/countries/eh_ipv4.txt",
+   "ipv6_file": "lists/countries/eh_ipv6.txt"
+  },
+  {
+   "code": "ER",
+   "slug": "er",
+   "ipv4_entries": 11,
+   "ipv4_ips": 7168,
+   "ipv6_entries": 67,
+   "ipv4_file": "lists/countries/er_ipv4.txt",
+   "ipv6_file": "lists/countries/er_ipv6.txt"
+  },
+  {
+   "code": "ES",
+   "slug": "es",
+   "ipv4_entries": 9965,
+   "ipv4_ips": 36169300,
+   "ipv6_entries": 8492,
+   "ipv4_file": "lists/countries/es_ipv4.txt",
+   "ipv6_file": "lists/countries/es_ipv6.txt"
+  },
+  {
+   "code": "ET",
+   "slug": "et",
+   "ipv4_entries": 85,
+   "ipv4_ips": 381036,
+   "ipv6_entries": 87,
+   "ipv4_file": "lists/countries/et_ipv4.txt",
+   "ipv6_file": "lists/countries/et_ipv6.txt"
+  },
+  {
+   "code": "FI",
+   "slug": "fi",
+   "ipv4_entries": 4126,
+   "ipv4_ips": 15158839,
+   "ipv6_entries": 1474,
+   "ipv4_file": "lists/countries/fi_ipv4.txt",
+   "ipv6_file": "lists/countries/fi_ipv6.txt"
+  },
+  {
+   "code": "FJ",
+   "slug": "fj",
+   "ipv4_entries": 69,
+   "ipv4_ips": 151984,
+   "ipv6_entries": 92,
+   "ipv4_file": "lists/countries/fj_ipv4.txt",
+   "ipv6_file": "lists/countries/fj_ipv6.txt"
+  },
+  {
+   "code": "FK",
+   "slug": "fk",
+   "ipv4_entries": 19,
+   "ipv4_ips": 7064,
+   "ipv6_entries": 61,
+   "ipv4_file": "lists/countries/fk_ipv4.txt",
+   "ipv6_file": "lists/countries/fk_ipv6.txt"
+  },
+  {
+   "code": "FM",
+   "slug": "fm",
+   "ipv4_entries": 19,
+   "ipv4_ips": 12800,
+   "ipv6_entries": 75,
+   "ipv4_file": "lists/countries/fm_ipv4.txt",
+   "ipv6_file": "lists/countries/fm_ipv6.txt"
+  },
+  {
+   "code": "FO",
+   "slug": "fo",
+   "ipv4_entries": 25,
+   "ipv4_ips": 46880,
+   "ipv6_entries": 87,
+   "ipv4_file": "lists/countries/fo_ipv4.txt",
+   "ipv6_file": "lists/countries/fo_ipv6.txt"
+  },
+  {
+   "code": "FR",
+   "slug": "fr",
+   "ipv4_entries": 23764,
+   "ipv4_ips": 87231095,
+   "ipv6_entries": 9394,
+   "ipv4_file": "lists/countries/fr_ipv4.txt",
+   "ipv6_file": "lists/countries/fr_ipv6.txt"
+  },
+  {
+   "code": "GA",
+   "slug": "ga",
+   "ipv4_entries": 68,
+   "ipv4_ips": 399632,
+   "ipv6_entries": 79,
+   "ipv4_file": "lists/countries/ga_ipv4.txt",
+   "ipv6_file": "lists/countries/ga_ipv6.txt"
+  },
+  {
+   "code": "GB",
+   "slug": "gb",
+   "ipv4_entries": 39807,
+   "ipv4_ips": 130681430,
+   "ipv6_entries": 23312,
+   "ipv4_file": "lists/countries/gb_ipv4.txt",
+   "ipv6_file": "lists/countries/gb_ipv6.txt"
+  },
+  {
+   "code": "GD",
+   "slug": "gd",
+   "ipv4_entries": 68,
+   "ipv4_ips": 31872,
+   "ipv6_entries": 77,
+   "ipv4_file": "lists/countries/gd_ipv4.txt",
+   "ipv6_file": "lists/countries/gd_ipv6.txt"
+  },
+  {
+   "code": "GE",
+   "slug": "ge",
+   "ipv4_entries": 464,
+   "ipv4_ips": 1315333,
+   "ipv6_entries": 228,
+   "ipv4_file": "lists/countries/ge_ipv4.txt",
+   "ipv6_file": "lists/countries/ge_ipv6.txt"
+  },
+  {
+   "code": "GF",
+   "slug": "gf",
+   "ipv4_entries": 74,
+   "ipv4_ips": 55260,
+   "ipv6_entries": 60,
+   "ipv4_file": "lists/countries/gf_ipv4.txt",
+   "ipv6_file": "lists/countries/gf_ipv6.txt"
+  },
+  {
+   "code": "GG",
+   "slug": "gg",
+   "ipv4_entries": 129,
+   "ipv4_ips": 64046,
+   "ipv6_entries": 60,
+   "ipv4_file": "lists/countries/gg_ipv4.txt",
+   "ipv6_file": "lists/countries/gg_ipv6.txt"
+  },
+  {
+   "code": "GH",
+   "slug": "gh",
+   "ipv4_entries": 278,
+   "ipv4_ips": 2286096,
+   "ipv6_entries": 168,
+   "ipv4_file": "lists/countries/gh_ipv4.txt",
+   "ipv6_file": "lists/countries/gh_ipv6.txt"
+  },
+  {
+   "code": "GI",
+   "slug": "gi",
+   "ipv4_entries": 90,
+   "ipv4_ips": 81424,
+   "ipv6_entries": 85,
+   "ipv4_file": "lists/countries/gi_ipv4.txt",
+   "ipv6_file": "lists/countries/gi_ipv6.txt"
+  },
+  {
+   "code": "GL",
+   "slug": "gl",
+   "ipv4_entries": 45,
+   "ipv4_ips": 37168,
+   "ipv6_entries": 111,
+   "ipv4_file": "lists/countries/gl_ipv4.txt",
+   "ipv6_file": "lists/countries/gl_ipv6.txt"
+  },
+  {
+   "code": "GM",
+   "slug": "gm",
+   "ipv4_entries": 48,
+   "ipv4_ips": 285824,
+   "ipv6_entries": 81,
+   "ipv4_file": "lists/countries/gm_ipv4.txt",
+   "ipv6_file": "lists/countries/gm_ipv6.txt"
+  },
+  {
+   "code": "GN",
+   "slug": "gn",
+   "ipv4_entries": 62,
+   "ipv4_ips": 44183,
+   "ipv6_entries": 94,
+   "ipv4_file": "lists/countries/gn_ipv4.txt",
+   "ipv6_file": "lists/countries/gn_ipv6.txt"
+  },
+  {
+   "code": "GP",
+   "slug": "gp",
+   "ipv4_entries": 112,
+   "ipv4_ips": 174304,
+   "ipv6_entries": 60,
+   "ipv4_file": "lists/countries/gp_ipv4.txt",
+   "ipv6_file": "lists/countries/gp_ipv6.txt"
+  },
+  {
+   "code": "GQ",
+   "slug": "gq",
+   "ipv4_entries": 30,
+   "ipv4_ips": 24832,
+   "ipv6_entries": 72,
+   "ipv4_file": "lists/countries/gq_ipv4.txt",
+   "ipv6_file": "lists/countries/gq_ipv6.txt"
+  },
+  {
+   "code": "GR",
+   "slug": "gr",
+   "ipv4_entries": 1172,
+   "ipv4_ips": 5937095,
+   "ipv6_entries": 620,
+   "ipv4_file": "lists/countries/gr_ipv4.txt",
+   "ipv6_file": "lists/countries/gr_ipv6.txt"
+  },
+  {
+   "code": "GS",
+   "slug": "gs",
+   "ipv4_entries": 15,
+   "ipv4_ips": 826,
+   "ipv6_entries": 35,
+   "ipv4_file": "lists/countries/gs_ipv4.txt",
+   "ipv6_file": "lists/countries/gs_ipv6.txt"
+  },
+  {
+   "code": "GT",
+   "slug": "gt",
+   "ipv4_entries": 563,
+   "ipv4_ips": 744797,
+   "ipv6_entries": 228,
+   "ipv4_file": "lists/countries/gt_ipv4.txt",
+   "ipv6_file": "lists/countries/gt_ipv6.txt"
+  },
+  {
+   "code": "GU",
+   "slug": "gu",
+   "ipv4_entries": 120,
+   "ipv4_ips": 249995,
+   "ipv6_entries": 224,
+   "ipv4_file": "lists/countries/gu_ipv4.txt",
+   "ipv6_file": "lists/countries/gu_ipv6.txt"
+  },
+  {
+   "code": "GW",
+   "slug": "gw",
+   "ipv4_entries": 18,
+   "ipv4_ips": 10656,
+   "ipv6_entries": 66,
+   "ipv4_file": "lists/countries/gw_ipv4.txt",
+   "ipv6_file": "lists/countries/gw_ipv6.txt"
+  },
+  {
+   "code": "GY",
+   "slug": "gy",
+   "ipv4_entries": 41,
+   "ipv4_ips": 74652,
+   "ipv6_entries": 78,
+   "ipv4_file": "lists/countries/gy_ipv4.txt",
+   "ipv6_file": "lists/countries/gy_ipv6.txt"
+  },
+  {
+   "code": "HK",
+   "slug": "hk",
+   "ipv4_entries": 11745,
+   "ipv4_ips": 25122167,
+   "ipv6_entries": 7058,
+   "ipv4_file": "lists/countries/hk_ipv4.txt",
+   "ipv6_file": "lists/countries/hk_ipv6.txt"
+  },
+  {
+   "code": "HM",
+   "slug": "hm",
+   "ipv4_entries": 1,
+   "ipv4_ips": 512,
+   "ipv6_entries": 25,
+   "ipv4_file": "lists/countries/hm_ipv4.txt",
+   "ipv6_file": "lists/countries/hm_ipv6.txt"
+  },
+  {
+   "code": "HN",
+   "slug": "hn",
+   "ipv4_entries": 501,
+   "ipv4_ips": 503075,
+   "ipv6_entries": 221,
+   "ipv4_file": "lists/countries/hn_ipv4.txt",
+   "ipv6_file": "lists/countries/hn_ipv6.txt"
+  },
+  {
+   "code": "HR",
+   "slug": "hr",
+   "ipv4_entries": 561,
+   "ipv4_ips": 2498081,
+   "ipv6_entries": 302,
+   "ipv4_file": "lists/countries/hr_ipv4.txt",
+   "ipv6_file": "lists/countries/hr_ipv6.txt"
+  },
+  {
+   "code": "HT",
+   "slug": "ht",
+   "ipv4_entries": 53,
+   "ipv4_ips": 160738,
+   "ipv6_entries": 98,
+   "ipv4_file": "lists/countries/ht_ipv4.txt",
+   "ipv6_file": "lists/countries/ht_ipv6.txt"
+  },
+  {
+   "code": "HU",
+   "slug": "hu",
+   "ipv4_entries": 1398,
+   "ipv4_ips": 5985986,
+   "ipv6_entries": 720,
+   "ipv4_file": "lists/countries/hu_ipv4.txt",
+   "ipv6_file": "lists/countries/hu_ipv6.txt"
+  },
+  {
+   "code": "ID",
+   "slug": "id",
+   "ipv4_entries": 6991,
+   "ipv4_ips": 22180159,
+   "ipv6_entries": 4074,
+   "ipv4_file": "lists/countries/id_ipv4.txt",
+   "ipv6_file": "lists/countries/id_ipv6.txt"
+  },
+  {
+   "code": "IE",
+   "slug": "ie",
+   "ipv4_entries": 4144,
+   "ipv4_ips": 16840658,
+   "ipv6_entries": 5274,
+   "ipv4_file": "lists/countries/ie_ipv4.txt",
+   "ipv6_file": "lists/countries/ie_ipv6.txt"
+  },
+  {
+   "code": "IL",
+   "slug": "il",
+   "ipv4_entries": 2702,
+   "ipv4_ips": 10142279,
+   "ipv6_entries": 975,
+   "ipv4_file": "lists/countries/il_ipv4.txt",
+   "ipv6_file": "lists/countries/il_ipv6.txt"
+  },
+  {
+   "code": "IM",
+   "slug": "im",
+   "ipv4_entries": 232,
+   "ipv4_ips": 112564,
+   "ipv6_entries": 200,
+   "ipv4_file": "lists/countries/im_ipv4.txt",
+   "ipv6_file": "lists/countries/im_ipv6.txt"
+  },
+  {
+   "code": "IN",
+   "slug": "in",
+   "ipv4_entries": 12415,
+   "ipv4_ips": 50829391,
+   "ipv6_entries": 7301,
+   "ipv4_file": "lists/countries/in_ipv4.txt",
+   "ipv6_file": "lists/countries/in_ipv6.txt"
+  },
+  {
+   "code": "IO",
+   "slug": "io",
+   "ipv4_entries": 3,
+   "ipv4_ips": 3584,
+   "ipv6_entries": 54,
+   "ipv4_file": "lists/countries/io_ipv4.txt",
+   "ipv6_file": "lists/countries/io_ipv6.txt"
+  },
+  {
+   "code": "IQ",
+   "slug": "iq",
+   "ipv4_entries": 543,
+   "ipv4_ips": 862369,
+   "ipv6_entries": 488,
+   "ipv4_file": "lists/countries/iq_ipv4.txt",
+   "ipv6_file": "lists/countries/iq_ipv6.txt"
+  },
+  {
+   "code": "IR",
+   "slug": "ir",
+   "ipv4_entries": 2064,
+   "ipv4_ips": 10940254,
+   "ipv6_entries": 1063,
+   "ipv4_file": "lists/countries/ir_ipv4.txt",
+   "ipv6_file": "lists/countries/ir_ipv6.txt"
+  },
+  {
+   "code": "IS",
+   "slug": "is",
+   "ipv4_entries": 255,
+   "ipv4_ips": 929560,
+   "ipv6_entries": 449,
+   "ipv4_file": "lists/countries/is_ipv4.txt",
+   "ipv6_file": "lists/countries/is_ipv6.txt"
+  },
+  {
+   "code": "IT",
+   "slug": "it",
+   "ipv4_entries": 8067,
+   "ipv4_ips": 58531684,
+   "ipv6_entries": 4035,
+   "ipv4_file": "lists/countries/it_ipv4.txt",
+   "ipv6_file": "lists/countries/it_ipv6.txt"
+  },
+  {
+   "code": "JE",
+   "slug": "je",
+   "ipv4_entries": 246,
+   "ipv4_ips": 167994,
+   "ipv6_entries": 102,
+   "ipv4_file": "lists/countries/je_ipv4.txt",
+   "ipv6_file": "lists/countries/je_ipv6.txt"
+  },
+  {
+   "code": "JM",
+   "slug": "jm",
+   "ipv4_entries": 207,
+   "ipv4_ips": 286206,
+   "ipv6_entries": 101,
+   "ipv4_file": "lists/countries/jm_ipv4.txt",
+   "ipv6_file": "lists/countries/jm_ipv6.txt"
+  },
+  {
+   "code": "JO",
+   "slug": "jo",
+   "ipv4_entries": 248,
+   "ipv4_ips": 710490,
+   "ipv6_entries": 201,
+   "ipv4_file": "lists/countries/jo_ipv4.txt",
+   "ipv6_file": "lists/countries/jo_ipv6.txt"
+  },
+  {
+   "code": "JP",
+   "slug": "jp",
+   "ipv4_entries": 15635,
+   "ipv4_ips": 203013970,
+   "ipv6_entries": 13551,
+   "ipv4_file": "lists/countries/jp_ipv4.txt",
+   "ipv6_file": "lists/countries/jp_ipv6.txt"
+  },
+  {
+   "code": "KE",
+   "slug": "ke",
+   "ipv4_entries": 1026,
+   "ipv4_ips": 6464977,
+   "ipv6_entries": 426,
+   "ipv4_file": "lists/countries/ke_ipv4.txt",
+   "ipv6_file": "lists/countries/ke_ipv6.txt"
+  },
+  {
+   "code": "KG",
+   "slug": "kg",
+   "ipv4_entries": 212,
+   "ipv4_ips": 307968,
+   "ipv6_entries": 154,
+   "ipv4_file": "lists/countries/kg_ipv4.txt",
+   "ipv6_file": "lists/countries/kg_ipv6.txt"
+  },
+  {
+   "code": "KH",
+   "slug": "kh",
+   "ipv4_entries": 497,
+   "ipv4_ips": 515196,
+   "ipv6_entries": 238,
+   "ipv4_file": "lists/countries/kh_ipv4.txt",
+   "ipv6_file": "lists/countries/kh_ipv6.txt"
+  },
+  {
+   "code": "KI",
+   "slug": "ki",
+   "ipv4_entries": 21,
+   "ipv4_ips": 8960,
+   "ipv6_entries": 91,
+   "ipv4_file": "lists/countries/ki_ipv4.txt",
+   "ipv6_file": "lists/countries/ki_ipv6.txt"
+  },
+  {
+   "code": "KM",
+   "slug": "km",
+   "ipv4_entries": 44,
+   "ipv4_ips": 13573,
+   "ipv6_entries": 68,
+   "ipv4_file": "lists/countries/km_ipv4.txt",
+   "ipv6_file": "lists/countries/km_ipv6.txt"
+  },
+  {
+   "code": "KN",
+   "slug": "kn",
+   "ipv4_entries": 65,
+   "ipv4_ips": 25758,
+   "ipv6_entries": 80,
+   "ipv4_file": "lists/countries/kn_ipv4.txt",
+   "ipv6_file": "lists/countries/kn_ipv6.txt"
+  },
+  {
+   "code": "KP",
+   "slug": "kp",
+   "ipv4_entries": 11,
+   "ipv4_ips": 2880,
+   "ipv6_entries": 462,
+   "ipv4_file": "lists/countries/kp_ipv4.txt",
+   "ipv6_file": "lists/countries/kp_ipv6.txt"
+  },
+  {
+   "code": "KR",
+   "slug": "kr",
+   "ipv4_entries": 3649,
+   "ipv4_ips": 116177669,
+   "ipv6_entries": 1642,
+   "ipv4_file": "lists/countries/kr_ipv4.txt",
+   "ipv6_file": "lists/countries/kr_ipv6.txt"
+  },
+  {
+   "code": "KW",
+   "slug": "kw",
+   "ipv4_entries": 294,
+   "ipv4_ips": 1938227,
+   "ipv6_entries": 164,
+   "ipv4_file": "lists/countries/kw_ipv4.txt",
+   "ipv6_file": "lists/countries/kw_ipv6.txt"
+  },
+  {
+   "code": "KY",
+   "slug": "ky",
+   "ipv4_entries": 88,
+   "ipv4_ips": 118112,
+   "ipv6_entries": 76,
+   "ipv4_file": "lists/countries/ky_ipv4.txt",
+   "ipv6_file": "lists/countries/ky_ipv6.txt"
+  },
+  {
+   "code": "KZ",
+   "slug": "kz",
+   "ipv4_entries": 1274,
+   "ipv4_ips": 3588175,
+   "ipv6_entries": 649,
+   "ipv4_file": "lists/countries/kz_ipv4.txt",
+   "ipv6_file": "lists/countries/kz_ipv6.txt"
+  },
+  {
+   "code": "LA",
+   "slug": "la",
+   "ipv4_entries": 250,
+   "ipv4_ips": 103942,
+   "ipv6_entries": 122,
+   "ipv4_file": "lists/countries/la_ipv4.txt",
+   "ipv6_file": "lists/countries/la_ipv6.txt"
+  },
+  {
+   "code": "LB",
+   "slug": "lb",
+   "ipv4_entries": 384,
+   "ipv4_ips": 614715,
+   "ipv6_entries": 269,
+   "ipv4_file": "lists/countries/lb_ipv4.txt",
+   "ipv6_file": "lists/countries/lb_ipv6.txt"
+  },
+  {
+   "code": "LC",
+   "slug": "lc",
+   "ipv4_entries": 76,
+   "ipv4_ips": 43694,
+   "ipv6_entries": 70,
+   "ipv4_file": "lists/countries/lc_ipv4.txt",
+   "ipv6_file": "lists/countries/lc_ipv6.txt"
+  },
+  {
+   "code": "LI",
+   "slug": "li",
+   "ipv4_entries": 164,
+   "ipv4_ips": 114570,
+   "ipv6_entries": 187,
+   "ipv4_file": "lists/countries/li_ipv4.txt",
+   "ipv6_file": "lists/countries/li_ipv6.txt"
+  },
+  {
+   "code": "LK",
+   "slug": "lk",
+   "ipv4_entries": 227,
+   "ipv4_ips": 597137,
+   "ipv6_entries": 1767,
+   "ipv4_file": "lists/countries/lk_ipv4.txt",
+   "ipv6_file": "lists/countries/lk_ipv6.txt"
+  },
+  {
+   "code": "LR",
+   "slug": "lr",
+   "ipv4_entries": 54,
+   "ipv4_ips": 113968,
+   "ipv6_entries": 91,
+   "ipv4_file": "lists/countries/lr_ipv4.txt",
+   "ipv6_file": "lists/countries/lr_ipv6.txt"
+  },
+  {
+   "code": "LS",
+   "slug": "ls",
+   "ipv4_entries": 42,
+   "ipv4_ips": 130368,
+   "ipv6_entries": 76,
+   "ipv4_file": "lists/countries/ls_ipv4.txt",
+   "ipv6_file": "lists/countries/ls_ipv6.txt"
+  },
+  {
+   "code": "LT",
+   "slug": "lt",
+   "ipv4_entries": 1200,
+   "ipv4_ips": 2979028,
+   "ipv6_entries": 620,
+   "ipv4_file": "lists/countries/lt_ipv4.txt",
+   "ipv6_file": "lists/countries/lt_ipv6.txt"
+  },
+  {
+   "code": "LU",
+   "slug": "lu",
+   "ipv4_entries": 1129,
+   "ipv4_ips": 1684672,
+   "ipv6_entries": 739,
+   "ipv4_file": "lists/countries/lu_ipv4.txt",
+   "ipv6_file": "lists/countries/lu_ipv6.txt"
+  },
+  {
+   "code": "LV",
+   "slug": "lv",
+   "ipv4_entries": 1051,
+   "ipv4_ips": 2091163,
+   "ipv6_entries": 667,
+   "ipv4_file": "lists/countries/lv_ipv4.txt",
+   "ipv6_file": "lists/countries/lv_ipv6.txt"
+  },
+  {
+   "code": "LY",
+   "slug": "ly",
+   "ipv4_entries": 125,
+   "ipv4_ips": 494251,
+   "ipv6_entries": 89,
+   "ipv4_file": "lists/countries/ly_ipv4.txt",
+   "ipv6_file": "lists/countries/ly_ipv6.txt"
+  },
+  {
+   "code": "MA",
+   "slug": "ma",
+   "ipv4_entries": 316,
+   "ipv4_ips": 12329360,
+   "ipv6_entries": 188,
+   "ipv4_file": "lists/countries/ma_ipv4.txt",
+   "ipv6_file": "lists/countries/ma_ipv6.txt"
+  },
+  {
+   "code": "MC",
+   "slug": "mc",
+   "ipv4_entries": 122,
+   "ipv4_ips": 70201,
+   "ipv6_entries": 84,
+   "ipv4_file": "lists/countries/mc_ipv4.txt",
+   "ipv6_file": "lists/countries/mc_ipv6.txt"
+  },
+  {
+   "code": "MD",
+   "slug": "md",
+   "ipv4_entries": 608,
+   "ipv4_ips": 1284464,
+   "ipv6_entries": 699,
+   "ipv4_file": "lists/countries/md_ipv4.txt",
+   "ipv6_file": "lists/countries/md_ipv6.txt"
+  },
+  {
+   "code": "ME",
+   "slug": "me",
+   "ipv4_entries": 159,
+   "ipv4_ips": 213704,
+   "ipv6_entries": 105,
+   "ipv4_file": "lists/countries/me_ipv4.txt",
+   "ipv6_file": "lists/countries/me_ipv6.txt"
+  },
+  {
+   "code": "MF",
+   "slug": "mf",
+   "ipv4_entries": 34,
+   "ipv4_ips": 22560,
+   "ipv6_entries": 54,
+   "ipv4_file": "lists/countries/mf_ipv4.txt",
+   "ipv6_file": "lists/countries/mf_ipv6.txt"
+  },
+  {
+   "code": "MG",
+   "slug": "mg",
+   "ipv4_entries": 65,
+   "ipv4_ips": 594208,
+   "ipv6_entries": 90,
+   "ipv4_file": "lists/countries/mg_ipv4.txt",
+   "ipv6_file": "lists/countries/mg_ipv6.txt"
+  },
+  {
+   "code": "MH",
+   "slug": "mh",
+   "ipv4_entries": 17,
+   "ipv4_ips": 8192,
+   "ipv6_entries": 60,
+   "ipv4_file": "lists/countries/mh_ipv4.txt",
+   "ipv6_file": "lists/countries/mh_ipv6.txt"
+  },
+  {
+   "code": "MK",
+   "slug": "mk",
+   "ipv4_entries": 214,
+   "ipv4_ips": 717518,
+   "ipv6_entries": 158,
+   "ipv4_file": "lists/countries/mk_ipv4.txt",
+   "ipv6_file": "lists/countries/mk_ipv6.txt"
+  },
+  {
+   "code": "ML",
+   "slug": "ml",
+   "ipv4_entries": 63,
+   "ipv4_ips": 99592,
+   "ipv6_entries": 73,
+   "ipv4_file": "lists/countries/ml_ipv4.txt",
+   "ipv6_file": "lists/countries/ml_ipv6.txt"
+  },
+  {
+   "code": "MM",
+   "slug": "mm",
+   "ipv4_entries": 364,
+   "ipv4_ips": 298392,
+   "ipv6_entries": 278,
+   "ipv4_file": "lists/countries/mm_ipv4.txt",
+   "ipv6_file": "lists/countries/mm_ipv6.txt"
+  },
+  {
+   "code": "MN",
+   "slug": "mn",
+   "ipv4_entries": 267,
+   "ipv4_ips": 194708,
+   "ipv6_entries": 224,
+   "ipv4_file": "lists/countries/mn_ipv4.txt",
+   "ipv6_file": "lists/countries/mn_ipv6.txt"
+  },
+  {
+   "code": "MO",
+   "slug": "mo",
+   "ipv4_entries": 100,
+   "ipv4_ips": 382528,
+   "ipv6_entries": 450,
+   "ipv4_file": "lists/countries/mo_ipv4.txt",
+   "ipv6_file": "lists/countries/mo_ipv6.txt"
+  },
+  {
+   "code": "MP",
+   "slug": "mp",
+   "ipv4_entries": 5,
+   "ipv4_ips": 1792,
+   "ipv6_entries": 53,
+   "ipv4_file": "lists/countries/mp_ipv4.txt",
+   "ipv6_file": "lists/countries/mp_ipv6.txt"
+  },
+  {
+   "code": "MQ",
+   "slug": "mq",
+   "ipv4_entries": 115,
+   "ipv4_ips": 111558,
+   "ipv6_entries": 70,
+   "ipv4_file": "lists/countries/mq_ipv4.txt",
+   "ipv6_file": "lists/countries/mq_ipv6.txt"
+  },
+  {
+   "code": "MR",
+   "slug": "mr",
+   "ipv4_entries": 57,
+   "ipv4_ips": 60849,
+   "ipv6_entries": 73,
+   "ipv4_file": "lists/countries/mr_ipv4.txt",
+   "ipv6_file": "lists/countries/mr_ipv6.txt"
+  },
+  {
+   "code": "MS",
+   "slug": "ms",
+   "ipv4_entries": 48,
+   "ipv4_ips": 14232,
+   "ipv6_entries": 60,
+   "ipv4_file": "lists/countries/ms_ipv4.txt",
+   "ipv6_file": "lists/countries/ms_ipv6.txt"
+  },
+  {
+   "code": "MT",
+   "slug": "mt",
+   "ipv4_entries": 331,
+   "ipv4_ips": 690237,
+   "ipv6_entries": 179,
+   "ipv4_file": "lists/countries/mt_ipv4.txt",
+   "ipv6_file": "lists/countries/mt_ipv6.txt"
+  },
+  {
+   "code": "MU",
+   "slug": "mu",
+   "ipv4_entries": 3241,
+   "ipv4_ips": 5934502,
+   "ipv6_entries": 7805,
+   "ipv4_file": "lists/countries/mu_ipv4.txt",
+   "ipv6_file": "lists/countries/mu_ipv6.txt"
+  },
+  {
+   "code": "MV",
+   "slug": "mv",
+   "ipv4_entries": 63,
+   "ipv4_ips": 101384,
+   "ipv6_entries": 102,
+   "ipv4_file": "lists/countries/mv_ipv4.txt",
+   "ipv6_file": "lists/countries/mv_ipv6.txt"
+  },
+  {
+   "code": "MW",
+   "slug": "mw",
+   "ipv4_entries": 81,
+   "ipv4_ips": 564288,
+   "ipv6_entries": 127,
+   "ipv4_file": "lists/countries/mw_ipv4.txt",
+   "ipv6_file": "lists/countries/mw_ipv6.txt"
+  },
+  {
+   "code": "MX",
+   "slug": "mx",
+   "ipv4_entries": 4523,
+   "ipv4_ips": 31567095,
+   "ipv6_entries": 1097,
+   "ipv4_file": "lists/countries/mx_ipv4.txt",
+   "ipv6_file": "lists/countries/mx_ipv6.txt"
+  },
+  {
+   "code": "MY",
+   "slug": "my",
+   "ipv4_entries": 2266,
+   "ipv4_ips": 8995688,
+   "ipv6_entries": 1192,
+   "ipv4_file": "lists/countries/my_ipv4.txt",
+   "ipv6_file": "lists/countries/my_ipv6.txt"
+  },
+  {
+   "code": "MZ",
+   "slug": "mz",
+   "ipv4_entries": 157,
+   "ipv4_ips": 491168,
+   "ipv6_entries": 97,
+   "ipv4_file": "lists/countries/mz_ipv4.txt",
+   "ipv6_file": "lists/countries/mz_ipv6.txt"
+  },
+  {
+   "code": "NA",
+   "slug": "na",
+   "ipv4_entries": 271,
+   "ipv4_ips": 477934,
+   "ipv6_entries": 88,
+   "ipv4_file": "lists/countries/na_ipv4.txt",
+   "ipv6_file": "lists/countries/na_ipv6.txt"
+  },
+  {
+   "code": "NC",
+   "slug": "nc",
+   "ipv4_entries": 55,
+   "ipv4_ips": 146036,
+   "ipv6_entries": 83,
+   "ipv4_file": "lists/countries/nc_ipv4.txt",
+   "ipv6_file": "lists/countries/nc_ipv6.txt"
+  },
+  {
+   "code": "NE",
+   "slug": "ne",
+   "ipv4_entries": 108,
+   "ipv4_ips": 124326,
+   "ipv6_entries": 73,
+   "ipv4_file": "lists/countries/ne_ipv4.txt",
+   "ipv6_file": "lists/countries/ne_ipv6.txt"
+  },
+  {
+   "code": "NF",
+   "slug": "nf",
+   "ipv4_entries": 0,
+   "ipv4_ips": 0,
+   "ipv6_entries": 52,
+   "ipv4_file": "lists/countries/nf_ipv4.txt",
+   "ipv6_file": "lists/countries/nf_ipv6.txt"
+  },
+  {
+   "code": "NG",
+   "slug": "ng",
+   "ipv4_entries": 903,
+   "ipv4_ips": 3326732,
+   "ipv6_entries": 459,
+   "ipv4_file": "lists/countries/ng_ipv4.txt",
+   "ipv6_file": "lists/countries/ng_ipv6.txt"
+  },
+  {
+   "code": "NI",
+   "slug": "ni",
+   "ipv4_entries": 136,
+   "ipv4_ips": 443488,
+   "ipv6_entries": 93,
+   "ipv4_file": "lists/countries/ni_ipv4.txt",
+   "ipv6_file": "lists/countries/ni_ipv6.txt"
+  },
+  {
+   "code": "NL",
+   "slug": "nl",
+   "ipv4_entries": 21653,
+   "ipv4_ips": 57172980,
+   "ipv6_entries": 100484,
+   "ipv4_file": "lists/countries/nl_ipv4.txt",
+   "ipv6_file": "lists/countries/nl_ipv6.txt"
+  },
+  {
+   "code": "NO",
+   "slug": "no",
+   "ipv4_entries": 2934,
+   "ipv4_ips": 16468295,
+   "ipv6_entries": 1708,
+   "ipv4_file": "lists/countries/no_ipv4.txt",
+   "ipv6_file": "lists/countries/no_ipv6.txt"
+  },
+  {
+   "code": "NP",
+   "slug": "np",
+   "ipv4_entries": 407,
+   "ipv4_ips": 611686,
+   "ipv6_entries": 302,
+   "ipv4_file": "lists/countries/np_ipv4.txt",
+   "ipv6_file": "lists/countries/np_ipv6.txt"
+  },
+  {
+   "code": "NR",
+   "slug": "nr",
+   "ipv4_entries": 14,
+   "ipv4_ips": 12288,
+   "ipv6_entries": 61,
+   "ipv4_file": "lists/countries/nr_ipv4.txt",
+   "ipv6_file": "lists/countries/nr_ipv6.txt"
+  },
+  {
+   "code": "NU",
+   "slug": "nu",
+   "ipv4_entries": 9,
+   "ipv4_ips": 3284,
+   "ipv6_entries": 55,
+   "ipv4_file": "lists/countries/nu_ipv4.txt",
+   "ipv6_file": "lists/countries/nu_ipv6.txt"
+  },
+  {
+   "code": "NZ",
+   "slug": "nz",
+   "ipv4_entries": 2104,
+   "ipv4_ips": 7602842,
+   "ipv6_entries": 1762,
+   "ipv4_file": "lists/countries/nz_ipv4.txt",
+   "ipv6_file": "lists/countries/nz_ipv6.txt"
+  },
+  {
+   "code": "OM",
+   "slug": "om",
+   "ipv4_entries": 250,
+   "ipv4_ips": 1138338,
+   "ipv6_entries": 181,
+   "ipv4_file": "lists/countries/om_ipv4.txt",
+   "ipv6_file": "lists/countries/om_ipv6.txt"
+  },
+  {
+   "code": "PA",
+   "slug": "pa",
+   "ipv4_entries": 651,
+   "ipv4_ips": 1815412,
+   "ipv6_entries": 345,
+   "ipv4_file": "lists/countries/pa_ipv4.txt",
+   "ipv6_file": "lists/countries/pa_ipv6.txt"
+  },
+  {
+   "code": "PE",
+   "slug": "pe",
+   "ipv4_entries": 1223,
+   "ipv4_ips": 3793151,
+   "ipv6_entries": 718,
+   "ipv4_file": "lists/countries/pe_ipv4.txt",
+   "ipv6_file": "lists/countries/pe_ipv6.txt"
+  },
+  {
+   "code": "PF",
+   "slug": "pf",
+   "ipv4_entries": 60,
+   "ipv4_ips": 79970,
+   "ipv6_entries": 108,
+   "ipv4_file": "lists/countries/pf_ipv4.txt",
+   "ipv6_file": "lists/countries/pf_ipv6.txt"
+  },
+  {
+   "code": "PG",
+   "slug": "pg",
+   "ipv4_entries": 176,
+   "ipv4_ips": 93177,
+   "ipv6_entries": 114,
+   "ipv4_file": "lists/countries/pg_ipv4.txt",
+   "ipv6_file": "lists/countries/pg_ipv6.txt"
+  },
+  {
+   "code": "PH",
+   "slug": "ph",
+   "ipv4_entries": 2182,
+   "ipv4_ips": 6912712,
+   "ipv6_entries": 1049,
+   "ipv4_file": "lists/countries/ph_ipv4.txt",
+   "ipv6_file": "lists/countries/ph_ipv6.txt"
+  },
+  {
+   "code": "PK",
+   "slug": "pk",
+   "ipv4_entries": 1221,
+   "ipv4_ips": 5969900,
+   "ipv6_entries": 600,
+   "ipv4_file": "lists/countries/pk_ipv4.txt",
+   "ipv6_file": "lists/countries/pk_ipv6.txt"
+  },
+  {
+   "code": "PL",
+   "slug": "pl",
+   "ipv4_entries": 9851,
+   "ipv4_ips": 22101748,
+   "ipv6_entries": 6260,
+   "ipv4_file": "lists/countries/pl_ipv4.txt",
+   "ipv6_file": "lists/countries/pl_ipv6.txt"
+  },
+  {
+   "code": "PM",
+   "slug": "pm",
+   "ipv4_entries": 7,
+   "ipv4_ips": 6400,
+   "ipv6_entries": 60,
+   "ipv4_file": "lists/countries/pm_ipv4.txt",
+   "ipv6_file": "lists/countries/pm_ipv6.txt"
+  },
+  {
+   "code": "PN",
+   "slug": "pn",
+   "ipv4_entries": 2,
+   "ipv4_ips": 768,
+   "ipv6_entries": 29,
+   "ipv4_file": "lists/countries/pn_ipv4.txt",
+   "ipv6_file": "lists/countries/pn_ipv6.txt"
+  },
+  {
+   "code": "PR",
+   "slug": "pr",
+   "ipv4_entries": 933,
+   "ipv4_ips": 1320940,
+   "ipv6_entries": 753,
+   "ipv4_file": "lists/countries/pr_ipv4.txt",
+   "ipv6_file": "lists/countries/pr_ipv6.txt"
+  },
+  {
+   "code": "PS",
+   "slug": "ps",
+   "ipv4_entries": 438,
+   "ipv4_ips": 743172,
+   "ipv6_entries": 252,
+   "ipv4_file": "lists/countries/ps_ipv4.txt",
+   "ipv6_file": "lists/countries/ps_ipv6.txt"
+  },
+  {
+   "code": "PT",
+   "slug": "pt",
+   "ipv4_entries": 1388,
+   "ipv4_ips": 6946546,
+   "ipv6_entries": 1442,
+   "ipv4_file": "lists/countries/pt_ipv4.txt",
+   "ipv6_file": "lists/countries/pt_ipv6.txt"
+  },
+  {
+   "code": "PW",
+   "slug": "pw",
+   "ipv4_entries": 18,
+   "ipv4_ips": 14592,
+   "ipv6_entries": 62,
+   "ipv4_file": "lists/countries/pw_ipv4.txt",
+   "ipv6_file": "lists/countries/pw_ipv6.txt"
+  },
+  {
+   "code": "PY",
+   "slug": "py",
+   "ipv4_entries": 314,
+   "ipv4_ips": 1309332,
+   "ipv6_entries": 217,
+   "ipv4_file": "lists/countries/py_ipv4.txt",
+   "ipv6_file": "lists/countries/py_ipv6.txt"
+  },
+  {
+   "code": "QA",
+   "slug": "qa",
+   "ipv4_entries": 282,
+   "ipv4_ips": 1321388,
+   "ipv6_entries": 192,
+   "ipv4_file": "lists/countries/qa_ipv4.txt",
+   "ipv6_file": "lists/countries/qa_ipv6.txt"
+  },
+  {
+   "code": "RE",
+   "slug": "re",
+   "ipv4_entries": 237,
+   "ipv4_ips": 475670,
+   "ipv6_entries": 119,
+   "ipv4_file": "lists/countries/re_ipv4.txt",
+   "ipv6_file": "lists/countries/re_ipv6.txt"
+  },
+  {
+   "code": "RO",
+   "slug": "ro",
+   "ipv4_entries": 3327,
+   "ipv4_ips": 7237387,
+   "ipv6_entries": 1472,
+   "ipv4_file": "lists/countries/ro_ipv4.txt",
+   "ipv6_file": "lists/countries/ro_ipv6.txt"
+  },
+  {
+   "code": "RS",
+   "slug": "rs",
+   "ipv4_entries": 992,
+   "ipv4_ips": 2307114,
+   "ipv6_entries": 968,
+   "ipv4_file": "lists/countries/rs_ipv4.txt",
+   "ipv6_file": "lists/countries/rs_ipv6.txt"
+  },
+  {
+   "code": "RU",
+   "slug": "ru",
+   "ipv4_entries": 13129,
+   "ipv4_ips": 46481001,
+   "ipv6_entries": 10232,
+   "ipv4_file": "lists/countries/ru_ipv4.txt",
+   "ipv6_file": "lists/countries/ru_ipv6.txt"
+  },
+  {
+   "code": "RW",
+   "slug": "rw",
+   "ipv4_entries": 90,
+   "ipv4_ips": 319560,
+   "ipv6_entries": 117,
+   "ipv4_file": "lists/countries/rw_ipv4.txt",
+   "ipv6_file": "lists/countries/rw_ipv6.txt"
+  },
+  {
+   "code": "SA",
+   "slug": "sa",
+   "ipv4_entries": 1478,
+   "ipv4_ips": 12011159,
+   "ipv6_entries": 617,
+   "ipv4_file": "lists/countries/sa_ipv4.txt",
+   "ipv6_file": "lists/countries/sa_ipv6.txt"
+  },
+  {
+   "code": "SB",
+   "slug": "sb",
+   "ipv4_entries": 25,
+   "ipv4_ips": 17664,
+   "ipv6_entries": 220,
+   "ipv4_file": "lists/countries/sb_ipv4.txt",
+   "ipv6_file": "lists/countries/sb_ipv6.txt"
+  },
+  {
+   "code": "SC",
+   "slug": "sc",
+   "ipv4_entries": 205,
+   "ipv4_ips": 185244,
+   "ipv6_entries": 695,
+   "ipv4_file": "lists/countries/sc_ipv4.txt",
+   "ipv6_file": "lists/countries/sc_ipv6.txt"
+  },
+  {
+   "code": "SD",
+   "slug": "sd",
+   "ipv4_entries": 72,
+   "ipv4_ips": 1897508,
+   "ipv6_entries": 82,
+   "ipv4_file": "lists/countries/sd_ipv4.txt",
+   "ipv6_file": "lists/countries/sd_ipv6.txt"
+  },
+  {
+   "code": "SE",
+   "slug": "se",
+   "ipv4_entries": 8239,
+   "ipv4_ips": 31544990,
+   "ipv6_entries": 4738,
+   "ipv4_file": "lists/countries/se_ipv4.txt",
+   "ipv6_file": "lists/countries/se_ipv6.txt"
+  },
+  {
+   "code": "SG",
+   "slug": "sg",
+   "ipv4_entries": 10899,
+   "ipv4_ips": 20322305,
+   "ipv6_entries": 52617,
+   "ipv4_file": "lists/countries/sg_ipv4.txt",
+   "ipv6_file": "lists/countries/sg_ipv6.txt"
+  },
+  {
+   "code": "SH",
+   "slug": "sh",
+   "ipv4_entries": 5,
+   "ipv4_ips": 696,
+   "ipv6_entries": 52,
+   "ipv4_file": "lists/countries/sh_ipv4.txt",
+   "ipv6_file": "lists/countries/sh_ipv6.txt"
+  },
+  {
+   "code": "SI",
+   "slug": "si",
+   "ipv4_entries": 792,
+   "ipv4_ips": 2628166,
+   "ipv6_entries": 522,
+   "ipv4_file": "lists/countries/si_ipv4.txt",
+   "ipv6_file": "lists/countries/si_ipv6.txt"
+  },
+  {
+   "code": "SJ",
+   "slug": "sj",
+   "ipv4_entries": 1,
+   "ipv4_ips": 512,
+   "ipv6_entries": 43,
+   "ipv4_file": "lists/countries/sj_ipv4.txt",
+   "ipv6_file": "lists/countries/sj_ipv6.txt"
+  },
+  {
+   "code": "SK",
+   "slug": "sk",
+   "ipv4_entries": 887,
+   "ipv4_ips": 2855927,
+   "ipv6_entries": 613,
+   "ipv4_file": "lists/countries/sk_ipv4.txt",
+   "ipv6_file": "lists/countries/sk_ipv6.txt"
+  },
+  {
+   "code": "SL",
+   "slug": "sl",
+   "ipv4_entries": 98,
+   "ipv4_ips": 91704,
+   "ipv6_entries": 78,
+   "ipv4_file": "lists/countries/sl_ipv4.txt",
+   "ipv6_file": "lists/countries/sl_ipv6.txt"
+  },
+  {
+   "code": "SM",
+   "slug": "sm",
+   "ipv4_entries": 41,
+   "ipv4_ips": 45792,
+   "ipv6_entries": 83,
+   "ipv4_file": "lists/countries/sm_ipv4.txt",
+   "ipv6_file": "lists/countries/sm_ipv6.txt"
+  },
+  {
+   "code": "SN",
+   "slug": "sn",
+   "ipv4_entries": 75,
+   "ipv4_ips": 416168,
+   "ipv6_entries": 92,
+   "ipv4_file": "lists/countries/sn_ipv4.txt",
+   "ipv6_file": "lists/countries/sn_ipv6.txt"
+  },
+  {
+   "code": "SO",
+   "slug": "so",
+   "ipv4_entries": 69,
+   "ipv4_ips": 59326,
+   "ipv6_entries": 114,
+   "ipv4_file": "lists/countries/so_ipv4.txt",
+   "ipv6_file": "lists/countries/so_ipv6.txt"
+  },
+  {
+   "code": "SR",
+   "slug": "sr",
+   "ipv4_entries": 47,
+   "ipv4_ips": 88000,
+   "ipv6_entries": 94,
+   "ipv4_file": "lists/countries/sr_ipv4.txt",
+   "ipv6_file": "lists/countries/sr_ipv6.txt"
+  },
+  {
+   "code": "SS",
+   "slug": "ss",
+   "ipv4_entries": 73,
+   "ipv4_ips": 35196,
+   "ipv6_entries": 82,
+   "ipv4_file": "lists/countries/ss_ipv4.txt",
+   "ipv6_file": "lists/countries/ss_ipv6.txt"
+  },
+  {
+   "code": "ST",
+   "slug": "st",
+   "ipv4_entries": 18,
+   "ipv4_ips": 16144,
+   "ipv6_entries": 59,
+   "ipv4_file": "lists/countries/st_ipv4.txt",
+   "ipv6_file": "lists/countries/st_ipv6.txt"
+  },
+  {
+   "code": "SV",
+   "slug": "sv",
+   "ipv4_entries": 281,
+   "ipv4_ips": 713612,
+   "ipv6_entries": 148,
+   "ipv4_file": "lists/countries/sv_ipv4.txt",
+   "ipv6_file": "lists/countries/sv_ipv6.txt"
+  },
+  {
+   "code": "SX",
+   "slug": "sx",
+   "ipv4_entries": 18,
+   "ipv4_ips": 28928,
+   "ipv6_entries": 56,
+   "ipv4_file": "lists/countries/sx_ipv4.txt",
+   "ipv6_file": "lists/countries/sx_ipv6.txt"
+  },
+  {
+   "code": "SY",
+   "slug": "sy",
+   "ipv4_entries": 288,
+   "ipv4_ips": 1319965,
+   "ipv6_entries": 120,
+   "ipv4_file": "lists/countries/sy_ipv4.txt",
+   "ipv6_file": "lists/countries/sy_ipv6.txt"
+  },
+  {
+   "code": "SZ",
+   "slug": "sz",
+   "ipv4_entries": 59,
+   "ipv4_ips": 62032,
+   "ipv6_entries": 74,
+   "ipv4_file": "lists/countries/sz_ipv4.txt",
+   "ipv6_file": "lists/countries/sz_ipv6.txt"
+  },
+  {
+   "code": "TC",
+   "slug": "tc",
+   "ipv4_entries": 20,
+   "ipv4_ips": 14336,
+   "ipv6_entries": 58,
+   "ipv4_file": "lists/countries/tc_ipv4.txt",
+   "ipv6_file": "lists/countries/tc_ipv6.txt"
+  },
+  {
+   "code": "TD",
+   "slug": "td",
+   "ipv4_entries": 43,
+   "ipv4_ips": 34304,
+   "ipv6_entries": 71,
+   "ipv4_file": "lists/countries/td_ipv4.txt",
+   "ipv6_file": "lists/countries/td_ipv6.txt"
+  },
+  {
+   "code": "TF",
+   "slug": "tf",
+   "ipv4_entries": 0,
+   "ipv4_ips": 0,
+   "ipv6_entries": 29,
+   "ipv4_file": "lists/countries/tf_ipv4.txt",
+   "ipv6_file": "lists/countries/tf_ipv6.txt"
+  },
+  {
+   "code": "TG",
+   "slug": "tg",
+   "ipv4_entries": 37,
+   "ipv4_ips": 359300,
+   "ipv6_entries": 88,
+   "ipv4_file": "lists/countries/tg_ipv4.txt",
+   "ipv6_file": "lists/countries/tg_ipv6.txt"
+  },
+  {
+   "code": "TH",
+   "slug": "th",
+   "ipv4_entries": 2109,
+   "ipv4_ips": 11121768,
+   "ipv6_entries": 828,
+   "ipv4_file": "lists/countries/th_ipv4.txt",
+   "ipv6_file": "lists/countries/th_ipv6.txt"
+  },
+  {
+   "code": "TJ",
+   "slug": "tj",
+   "ipv4_entries": 123,
+   "ipv4_ips": 103040,
+   "ipv6_entries": 152,
+   "ipv4_file": "lists/countries/tj_ipv4.txt",
+   "ipv6_file": "lists/countries/tj_ipv6.txt"
+  },
+  {
+   "code": "TK",
+   "slug": "tk",
+   "ipv4_entries": 5,
+   "ipv4_ips": 3840,
+   "ipv6_entries": 59,
+   "ipv4_file": "lists/countries/tk_ipv4.txt",
+   "ipv6_file": "lists/countries/tk_ipv6.txt"
+  },
+  {
+   "code": "TL",
+   "slug": "tl",
+   "ipv4_entries": 51,
+   "ipv4_ips": 24320,
+   "ipv6_entries": 81,
+   "ipv4_file": "lists/countries/tl_ipv4.txt",
+   "ipv6_file": "lists/countries/tl_ipv6.txt"
+  },
+  {
+   "code": "TM",
+   "slug": "tm",
+   "ipv4_entries": 30,
+   "ipv4_ips": 32512,
+   "ipv6_entries": 75,
+   "ipv4_file": "lists/countries/tm_ipv4.txt",
+   "ipv6_file": "lists/countries/tm_ipv6.txt"
+  },
+  {
+   "code": "TN",
+   "slug": "tn",
+   "ipv4_entries": 93,
+   "ipv4_ips": 7891351,
+   "ipv6_entries": 104,
+   "ipv4_file": "lists/countries/tn_ipv4.txt",
+   "ipv6_file": "lists/countries/tn_ipv6.txt"
+  },
+  {
+   "code": "TO",
+   "slug": "to",
+   "ipv4_entries": 23,
+   "ipv4_ips": 12032,
+   "ipv6_entries": 70,
+   "ipv4_file": "lists/countries/to_ipv4.txt",
+   "ipv6_file": "lists/countries/to_ipv6.txt"
+  },
+  {
+   "code": "TR",
+   "slug": "tr",
+   "ipv4_entries": 4440,
+   "ipv4_ips": 17384867,
+   "ipv6_entries": 2803,
+   "ipv4_file": "lists/countries/tr_ipv4.txt",
+   "ipv6_file": "lists/countries/tr_ipv6.txt"
+  },
+  {
+   "code": "TT",
+   "slug": "tt",
+   "ipv4_entries": 122,
+   "ipv4_ips": 568366,
+   "ipv6_entries": 104,
+   "ipv4_file": "lists/countries/tt_ipv4.txt",
+   "ipv6_file": "lists/countries/tt_ipv6.txt"
+  },
+  {
+   "code": "TV",
+   "slug": "tv",
+   "ipv4_entries": 12,
+   "ipv4_ips": 11520,
+   "ipv6_entries": 92,
+   "ipv4_file": "lists/countries/tv_ipv4.txt",
+   "ipv6_file": "lists/countries/tv_ipv6.txt"
+  },
+  {
+   "code": "TW",
+   "slug": "tw",
+   "ipv4_entries": 8944,
+   "ipv4_ips": 41114817,
+   "ipv6_entries": 2090,
+   "ipv4_file": "lists/countries/tw_ipv4.txt",
+   "ipv6_file": "lists/countries/tw_ipv6.txt"
+  },
+  {
+   "code": "TZ",
+   "slug": "tz",
+   "ipv4_entries": 386,
+   "ipv4_ips": 1148347,
+   "ipv6_entries": 228,
+   "ipv4_file": "lists/countries/tz_ipv4.txt",
+   "ipv6_file": "lists/countries/tz_ipv6.txt"
+  },
+  {
+   "code": "UA",
+   "slug": "ua",
+   "ipv4_entries": 4130,
+   "ipv4_ips": 9089168,
+   "ipv6_entries": 2360,
+   "ipv4_file": "lists/countries/ua_ipv4.txt",
+   "ipv6_file": "lists/countries/ua_ipv6.txt"
+  },
+  {
+   "code": "UG",
+   "slug": "ug",
+   "ipv4_entries": 220,
+   "ipv4_ips": 1474404,
+   "ipv6_entries": 188,
+   "ipv4_file": "lists/countries/ug_ipv4.txt",
+   "ipv6_file": "lists/countries/ug_ipv6.txt"
+  },
+  {
+   "code": "UM",
+   "slug": "um",
+   "ipv4_entries": 1,
+   "ipv4_ips": 512,
+   "ipv6_entries": 31,
+   "ipv4_file": "lists/countries/um_ipv4.txt",
+   "ipv6_file": "lists/countries/um_ipv6.txt"
+  },
+  {
+   "code": "US",
+   "slug": "us",
+   "ipv4_entries": 156442,
+   "ipv4_ips": 1461810467,
+   "ipv6_entries": 114423,
+   "ipv4_file": "lists/countries/us_ipv4.txt",
+   "ipv6_file": "lists/countries/us_ipv6.txt"
+  },
+  {
+   "code": "UY",
+   "slug": "uy",
+   "ipv4_entries": 184,
+   "ipv4_ips": 2570078,
+   "ipv6_entries": 137,
+   "ipv4_file": "lists/countries/uy_ipv4.txt",
+   "ipv6_file": "lists/countries/uy_ipv6.txt"
+  },
+  {
+   "code": "UZ",
+   "slug": "uz",
+   "ipv4_entries": 422,
+   "ipv4_ips": 420957,
+   "ipv6_entries": 236,
+   "ipv4_file": "lists/countries/uz_ipv4.txt",
+   "ipv6_file": "lists/countries/uz_ipv6.txt"
+  },
+  {
+   "code": "VA",
+   "slug": "va",
+   "ipv4_entries": 38,
+   "ipv4_ips": 20976,
+   "ipv6_entries": 124,
+   "ipv4_file": "lists/countries/va_ipv4.txt",
+   "ipv6_file": "lists/countries/va_ipv6.txt"
+  },
+  {
+   "code": "VC",
+   "slug": "vc",
+   "ipv4_entries": 61,
+   "ipv4_ips": 25728,
+   "ipv6_entries": 63,
+   "ipv4_file": "lists/countries/vc_ipv4.txt",
+   "ipv6_file": "lists/countries/vc_ipv6.txt"
+  },
+  {
+   "code": "VE",
+   "slug": "ve",
+   "ipv4_entries": 939,
+   "ipv4_ips": 7814187,
+   "ipv6_entries": 481,
+   "ipv4_file": "lists/countries/ve_ipv4.txt",
+   "ipv6_file": "lists/countries/ve_ipv6.txt"
+  },
+  {
+   "code": "VG",
+   "slug": "vg",
+   "ipv4_entries": 172,
+   "ipv4_ips": 267219,
+   "ipv6_entries": 215,
+   "ipv4_file": "lists/countries/vg_ipv4.txt",
+   "ipv6_file": "lists/countries/vg_ipv6.txt"
+  },
+  {
+   "code": "VI",
+   "slug": "vi",
+   "ipv4_entries": 139,
+   "ipv4_ips": 155324,
+   "ipv6_entries": 105,
+   "ipv4_file": "lists/countries/vi_ipv4.txt",
+   "ipv6_file": "lists/countries/vi_ipv6.txt"
+  },
+  {
+   "code": "VN",
+   "slug": "vn",
+   "ipv4_entries": 1976,
+   "ipv4_ips": 16796106,
+   "ipv6_entries": 1333,
+   "ipv4_file": "lists/countries/vn_ipv4.txt",
+   "ipv6_file": "lists/countries/vn_ipv6.txt"
+  },
+  {
+   "code": "VU",
+   "slug": "vu",
+   "ipv4_entries": 50,
+   "ipv4_ips": 23476,
+   "ipv6_entries": 96,
+   "ipv4_file": "lists/countries/vu_ipv4.txt",
+   "ipv6_file": "lists/countries/vu_ipv6.txt"
+  },
+  {
+   "code": "WF",
+   "slug": "wf",
+   "ipv4_entries": 5,
+   "ipv4_ips": 4352,
+   "ipv6_entries": 65,
+   "ipv4_file": "lists/countries/wf_ipv4.txt",
+   "ipv6_file": "lists/countries/wf_ipv6.txt"
+  },
+  {
+   "code": "WS",
+   "slug": "ws",
+   "ipv4_entries": 29,
+   "ipv4_ips": 22528,
+   "ipv6_entries": 67,
+   "ipv4_file": "lists/countries/ws_ipv4.txt",
+   "ipv6_file": "lists/countries/ws_ipv6.txt"
+  },
+  {
+   "code": "XK",
+   "slug": "xk",
+   "ipv4_entries": 193,
+   "ipv4_ips": 176369,
+   "ipv6_entries": 96,
+   "ipv4_file": "lists/countries/xk_ipv4.txt",
+   "ipv6_file": "lists/countries/xk_ipv6.txt"
+  },
+  {
+   "code": "YE",
+   "slug": "ye",
+   "ipv4_entries": 59,
+   "ipv4_ips": 247072,
+   "ipv6_entries": 85,
+   "ipv4_file": "lists/countries/ye_ipv4.txt",
+   "ipv6_file": "lists/countries/ye_ipv6.txt"
+  },
+  {
+   "code": "YT",
+   "slug": "yt",
+   "ipv4_entries": 29,
+   "ipv4_ips": 15744,
+   "ipv6_entries": 57,
+   "ipv4_file": "lists/countries/yt_ipv4.txt",
+   "ipv6_file": "lists/countries/yt_ipv6.txt"
+  },
+  {
+   "code": "ZA",
+   "slug": "za",
+   "ipv4_entries": 8023,
+   "ipv4_ips": 30098149,
+   "ipv6_entries": 1498,
+   "ipv4_file": "lists/countries/za_ipv4.txt",
+   "ipv6_file": "lists/countries/za_ipv6.txt"
+  },
+  {
+   "code": "ZM",
+   "slug": "zm",
+   "ipv4_entries": 154,
+   "ipv4_ips": 1632578,
+   "ipv6_entries": 98,
+   "ipv4_file": "lists/countries/zm_ipv4.txt",
+   "ipv6_file": "lists/countries/zm_ipv6.txt"
+  },
+  {
+   "code": "ZW",
+   "slug": "zw",
+   "ipv4_entries": 233,
+   "ipv4_ips": 222682,
+   "ipv6_entries": 138,
+   "ipv4_file": "lists/countries/zw_ipv4.txt",
+   "ipv6_file": "lists/countries/zw_ipv6.txt"
+  }
+ ]
+}
