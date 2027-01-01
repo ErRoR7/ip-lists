@@ -1465,12 +1465,12 @@
         <div id="vpn-bulk-bar" class="vpn-bulk-bar" style="display:none;">
           <span class="vpn-bulk-label">VPN Host &amp; IP Data</span>
           <button type="button" class="btn btn-primary btn-xs" data-action="vpn-hosts-browser">Browse All Hosts &amp; IPs</button>
-          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="vpn-all-hosts-ips.csv">All Hosts CSV</a>
-          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">All JSON</a>
-          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">All IPv4 .txt</a>
-          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">All IPv6 .txt</a>
-          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/providers/index.json" download="vpn-providers-index.json">API Index JSON</a>
-    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="vpn-coverage-matrix.json">Coverage JSON</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">All Hosts CSV</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/host_inventory.json" download="host_inventory.json">All JSON</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="all_providers_ipv4.txt">All IPv4 .txt</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="all_providers_ipv6.txt">All IPv6 .txt</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/providers/index.json" download="index.json">API Index JSON</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="coverage_matrix.json">Coverage JSON</a>
         </div>
         <div class="vpn-split-grid">
           <div>
@@ -1543,7 +1543,7 @@
         <div class="panel-head-actions">
           <span class="mono muted-xs" id="countries-meta"></span>
           <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" target="_blank" rel="noopener noreferrer" title="View live country manifest JSON in browser">View Index ↗</a>
-          <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" download="countries-index.json">Index JSON</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" download="index.json">Index JSON</a>
           <button type="button" class="btn btn-xs" id="countries-copy-index-curl">Copy curl Index</button>
         </div>
       </div>
@@ -7849,10 +7849,10 @@ async function downloadAllVpnData(fmt = "csv", btn = null) {
   try {
     const inv = await loadVpnHostInventory();
     if (fmt === "json") {
-      downloadBlob([JSON.stringify(inv, null, 2)], "vpn-host-inventory.json", "application/json;charset=utf-8");
+      downloadBlob([JSON.stringify(inv, null, 2)], "host_inventory.json", "application/json;charset=utf-8");
     } else {
       const csv = buildVpnHostsCsv(inv, "");
-      downloadBlob([csv], "vpn-all-hosts-ips.csv", "text/csv;charset=utf-8");
+      downloadBlob([csv], "all_hosts.csv", "text/csv;charset=utf-8");
     }
   } catch (err) {
     if (btn) btn.textContent = "Download failed";
@@ -8016,15 +8016,15 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
 }
 
 function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
-  const curlCsvCmd = `curl -fsSL ${PAGES_BASE}/lists/vpn_intel/all_hosts.csv -o vpn-all-hosts-ips.csv`;
+  const curlCsvCmd = `curl -fsSL ${PAGES_BASE}/lists/vpn_intel/all_hosts.csv -o all_hosts.csv`;
   const body = `<div class="modal-explain">Browse and download every VPN provider's server hostnames and the exact IPv4/IPv6 addresses they resolved to. Download all providers at once below, or grab any individual provider one by one.</div>
   <div class="vpn-dl-bar">
-    <a class="btn btn-primary btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="vpn-all-hosts-ips.csv">All Hosts CSV</a>
+    <a class="btn btn-primary btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">All Hosts CSV</a>
     <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="json">All JSON</button>
-    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">All IPv4 .txt</a>
-    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">All IPv6 .txt</a>
-    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/providers/index.json" download="vpn-providers-index.json">API Index JSON</a>
-    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="vpn-coverage-matrix.json">Coverage JSON</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="all_providers_ipv4.txt">All IPv4 .txt</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="all_providers_ipv6.txt">All IPv6 .txt</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/providers/index.json" download="index.json">API Index JSON</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="coverage_matrix.json">Coverage JSON</a>
     <button type="button" class="btn btn-xs" data-copy="${escHtml(curlCsvCmd)}" title="Copy curl command to download all VPN host-to-IP mappings">Copy curl CSV</button>
   </div>
   <div id="vpn-all-hosts-status" class="muted-sm" style="margin-bottom:8px;">Loading full host inventory (<code>host_inventory.json</code>)…</div>
@@ -8098,7 +8098,7 @@ function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
   }).catch(err => {
     const statusEl = document.getElementById("vpn-all-hosts-status");
     if (statusEl) {
-      statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). You can still download directly: <a href="./lists/vpn_intel/all_hosts.csv" download="vpn-all-hosts-ips.csv">all_hosts.csv</a> · <a href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">host_inventory.json</a> · <a href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">all_providers_ipv4.txt</a> · <a href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">all_providers_ipv6.txt</a>.`;
+      statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). You can still download directly: <a href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">all_hosts.csv</a> · <a href="./lists/vpn_intel/host_inventory.json" download="host_inventory.json">host_inventory.json</a> · <a href="./lists/vpn_intel/all_providers_ipv4.txt" download="all_providers_ipv4.txt">all_providers_ipv4.txt</a> · <a href="./lists/vpn_intel/all_providers_ipv6.txt" download="all_providers_ipv6.txt">all_providers_ipv6.txt</a>.`;
     }
   });
 }
@@ -8215,7 +8215,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
     }).catch(err => {
       const statusEl = document.getElementById("vpn-prov-hosts-status");
       if (statusEl) {
-        statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). Download directly: <a href="${escHtml(provV4File)}" download="${escHtml(slug)}_ipv4.txt">${escHtml(slug)}_ipv4.txt</a> · <a href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">host_inventory.json</a>.`;
+        statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). Download directly: <a href="${escHtml(provV4File)}" download="${escHtml(slug)}_ipv4.txt">${escHtml(slug)}_ipv4.txt</a> · <a href="./lists/vpn_intel/host_inventory.json" download="host_inventory.json">host_inventory.json</a>.`;
       }
     });
   }
@@ -13805,7 +13805,7 @@ function loadCountryLists() {
   const copyIdxBtn = document.getElementById("countries-copy-index-curl");
   if (copyIdxBtn && !copyIdxBtn.dataset.bound) {
     copyIdxBtn.dataset.bound = "1";
-    copyIdxBtn.setAttribute("data-copy", `curl -fsSL ${PAGES_BASE}/lists/countries/index.json -o countries-index.json`);
+    copyIdxBtn.setAttribute("data-copy", `curl -fsSL ${PAGES_BASE}/lists/countries/index.json -o index.json`);
   }
   const searchEl = document.getElementById("country-search");
   if (searchEl && !searchEl.dataset.bound) {
