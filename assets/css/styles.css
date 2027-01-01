@@ -446,7 +446,27 @@
     .src-chip:hover { border-color: var(--link); text-decoration: none; }
     .src-chip.chip-add { border-color: var(--good-border); background: var(--good-soft); }
     .src-chip.chip-sub { border-color: var(--bad-border); background: var(--bad-soft); }
+    .src-chip.chip-int { border-color: var(--link); background: rgba(88, 166, 255, 0.12); }
     .btn-sub:hover { border-color: var(--bad-border); color: var(--bad); }
+    .btn-int:hover { border-color: var(--link); color: var(--link); }
+    .row-op-btns { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; margin-top: 1px; }
+    .row-op-btn {
+      width: 20px; height: 20px; border-radius: 4px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      font-size: 11px; font-weight: 700; font-family: var(--mono);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; line-height: 1; padding: 0;
+    }
+    .row-op-btn:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-2); }
+    .row-op-btn.is-sub { border-color: var(--bad-border); background: var(--bad-soft); color: var(--bad); }
+    .row-op-btn.is-int { border-color: var(--link); background: rgba(88, 166, 255, 0.14); color: var(--link); }
+    .check-row.is-sub { border-left-color: var(--bad); background: var(--bad-soft); }
+    .check-row.is-int { border-left-color: var(--link); background: rgba(88, 166, 255, 0.08); }
+    .builder-adv-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 8px;
+    }
+    .builder-adv-field label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 2px; font-weight: 600; }
+    .builder-adv-field input, .builder-adv-field select { width: 100%; font-size: 11.5px; padding: 4px 6px; min-width: 0; }
     .builder-picker-card {
       display: flex; flex-direction: column; gap: 5px;
       padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg);

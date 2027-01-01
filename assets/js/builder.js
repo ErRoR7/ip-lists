@@ -76,6 +76,156 @@ function subtractV4Fast(src, excl) {
   return out;
 }
 
+function intersectV4Fast(a, b) {
+  if (!a.length || !b.length) return [];
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    const s = a[i][0] > b[j][0] ? a[i][0] : b[j][0];
+    const e = a[i][1] < b[j][1] ? a[i][1] : b[j][1];
+    if (s <= e) out.push([s, e]);
+    if (a[i][1] < b[j][1]) i++;
+    else j++;
+  }
+  return out;
+}
+
+function summarizeRangeV4Plens(merged, bareSingle) {
+  const cidrs = [];
+  const plens = [];
+  for (let i = 0; i < merged.length; i++) {
+    let cur = merged[i][0];
+    const end = merged[i][1];
+    while (cur <= end) {
+      let shift = 0;
+      while (shift < 32 && (cur % POW2_V4[shift + 1]) === 0 && (cur + POW2_V4[shift + 1] - 1) <= end) {
+        shift++;
+      }
+      const plen = 32 - shift;
+      const ipTxt = `${(cur >>> 24) & 255}.${(cur >>> 16) & 255}.${(cur >>> 8) & 255}.${cur & 255}`;
+      cidrs.push(bareSingle && plen === 32 ? ipTxt : `${ipTxt}/${plen}`);
+      plens.push(plen);
+      cur += POW2_V4[shift];
+    }
+  }
+  return { cidrs, plens };
+}
+
+function summarizeRangeV6Plens(merged, bareSingle) {
+  const cidrs = [];
+  const plens = [];
+  for (let i = 0; i < merged.length; i++) {
+    let cur = merged[i][0];
+    const end = merged[i][1];
+    while (cur <= end) {
+      let maxShift = 0n;
+      while (maxShift < 128n && ((cur & (1n << maxShift)) === 0n) && (cur + (1n << (maxShift + 1n)) - 1n <= end)) {
+        maxShift++;
+      }
+      const plen = 128 - Number(maxShift);
+      const ipTxt = fmtIPv6(cur);
+      cidrs.push(bareSingle && plen === 128 ? ipTxt : `${ipTxt}/${plen}`);
+      plens.push(plen);
+      cur += (1n << maxShift);
+    }
+  }
+  return { cidrs, plens };
+}
+
+function applyGuardrailsToPlens(plens, opts, isV6, cidrs = null) {
+  const maxBits = isV6 ? 128 : 32;
+  const minP = opts.minPrefix;
+  const maxP = opts.maxPrefix;
+  const limit = opts.limit;
+  const limitSort = opts.limitSort === "broadest" ? "broadest" : "asc";
+  let outCidrs = cidrs;
+  let outPlens = plens;
+  if (minP !== null || maxP !== null) {
+    const fc = outCidrs ? [] : null;
+    const fp = [];
+    for (let i = 0; i < outPlens.length; i++) {
+      const pl = outPlens[i];
+      if (minP !== null && pl < minP) continue;
+      if (maxP !== null && pl > maxP) continue;
+      if (fc) fc.push(outCidrs[i]);
+      fp.push(pl);
+    }
+    outCidrs = fc;
+    outPlens = fp;
+  }
+  let truncated = false;
+  if (limit !== null && outPlens.length > limit) {
+    truncated = true;
+    if (limitSort === "broadest") {
+      const idxs = outPlens.map((_, i) => i).sort((a, b) => outPlens[a] - outPlens[b] || a - b).slice(0, limit);
+      idxs.sort((a, b) => a - b);
+      outPlens = idxs.map(i => outPlens[i]);
+      if (outCidrs) outCidrs = idxs.map(i => outCidrs[i]);
+    } else {
+      outPlens = outPlens.slice(0, limit);
+      if (outCidrs) outCidrs = outCidrs.slice(0, limit);
+    }
+  }
+  let minPlen = maxBits;
+  let totalIps = isV6 ? 0n : 0;
+  for (let i = 0; i < outPlens.length; i++) {
+    const pl = outPlens[i];
+    if (pl < minPlen) minPlen = pl;
+    totalIps += isV6 ? (1n << BigInt(128 - pl)) : POW2_V4[32 - pl];
+  }
+  return {
+    cidrs: outCidrs,
+    plens: outPlens,
+    count: outPlens.length,
+    totalIps,
+    slash64s: isV6 ? (totalIps >> 64n) : 0n,
+    broadestPrefix: outPlens.length > 0 ? `/${minPlen}` : "n/a",
+    truncated,
+  };
+}
+
+function getBuilderGuardrails(isV6 = builderFamily === "ipv6") {
+  const maxBits = isV6 ? 128 : 32;
+  const parseIntOrNull = (id, lo, hi) => {
+    const raw = (document.getElementById(id)?.value || "").trim();
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= lo && n <= hi ? n : null;
+  };
+  const minPrefix = parseIntOrNull("opt-min-prefix", 0, maxBits);
+  const maxPrefix = parseIntOrNull("opt-max-prefix", 0, maxBits);
+  const limit = parseIntOrNull("opt-limit", 1, 500000);
+  const limitSort = (document.getElementById("opt-limit-sort")?.value || "asc") === "broadest" ? "broadest" : "asc";
+  return {
+    minPrefix: (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix) ? null : minPrefix,
+    maxPrefix: (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix) ? null : maxPrefix,
+    prefixInvalid: (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix),
+    limit,
+    limitSort,
+  };
+}
+
+function hasAnyBuilderGuardrail(cfg = getCurrentBuilderConfig()) {
+  return cfg.minPrefix !== null && cfg.minPrefix !== undefined && cfg.minPrefix !== "" ||
+    cfg.maxPrefix !== null && cfg.maxPrefix !== undefined && cfg.maxPrefix !== "" ||
+    cfg.limit !== null && cfg.limit !== undefined && cfg.limit !== "";
+}
+
+function formatEdlBadgeLabel(count) {
+  if (count <= 50000) return "≤50k";
+  if (count <= 100000) return "≤100k";
+  return ">100k";
+}
+
+function updateOutBadgeEdl(count) {
+  const badge = document.getElementById("out-badge");
+  if (!badge) return;
+  const base = badge.getAttribute("data-base-text") || badge.textContent;
+  const edl = formatEdlBadgeLabel(count);
+  badge.textContent = `${base} · ${edl}`;
+  badge.className = count <= 50000 ? "tag tag-good" : (count <= 100000 ? "tag tag-warn" : "tag tag-bad");
+}
+
 function summarizeStatsV4Fast(merged) {
   let cidrs = 0;
   let ips = 0;
@@ -151,6 +301,7 @@ function summarizeStatsV6(merged) {
 }
 
 function builderCacheKey(file, fam) {
+  if (String(file || "").startsWith("asn:")) return `asn|${fam}|${file.slice(4)}`;
   const stamp = MANIFEST?.updated_utc || "";
   return `${stamp}|${fam}|${file}`;
 }
@@ -160,10 +311,23 @@ async function fetchBuilderIntervals(file, fam) {
   const hit = BUILDER_INTERVAL_CACHE.get(key);
   if (hit) return hit;
   const isV6 = fam === "ipv6";
-  const url = `./lists/${file}`;
-  const resp = await fetch(url, { cache: "no-cache" });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status} (${url})`);
-  const txt = await resp.text();
+  let txt;
+  if (String(file || "").startsWith("asn:")) {
+    const asnNum = file.slice(4);
+    const resp = await fetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asnNum)}`);
+    if (!resp.ok) throw new Error(`RIPEstat AS${asnNum} HTTP ${resp.status}`);
+    const data = await resp.json();
+    const list = Array.isArray(data?.data?.prefixes) ? data.data.prefixes : [];
+    txt = list
+      .map(p => String(p?.prefix || "").trim())
+      .filter(p => p && (isV6 ? p.includes(":") : !p.includes(":")))
+      .join("\n");
+  } else {
+    const url = `./lists/${file}`;
+    const resp = await fetch(url, { cache: "no-cache" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} (${url})`);
+    txt = await resp.text();
+  }
   const intervals = [];
   let rawCount = 0;
   let rawIps = isV6 ? 0n : 0;
@@ -229,7 +393,7 @@ function parseBuilderExclusions(exclRaw, fam) {
 }
 
 function isExtraBuilderKey(k) {
-  return typeof k === "string" && (k.startsWith("country:") || k.startsWith("vpn:"));
+  return typeof k === "string" && (k.startsWith("country:") || k.startsWith("vpn:") || k.startsWith("asn:"));
 }
 
 function normalizeExtraBuilderKey(k) {
@@ -237,18 +401,28 @@ function normalizeExtraBuilderKey(k) {
   const s = k.trim();
   if (/^country:[A-Za-z]{2}$/i.test(s)) return `country:${s.slice(8).toUpperCase()}`;
   if (/^vpn:[A-Za-z0-9_]+$/i.test(s)) return `vpn:${s.slice(4).toLowerCase()}`;
+  const am = s.match(/^asn:(?:as)?([1-9]\d{0,9})$/i);
+  if (am) return `asn:${am[1]}`;
   return null;
 }
 
-function getExcludedExtraKeys() {
-  const raw = document.getElementById("custom-exclude-input")?.value || "";
+function normalizeAnyBuilderToken(k) {
+  const extra = normalizeExtraBuilderKey(k);
+  if (extra) return extra;
+  const s = String(k || "").trim();
+  if (/^[a-z0-9_]{2,64}$/.test(s)) return s;
+  return null;
+}
+
+function getTextareaTokens(id, onlyExtra = true) {
+  const raw = document.getElementById(id)?.value || "";
   const out = [];
   const seen = new Set();
   for (const line of String(raw).split(/\r?\n/)) {
     const stripped = line.replace(/#.*$/, "").trim();
     if (!stripped) continue;
     for (const tok of stripped.split(/[\s,;]+/)) {
-      const norm = normalizeExtraBuilderKey(tok);
+      const norm = onlyExtra ? normalizeExtraBuilderKey(tok) : normalizeAnyBuilderToken(tok);
       if (norm && !seen.has(norm)) {
         seen.add(norm);
         out.push(norm);
@@ -258,10 +432,10 @@ function getExcludedExtraKeys() {
   return out;
 }
 
-function setExcludedExtraKey(key, shouldExclude) {
-  const norm = normalizeExtraBuilderKey(key);
+function setTokenInTextarea(textareaId, token, shouldInclude, detailsId = "") {
+  const norm = normalizeAnyBuilderToken(token);
   if (!norm) return;
-  const el = document.getElementById("custom-exclude-input");
+  const el = document.getElementById(textareaId);
   if (!el) return;
   const lines = String(el.value || "").split(/\r?\n/);
   const keptLines = [];
@@ -278,9 +452,9 @@ function setExcludedExtraKey(key, shouldExclude) {
     const toks = trimmedCode.split(/[\s,;]+/).filter(Boolean);
     const filtered = [];
     for (const t of toks) {
-      const tn = normalizeExtraBuilderKey(t);
+      const tn = normalizeAnyBuilderToken(t);
       if (tn === norm) {
-        if (shouldExclude && !alreadyPresent) {
+        if (shouldInclude && !alreadyPresent) {
           filtered.push(norm);
           alreadyPresent = true;
         }
@@ -294,27 +468,88 @@ function setExcludedExtraKey(key, shouldExclude) {
       keptLines.push(commentPart);
     }
   }
-  if (shouldExclude && !alreadyPresent) keptLines.push(norm);
+  if (shouldInclude && !alreadyPresent) keptLines.push(norm);
   el.value = keptLines.join("\n");
-  if (shouldExclude) {
-    selectedKeys.delete(norm);
-    const det = document.getElementById("custom-exclude-details");
+  if (shouldInclude && detailsId) {
+    const det = document.getElementById(detailsId);
     if (det) det.open = true;
   }
 }
 
+function getExcludedExtraKeys() {
+  return getTextareaTokens("custom-exclude-input", true);
+}
+
+function getIntersectExtraKeys() {
+  return getTextareaTokens("custom-intersect-input", true);
+}
+
+function setExcludedExtraKey(key, shouldExclude) {
+  const norm = normalizeAnyBuilderToken(key);
+  if (!norm) return;
+  setTokenInTextarea("custom-exclude-input", norm, shouldExclude, "custom-exclude-details");
+  if (shouldExclude) {
+    selectedKeys.delete(norm);
+    setTokenInTextarea("custom-intersect-input", norm, false);
+  }
+}
+
+function setIntersectExtraKey(key, shouldIntersect) {
+  const norm = normalizeAnyBuilderToken(key);
+  if (!norm) return;
+  setTokenInTextarea("custom-intersect-input", norm, shouldIntersect, "custom-intersect-details");
+  if (shouldIntersect) {
+    selectedKeys.delete(norm);
+    setTokenInTextarea("custom-exclude-input", norm, false);
+  }
+}
+
 function clearExcludedExtraKeys() {
-  for (const k of getExcludedExtraKeys()) setExcludedExtraKey(k, false);
+  for (const k of getTextareaTokens("custom-exclude-input", false)) setTokenInTextarea("custom-exclude-input", k, false);
+}
+
+function clearCustomExclusions() {
+  const el = document.getElementById("custom-exclude-input");
+  if (el) el.value = "";
+  renderBuilder();
+  syncBuilderDeepLink();
+}
+
+function clearCustomFilters() {
+  const el = document.getElementById("custom-intersect-input");
+  if (el) el.value = "";
+  for (const id of ["opt-min-prefix", "opt-max-prefix", "opt-limit"]) {
+    const inp = document.getElementById(id);
+    if (inp) inp.value = "";
+  }
+  const ls = document.getElementById("opt-limit-sort");
+  if (ls) ls.value = "asc";
+  renderBuilder();
+  syncBuilderDeepLink();
 }
 
 function syncExcludeSummary() {
   const sum = document.getElementById("custom-exclude-summary");
-  if (!sum) return;
-  const clean = cleanExclForUrl(document.getElementById("custom-exclude-input")?.value || "");
-  const count = clean ? clean.split(",").filter(Boolean).length : 0;
-  sum.textContent = count > 0
-    ? `Exclude / Carve-Out Custom IPs, Countries, or VPNs (${count} active)`
-    : "Exclude / Carve-Out Custom IPs, Countries, or VPNs (optional)";
+  if (sum) {
+    const clean = cleanExclForUrl(document.getElementById("custom-exclude-input")?.value || "");
+    const count = clean ? clean.split(",").filter(Boolean).length : 0;
+    sum.textContent = count > 0
+      ? `Exclude / Carve-Out Custom IPs, Countries, VPNs, or ASNs (${count} active)`
+      : "Exclude / Carve-Out Custom IPs, Countries, VPNs, or ASNs (optional)";
+  }
+  const intSum = document.getElementById("custom-intersect-summary");
+  if (intSum) {
+    const intClean = cleanExclForUrl(document.getElementById("custom-intersect-input")?.value || "");
+    const g = getBuilderGuardrails(builderFamily === "ipv6");
+    const badges = [];
+    if (intClean) badges.push(`∩ ${intClean.split(",").filter(Boolean).length}`);
+    if (g.minPrefix !== null) badges.push(`≥/${g.minPrefix}`);
+    if (g.maxPrefix !== null) badges.push(`≤/${g.maxPrefix}`);
+    if (g.limit !== null) badges.push(`limit ${g.limit.toLocaleString()}`);
+    intSum.textContent = badges.length
+      ? `Intersect (∩) & Prefix / Size Guardrails (${badges.join(" · ")})`
+      : "Intersect (∩) & Prefix / Size Guardrails (optional)";
+  }
 }
 
 function resolveBuilderKeyMeta(k, fam = builderFamily) {
@@ -365,6 +600,21 @@ function resolveBuilderKeyMeta(k, fam = builderFamily) {
       isExtra: true,
     };
   }
+  if (typeof k === "string" && k.startsWith("asn:")) {
+    const m = k.match(/^asn:(?:as)?([1-9]\d{0,9})$/i);
+    if (!m) return null;
+    return {
+      key: `asn:${m[1]}`,
+      file: `asn:${m[1]}`,
+      label: `AS${m[1]} (ASN)`,
+      posture: "warn",
+      entries: 0,
+      unique_ipv4: 0,
+      edl_cap: "RIPEstat ASN",
+      broadest_cidr: "",
+      isExtra: true,
+    };
+  }
   return null;
 }
 
@@ -373,6 +623,7 @@ function renderBuilderExtraPickers() {
   if (!wrap) return;
   const prevCountry = document.getElementById("builder-country-select")?.value || "";
   const prevVpn = document.getElementById("builder-vpn-select")?.value || "";
+  const prevAsn = document.getElementById("builder-asn-input")?.value || "";
   const countries = COUNTRY_LISTS_DOC?.countries ? getSortedCountries("name") : [];
   const vpns = (VPN_PROVIDERS_INDEX_DOC?.providers || []).slice().sort((a, b) => a.provider.localeCompare(b.provider));
   const addChips = [...selectedKeys].filter(isExtraBuilderKey).map(k => {
@@ -380,38 +631,53 @@ function renderBuilderExtraPickers() {
     if (!m) return "";
     return `<span class="src-chip chip-add" style="gap:5px;"><span class="mono" style="color:var(--good);font-weight:700;" aria-hidden="true">+</span><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-extra" data-key="${escHtml(k)}" aria-label="Remove included ${escHtml(m.label)}" title="Remove ${escHtml(m.label)}">✕</button></span>`;
   }).filter(Boolean);
-  const subKeys = getExcludedExtraKeys();
-  const subChips = subKeys.map(k => {
+  const subChips = getExcludedExtraKeys().map(k => {
     const m = resolveBuilderKeyMeta(k, builderFamily);
     if (!m) return "";
     return `<span class="src-chip chip-sub" style="gap:5px;"><span class="mono" style="color:var(--bad);font-weight:700;" aria-hidden="true">−</span><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-excl-extra" data-key="${escHtml(k)}" aria-label="Remove subtracted ${escHtml(m.label)}" title="Stop subtracting ${escHtml(m.label)}">✕</button></span>`;
   }).filter(Boolean);
-  const chipsHtml = [...addChips, ...subChips].join("");
+  const intChips = getIntersectExtraKeys().map(k => {
+    const m = resolveBuilderKeyMeta(k, builderFamily);
+    if (!m) return "";
+    return `<span class="src-chip chip-int" style="gap:5px;"><span class="mono" style="color:var(--link);font-weight:700;" aria-hidden="true">∩</span><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-int-extra" data-key="${escHtml(k)}" aria-label="Remove intersected ${escHtml(m.label)}" title="Stop intersecting with ${escHtml(m.label)}">✕</button></span>`;
+  }).filter(Boolean);
+  const chipsHtml = [...addChips, ...intChips, ...subChips].join("");
   const cOpts = countries.length
     ? countries.map(c => `<option value="${escHtml(c.code)}"${c.code === prevCountry ? " selected" : ""}>${escHtml(c._name)} (${escHtml(c.code)}) — ${(Number(builderFamily === "ipv6" ? c.ipv6_entries : c.ipv4_entries) || 0).toLocaleString()} CIDRs</option>`).join("")
     : `<option value="">Loading countries…</option>`;
   const vOpts = vpns.length
     ? vpns.map(p => `<option value="${escHtml(p.slug)}"${p.slug === prevVpn ? " selected" : ""}>${escHtml(p.provider)} — ${(Number(builderFamily === "ipv6" ? p.published_ipv6 : p.published_ipv4) || 0).toLocaleString()} ${builderFamily === "ipv6" ? "IPv6" : "IPv4"}</option>`).join("")
     : `<option value="">Loading VPN providers…</option>`;
-  const needIncludeNote = subChips.length > 0 && selectedKeys.size === 0
-    ? `<div class="muted-xs" style="margin-top:6px;">Select at least one list, bundle, country, or VPN to include — subtracted items are carved out from your included selection.</div>`
+  const needIncludeNote = (subChips.length > 0 || intChips.length > 0) && selectedKeys.size === 0
+    ? `<div class="muted-xs" style="margin-top:6px;">Select at least one list, bundle, country, VPN, or ASN to include — subtracted and intersected items apply on top of your included selection.</div>`
     : "";
-  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add or Subtract Countries &amp; Individual VPN Providers (Live API &amp; All 13 Export Formats)</div>
+  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add (+), Intersect (∩), or Subtract (−) Countries, VPN Providers &amp; ASNs</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;">
       <div class="builder-picker-card">
         <label class="builder-picker-lbl" for="builder-country-select">Country GeoIP</label>
         <div class="builder-picker-row">
-          <select id="builder-country-select" class="search-box" aria-label="Select country to add or subtract" style="flex:1;min-width:0;font-size:12px;">${cOpts}</select>
-          <button type="button" class="btn btn-xs" data-action="builder-add-country" title="Include selected country in merged list"${countries.length ? "" : " disabled"}>+ Add</button>
-          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-country" title="Subtract selected country from merged list"${countries.length ? "" : " disabled"}>− Sub</button>
+          <select id="builder-country-select" class="search-box" aria-label="Select country to add, intersect, or subtract" style="flex:1;min-width:0;font-size:12px;">${cOpts}</select>
+          <button type="button" class="btn btn-xs" data-action="builder-add-country" title="Include selected country"${countries.length ? "" : " disabled"}>+ Add</button>
+          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-country" title="Intersect with selected country (keep only overlap)"${countries.length ? "" : " disabled"}>∩</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-country" title="Subtract selected country"${countries.length ? "" : " disabled"}>−</button>
         </div>
       </div>
       <div class="builder-picker-card">
         <label class="builder-picker-lbl" for="builder-vpn-select">Individual VPN Provider</label>
         <div class="builder-picker-row">
-          <select id="builder-vpn-select" class="search-box" aria-label="Select VPN provider to add or subtract" style="flex:1;min-width:0;font-size:12px;">${vOpts}</select>
-          <button type="button" class="btn btn-xs" data-action="builder-add-vpn" title="Include selected VPN provider in merged list"${vpns.length ? "" : " disabled"}>+ Add</button>
-          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-vpn" title="Subtract selected VPN provider from merged list"${vpns.length ? "" : " disabled"}>− Sub</button>
+          <select id="builder-vpn-select" class="search-box" aria-label="Select VPN provider to add, intersect, or subtract" style="flex:1;min-width:0;font-size:12px;">${vOpts}</select>
+          <button type="button" class="btn btn-xs" data-action="builder-add-vpn" title="Include selected VPN provider"${vpns.length ? "" : " disabled"}>+ Add</button>
+          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-vpn" title="Intersect with selected VPN provider"${vpns.length ? "" : " disabled"}>∩</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-vpn" title="Subtract selected VPN provider"${vpns.length ? "" : " disabled"}>−</button>
+        </div>
+      </div>
+      <div class="builder-picker-card">
+        <label class="builder-picker-lbl" for="builder-asn-input">Autonomous System (ASN via RIPEstat)</label>
+        <div class="builder-picker-row">
+          <input id="builder-asn-input" class="search-box mono" value="${escHtml(prevAsn)}" placeholder="e.g. AS13335 or 13335" aria-label="ASN number to add, intersect, or subtract" style="flex:1;min-width:0;font-size:12px;" />
+          <button type="button" class="btn btn-xs" data-action="builder-add-asn" title="Include announced prefixes for this ASN">+ Add</button>
+          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-asn" title="Intersect with announced prefixes for this ASN">∩</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-asn" title="Subtract announced prefixes for this ASN">−</button>
         </div>
       </div>
     </div>
@@ -444,6 +710,8 @@ function renderBuilder() {
     { posture: "good", title: "Allowlists — Trusted Infrastructure & Good Bots (Do Not Block)", dot: "dot-good" },
   ];
 
+  const exclSet = new Set(getTextareaTokens("custom-exclude-input", false));
+  const intSet = new Set(getTextareaTokens("custom-intersect-input", false));
   document.getElementById("builder-groups").innerHTML = groups.map(g => {
     const keys = baseKeys.filter(k => (META_INFO[k]?.posture || "warn") === g.posture);
     if (!keys.length) return "";
@@ -452,8 +720,11 @@ function renderBuilder() {
         const m = map[k];
         const info = META_INFO[k] || { label: k, posture: "warn" };
         const checked = selectedKeys.has(k);
+        const isSub = exclSet.has(k);
+        const isInt = intSet.has(k);
+        const stateCls = isSub ? "is-sub" : (isInt ? "is-int" : (checked ? "selected" : ""));
         const srcCount = getSourcesForKeys([k]).length;
-        return `<div class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
+        return `<div class="check-row posture-${info.posture} ${stateCls}">
           <label class="check-row-label">
             <input type="checkbox" ${checked ? "checked" : ""} data-toggle-key="${escHtml(k)}" />
             <div class="check-row-main">
@@ -461,7 +732,11 @@ function renderBuilder() {
               <div class="c-meta">${m.entries.toLocaleString()} · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
             </div>
           </label>
-          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(k)}" data-prevent aria-label="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"} for ${escHtml(info.label)}" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">i</button>
+          <div class="row-op-btns">
+            <button type="button" class="row-op-btn ${isInt ? "is-int" : ""}" data-action="builder-toggle-int" data-key="${escHtml(k)}" aria-pressed="${isInt}" aria-label="Intersect with ${escHtml(info.label)}" title="${isInt ? "Remove intersection" : "Intersect (∩) — keep only IPs also in this list"}">∩</button>
+            <button type="button" class="row-op-btn ${isSub ? "is-sub" : ""}" data-action="builder-toggle-sub" data-key="${escHtml(k)}" aria-pressed="${isSub}" aria-label="Subtract ${escHtml(info.label)}" title="${isSub ? "Remove subtraction" : "Subtract (−) — carve out this list"}">−</button>
+            <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(k)}" data-prevent aria-label="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"} for ${escHtml(info.label)}" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">i</button>
+          </div>
         </div>`;
       }).join("")}</div>`;
   }).join("");
@@ -479,13 +754,20 @@ function selectBundle(bundleKey) {
   syncBuilderDeepLink();
 }
 function toggleKey(k, checked) {
-  if (checked) selectedKeys.add(k); else selectedKeys.delete(k);
+  if (checked) {
+    selectedKeys.add(k);
+    setTokenInTextarea("custom-exclude-input", k, false);
+    setTokenInTextarea("custom-intersect-input", k, false);
+  } else {
+    selectedKeys.delete(k);
+  }
   renderBuilder();
   syncBuilderDeepLink();
 }
 function clearSelection() {
   selectedKeys.clear();
   clearExcludedExtraKeys();
+  for (const k of getTextareaTokens("custom-intersect-input", false)) setTokenInTextarea("custom-intersect-input", k, false);
   renderBuilder();
   syncBuilderDeepLink();
 }
@@ -527,13 +809,43 @@ function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
   if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
   const allAllow = rawListArr.length > 0 && rawListArr.every(k => META_INFO[k]?.posture === "good");
   if (allAllow) url.searchParams.set("posture", "allow");
+  const rname = String(cfg.name || "").trim();
+  if (rname && /^[a-zA-Z0-9_-]{1,40}$/.test(rname)) url.searchParams.set("name", rname);
+  const intClean = cleanExclForUrl(cfg.intersect);
+  if (intClean && intClean.length <= 1200) url.searchParams.set("intersect", intClean);
   const exclClean = cleanExclForUrl(cfg.excl);
   let exclTruncated = false;
   if (exclClean) {
     if (exclClean.length <= 1200) url.searchParams.set("excl", exclClean);
     else exclTruncated = true;
   }
+  if (cfg.minPrefix !== null && cfg.minPrefix !== undefined && cfg.minPrefix !== "") url.searchParams.set("min_prefix", String(cfg.minPrefix));
+  if (cfg.maxPrefix !== null && cfg.maxPrefix !== undefined && cfg.maxPrefix !== "") url.searchParams.set("max_prefix", String(cfg.maxPrefix));
+  if (cfg.limit !== null && cfg.limit !== undefined && cfg.limit !== "") {
+    url.searchParams.set("limit", String(cfg.limit));
+    if (cfg.limitSort === "broadest") url.searchParams.set("limit_sort", "broadest");
+  }
   return { url: url.toString(), exclTruncated };
+}
+
+function isConfigExactStatic(cfg = getCurrentBuilderConfig()) {
+  const fam = cfg.family === "ipv6" ? "ipv6" : "ipv4";
+  const listArr = Array.isArray(cfg.lists) ? [...new Set(cfg.lists.filter(Boolean))] : [];
+  if (!listArr.length) return null;
+  if ((cfg.fmt || "txt") !== "txt" || cfg.bare === false) return null;
+  if (cleanExclForUrl(cfg.excl) || cleanExclForUrl(cfg.intersect) || hasAnyBuilderGuardrail(cfg)) return null;
+  if (listArr.length === 1 && listArr[0].startsWith("asn:")) return null;
+  const map = getFamilyMap(fam);
+  if (listArr.length === 1) {
+    const m = resolveBuilderKeyMeta(listArr[0], fam);
+    if (m && !String(m.file || "").startsWith("asn:")) return { key: listArr[0], meta: m, label: m.label, posture: m.posture };
+  }
+  for (const b of (PRESET_BUNDLES[fam] || [])) {
+    if (b.members.length === listArr.length && b.members.every(k => listArr.includes(k)) && map[b.key]) {
+      return { key: b.key, meta: map[b.key], label: b.title, posture: b.posture };
+    }
+  }
+  return null;
 }
 
 function syncLiveUrlBox() {
@@ -555,48 +867,64 @@ function syncLiveUrlBox() {
   }
 
   const cfg = getCurrentBuilderConfig();
-  const fmt = cfg.fmt || "txt";
   const exclClean = cleanExclForUrl(cfg.excl);
+  const intClean = cleanExclForUrl(cfg.intersect);
   const exclCount = exclClean ? exclClean.split(",").filter(Boolean).length : 0;
-  const match = findMatchingLiveFile();
-  const isExactStatic = Boolean(match) && fmt === "txt" && cfg.bare !== false && !exclClean;
+  const intCount = intClean ? intClean.split(",").filter(Boolean).length : 0;
+  const staticMatch = isConfigExactStatic(cfg);
+
+  const exclSet = new Set(getTextareaTokens("custom-exclude-input", false));
+  const conflicts = [...selectedKeys].filter(k => exclSet.has(k));
 
   if (pinStatus) { pinStatus.style.display = "none"; pinStatus.textContent = ""; }
 
-  if (isExactStatic) {
-    const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
-    const rawUrl = `${RAW_BASE}/${match.meta.file}`;
+  if (staticMatch) {
+    const pagesUrl = `${PAGES_BASE}/${staticMatch.meta.file}`;
+    const rawUrl = `${RAW_BASE}/${staticMatch.meta.file}`;
     if (badge) {
-      badge.className = `tag tag-${match.posture}`;
-      badge.textContent = `LIVE URL · ${match.meta.edl_cap}`;
+      const txt = `LIVE URL · ${staticMatch.meta.edl_cap}`;
+      badge.className = `tag tag-${staticMatch.posture}`;
+      badge.setAttribute("data-base-text", txt);
+      badge.textContent = txt;
     }
     if (descEl) descEl.textContent = "Auto-updating HTTPS feed URL (paste directly into UniFi, Palo Alto EDL, OPNsense, FortiGate):";
     urlInp.value = pagesUrl;
     if (openLink) openLink.href = safeUrl(pagesUrl) || "#";
     if (copyLiveBtn) { copyLiveBtn.textContent = "Copy Pages"; copyLiveBtn.title = "Copy GitHub Pages URL"; }
     if (copyRawBtn) { copyRawBtn.style.display = ""; copyRawBtn.onclick = function () { copyText(rawUrl, this); }; }
-    if (pinBtn) { pinBtn.style.display = ""; pinBtn.onclick = function () { pinAndCopyCommitShaUrl(match.meta.file, this, pinStatus); }; }
+    if (pinBtn) { pinBtn.style.display = ""; pinBtn.onclick = function () { pinAndCopyCommitShaUrl(staticMatch.meta.file, this, pinStatus); }; }
     liveSec.style.display = "block";
     return;
   }
 
   const { url: apiUrl, exclTruncated } = buildCustomApiUrl(cfg);
   if (badge) {
+    const parts = [`LIVE CUSTOM · ${selectedKeys.size} ${selectedKeys.size === 1 ? "list" : "lists"}`];
+    if (intCount > 0) parts.push(`∩${intCount}`);
+    if (exclCount > 0) parts.push(`−${exclCount}`);
+    const baseTxt = parts.join(" · ");
     badge.className = "tag tag-good";
-    const exclBadge = exclCount > 0 ? ` · −${exclCount} excl` : "";
-    badge.textContent = `LIVE CUSTOM URL · ${selectedKeys.size} ${selectedKeys.size === 1 ? "list" : "lists"}${exclBadge}`;
+    badge.setAttribute("data-base-text", baseTxt);
+    badge.textContent = baseTxt;
   }
   if (descEl) {
-    descEl.textContent = "Auto-updating Custom API URL (dynamically merged, collapsed & formatted on every 3h refresh — no GitHub file needed):";
+    descEl.textContent = "Auto-updating Custom API URL (dynamically merged, filtered, collapsed & formatted on every 3h refresh — no GitHub file needed):";
   }
   urlInp.value = apiUrl;
   if (openLink) openLink.href = safeUrl(apiUrl) || "#";
   if (copyLiveBtn) { copyLiveBtn.textContent = "Copy Live URL"; copyLiveBtn.title = "Copy auto-updating Custom API URL"; }
   if (copyRawBtn) copyRawBtn.style.display = "none";
   if (pinBtn) pinBtn.style.display = "none";
-  if (exclTruncated && pinStatus) {
+  const notices = [];
+  if (exclTruncated) {
+    notices.push("Custom exclusions exceeded 1,200-char URL cap and were omitted from the live URL — use Merge & Export below for huge carve-out lists.");
+  }
+  if (conflicts.length) {
+    notices.push(`Note: ${conflicts.join(", ")} is in both Included and Excluded (excluded wins).`);
+  }
+  if (notices.length && pinStatus) {
     pinStatus.style.display = "block";
-    pinStatus.textContent = "Custom exclusions exceeded 1,200-char URL cap and were omitted from the live URL — use Merge & Export below for huge carve-out lists.";
+    pinStatus.textContent = notices.join(" ");
   }
   liveSec.style.display = "block";
 }
@@ -668,19 +996,20 @@ function updateOutputPanel() {
 
   const cidrsSubEl = document.getElementById("out-cidrs-sub");
   const ipsSubEl = document.getElementById("out-ips-sub");
-  const exclClean = cleanExclForUrl(document.getElementById("custom-exclude-input")?.value || "");
-  if (match && !exclClean) {
+  const cfg = getCurrentBuilderConfig();
+  const isStatic = isConfigExactStatic(cfg);
+  if (isStatic) {
     BUILDER_STATS_SEQ++;
     clearTimeout(BUILDER_STATS_TIMER);
-    cidrsEl.textContent = match.meta.entries.toLocaleString();
+    cidrsEl.textContent = isStatic.meta.entries.toLocaleString();
     if (cidrsSubEl) cidrsSubEl.textContent = "exact · published";
     if (isV4) {
       ipsLbl.textContent = "Total Unique IPv4s";
-      ipsEl.textContent = match.meta.unique_ipv4.toLocaleString();
+      ipsEl.textContent = isStatic.meta.unique_ipv4.toLocaleString();
       if (ipsSubEl) ipsSubEl.textContent = "";
     } else {
       ipsLbl.textContent = "Broadest Prefix";
-      ipsEl.textContent = match.meta.broadest_cidr || "n/a";
+      ipsEl.textContent = isStatic.meta.broadest_cidr || "n/a";
       if (ipsSubEl) ipsSubEl.textContent = "";
     }
   } else {
@@ -717,24 +1046,28 @@ function scheduleExactBuilderStats(force = false, delayMs = 60) {
   }
 
   const fam = builderFamily === "ipv6" ? "ipv6" : "ipv4";
-  const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
-  const match = findMatchingLiveFile();
-  if (match && !cleanExclForUrl(exclRaw)) {
+  const cfg = getCurrentBuilderConfig();
+  const staticMatch = isConfigExactStatic(cfg);
+  if (staticMatch) {
     BUILDER_STATS_SEQ++;
     clearTimeout(BUILDER_STATS_TIMER);
-    cidrsEl.textContent = match.meta.entries.toLocaleString();
+    cidrsEl.textContent = staticMatch.meta.entries.toLocaleString();
     if (cidrsSubEl) cidrsSubEl.textContent = "exact · published";
     if (fam === "ipv4") {
       if (ipsLbl) ipsLbl.textContent = "Total Unique IPv4s";
-      ipsEl.textContent = match.meta.unique_ipv4.toLocaleString();
+      ipsEl.textContent = staticMatch.meta.unique_ipv4.toLocaleString();
       if (ipsSubEl) ipsSubEl.textContent = "";
     } else {
       if (ipsLbl) ipsLbl.textContent = "Broadest Prefix";
-      ipsEl.textContent = match.meta.broadest_cidr || "n/a";
+      ipsEl.textContent = staticMatch.meta.broadest_cidr || "n/a";
       if (ipsSubEl) ipsSubEl.textContent = "";
     }
     return;
   }
+
+  const exclRaw = (cfg.excl || "").trim();
+  const intRaw = (cfg.intersect || "").trim();
+  const guardrails = getBuilderGuardrails(fam === "ipv6");
 
   const seq = ++BUILDER_STATS_SEQ;
   clearTimeout(BUILDER_STATS_TIMER);
@@ -742,10 +1075,17 @@ function scheduleExactBuilderStats(force = false, delayMs = 60) {
     if (seq !== BUILDER_STATS_SEQ) return;
     const isV6 = fam === "ipv6";
     const incMetas = [...selectedKeys].map(k => resolveBuilderKeyMeta(k, fam)).filter(m => m && m.file);
-    const { literalIntervals, namedMeta, literalCount } = parseBuilderExclusions(exclRaw, fam);
-    const allFiles = [...incMetas.map(m => m.file), ...namedMeta.map(m => m.file)];
+    const exclParsed = parseBuilderExclusions(exclRaw, fam);
+    const intParsed = parseBuilderExclusions(intRaw, fam);
+    const allFiles = [
+      ...incMetas.map(m => m.file),
+      ...intParsed.namedMeta.map(m => m.file),
+      ...exclParsed.namedMeta.map(m => m.file),
+    ];
     const allCached = allFiles.every(f => BUILDER_INTERVAL_CACHE.has(builderCacheKey(f, fam)));
-    const estTotal = incMetas.reduce((a, m) => a + (m.entries || 0), 0) + namedMeta.reduce((a, m) => a + (m.entries || 0), 0);
+    const estTotal = incMetas.reduce((a, m) => a + (m.entries || 0), 0) +
+      intParsed.namedMeta.reduce((a, m) => a + (m.entries || 0), 0) +
+      exclParsed.namedMeta.reduce((a, m) => a + (m.entries || 0), 0);
 
     if (!force && !allCached && estTotal > BUILDER_AUTO_CALC_MAX_ENTRIES) {
       if (cidrsSubEl) {
@@ -759,77 +1099,81 @@ function scheduleExactBuilderStats(force = false, delayMs = 60) {
     if (ipsSubEl) ipsSubEl.textContent = "";
 
     try {
-      const [incData, exclData] = await Promise.all([
+      const [incData, intData, exclData] = await Promise.all([
         Promise.all(incMetas.map(m => fetchBuilderIntervals(m.file, fam))),
-        Promise.all(namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
+        Promise.all(intParsed.namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
+        Promise.all(exclParsed.namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
       ]);
       if (seq !== BUILDER_STATS_SEQ) return;
 
       const rawCidrs = incData.reduce((a, d) => a + d.rawCount, 0);
       const rawIps = incData.reduce((a, d) => a + d.rawIps, isV6 ? 0n : 0);
       const allInc = [];
-      for (const d of incData) {
-        for (let i = 0; i < d.intervals.length; i++) allInc.push(d.intervals[i]);
-      }
-      const allExcl = literalIntervals.slice();
-      for (const d of exclData) {
-        for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
-      }
+      for (const d of incData) for (let i = 0; i < d.intervals.length; i++) allInc.push(d.intervals[i]);
+      const allInt = intParsed.literalIntervals.slice();
+      for (const d of intData) for (let i = 0; i < d.intervals.length; i++) allInt.push(d.intervals[i]);
+      const allExcl = exclParsed.literalIntervals.slice();
+      for (const d of exclData) for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
+      const hasInt = intRaw.length > 0;
       const hasExcl = allExcl.length > 0;
 
+      let res;
+      let preStatsIps = 0;
       if (isV6) {
-        const merged = collapseBigIntIntervals(allInc);
+        let cur = collapseBigIntIntervals(allInc);
+        if (hasInt) cur = allInt.length ? intersectBigIntIntervals(cur, collapseBigIntIntervals(allInt)) : [];
         const exclMerged = hasExcl ? collapseBigIntIntervals(allExcl) : [];
-        const finalMerged = exclMerged.length ? subtractIntervalsBigInt(merged, exclMerged) : merged;
-        const stats = summarizeStatsV6(finalMerged);
-        const deltaCidrs = stats.cidrs - rawCidrs;
-        const cSubParts = ["exact"];
-        if (rawCidrs > 0 && deltaCidrs !== 0) cSubParts.push(`${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`);
-        else if (hasExcl) cSubParts.push("after excl");
-        if (cidrsEl) cidrsEl.textContent = stats.cidrs.toLocaleString();
-        if (cidrsSubEl) cidrsSubEl.textContent = cSubParts.join(" · ");
-        if (ipsLbl) ipsLbl.textContent = stats.slash64s > 0n ? "Merged IPv6 Space" : "Broadest Prefix";
-        if (ipsEl) ipsEl.textContent = stats.cidrs === 0 ? "0" : (stats.slash64s > 0n ? `${stats.slash64s.toLocaleString()} /64s` : stats.broadestPrefix);
+        const finalMerged = exclMerged.length ? subtractIntervalsBigInt(cur, exclMerged) : cur;
+        const { plens } = summarizeRangeV6Plens(finalMerged, false);
+        res = applyGuardrailsToPlens(plens, guardrails, true, null);
+      } else {
+        let cur = collapseV4Fast(allInc);
+        for (let i = 0; i < cur.length; i++) preStatsIps += (cur[i][1] - cur[i][0] + 1);
+        if (hasInt) cur = allInt.length ? intersectV4Fast(cur, collapseV4Fast(allInt)) : [];
+        const exclMerged = hasExcl ? collapseV4Fast(allExcl) : [];
+        const finalMerged = exclMerged.length ? subtractV4Fast(cur, exclMerged) : cur;
+        const { plens } = summarizeRangeV4Plens(finalMerged, false);
+        res = applyGuardrailsToPlens(plens, guardrails, false, null);
+      }
+
+      const deltaCidrs = res.count - rawCidrs;
+      const cSubParts = ["exact"];
+      if (rawCidrs > 0 && deltaCidrs !== 0) cSubParts.push(`${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`);
+      else if (hasExcl || hasInt) cSubParts.push("filtered");
+      if (res.truncated) cSubParts.push("capped");
+      if (cidrsEl) cidrsEl.textContent = res.count.toLocaleString();
+      if (cidrsSubEl) cidrsSubEl.textContent = cSubParts.join(" · ");
+      updateOutBadgeEdl(res.count);
+
+      if (isV6) {
+        if (ipsLbl) ipsLbl.textContent = res.slash64s > 0n ? "Merged IPv6 Space" : "Broadest Prefix";
+        if (ipsEl) ipsEl.textContent = res.count === 0 ? "0" : (res.slash64s > 0n ? `${res.slash64s.toLocaleString()} /64s` : res.broadestPrefix);
         if (ipsSubEl) {
           const iParts = [];
-          if (stats.cidrs > 0 && stats.slash64s > 0n) iParts.push(`broadest ${stats.broadestPrefix}`);
-          if (namedMeta.length > 0 || literalCount > 0) {
-            const parts = [];
-            if (namedMeta.length > 0) parts.push(`${namedMeta.length} list${namedMeta.length === 1 ? "" : "s"}`);
-            if (literalCount > 0) parts.push(`${literalCount} CIDR${literalCount === 1 ? "" : "s"}`);
-            iParts.push(`−${parts.join(" + ")}`);
-          }
+          if (res.count > 0 && res.slash64s > 0n) iParts.push(`broadest ${res.broadestPrefix}`);
+          if (hasInt) iParts.push("∩ filtered");
+          if (hasExcl) iParts.push("− excl");
           ipsSubEl.textContent = iParts.join(" · ");
         }
       } else {
-        const merged = collapseV4Fast(allInc);
-        const preStats = hasExcl ? summarizeStatsV4Fast(merged) : null;
-        const exclMerged = hasExcl ? collapseV4Fast(allExcl) : [];
-        const finalMerged = exclMerged.length ? subtractV4Fast(merged, exclMerged) : merged;
-        const stats = summarizeStatsV4Fast(finalMerged);
-        const deltaCidrs = stats.cidrs - rawCidrs;
-        const cSubParts = ["exact"];
-        if (rawCidrs > 0 && deltaCidrs !== 0) cSubParts.push(`${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`);
-        else if (hasExcl && deltaCidrs === 0) cSubParts.push("unchanged");
-        if (cidrsEl) cidrsEl.textContent = stats.cidrs.toLocaleString();
-        if (cidrsSubEl) cidrsSubEl.textContent = cSubParts.join(" · ");
         if (ipsLbl) ipsLbl.textContent = "Total Unique IPv4s";
-        if (ipsEl) ipsEl.textContent = stats.ips.toLocaleString();
+        if (ipsEl) ipsEl.textContent = res.totalIps.toLocaleString();
         if (ipsSubEl) {
           const iParts = [];
-          if (preStats) {
-            const carved = preStats.ips - stats.ips;
-            iParts.push(carved > 0 ? `−${carved.toLocaleString()} carved out` : "0 carved out");
+          if (hasInt || hasExcl || res.truncated || guardrails.minPrefix !== null || guardrails.maxPrefix !== null) {
+            const diff = preStatsIps - res.totalIps;
+            iParts.push(diff > 0 ? `−${diff.toLocaleString()} filtered out` : "0 filtered out");
           } else {
-            const dupIps = rawIps - stats.ips;
+            const dupIps = rawIps - res.totalIps;
             if (dupIps > 0) iParts.push(`−${dupIps.toLocaleString()} overlap`);
           }
+          if (res.count > 0) iParts.push(`broadest ${res.broadestPrefix}`);
           ipsSubEl.textContent = iParts.join(" · ");
         }
       }
     } catch (err) {
       if (seq !== BUILDER_STATS_SEQ) return;
-      if (cidrsSubEl) cidrsSubEl.textContent = "exact calc unavailable";
+      if (cidrsSubEl) cidrsSubEl.textContent = `exact calc failed`;
       if (ipsSubEl) ipsSubEl.textContent = "";
     }
   }, delayMs);
@@ -933,8 +1277,9 @@ function subtractIntervalsBigInt(src, excl) {
   return out;
 }
 
-function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
-  const listName = `ip_lists_${isV6 ? "v6" : "v4"}`;
+function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName = "") {
+  const safeName = String(customName || "").trim();
+  const listName = (safeName && /^[a-zA-Z0-9_-]{1,40}$/.test(safeName)) ? safeName : `ip_lists_${isV6 ? "v6" : "v4"}`;
   const isAllow = postureMode === "allow";
   const fam = isV6 ? "v6" : "v4";
   if (fmt === "mikrotik") {
@@ -1126,6 +1471,12 @@ function onCustomExcludeInput() {
   if (st) st.textContent = "Exclusions modified — click Merge & Export to rebuild.";
 }
 
+function onRulesetNameInput() {
+  clearTimeout(BUILDER_LINK_TIMER);
+  BUILDER_LINK_TIMER = setTimeout(() => { syncLiveUrlBox(); syncBuilderDeepLink(); }, 200);
+  if (lastMergedCidrs.length) refreshMergedFormat();
+}
+
 function refreshMergedFormat() {
   syncBareIpControl();
   syncLiveUrlBox();
@@ -1133,13 +1484,15 @@ function refreshMergedFormat() {
   if (!lastMergedCidrs.length) return;
   const fmt = document.getElementById("opt-export-format").value || "txt";
   const bareSingle = fmt === "txt" && document.getElementById("opt-bare-ip").checked;
+  const customName = (document.getElementById("opt-ruleset-name")?.value || "").trim();
   const src = bareSingle
     ? lastMergedCidrs.map(c => c.replace(/\/(32|128)$/, ""))
     : lastMergedCidrs;
-  const res = formatExportedList(src, lastMergedIsV6, fmt, lastMergedPosture);
+  const res = formatExportedList(src, lastMergedIsV6, fmt, lastMergedPosture, customName);
   lastMergedText = res.text;
   lastMergedMime = res.mime || "text/plain;charset=utf-8";
-  lastMergedFilename = `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}.${res.ext}`;
+  const baseFile = (customName && /^[a-zA-Z0-9_-]{1,40}$/.test(customName)) ? customName : `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}`;
+  lastMergedFilename = `${baseFile}.${res.ext}`;
   const dlBtn = document.getElementById("btn-download");
   if (dlBtn) dlBtn.textContent = `Download .${res.ext}`;
 }
@@ -1162,67 +1515,67 @@ async function runBrowserMerge() {
     const isV6 = fam === "ipv6";
     const incMetas = [...selectedKeys].map(k => resolveBuilderKeyMeta(k, fam)).filter(m => m && m.file);
     const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
-    const { literalIntervals, namedMeta, ignored: ignoredExcl, literalCount: exclCount } = parseBuilderExclusions(exclRaw, fam);
-    const exclNamedCount = namedMeta.length;
+    const intRaw = (document.getElementById("custom-intersect-input")?.value || "").trim();
+    const guardrails = getBuilderGuardrails(isV6);
+    const exclParsed = parseBuilderExclusions(exclRaw, fam);
+    const intParsed = parseBuilderExclusions(intRaw, fam);
+    const exclNamedCount = exclParsed.namedMeta.length;
+    const exclCount = exclParsed.literalCount;
+    const ignoredExcl = [...exclParsed.ignored, ...intParsed.ignored];
 
-    const [incData, exclData] = await Promise.all([
+    const [incData, intData, exclData] = await Promise.all([
       Promise.all(incMetas.map(m => fetchBuilderIntervals(m.file, fam))),
-      Promise.all(namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
+      Promise.all(intParsed.namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
+      Promise.all(exclParsed.namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
     ]);
 
     const rawCount = incData.reduce((a, d) => a + d.rawCount, 0);
     const rawIps = incData.reduce((a, d) => a + d.rawIps, isV6 ? 0n : 0);
     const allInc = [];
-    for (const d of incData) {
-      for (let i = 0; i < d.intervals.length; i++) allInc.push(d.intervals[i]);
-    }
-    const allExcl = literalIntervals.slice();
-    for (const d of exclData) {
-      for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
-    }
+    for (const d of incData) for (let i = 0; i < d.intervals.length; i++) allInc.push(d.intervals[i]);
+    const allInt = intParsed.literalIntervals.slice();
+    for (const d of intData) for (let i = 0; i < d.intervals.length; i++) allInt.push(d.intervals[i]);
+    const allExcl = exclParsed.literalIntervals.slice();
+    for (const d of exclData) for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
+    const hasInt = intRaw.length > 0;
     const hasExcl = allExcl.length > 0;
 
-    const cidrs = [];
-    let totalIps = isV6 ? 0n : 0;
-    let carvedIps = 0;
-    let overlapIps = 0;
+    let res;
+    let preIps = 0;
     if (isV6) {
-      const merged = collapseBigIntIntervals(allInc);
+      let cur = collapseBigIntIntervals(allInc);
+      if (hasInt) cur = allInt.length ? intersectBigIntIntervals(cur, collapseBigIntIntervals(allInt)) : [];
       const exclMerged = hasExcl ? collapseBigIntIntervals(allExcl) : [];
-      const finalMerged = exclMerged.length ? subtractIntervalsBigInt(merged, exclMerged) : merged;
-      for (const [s, e] of finalMerged) {
-        totalIps += (e - s + 1n);
-        cidrs.push(...summarizeRange(s, e, true, false));
-      }
+      const finalMerged = exclMerged.length ? subtractIntervalsBigInt(cur, exclMerged) : cur;
+      const { cidrs: rawCidrsOut, plens } = summarizeRangeV6Plens(finalMerged, false);
+      res = applyGuardrailsToPlens(plens, guardrails, true, rawCidrsOut);
     } else {
-      const merged = collapseV4Fast(allInc);
-      let preIps = 0;
-      for (let i = 0; i < merged.length; i++) preIps += (merged[i][1] - merged[i][0] + 1);
+      let cur = collapseV4Fast(allInc);
+      for (let i = 0; i < cur.length; i++) preIps += (cur[i][1] - cur[i][0] + 1);
+      if (hasInt) cur = allInt.length ? intersectV4Fast(cur, collapseV4Fast(allInt)) : [];
       const exclMerged = hasExcl ? collapseV4Fast(allExcl) : [];
-      const finalMerged = exclMerged.length ? subtractV4Fast(merged, exclMerged) : merged;
-      for (let i = 0; i < finalMerged.length; i++) {
-        totalIps += (finalMerged[i][1] - finalMerged[i][0] + 1);
-        summarizeRangeV4Fast(finalMerged[i][0], finalMerged[i][1], false, cidrs);
-      }
-      if (hasExcl) carvedIps = preIps - totalIps;
-      else overlapIps = rawIps - totalIps;
+      const finalMerged = exclMerged.length ? subtractV4Fast(cur, exclMerged) : cur;
+      const { cidrs: rawCidrsOut, plens } = summarizeRangeV4Plens(finalMerged, false);
+      res = applyGuardrailsToPlens(plens, guardrails, false, rawCidrsOut);
     }
+    const cidrs = res.cidrs;
 
     lastMergedIsV6 = isV6;
     lastMergedPosture = [...selectedKeys].every(k => META_INFO[k]?.posture === "good") ? "allow" : "block";
     const ignoredNote = ignoredExcl.length
-      ? ` · ${ignoredExcl.length} exclusion${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
+      ? ` · ${ignoredExcl.length} token${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
       : "";
 
     if (cidrs.length === 0) {
       lastMergedCidrs = [];
       lastMergedText = "";
       document.getElementById("out-cidrs").textContent = "0";
-      if (cidrsSubEl) cidrsSubEl.textContent = "exact · all excluded";
+      if (cidrsSubEl) cidrsSubEl.textContent = "exact · empty result";
       document.getElementById("out-ips-label").textContent = isV6 ? "Merged IPv6 Space" : "Total Unique IPv4s";
       document.getElementById("out-ips").textContent = "0";
       if (ipsSubEl) ipsSubEl.textContent = "";
-      stats.textContent = `0 CIDRs remaining (all entries excluded)${ignoredNote}`;
+      updateOutBadgeEdl(0);
+      stats.textContent = `0 CIDRs remaining after filters/exclusions${ignoredNote}`;
       if (dlBtn) dlBtn.style.display = "none";
       if (cpBtn) cpBtn.style.display = "none";
       return;
@@ -1232,10 +1585,14 @@ async function runBrowserMerge() {
     refreshMergedFormat();
 
     const saved = rawCount > 0 ? ((1 - cidrs.length / rawCount) * 100).toFixed(1) : "0.0";
+    const opNotes = [];
+    if (hasInt) opNotes.push("intersected");
     const exclParts = [];
     if (exclNamedCount > 0) exclParts.push(`${exclNamedCount} subtracted list${exclNamedCount === 1 ? "" : "s"}`);
     if (exclCount > 0) exclParts.push(`${exclCount} custom CIDR${exclCount === 1 ? "" : "s"}`);
-    const exclNote = exclParts.length ? ` · ${exclParts.join(" + ")} carved out` : "";
+    if (exclParts.length) opNotes.push(`${exclParts.join(" + ")} carved out`);
+    if (res.truncated) opNotes.push(`capped at ${guardrails.limit.toLocaleString()}`);
+    const exclNote = opNotes.length ? ` · ${opNotes.join(" · ")}` : "";
     const deltaCidrs = cidrs.length - rawCount;
     document.getElementById("out-cidrs").textContent = cidrs.length.toLocaleString();
     if (cidrsSubEl) {
@@ -1243,20 +1600,21 @@ async function runBrowserMerge() {
         ? `exact · ${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`
         : "exact";
     }
+    updateOutBadgeEdl(cidrs.length);
     if (!isV6) {
       document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";
-      document.getElementById("out-ips").textContent = totalIps.toLocaleString();
+      document.getElementById("out-ips").textContent = res.totalIps.toLocaleString();
       if (ipsSubEl) {
-        ipsSubEl.textContent = hasExcl
-          ? (carvedIps > 0 ? `−${carvedIps.toLocaleString()} carved out` : "0 carved out")
-          : (overlapIps > 0 ? `−${overlapIps.toLocaleString()} overlap` : "");
+        const filtered = preIps - res.totalIps;
+        ipsSubEl.textContent = (hasInt || hasExcl || res.truncated || guardrails.minPrefix !== null || guardrails.maxPrefix !== null)
+          ? (filtered > 0 ? `−${filtered.toLocaleString()} filtered out` : "0 filtered out")
+          : ((rawIps - res.totalIps) > 0 ? `−${(rawIps - res.totalIps).toLocaleString()} overlap` : "");
       }
-      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${totalIps.toLocaleString()} unique IPs, ${saved}% reduction${exclNote})${ignoredNote}`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${res.totalIps.toLocaleString()} unique IPs, ${saved}% reduction${exclNote})${ignoredNote}`;
     } else {
-      const slash64s = totalIps >> 64n;
-      document.getElementById("out-ips-label").textContent = "Merged IPv6 Space";
-      document.getElementById("out-ips").textContent = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${totalIps.toLocaleString()} IPs`;
-      if (ipsSubEl) ipsSubEl.textContent = exclParts.length ? `−${exclParts.join(" + ")}` : "";
+      document.getElementById("out-ips-label").textContent = res.slash64s > 0n ? "Merged IPv6 Space" : "Broadest Prefix";
+      document.getElementById("out-ips").textContent = res.slash64s > 0n ? `${res.slash64s.toLocaleString()} /64s` : res.broadestPrefix;
+      if (ipsSubEl) ipsSubEl.textContent = opNotes.length ? opNotes.join(" · ") : "";
       stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction${exclNote})${ignoredNote}`;
     }
     if (dlBtn) dlBtn.style.display = "inline-flex";
@@ -1310,18 +1668,17 @@ function copyCurlCmd(btn, osMode = "unix") {
   if (selectedKeys.size === 0) return;
   const cfg = getCurrentBuilderConfig();
   const fmt = cfg.fmt || "txt";
-  const exclClean = cleanExclForUrl(cfg.excl);
-  const match = findMatchingLiveFile();
-  const isExactStatic = Boolean(match) && fmt === "txt" && cfg.bare !== false && !exclClean;
+  const staticMatch = isConfigExactStatic(cfg);
   let targetUrl;
   let out;
-  if (isExactStatic) {
-    targetUrl = `${PAGES_BASE}/${match.meta.file}`;
-    out = match.meta.file.split("/").pop();
+  if (staticMatch) {
+    targetUrl = `${PAGES_BASE}/${staticMatch.meta.file}`;
+    out = staticMatch.meta.file.split("/").pop();
   } else {
     targetUrl = buildCustomApiUrl(cfg).url;
     const extMap = { mikrotik: "rsc", nftables: "nft", ipset: "ipset", nginx: "conf", htaccess: "htaccess", juniper: "conf", pfsense: "xml", stix: "json", misp: "csv" };
-    out = `custom_${builderFamily}.${extMap[fmt] || "txt"}`;
+    const base = (cfg.name && /^[a-zA-Z0-9_-]{1,40}$/.test(cfg.name)) ? cfg.name : `custom_${builderFamily}`;
+    out = `${base}.${extMap[fmt] || "txt"}`;
   }
   const cmd = osMode === "win"
     ? `curl.exe -fsSL "${targetUrl}" -o ${out}`
@@ -1353,12 +1710,19 @@ function cleanExclForUrl(rawExcl) {
 }
 
 function getCurrentBuilderConfig() {
+  const g = getBuilderGuardrails(builderFamily === "ipv6");
   return {
     family: builderFamily === "ipv6" ? "ipv6" : "ipv4",
     lists: [...selectedKeys],
     fmt: document.getElementById("opt-export-format")?.value || "txt",
     bare: Boolean(document.getElementById("opt-bare-ip")?.checked),
+    name: (document.getElementById("opt-ruleset-name")?.value || "").trim(),
+    intersect: document.getElementById("custom-intersect-input")?.value || "",
     excl: document.getElementById("custom-exclude-input")?.value || "",
+    minPrefix: g.minPrefix,
+    maxPrefix: g.maxPrefix,
+    limit: g.limit,
+    limitSort: g.limitSort,
   };
 }
 
@@ -1380,6 +1744,8 @@ function applyBuilderConfig(cfg) {
       nextSel.add(`country:${k.slice(8).toUpperCase()}`);
     } else if (/^vpn:[a-z0-9_]+$/i.test(k)) {
       nextSel.add(`vpn:${k.slice(4).toLowerCase()}`);
+    } else if (/^asn:(?:as)?[1-9]\d{0,9}$/i.test(k)) {
+      nextSel.add(normalizeExtraBuilderKey(k));
     }
   }
   if (nextSel.size === 0) return false;
@@ -1398,12 +1764,30 @@ function applyBuilderConfig(cfg) {
   const bareEl = document.getElementById("opt-bare-ip");
   if (bareEl) bareEl.checked = Boolean(cfg.bare);
 
+  const nameEl = document.getElementById("opt-ruleset-name");
+  if (nameEl) nameEl.value = typeof cfg.name === "string" && /^[a-zA-Z0-9_-]{1,40}$/.test(cfg.name) ? cfg.name : "";
+
   const exclEl = document.getElementById("custom-exclude-input");
   const exclDet = document.getElementById("custom-exclude-details");
   if (exclEl) {
     exclEl.value = typeof cfg.excl === "string" ? cfg.excl : "";
     if (exclDet && exclEl.value.trim()) exclDet.open = true;
   }
+
+  const intEl = document.getElementById("custom-intersect-input");
+  const intDet = document.getElementById("custom-intersect-details");
+  if (intEl) {
+    intEl.value = typeof cfg.intersect === "string" ? cfg.intersect : "";
+  }
+  const minEl = document.getElementById("opt-min-prefix");
+  if (minEl) minEl.value = cfg.minPrefix !== null && cfg.minPrefix !== undefined ? String(cfg.minPrefix) : "";
+  const maxEl = document.getElementById("opt-max-prefix");
+  if (maxEl) maxEl.value = cfg.maxPrefix !== null && cfg.maxPrefix !== undefined ? String(cfg.maxPrefix) : "";
+  const limEl = document.getElementById("opt-limit");
+  if (limEl) limEl.value = cfg.limit !== null && cfg.limit !== undefined ? String(cfg.limit) : "";
+  const lsEl = document.getElementById("opt-limit-sort");
+  if (lsEl) lsEl.value = cfg.limitSort === "broadest" ? "broadest" : "asc";
+  if (intDet && ((intEl && intEl.value.trim()) || hasAnyBuilderGuardrail(cfg))) intDet.open = true;
 
   syncBareIpControl();
   renderBuilder();
@@ -1421,11 +1805,20 @@ function buildBuilderShareUrl(cfg = getCurrentBuilderConfig()) {
     url.searchParams.set("fmt", fmt);
   }
   if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
+  if (cfg.name && /^[a-zA-Z0-9_-]{1,40}$/.test(cfg.name)) url.searchParams.set("name", cfg.name);
+  const intClean = cleanExclForUrl(cfg.intersect);
+  if (intClean && intClean.length <= 600) url.searchParams.set("intersect", intClean);
   const exclClean = cleanExclForUrl(cfg.excl);
   let exclTruncated = false;
   if (exclClean) {
     if (exclClean.length <= 600) url.searchParams.set("excl", exclClean);
     else exclTruncated = true;
+  }
+  if (cfg.minPrefix !== null && cfg.minPrefix !== undefined && cfg.minPrefix !== "") url.searchParams.set("min_prefix", String(cfg.minPrefix));
+  if (cfg.maxPrefix !== null && cfg.maxPrefix !== undefined && cfg.maxPrefix !== "") url.searchParams.set("max_prefix", String(cfg.maxPrefix));
+  if (cfg.limit !== null && cfg.limit !== undefined && cfg.limit !== "") {
+    url.searchParams.set("limit", String(cfg.limit));
+    if (cfg.limitSort === "broadest") url.searchParams.set("limit_sort", "broadest");
   }
   url.hash = "builder";
   return { url: url.toString(), exclTruncated };
@@ -1435,7 +1828,7 @@ function syncBuilderDeepLink() {
   if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
   if (selectedKeys.size === 0) {
     replaceUrlState(url => {
-      for (const k of ["family", "lists", "fmt", "bare", "excl", "builder"]) url.searchParams.delete(k);
+      for (const k of ["family", "lists", "fmt", "bare", "name", "intersect", "excl", "min_prefix", "max_prefix", "limit", "limit_sort", "builder"]) url.searchParams.delete(k);
       if (url.hash === "#builder") url.hash = "";
     });
     return;
@@ -1479,13 +1872,23 @@ function validateProfileObj(p) {
   const bare = typeof p.bare === "boolean" ? p.bare : Boolean(p.bare === undefined ? false : null);
   if (p.bare !== undefined && typeof p.bare !== "boolean") return null;
   if (p.excl !== undefined && (typeof p.excl !== "string" || p.excl.length > 4000)) return null;
+  if (p.intersect !== undefined && (typeof p.intersect !== "string" || p.intersect.length > 2000)) return null;
+  const rname = typeof p.rulesetName === "string" && /^[a-zA-Z0-9_-]{0,40}$/.test(p.rulesetName) ? p.rulesetName : "";
+  const optNum = (v, lo, hi) => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
+  const maxBits = p.family === "ipv6" ? 128 : 32;
   return {
     name,
     family: p.family,
     lists,
     fmt,
     bare,
+    rulesetName: rname,
+    intersect: typeof p.intersect === "string" ? p.intersect : "",
     excl: typeof p.excl === "string" ? p.excl : "",
+    minPrefix: optNum(p.minPrefix, 0, maxBits),
+    maxPrefix: optNum(p.maxPrefix, 0, maxBits),
+    limit: optNum(p.limit, 1, 500000),
+    limitSort: p.limitSort === "broadest" ? "broadest" : "asc",
     savedAt: typeof p.savedAt === "string" ? p.savedAt.slice(0, 40) : "",
   };
 }
@@ -1524,20 +1927,34 @@ function renderSavedProfiles() {
   }
   listEl.innerHTML = profiles.map((p, i) => {
     const famLabel = p.family === "ipv6" ? "IPv6" : "IPv4";
+    const intNote = p.intersect && p.intersect.trim() ? " · ∩" : "";
     const exclNote = p.excl && p.excl.trim() ? " · excl" : "";
-    const meta = `${famLabel} · ${p.lists.length} list${p.lists.length === 1 ? "" : "s"} · ${p.fmt}${p.fmt === "txt" && p.bare ? " (bare)" : ""}${exclNote}`;
+    const limNote = p.limit ? ` · ≤${p.limit.toLocaleString()}` : "";
+    const meta = `${famLabel} · ${p.lists.length} list${p.lists.length === 1 ? "" : "s"} · ${p.fmt}${p.fmt === "txt" && p.bare ? " (bare)" : ""}${intNote}${exclNote}${limNote}`;
     return `<div class="profile-row">
       <div class="profile-row-main">
         <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(p.name)}</div>
         <div class="mono muted-xs">${escHtml(meta)}</div>
       </div>
-      <div style="display:flex;gap:4px;flex-shrink:0;">
+      <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap;">
         <button type="button" class="btn btn-xs btn-primary" data-action="profile-load" data-idx="${i}">Load</button>
+        <button type="button" class="btn btn-xs" data-action="profile-live-url" data-idx="${i}" title="Copy auto-updating feed or /v1/custom API URL">Live URL</button>
         <button type="button" class="btn btn-xs" data-action="profile-share" data-idx="${i}">Share</button>
         <button type="button" class="btn btn-xs" data-action="profile-delete" data-idx="${i}" aria-label="Delete profile ${escHtml(p.name)}">Delete</button>
       </div>
     </div>`;
   }).join("");
+}
+
+function copySavedProfileLiveUrl(idx, btn) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  const cfg = { ...p, name: p.rulesetName || "" };
+  const staticMatch = isConfigExactStatic(cfg);
+  const url = staticMatch ? `${PAGES_BASE}/${staticMatch.meta.file}` : buildCustomApiUrl(cfg).url;
+  copyText(url, btn);
+  setProfileStatus(`Copied Live URL for "${p.name}".`);
 }
 
 function saveBuilderProfile() {
@@ -1563,7 +1980,13 @@ function saveBuilderProfile() {
     lists: cfg.lists,
     fmt: cfg.fmt,
     bare: cfg.bare,
+    rulesetName: cfg.name,
+    intersect: cfg.intersect,
     excl: cfg.excl,
+    minPrefix: cfg.minPrefix,
+    maxPrefix: cfg.maxPrefix,
+    limit: cfg.limit,
+    limitSort: cfg.limitSort,
     savedAt: new Date().toISOString(),
   });
   if (!entry) {
@@ -1591,7 +2014,7 @@ function applySavedProfile(idx) {
   const profiles = loadSavedProfiles();
   const p = profiles[idx];
   if (!p) return;
-  const ok = applyBuilderConfig(p);
+  const ok = applyBuilderConfig({ ...p, name: p.rulesetName || "" });
   if (ok) {
     setProfileStatus(`Loaded "${p.name}". Click Merge & Export to rebuild output.`);
   } else {
@@ -1603,7 +2026,7 @@ function shareSavedProfile(idx, btn) {
   const profiles = loadSavedProfiles();
   const p = profiles[idx];
   if (!p) return;
-  const { url, exclTruncated } = buildBuilderShareUrl(p);
+  const { url, exclTruncated } = buildBuilderShareUrl({ ...p, name: p.rulesetName || "" });
   copyText(url, btn);
   if (exclTruncated) {
     setProfileStatus(`Copied share link for "${p.name}" without exclusions (>600 chars).`);

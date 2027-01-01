@@ -92,6 +92,20 @@ def run_e2e() -> int:
             live_url_after = page.input_value("#live-url-input")
             assert "country%3ACA" not in live_url_after and "vpn%3Aairvpn" in live_url_after, f"Expected CA removed from excl, got: {live_url_after}"
 
+            # Intersect with a Country, add an ASN, set Ruleset name & guardrails
+            page.select_option("#builder-country-select", "DE")
+            page.click("[data-action='builder-int-country']")
+            page.fill("#builder-asn-input", "AS13335")
+            page.click("[data-action='builder-sub-asn']")
+            page.fill("#opt-ruleset-name", "edge_custom")
+            page.fill("#opt-min-prefix", "16")
+            page.fill("#opt-limit", "5000")
+            live_url_full = page.input_value("#live-url-input")
+            assert "intersect=country%3ADE" in live_url_full, live_url_full
+            assert "asn%3A13335" in live_url_full, live_url_full
+            assert "name=edge_custom" in live_url_full, live_url_full
+            assert "min_prefix=16" in live_url_full and "limit=5000" in live_url_full, live_url_full
+
             # Verify Geo-Blocking & CLI/MMDB/Cosign setup tabs
             page.click("#setup-tabs button[data-setup='geoblocking']")
             assert "countries/us_ipv4.txt" in page.inner_text("#setup-content")

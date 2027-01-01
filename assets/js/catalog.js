@@ -2650,6 +2650,9 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
     body += `<div class="muted-sm" style="margin-bottom:8px;">Unique ${isV6 ? "IPv6" : "IPv4"} IPs: <b>${(st.hits || 0).toLocaleString()}</b> matched · <b>${(st.missed_count || 0).toLocaleString()}</b> missed (${pct}%).${st.learned_new ? ` <b>+${st.learned_new}</b> queued for <code>Probe_Learned</code>.` : ""}</div>`;
     body += `<div class="vpn-dl-bar">
       <button type="button" class="btn btn-primary btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">Download CSV</button>
+      <button type="button" class="btn btn-xs" data-action="builder-quick-op" data-op="add" data-key="vpn:${escHtml(slug)}" title="Include ${escHtml(prov)} in List Builder">+ Builder</button>
+      <button type="button" class="btn btn-xs btn-int" data-action="builder-quick-op" data-op="int" data-key="vpn:${escHtml(slug)}" title="Intersect List Builder with ${escHtml(prov)}">∩ Int</button>
+      <button type="button" class="btn btn-xs btn-sub" data-action="builder-quick-op" data-op="sub" data-key="vpn:${escHtml(slug)}" title="Subtract ${escHtml(prov)} from List Builder">− Sub</button>
       <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">Download JSON</button>
       <button type="button" class="btn btn-xs" data-action="vpn-copy-ips" data-prov="${escHtml(prov)}" data-fam="${isV6 ? "ipv6" : "ipv4"}">Copy ${isV6 ? "IPv6" : "IPv4"} IPs</button>
       <a class="btn btn-xs btn-link-xs" href="${escHtml(provV4File)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(prov)} IPv4 list in browser">View IPv4 ↗</a>

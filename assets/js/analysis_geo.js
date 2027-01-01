@@ -275,6 +275,9 @@ function showVpnProviderAnalysisModal(prov) {
     bodyEl.innerHTML = `<div class="vpn-dl-bar">
         ${backBtn}
         <button type="button" class="btn btn-primary btn-xs" data-action="vpn-analysis">All VPNs Analysis</button>
+        <button type="button" class="btn btn-xs" data-action="builder-quick-op" data-op="add" data-key="vpn:${escHtml(slug)}" title="Include ${escHtml(prov)} in List Builder">+ Builder</button>
+        <button type="button" class="btn btn-xs btn-int" data-action="builder-quick-op" data-op="int" data-key="vpn:${escHtml(slug)}" title="Intersect List Builder with ${escHtml(prov)}">∩ Int</button>
+        <button type="button" class="btn btn-xs btn-sub" data-action="builder-quick-op" data-op="sub" data-key="vpn:${escHtml(slug)}" title="Subtract ${escHtml(prov)} from List Builder">− Sub</button>
         <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">Download CSV</button>
         <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" target="_blank" rel="noopener noreferrer">View IPv4 ↗</a>
         <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" target="_blank" rel="noopener noreferrer">View IPv6 ↗</a>
@@ -531,6 +534,9 @@ function showCountryAnalysisModal(code) {
   const body = `<div class="vpn-dl-bar">
       <button type="button" class="btn btn-xs" data-action="country-detail" data-cc="${escHtml(cc)}">← Back to ${escHtml(name)}</button>
       <button type="button" class="btn btn-primary btn-xs" data-action="countries-analysis">All Countries Analysis</button>
+      <button type="button" class="btn btn-xs" data-action="builder-quick-op" data-op="add" data-key="country:${escHtml(cc)}" title="Include ${escHtml(name)} in List Builder">+ Builder</button>
+      <button type="button" class="btn btn-xs btn-int" data-action="builder-quick-op" data-op="int" data-key="country:${escHtml(cc)}" title="Intersect List Builder with ${escHtml(name)}">∩ Int</button>
+      <button type="button" class="btn btn-xs btn-sub" data-action="builder-quick-op" data-op="sub" data-key="country:${escHtml(cc)}" title="Subtract ${escHtml(name)} from List Builder">− Sub</button>
       <a class="btn btn-xs btn-link-xs" href="./${escHtml(v4File)}" target="_blank" rel="noopener noreferrer">View IPv4 ↗</a>
       <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" target="_blank" rel="noopener noreferrer">View IPv6 ↗</a>
       <a class="btn btn-xs btn-link-xs" href="./${escHtml(v4File)}" download="${escHtml(slug)}_ipv4.txt">Download IPv4 .txt</a>
@@ -1006,6 +1012,9 @@ function showCountryModal(code) {
   const body = `<div class="vpn-dl-bar">
     <a class="btn btn-primary btn-xs btn-link-xs" href="./${escHtml(v4File)}" target="_blank" rel="noopener noreferrer">View IPv4 ↗</a>
     <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" target="_blank" rel="noopener noreferrer">View IPv6 ↗</a>
+    <button type="button" class="btn btn-xs" data-action="builder-quick-op" data-op="add" data-key="country:${escHtml(cc)}" title="Include ${escHtml(name)} in List Builder">+ Builder</button>
+    <button type="button" class="btn btn-xs btn-int" data-action="builder-quick-op" data-op="int" data-key="country:${escHtml(cc)}" title="Intersect List Builder with ${escHtml(name)}">∩ Int</button>
+    <button type="button" class="btn btn-xs btn-sub" data-action="builder-quick-op" data-op="sub" data-key="country:${escHtml(cc)}" title="Subtract ${escHtml(name)} from List Builder">− Sub</button>
     <a class="btn btn-xs btn-link-xs" href="./${escHtml(v4File)}" download="${escHtml(slug)}_ipv4.txt">Download IPv4 .txt</a>
     <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" download="${escHtml(slug)}_ipv6.txt">Download IPv6 .txt</a>
     <button type="button" class="btn btn-xs" data-copy="${escHtml(curlV4)}">Copy curl IPv4</button>
@@ -1431,20 +1440,29 @@ function hydrateDeepLinks() {
       const bare = !(bareRaw === "0" || bareRaw === "false");
       const rawTokens = qLists.split(",").map(s => s.trim()).filter(Boolean);
       const exclText = (params.get("excl") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n");
+      const intText = (params.get("intersect") || "").split(",").map(s => s.trim()).filter(Boolean).join("\n");
       const fmtVal = params.get("fmt") || "txt";
+      const rnameVal = params.get("name") || "";
+      const pInt = (v) => (v !== null && v !== "" && /^\d+$/.test(v) ? Number(v) : null);
       const applied = applyBuilderConfig({
         family: fam,
         lists: rawTokens,
         fmt: fmtVal,
         bare,
+        name: rnameVal,
+        intersect: intText,
         excl: exclText,
+        minPrefix: pInt(params.get("min_prefix")),
+        maxPrefix: pInt(params.get("max_prefix")),
+        limit: pInt(params.get("limit")),
+        limitSort: params.get("limit_sort") === "broadest" ? "broadest" : "asc",
       });
       if (applied) {
         const famMap = getFamilyMap(builderFamily);
         const famBundles = PRESET_BUNDLES[builderFamily] || [];
         const skipped = rawTokens.filter(tok => !isExtraBuilderKey(tok) && !famBundles.some(b => b.key === tok) && !(famMap[tok] && (META_INFO[tok]?.kind || "base") !== "bundle"));
         const statsEl = document.getElementById("merge-stats");
-        const needsAutoBuild = !findMatchingLiveFile() || Boolean(exclText.trim()) || (fmtVal && fmtVal !== "txt" && getValidExportFormats().has(fmtVal));
+        const needsAutoBuild = !isConfigExactStatic() || Boolean(exclText.trim()) || Boolean(intText.trim());
         const estCidrs = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.entries || 0), 0);
         if (needsAutoBuild) {
           if (estCidrs <= 150000) {

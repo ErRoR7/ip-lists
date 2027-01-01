@@ -328,8 +328,42 @@
             <div id="custom-merge-section">
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
               <details id="custom-exclude-details" style="margin-bottom:10px;">
-                <summary id="custom-exclude-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs, Countries, or VPNs (optional)</summary>
-                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs, CIDRs, countries, or VPN providers to exclude from the export" placeholder="Paste office/partner IPs or CIDRs, country:US, vpn:nordvpn, or any list key to subtract (# comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
+                <summary id="custom-exclude-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs, Countries, VPNs, or ASNs (optional)</summary>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:4px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs, CIDRs, countries, VPN providers, or ASNs to exclude from the export" placeholder="Paste IPs/CIDRs, country:US, vpn:nordvpn, asn:13335, or any list key to subtract (# comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
+                <div style="display:flex;justify-content:flex-end;">
+                  <button type="button" class="btn btn-xs" id="btn-clear-excl" onclick="clearCustomExclusions()">Clear Exclusions</button>
+                </div>
+              </details>
+              <details id="custom-intersect-details" style="margin-bottom:10px;">
+                <summary id="custom-intersect-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Intersect (∩) &amp; Prefix / Size Guardrails (optional)</summary>
+                <div style="margin-top:6px;">
+                  <label for="custom-intersect-input" class="muted-xs" style="display:block;margin-bottom:3px;">Keep <b>only</b> IPs that also appear in (e.g. <code>country:US</code>, <code>vpn:airvpn</code>, <code>asn:13335</code>, or a list key):</label>
+                  <textarea id="custom-intersect-input" class="url-field mono" rows="2" style="margin-bottom:4px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Lists, countries, VPN providers, ASNs, or CIDRs to intersect with" placeholder="e.g. country:US (keeps only included IPs that are also in US)…" oninput="onCustomExcludeInput()"></textarea>
+                  <div class="builder-adv-grid">
+                    <div class="builder-adv-field">
+                      <label for="opt-min-prefix">Min prefix (/N)</label>
+                      <input type="number" id="opt-min-prefix" class="search-box mono" min="0" max="128" placeholder="e.g. 16" aria-label="Minimum prefix length (skip broader blocks)" oninput="onCustomExcludeInput()" />
+                    </div>
+                    <div class="builder-adv-field">
+                      <label for="opt-max-prefix">Max prefix (/N)</label>
+                      <input type="number" id="opt-max-prefix" class="search-box mono" min="0" max="128" placeholder="e.g. 24" aria-label="Maximum prefix length (skip narrower blocks)" oninput="onCustomExcludeInput()" />
+                    </div>
+                    <div class="builder-adv-field">
+                      <label for="opt-limit">Max CIDRs</label>
+                      <input type="number" id="opt-limit" class="search-box mono" min="1" max="500000" placeholder="e.g. 50000" aria-label="Maximum number of CIDRs to output" oninput="onCustomExcludeInput()" />
+                    </div>
+                    <div class="builder-adv-field">
+                      <label for="opt-limit-sort">Cap order</label>
+                      <select id="opt-limit-sort" class="search-box mono" aria-label="Ordering when capping CIDRs" onchange="onCustomExcludeInput()">
+                        <option value="asc">Ascending</option>
+                        <option value="broadest">Broadest first</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+                    <button type="button" class="btn btn-xs" id="btn-clear-adv" onclick="clearCustomFilters()">Clear Filters</button>
+                  </div>
+                </div>
               </details>
               <details id="saved-profiles-details" style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);" id="saved-profiles-summary">Saved Profiles (0)</summary>
@@ -364,6 +398,10 @@
                   <option value="stix">STIX 2.1 Bundle (.json)</option>
                   <option value="misp">MISP Attributes (.csv)</option>
                 </select>
+              </div>
+              <div id="opt-ruleset-name-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+                <label for="opt-ruleset-name" style="font-size:12px;color:var(--muted);">Ruleset name:</label>
+                <input id="opt-ruleset-name" class="search-box mono" maxlength="40" pattern="[a-zA-Z0-9_-]*" style="flex:1;min-width:min(140px,100%);font-size:11.5px;padding:4px 8px;" placeholder="ip_lists_v4 (optional, for firewall formats)" aria-label="Custom ruleset or alias name for firewall formats" oninput="onRulesetNameInput()" />
               </div>
               <label id="opt-bare-ip-label" style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
                 <input type="checkbox" id="opt-bare-ip" checked onchange="refreshMergedFormat()" />

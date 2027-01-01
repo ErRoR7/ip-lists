@@ -4,8 +4,12 @@
  *
  * Endpoints:
  *   GET /                       — API index & usage
- *   GET /v1/custom              — Dynamic auto-updating custom merged/collapsed/carved-out list
- *                                 (?family=ipv4|ipv6&lists=a,b,country:CN,vpn:mullvad&excl=...&fmt=txt&bare=1&posture=block&name=...)
+ *   GET /v1/custom              — Dynamic auto-updating custom merged/intersected/collapsed/carved-out list
+ *                                 (?family=ipv4|ipv6&lists=a,b,country:CN,vpn:mullvad,asn:13335&intersect=...&excl=...
+ *                                  &min_prefix=16&max_prefix=24&limit=50000&limit_sort=broadest&stats=1
+ *                                  &fmt=txt&bare=1&posture=block&name=...)
+ *   GET /v1/lookup/bulk         — Batch IP lookup (?ips=1.1.1.1,23.130.104.129[&vpn=1])
+ *   POST /v1/lookup/bulk        — Batch IP lookup ({ ips: [...], vpn?: true })
  *   GET /v1/lookup/:ip          — Check an IPv4/IPv6 against published lists + VPN attribution
  *   GET /v1/vpn                 — Per-provider VPN manifest (providers/index.json)
  *   GET /v1/vpn/:slug           — Per-provider IPv4/IPv6 list (?family=ipv6)
@@ -15,8 +19,11 @@
 
 const DEFAULT_UPSTREAM = "https://error7.github.io/ip-lists";
 const EDGE_TTL_SECONDS = 900; // 15 min cache (lists refresh every 3h)
+const ASN_TTL_SECONDS = 21600; // 6h cache for RIPEstat announced prefixes
 const MAX_CUSTOM_LISTS = 20;
+const MAX_CUSTOM_INTERSECT = 20;
 const MAX_CUSTOM_EXCL = 100;
+const MAX_BULK_IPS = 100;
 
 const VALID_FORMATS = new Set([
   "txt", "mikrotik", "nftables", "ipset", "nginx", "htaccess",
@@ -25,9 +32,9 @@ const VALID_FORMATS = new Set([
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, HEAD, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, If-None-Match",
-  "Access-Control-Expose-Headers": "ETag, X-IP-Lists-Count, X-IP-Lists-Family, X-IP-Lists-Sources, X-Cache",
+  "Access-Control-Expose-Headers": "ETag, X-IP-Lists-Count, X-IP-Lists-Unique-IPs, X-IP-Lists-Broadest-Prefix, X-IP-Lists-Family, X-IP-Lists-Sources, X-Cache",
 };
 
 function jsonResp(data, status = 200, maxAge = 300) {
@@ -117,7 +124,20 @@ function subtractV4(src, excl) {
   return out;
 }
 
-function summarizeRangeV4(start, end, bareSingle, out) {
+function intersectV4(a, b) {
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    const s = a[i][0] > b[j][0] ? a[i][0] : b[j][0];
+    const e = a[i][1] < b[j][1] ? a[i][1] : b[j][1];
+    if (s <= e) out.push([s, e]);
+    if (a[i][1] < b[j][1]) i++;
+    else j++;
+  }
+  return out;
+}
+
+function summarizeRangeV4(start, end, bareSingle, out, metaOut) {
   let cur = start;
   while (cur <= end) {
     // Largest power-of-2 block aligned at cur
@@ -127,6 +147,7 @@ function summarizeRangeV4(start, end, bareSingle, out) {
     const plen = 32 - Math.round(Math.log2(size));
     const ip = intToIpv4(cur);
     out.push(bareSingle && plen === 32 ? ip : `${ip}/${plen}`);
+    if (metaOut) metaOut.push(plen);
     cur += size;
   }
 }
@@ -212,7 +233,20 @@ function subtractV6(src, excl) {
   return out;
 }
 
-function summarizeRangeV6(start, end, bareSingle, out) {
+function intersectV6(a, b) {
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    const s = a[i][0] > b[j][0] ? a[i][0] : b[j][0];
+    const e = a[i][1] < b[j][1] ? a[i][1] : b[j][1];
+    if (s <= e) out.push([s, e]);
+    if (a[i][1] < b[j][1]) i++;
+    else j++;
+  }
+  return out;
+}
+
+function summarizeRangeV6(start, end, bareSingle, out, metaOut) {
   let cur = start;
   while (cur <= end) {
     let shift = 0n;
@@ -222,6 +256,7 @@ function summarizeRangeV6(start, end, bareSingle, out) {
     const plen = 128 - Number(shift);
     const ip = bigIntToIpv6(cur);
     out.push(bareSingle && plen === 128 ? ip : `${ip}/${plen}`);
+    if (metaOut) metaOut.push(plen);
     cur += (1n << shift);
   }
 }
@@ -375,23 +410,57 @@ function formatCustomOutput(cidrs, isV6, fmt, postureMode = "block", customName 
   return { mime: "text/plain; charset=utf-8", text: cidrs.length ? cidrs.join("\n") + "\n" : "" };
 }
 
-function resolveSourceRel(token, family) {
+function resolveSourceSpec(token, family) {
   const s = String(token || "").trim();
   if (!s) return null;
-  if (s.toLowerCase().startsWith("country:")) {
-    const cc = s.slice(8).trim().toLowerCase();
+  const lower = s.toLowerCase();
+  if (lower.startsWith("country:")) {
+    const cc = lower.slice(8).trim();
     if (!/^[a-z]{2}$/.test(cc)) return null;
-    return `lists/countries/${cc}_${family}.txt`;
+    return { kind: "file", token: `country:${cc.toUpperCase()}`, rel: `lists/countries/${cc}_${family}.txt` };
   }
-  if (s.toLowerCase().startsWith("vpn:")) {
-    const slug = s.slice(4).trim().toLowerCase();
+  if (lower.startsWith("vpn:")) {
+    const slug = lower.slice(4).trim();
     if (!/^[a-z0-9_]{1,48}$/.test(slug)) return null;
-    return `lists/vpn_intel/providers/${slug}_${family}.txt`;
+    return { kind: "file", token: `vpn:${slug}`, rel: `lists/vpn_intel/providers/${slug}_${family}.txt` };
+  }
+  if (lower.startsWith("asn:")) {
+    const m = lower.slice(4).trim().match(/^(?:as)?([1-9]\d{0,9})$/);
+    if (!m) return null;
+    return { kind: "asn", token: `asn:${m[1]}`, asn: m[1] };
   }
   if (/^[a-z0-9_]{2,64}$/.test(s)) {
-    return family === "ipv6" ? `lists/ipv6/${s}.txt` : `lists/${s}.txt`;
+    return { kind: "file", token: s, rel: family === "ipv6" ? `lists/ipv6/${s}.txt` : `lists/${s}.txt` };
   }
   return null;
+}
+
+async function fetchAsnPrefixesText(asnNum, family) {
+  const isV6 = family === "ipv6";
+  const url = `https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asnNum)}`;
+  const resp = await fetch(url, { cf: { cacheTtl: ASN_TTL_SECONDS, cacheEverything: true } });
+  if (!resp.ok) throw new Error(`RIPEstat AS${asnNum} returned HTTP ${resp.status}`);
+  const data = await resp.json();
+  const list = Array.isArray(data?.data?.prefixes) ? data.data.prefixes : [];
+  return list
+    .map(p => String(p?.prefix || "").trim())
+    .filter(p => p && (isV6 ? p.includes(":") : !p.includes(":")))
+    .join("\n");
+}
+
+async function fetchSourceSpecText(upstream, spec, family) {
+  if (spec.kind === "asn") return fetchAsnPrefixesText(spec.asn, family);
+  return fetchCachedText(upstream, spec.rel);
+}
+
+function parseOptionalIntParam(raw, min, max, label) {
+  if (raw === null || raw === "") return { value: null, error: null };
+  if (!/^\d+$/.test(String(raw).trim())) return { value: null, error: `Invalid ${label} '${raw}' (expected integer ${min}..${max})` };
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    return { value: null, error: `Invalid ${label} '${raw}' (expected integer ${min}..${max})` };
+  }
+  return { value: n, error: null };
 }
 
 async function computeSha256Hex(text) {
@@ -431,10 +500,11 @@ const DEFAULT_LOOKUP_V6 = [
 async function handleCustomList(request, url, upstream, ctx) {
   const family = url.searchParams.get("family") === "ipv6" ? "ipv6" : "ipv4";
   const isV6 = family === "ipv6";
+  const maxBits = isV6 ? 128 : 32;
   const rawLists = (url.searchParams.get("lists") || "").split(",").map(s => s.trim()).filter(Boolean);
   const listTokens = [...new Set(rawLists)].sort();
   if (!listTokens.length) {
-    return jsonResp({ error: "Missing required 'lists' query parameter (e.g. ?lists=malware_threats_ipv4,tor_exit_nodes_ipv4,country:CN,vpn:mullvad)" }, 400);
+    return jsonResp({ error: "Missing required 'lists' query parameter (e.g. ?lists=malware_threats_ipv4,country:CN,vpn:mullvad,asn:13335)" }, 400);
   }
   if (listTokens.length > MAX_CUSTOM_LISTS) {
     return jsonResp({ error: `Too many lists (${listTokens.length}); maximum is ${MAX_CUSTOM_LISTS}` }, 400);
@@ -448,28 +518,55 @@ async function handleCustomList(request, url, upstream, ctx) {
   const bareSingle = fmtRaw === "txt" && !(bareParam === "0" || bareParam === "false");
   const posture = url.searchParams.get("posture") === "allow" ? "allow" : "block";
   const customName = (url.searchParams.get("name") || "").trim();
+  const statsMode = ["1", "true", "yes"].includes((url.searchParams.get("stats") || "").toLowerCase());
+  const limitSort = (url.searchParams.get("limit_sort") || "").toLowerCase() === "broadest" ? "broadest" : "asc";
+
+  const minP = parseOptionalIntParam(url.searchParams.get("min_prefix"), 0, maxBits, "min_prefix");
+  if (minP.error) return jsonResp({ error: minP.error }, 400);
+  const maxP = parseOptionalIntParam(url.searchParams.get("max_prefix"), 0, maxBits, "max_prefix");
+  if (maxP.error) return jsonResp({ error: maxP.error }, 400);
+  if (minP.value !== null && maxP.value !== null && minP.value > maxP.value) {
+    return jsonResp({ error: `min_prefix (${minP.value}) cannot exceed max_prefix (${maxP.value})` }, 400);
+  }
+  const limitP = parseOptionalIntParam(url.searchParams.get("limit"), 1, 500000, "limit");
+  if (limitP.error) return jsonResp({ error: limitP.error }, 400);
+
+  const rawIntersect = (url.searchParams.get("intersect") || "").split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+  const intersectTokens = [...new Set(rawIntersect)].sort();
+  if (intersectTokens.length > MAX_CUSTOM_INTERSECT) {
+    return jsonResp({ error: `Too many intersect tokens (${intersectTokens.length}); maximum is ${MAX_CUSTOM_INTERSECT}` }, 400);
+  }
+
   const rawExcl = (url.searchParams.get("excl") || "").split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
   const exclTokens = [...new Set(rawExcl)].sort();
   if (exclTokens.length > MAX_CUSTOM_EXCL) {
     return jsonResp({ error: `Too many exclusions (${exclTokens.length}); maximum is ${MAX_CUSTOM_EXCL}` }, 400);
   }
 
-  const listRels = [];
+  const listSpecs = [];
   for (const tok of listTokens) {
-    const rel = resolveSourceRel(tok, family);
-    if (!rel) return jsonResp({ error: `Invalid list token: '${tok}'` }, 400);
-    listRels.push({ tok, rel });
+    const spec = resolveSourceSpec(tok, family);
+    if (!spec) return jsonResp({ error: `Invalid list token: '${tok}'` }, 400);
+    listSpecs.push(spec);
   }
 
   // Canonical edge cache key (so parameter order never splits cache)
   const canonUrl = new URL(url.origin + "/v1/custom");
   canonUrl.searchParams.set("family", family);
-  canonUrl.searchParams.set("lists", listTokens.join(","));
+  canonUrl.searchParams.set("lists", listSpecs.map(s => s.token).sort().join(","));
   canonUrl.searchParams.set("fmt", fmtRaw);
   canonUrl.searchParams.set("bare", bareSingle ? "1" : "0");
   canonUrl.searchParams.set("posture", posture);
   if (customName && /^[a-zA-Z0-9_-]{1,40}$/.test(customName)) canonUrl.searchParams.set("name", customName);
+  if (intersectTokens.length) canonUrl.searchParams.set("intersect", intersectTokens.join(","));
   if (exclTokens.length) canonUrl.searchParams.set("excl", exclTokens.join(","));
+  if (minP.value !== null) canonUrl.searchParams.set("min_prefix", String(minP.value));
+  if (maxP.value !== null) canonUrl.searchParams.set("max_prefix", String(maxP.value));
+  if (limitP.value !== null) {
+    canonUrl.searchParams.set("limit", String(limitP.value));
+    if (limitSort === "broadest") canonUrl.searchParams.set("limit_sort", "broadest");
+  }
+  if (statsMode) canonUrl.searchParams.set("stats", "1");
 
   const cache = typeof caches !== "undefined" ? caches.default : null;
   const cacheReq = new Request(canonUrl.toString(), { method: "GET" });
@@ -486,26 +583,39 @@ async function handleCustomList(request, url, upstream, ctx) {
     }
   }
 
-  // Parse exclusions: supports both bare IPs/CIDRs and named list/country/VPN tokens!
+  // Parse intersections & exclusions (both accept bare IPs/CIDRs and named list/country:/vpn:/asn: tokens)
+  const intersectCidrs = [];
+  const intersectSpecs = [];
+  for (const tok of intersectTokens) {
+    const cidrPair = isV6 ? parseCidrV6(tok) : parseCidrV4(tok);
+    if (cidrPair) intersectCidrs.push(cidrPair);
+    else {
+      const spec = resolveSourceSpec(tok, family);
+      if (!spec) return jsonResp({ error: `Invalid intersect token: '${tok}'` }, 400);
+      intersectSpecs.push(spec);
+    }
+  }
+
   const exclCidrs = [];
-  const exclSourceRels = [];
+  const exclSpecs = [];
   for (const tok of exclTokens) {
     const cidrPair = isV6 ? parseCidrV6(tok) : parseCidrV4(tok);
-    if (cidrPair) {
-      exclCidrs.push(cidrPair);
-    } else {
-      const rel = resolveSourceRel(tok, family);
-      if (rel) exclSourceRels.push(rel);
+    if (cidrPair) exclCidrs.push(cidrPair);
+    else {
+      const spec = resolveSourceSpec(tok, family);
+      if (spec) exclSpecs.push(spec);
       // Silently ignore wrong-family IPs (matches dashboard behavior)
     }
   }
 
-  // Fetch all included and excluded source files concurrently (edge-cached per file)
-  const [incTexts, exclTexts] = await Promise.all([
-    Promise.all(listRels.map(x => fetchCachedText(upstream, x.rel))),
-    Promise.all(exclSourceRels.map(rel => fetchCachedText(upstream, rel))),
+  // Fetch all included, intersected, and excluded source payloads concurrently (edge-cached per file/ASN)
+  const [incTexts, intTexts, exclTexts] = await Promise.all([
+    Promise.all(listSpecs.map(s => fetchSourceSpecText(upstream, s, family))),
+    Promise.all(intersectSpecs.map(s => fetchSourceSpecText(upstream, s, family))),
+    Promise.all(exclSpecs.map(s => fetchSourceSpecText(upstream, s, family))),
   ]);
 
+  let rawEntries = 0;
   const intervals = [];
   for (const txt of incTexts) {
     const lines = txt.split(/\r?\n/);
@@ -513,7 +623,17 @@ async function handleCustomList(request, url, upstream, ctx) {
       const s = lines[i].trim();
       if (!s || s[0] === "#") continue;
       const p = isV6 ? parseCidrV6(s) : parseCidrV4(s);
-      if (p) intervals.push(p);
+      if (p) { rawEntries++; intervals.push(p); }
+    }
+  }
+
+  for (const txt of intTexts) {
+    const lines = txt.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (!s || s[0] === "#") continue;
+      const p = isV6 ? parseCidrV6(s) : parseCidrV4(s);
+      if (p) intersectCidrs.push(p);
     }
   }
 
@@ -527,37 +647,129 @@ async function handleCustomList(request, url, upstream, ctx) {
     }
   }
 
-  let finalIntervals;
-  const cidrs = [];
+  const hasIntersect = intersectTokens.length > 0;
+  let cidrs = [];
+  let plens = [];
   if (isV6) {
-    const merged = collapseV6(intervals);
+    let cur = collapseV6(intervals);
+    if (hasIntersect) {
+      cur = intersectCidrs.length ? intersectV6(cur, collapseV6(intersectCidrs)) : [];
+    }
     const exclMerged = exclCidrs.length ? collapseV6(exclCidrs) : [];
-    finalIntervals = exclMerged.length ? subtractV6(merged, exclMerged) : merged;
-    for (const [s, e] of finalIntervals) summarizeRangeV6(s, e, bareSingle, cidrs);
+    const finalIntervals = exclMerged.length ? subtractV6(cur, exclMerged) : cur;
+    for (const [s, e] of finalIntervals) summarizeRangeV6(s, e, bareSingle, cidrs, plens);
   } else {
-    const merged = collapseV4(intervals);
+    let cur = collapseV4(intervals);
+    if (hasIntersect) {
+      cur = intersectCidrs.length ? intersectV4(cur, collapseV4(intersectCidrs)) : [];
+    }
     const exclMerged = exclCidrs.length ? collapseV4(exclCidrs) : [];
-    finalIntervals = exclMerged.length ? subtractV4(merged, exclMerged) : merged;
+    const finalIntervals = exclMerged.length ? subtractV4(cur, exclMerged) : cur;
     for (let i = 0; i < finalIntervals.length; i++) {
-      summarizeRangeV4(finalIntervals[i][0], finalIntervals[i][1], bareSingle, cidrs);
+      summarizeRangeV4(finalIntervals[i][0], finalIntervals[i][1], bareSingle, cidrs, plens);
     }
   }
 
-  const formatted = formatCustomOutput(cidrs, isV6, fmtRaw, posture, customName);
-  const etag = `"${(await computeSha256Hex(formatted.text)).slice(0, 32)}"`;
+  const preFilterEntries = cidrs.length;
+
+  // Apply prefix guardrails (min_prefix / max_prefix)
+  if (minP.value !== null || maxP.value !== null) {
+    const fCidrs = [];
+    const fPlens = [];
+    for (let i = 0; i < cidrs.length; i++) {
+      const pl = plens[i];
+      if (minP.value !== null && pl < minP.value) continue;
+      if (maxP.value !== null && pl > maxP.value) continue;
+      fCidrs.push(cidrs[i]);
+      fPlens.push(pl);
+    }
+    cidrs = fCidrs;
+    plens = fPlens;
+  }
+
+  // Apply limit guardrail (optional broadest-first ordering)
+  let truncated = false;
+  if (limitP.value !== null && cidrs.length > limitP.value) {
+    truncated = true;
+    if (limitSort === "broadest") {
+      const idxs = cidrs.map((_, i) => i).sort((a, b) => plens[a] - plens[b] || a - b).slice(0, limitP.value);
+      idxs.sort((a, b) => a - b); // restore ascending CIDR order after selecting broadest N
+      cidrs = idxs.map(i => cidrs[i]);
+      plens = idxs.map(i => plens[i]);
+    } else {
+      cidrs = cidrs.slice(0, limitP.value);
+      plens = plens.slice(0, limitP.value);
+    }
+  }
+
+  // Compute exact post-filter metadata headers
+  let minPlen = maxBits;
+  let uniqueIpsStr = "0";
+  let uniqueIpsNum = 0;
+  if (isV6) {
+    let totalIps = 0n;
+    for (let i = 0; i < plens.length; i++) {
+      if (plens[i] < minPlen) minPlen = plens[i];
+      totalIps += (1n << BigInt(128 - plens[i]));
+    }
+    const slash64s = totalIps >> 64n;
+    uniqueIpsStr = slash64s > 0n ? `${slash64s.toString()}/64s` : totalIps.toString();
+    uniqueIpsNum = slash64s > 0n ? `${slash64s.toString()} /64s` : totalIps.toString();
+  } else {
+    let totalIps = 0;
+    for (let i = 0; i < plens.length; i++) {
+      if (plens[i] < minPlen) minPlen = plens[i];
+      totalIps += Math.pow(2, 32 - plens[i]);
+    }
+    uniqueIpsStr = String(totalIps);
+    uniqueIpsNum = totalIps;
+  }
+  const broadestPrefix = cidrs.length > 0 ? `/${minPlen}` : "n/a";
+
+  let bodyText;
+  let mime;
+  if (statsMode) {
+    mime = "application/json; charset=utf-8";
+    bodyText = JSON.stringify({
+      family,
+      sources: listSpecs.map(s => s.token),
+      intersect: intersectTokens,
+      excl: exclTokens,
+      min_prefix: minP.value,
+      max_prefix: maxP.value,
+      limit: limitP.value,
+      limit_sort: limitP.value !== null ? limitSort : null,
+      truncated,
+      raw_entries: rawEntries,
+      pre_filter_entries: preFilterEntries,
+      cidrs: cidrs.length,
+      unique_ips: uniqueIpsNum,
+      broadest_prefix: broadestPrefix,
+      posture,
+      format: fmtRaw,
+    }, null, 2);
+  } else {
+    const formatted = formatCustomOutput(cidrs, isV6, fmtRaw, posture, customName);
+    bodyText = formatted.text;
+    mime = formatted.mime;
+  }
+
+  const etag = `"${(await computeSha256Hex(bodyText)).slice(0, 32)}"`;
 
   const headers = {
-    "Content-Type": formatted.mime,
+    "Content-Type": mime,
     "Cache-Control": `public, max-age=${EDGE_TTL_SECONDS}`,
     ETag: etag,
     "X-IP-Lists-Count": String(cidrs.length),
+    "X-IP-Lists-Unique-IPs": uniqueIpsStr,
+    "X-IP-Lists-Broadest-Prefix": broadestPrefix,
     "X-IP-Lists-Family": family,
-    "X-IP-Lists-Sources": listTokens.join(","),
+    "X-IP-Lists-Sources": listSpecs.map(s => s.token).join(","),
     "X-Cache": "MISS",
     ...CORS_HEADERS,
   };
 
-  const fullResp = new Response(formatted.text, { status: 200, headers });
+  const fullResp = new Response(bodyText, { status: 200, headers });
   if (cache && ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(cache.put(cacheReq, fullResp.clone()));
   }
@@ -568,22 +780,116 @@ async function handleCustomList(request, url, upstream, ctx) {
   return request.method === "HEAD" ? new Response(null, { status: 200, headers }) : fullResp;
 }
 
+async function lookupSingleIp(rawIp, includeVpn, upstream, listCache) {
+  const v4Int = ipv4ToInt(rawIp);
+  const v6Big = v4Int === null ? ipv6ToBigInt(rawIp) : null;
+  if (v4Int === null && v6Big === null) return { ip: rawIp, error: "Invalid IPv4 or IPv6 address" };
+  const isV6 = v6Big !== null;
+  const target = isV6 ? v6Big : v4Int;
+  const listKeys = isV6 ? DEFAULT_LOOKUP_V6 : DEFAULT_LOOKUP_V4;
+
+  const matched = [];
+  for (const k of listKeys) {
+    const rel = isV6 ? `lists/ipv6/${k}.txt` : `lists/${k}.txt`;
+    let txt = listCache.get(rel);
+    if (txt === undefined) {
+      try { txt = await fetchCachedText(upstream, rel); } catch { txt = null; }
+      listCache.set(rel, txt);
+    }
+    if (txt && listContainsIp(txt, isV6, target)) matched.push(k);
+  }
+
+  const vpnMatches = [];
+  if (includeVpn || matched.some(k => k.includes("vpn"))) {
+    const csvRel = "lists/vpn_intel/all_hosts.csv";
+    let csvTxt = listCache.get(csvRel);
+    if (csvTxt === undefined) {
+      try { csvTxt = await fetchCachedText(upstream, csvRel); } catch { csvTxt = null; }
+      listCache.set(csvRel, csvTxt);
+    }
+    if (csvTxt) {
+      const lines = csvTxt.split(/\r?\n/);
+      const hdr = parseCsvRow(lines[0] || "");
+      const idx = Object.fromEntries(hdr.map((h, i) => [h, i]));
+      for (let i = 1; i < lines.length; i++) {
+        if (!lines[i].includes(rawIp)) continue;
+        const cols = parseCsvRow(lines[i]);
+        if (cols[idx.ip] === rawIp) {
+          vpnMatches.push({
+            provider: cols[idx.provider] || "",
+            hostname: cols[idx.hostname] || "",
+            asn: cols[idx.asn] || "",
+            as_org: cols[idx.as_org] || "",
+            country: cols[idx.country] || "",
+            city: cols[idx.city] || "",
+            protocols: cols[idx.protocols] || "",
+          });
+        }
+      }
+    }
+  }
+  return { ip: rawIp, family: isV6 ? "ipv6" : "ipv4", matched_lists: matched, vpn_attribution: vpnMatches };
+}
+
+async function handleBulkLookup(request, url, upstream) {
+  let rawIps = [];
+  let includeVpn = url.searchParams.get("vpn") === "1";
+  if (request.method === "POST") {
+    let body;
+    try { body = await request.json(); } catch { return jsonResp({ error: "Expected JSON body: { ips: [...], vpn?: true }" }, 400); }
+    if (!body || !Array.isArray(body.ips)) return jsonResp({ error: "Missing 'ips' array in JSON body" }, 400);
+    rawIps = body.ips.map(x => String(x || "").trim()).filter(Boolean);
+    if (body.vpn) includeVpn = true;
+  } else {
+    rawIps = (url.searchParams.get("ips") || "").split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+  }
+  const uniq = [...new Set(rawIps)];
+  if (!uniq.length) return jsonResp({ error: "Provide at least one IP via ?ips=1.1.1.1,8.8.8.8 or POST JSON { ips: [...] }" }, 400);
+  if (uniq.length > MAX_BULK_IPS) return jsonResp({ error: `Too many IPs (${uniq.length}); maximum is ${MAX_BULK_IPS}` }, 400);
+
+  // Preload both families' lists only as needed via shared per-request map
+  const listCache = new Map();
+  const needV4 = uniq.some(ip => ipv4ToInt(ip) !== null);
+  const needV6 = uniq.some(ip => ipv4ToInt(ip) === null && ipv6ToBigInt(ip) !== null);
+  const preload = [];
+  if (needV4) for (const k of DEFAULT_LOOKUP_V4) preload.push(`lists/${k}.txt`);
+  if (needV6) for (const k of DEFAULT_LOOKUP_V6) preload.push(`lists/ipv6/${k}.txt`);
+  await Promise.all(preload.map(async rel => {
+    try { listCache.set(rel, await fetchCachedText(upstream, rel)); } catch { listCache.set(rel, null); }
+  }));
+
+  const results = [];
+  for (const ip of uniq) {
+    results.push(await lookupSingleIp(ip, includeVpn, upstream, listCache));
+  }
+  return jsonResp({ count: results.length, results }, 200, 120);
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
-    if (request.method !== "GET" && request.method !== "HEAD") return jsonResp({ error: "Method not allowed" }, 405);
-
     const upstream = (env && env.UPSTREAM_BASE) || DEFAULT_UPSTREAM;
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (request.method === "POST" && path === "/v1/lookup/bulk") {
+      try { return await handleBulkLookup(request, url, upstream); }
+      catch (err) {
+        console.error(JSON.stringify({ event: "worker_error", path, error: String(err && err.message || err) }));
+        return jsonResp({ error: String(err && err.message || err) }, 502, 10);
+      }
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") return jsonResp({ error: "Method not allowed" }, 405);
 
     if (path === "/" || path === "/v1") {
       return jsonResp({
         service: "ErRoR7/ip-lists Lookup & Dynamic Custom List API",
         upstream,
         endpoints: [
-          "GET /v1/custom?family=ipv4|ipv6&lists=list1,country:CN,vpn:mullvad[&excl=1.2.3.4/32,country:US][&fmt=txt|mikrotik|nftables|ipset|nginx|htaccess|cisco|juniper|cloudflare|paloalto|pfsense|stix|misp][&bare=1|0][&posture=block|allow][&name=my_list]",
-          "GET /v1/lookup/:ip",
+          "GET /v1/custom?family=ipv4|ipv6&lists=list1,country:CN,vpn:mullvad,asn:13335[&intersect=country:US][&excl=1.2.3.4/32,vpn:airvpn][&min_prefix=16&max_prefix=24&limit=50000&limit_sort=broadest][&stats=1][&fmt=txt|mikrotik|nftables|ipset|nginx|htaccess|cisco|juniper|cloudflare|paloalto|pfsense|stix|misp][&bare=1|0][&posture=block|allow][&name=my_list]",
+          "GET /v1/lookup/:ip[?vpn=1]",
+          "GET /v1/lookup/bulk?ips=1.1.1.1,23.130.104.129[&vpn=1]",
+          "POST /v1/lookup/bulk  (JSON: { \"ips\": [...], \"vpn\": true })",
           "GET /v1/vpn",
           "GET /v1/vpn/:slug?family=ipv4|ipv6",
           "GET /v1/country",
@@ -595,6 +901,9 @@ export default {
     try {
       if (path === "/v1/custom") {
         return await handleCustomList(request, url, upstream, ctx);
+      }
+      if (path === "/v1/lookup/bulk") {
+        return await handleBulkLookup(request, url, upstream);
       }
       if (path === "/v1/vpn") {
         const txt = await fetchCachedText(upstream, "lists/vpn_intel/providers/index.json");
@@ -620,55 +929,10 @@ export default {
       }
       if (path.startsWith("/v1/lookup/")) {
         const rawIp = decodeURIComponent(path.slice("/v1/lookup/".length)).trim();
-        const v4Int = ipv4ToInt(rawIp);
-        const v6Big = v4Int === null ? ipv6ToBigInt(rawIp) : null;
-        if (v4Int === null && v6Big === null) return jsonResp({ error: "Invalid IPv4 or IPv6 address" }, 400);
-        const isV6 = v6Big !== null;
-        const target = isV6 ? v6Big : v4Int;
-        const listKeys = isV6 ? DEFAULT_LOOKUP_V6 : DEFAULT_LOOKUP_V4;
-
-        const results = await Promise.all(listKeys.map(async (k) => {
-          const rel = isV6 ? `lists/ipv6/${k}.txt` : `lists/${k}.txt`;
-          try {
-            const txt = await fetchCachedText(upstream, rel);
-            return listContainsIp(txt, isV6, target) ? k : null;
-          } catch {
-            return null;
-          }
-        }));
-        const matched = results.filter(Boolean);
-
-        const vpnMatches = [];
-        if (matched.some(k => k.includes("vpn")) || url.searchParams.get("vpn") === "1") {
-          try {
-            const csvTxt = await fetchCachedText(upstream, "lists/vpn_intel/all_hosts.csv");
-            const lines = csvTxt.split(/\r?\n/);
-            const hdr = parseCsvRow(lines[0] || "");
-            const idx = Object.fromEntries(hdr.map((h, i) => [h, i]));
-            for (let i = 1; i < lines.length; i++) {
-              if (!lines[i].includes(rawIp)) continue;
-              const cols = parseCsvRow(lines[i]);
-              if (cols[idx.ip] === rawIp) {
-                vpnMatches.push({
-                  provider: cols[idx.provider] || "",
-                  hostname: cols[idx.hostname] || "",
-                  asn: cols[idx.asn] || "",
-                  as_org: cols[idx.as_org] || "",
-                  country: cols[idx.country] || "",
-                  city: cols[idx.city] || "",
-                  protocols: cols[idx.protocols] || "",
-                });
-              }
-            }
-          } catch {}
-        }
-
-        return jsonResp({
-          ip: rawIp,
-          family: isV6 ? "ipv6" : "ipv4",
-          matched_lists: matched,
-          vpn_attribution: vpnMatches,
-        });
+        const listCache = new Map();
+        const res = await lookupSingleIp(rawIp, url.searchParams.get("vpn") === "1", upstream, listCache);
+        if (res.error) return jsonResp({ error: res.error }, 400);
+        return jsonResp(res);
       }
       return jsonResp({ error: "Not found" }, 404);
     } catch (err) {

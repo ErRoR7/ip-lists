@@ -1225,6 +1225,9 @@ function renderAsnModalBody() {
       <button type="button" class="btn btn-xs" data-action="asn-dl-csv">Export CSV</button>
     </div>
     <div class="asn-btn-group">
+      <button type="button" class="btn btn-xs" data-action="builder-quick-op" data-op="add" data-key="asn:${escHtml(String(b.asn).replace(/^AS/i, ""))}" title="Include ${escHtml(b.asn)} announced prefixes in List Builder">+ Builder</button>
+      <button type="button" class="btn btn-xs btn-int" data-action="builder-quick-op" data-op="int" data-key="asn:${escHtml(String(b.asn).replace(/^AS/i, ""))}" title="Intersect List Builder with ${escHtml(b.asn)}">∩ Int</button>
+      <button type="button" class="btn btn-xs btn-sub" data-action="builder-quick-op" data-op="sub" data-key="asn:${escHtml(String(b.asn).replace(/^AS/i, ""))}" title="Subtract ${escHtml(b.asn)} from List Builder">− Sub</button>
       <button type="button" class="filter-pill ${st.collapsed ? "active" : ""}" data-action="asn-toggle-collapse" aria-pressed="${String(st.collapsed)}" title="Merge adjacent and overlapping prefixes into minimal CIDR blocks for firewall rules">${st.collapsed ? "Collapsed" : "Collapse CIDRs"}${savedPct > 0 ? ` (−${savedPct}%)` : ""}</button>
     </div>
   </div>`;

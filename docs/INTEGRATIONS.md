@@ -557,10 +557,11 @@ cosign verify-blob \
   ```
 - **Live Cloudflare Worker Lookup & Dynamic Custom List API** ([`cloudflare/lookup-api/README.md`](../cloudflare/lookup-api/README.md)):
   - Base URL: `https://ip-lists-lookup-api.error7.workers.dev` (edge-cached 15 min, supports `ETag`, `If-None-Match` `304`, and `HEAD`).
-  - **IP Lookup:** `GET /v1/lookup/:ip` (checks IPv4/IPv6 against published lists + VPN provider/hostname attribution).
-  - **Dynamic Auto-Updating Custom Lists (no GitHub file needed):** `GET /v1/custom?family=ipv4|ipv6&lists=<KEYS>&excl=<CIDRS_OR_KEYS>&fmt=<FMT>&bare=1|0&posture=block|allow&name=<SET>` — merges, collapses, carves out exclusions (including named exclusions like `excl=vpn:airvpn` or `excl=country:US`), and formats in all 13 export formats automatically after every 3h refresh.
+  - **IP Lookup (single & bulk):** `GET /v1/lookup/:ip` and `GET`/`POST /v1/lookup/bulk` (up to 100 IPs, optional `vpn: true` attribution).
+  - **Dynamic Auto-Updating Custom Lists (no GitHub file needed):** `GET /v1/custom?family=ipv4|ipv6&lists=<KEYS>&intersect=<KEYS>&excl=<CIDRS_OR_KEYS>&min_prefix=<N>&max_prefix=<N>&limit=<N>&limit_sort=asc|broadest&stats=1&fmt=<FMT>&bare=1|0&posture=block|allow&name=<SET>` — supports published lists, `country:CC`, `vpn:slug`, and RIPEstat `asn:NNNNN`, returning `X-IP-Lists-Count`, `X-IP-Lists-Unique-IPs`, and `X-IP-Lists-Broadest-Prefix` headers across all 13 export formats.
   - **VPN & Country Endpoints:** `GET /v1/vpn`, `GET /v1/vpn/:slug?family=ipv4|ipv6`, `GET /v1/country`, `GET /v1/country/:cc?family=ipv4|ipv6`.
   ```bash
   curl -s https://ip-lists-lookup-api.error7.workers.dev/v1/lookup/23.130.104.129
-  curl -fsSL "https://ip-lists-lookup-api.error7.workers.dev/v1/custom?family=ipv4&lists=malware_threats_ipv4,tor_exit_nodes_ipv4,country:CN&excl=198.51.100.0/24"
+  curl -s -X POST https://ip-lists-lookup-api.error7.workers.dev/v1/lookup/bulk -H "Content-Type: application/json" -d '{"ips":["1.1.1.1","23.130.104.129"],"vpn":true}'
+  curl -fsSL "https://ip-lists-lookup-api.error7.workers.dev/v1/custom?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&excl=vpn:airvpn&stats=1"
   ```

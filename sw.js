@@ -3,8 +3,8 @@
 //   - Network-first for HTML documents, lists/, and manifest.json so index.html
 //     stays in sync with manifest data when online and falls back to cache offline.
 //   - Stale-while-revalidate for static shell assets (icons, webmanifest).
-const CACHE_NAME = "ip-lists-shell-v9";
-const DATA_CACHE = "ip-lists-data-v9";
+const CACHE_NAME = "ip-lists-shell-v10";
+const DATA_CACHE = "ip-lists-data-v10";
 const MAX_DATA_CACHE_ENTRIES = 24;
 
 async function trimDataCache(cache) {

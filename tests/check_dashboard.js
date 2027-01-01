@@ -232,6 +232,39 @@ assert.strictEqual(JSON.stringify(collapsed), "[[10,30]]");
 const carved = sandbox.subtractV4Fast(collapsed, [[15, 19]]);
 assert.strictEqual(JSON.stringify(carved), "[[10,14],[20,30]]");
 
+// 12. Intersection, ASN normalization, ruleset name, prefix/size guardrails, and EDL badge formatting
+assert.strictEqual(sandbox.normalizeExtraBuilderKey("asn:AS13335"), "asn:13335");
+assert.strictEqual(sandbox.normalizeExtraBuilderKey("asn:13335"), "asn:13335");
+assert.strictEqual(sandbox.normalizeExtraBuilderKey("asn:bad"), null);
+assert.strictEqual(JSON.stringify(sandbox.intersectV4Fast([[0, 100], [200, 300]], [[50, 220]])), "[[50,100],[200,220]]");
+const grRes = sandbox.applyGuardrailsToPlens([8, 16, 24, 32], { minPrefix: 16, maxPrefix: 24, limit: 1, limitSort: "broadest" }, false, ["10.0.0.0/8", "10.1.0.0/16", "10.2.0.0/24", "10.3.0.1/32"]);
+assert.strictEqual(JSON.stringify(grRes.cidrs), '["10.1.0.0/16"]');
+assert.strictEqual(grRes.truncated, true);
+assert.strictEqual(grRes.broadestPrefix, "/16");
+assert.strictEqual(sandbox.formatExportedList(["1.2.3.4/32"], false, "mikrotik", "block", "blocked_vpns").text.includes("list=blocked_vpns"), true);
+assert.strictEqual(sandbox.formatEdlBadgeLabel(42000), "≤50k");
+assert.strictEqual(sandbox.formatEdlBadgeLabel(75000), "≤100k");
+assert.strictEqual(sandbox.formatEdlBadgeLabel(120000), ">100k");
+const apiFull = sandbox.buildCustomApiUrl({
+  family: "ipv4",
+  lists: ["ultimate_vpn_ipv4"],
+  intersect: "country:US",
+  excl: "vpn:airvpn\nasn:13335",
+  name: "my_us_vpns",
+  minPrefix: 16,
+  maxPrefix: 24,
+  limit: 10000,
+  limitSort: "broadest",
+  fmt: "mikrotik",
+  bare: true,
+});
+assert(apiFull.url.includes("intersect=country%3AUS"), apiFull.url);
+assert(apiFull.url.includes("name=my_us_vpns"), apiFull.url);
+assert(apiFull.url.includes("min_prefix=16"), apiFull.url);
+assert(apiFull.url.includes("max_prefix=24"), apiFull.url);
+assert(apiFull.url.includes("limit=10000"), apiFull.url);
+assert(apiFull.url.includes("limit_sort=broadest"), apiFull.url);
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

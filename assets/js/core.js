@@ -1650,7 +1650,17 @@ document.addEventListener("click", e => {
     if (/^[A-Z]{2}$/.test(cc)) {
       const k = `country:${cc}`;
       setExcludedExtraKey(k, false);
+      setIntersectExtraKey(k, false);
       selectedKeys.add(k);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
+  else if (a === "builder-int-country") {
+    const sel = document.getElementById("builder-country-select");
+    const cc = String(sel?.value || "").trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(cc)) {
+      setIntersectExtraKey(`country:${cc}`, true);
       renderBuilder();
       syncBuilderDeepLink();
     }
@@ -1670,7 +1680,17 @@ document.addEventListener("click", e => {
     if (/^[a-z0-9_]+$/.test(slug)) {
       const k = `vpn:${slug}`;
       setExcludedExtraKey(k, false);
+      setIntersectExtraKey(k, false);
       selectedKeys.add(k);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
+  else if (a === "builder-int-vpn") {
+    const sel = document.getElementById("builder-vpn-select");
+    const slug = String(sel?.value || "").trim().toLowerCase();
+    if (/^[a-z0-9_]+$/.test(slug)) {
+      setIntersectExtraKey(`vpn:${slug}`, true);
       renderBuilder();
       syncBuilderDeepLink();
     }
@@ -1684,6 +1704,42 @@ document.addEventListener("click", e => {
       syncBuilderDeepLink();
     }
   }
+  else if (a === "builder-add-asn" || a === "builder-int-asn" || a === "builder-sub-asn") {
+    const raw = (document.getElementById("builder-asn-input")?.value || "").trim();
+    const m = raw.match(/^(?:as)?([1-9]\d{0,9})$/i);
+    if (m) {
+      const k = `asn:${m[1]}`;
+      if (a === "builder-add-asn") {
+        setExcludedExtraKey(k, false);
+        setIntersectExtraKey(k, false);
+        selectedKeys.add(k);
+      } else if (a === "builder-int-asn") {
+        setIntersectExtraKey(k, true);
+      } else {
+        setExcludedExtraKey(k, true);
+      }
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
+  else if (a === "builder-toggle-sub") {
+    const k = el.getAttribute("data-key") || "";
+    if (k) {
+      const isNowSub = getTextareaTokens("custom-exclude-input", false).includes(k);
+      setExcludedExtraKey(k, !isNowSub);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
+  else if (a === "builder-toggle-int") {
+    const k = el.getAttribute("data-key") || "";
+    if (k) {
+      const isNowInt = getTextareaTokens("custom-intersect-input", false).includes(k);
+      setIntersectExtraKey(k, !isNowInt);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
   else if (a === "builder-remove-extra") {
     const k = el.getAttribute("data-key") || "";
     if (k) { selectedKeys.delete(k); renderBuilder(); syncBuilderDeepLink(); }
@@ -1691,6 +1747,28 @@ document.addEventListener("click", e => {
   else if (a === "builder-remove-excl-extra") {
     const k = el.getAttribute("data-key") || "";
     if (k) { setExcludedExtraKey(k, false); renderBuilder(); syncBuilderDeepLink(); }
+  }
+  else if (a === "builder-remove-int-extra") {
+    const k = el.getAttribute("data-key") || "";
+    if (k) { setIntersectExtraKey(k, false); renderBuilder(); syncBuilderDeepLink(); }
+  }
+  else if (a === "builder-quick-op") {
+    const k = normalizeAnyBuilderToken(el.getAttribute("data-key") || "");
+    const op = el.getAttribute("data-op") || "add";
+    if (k) {
+      if (op === "sub") setExcludedExtraKey(k, true);
+      else if (op === "int") setIntersectExtraKey(k, true);
+      else {
+        setExcludedExtraKey(k, false);
+        setIntersectExtraKey(k, false);
+        selectedKeys.add(k);
+      }
+      renderBuilder();
+      syncBuilderDeepLink();
+      const orig = el.textContent;
+      el.textContent = op === "sub" ? "− Sub ✓" : (op === "int" ? "∩ Int ✓" : "+ Added ✓");
+      setTimeout(() => { el.textContent = orig; }, 1400);
+    }
   }
   else if (a === "builder-calc-exact") {
     scheduleExactBuilderStats(true, 0);
@@ -1759,6 +1837,7 @@ document.addEventListener("click", e => {
   else if (a === "copy-pinned-sha") pinAndCopyCommitShaUrl(el.getAttribute("data-file"), el, document.getElementById("modal-pin-status"));
   else if (a === "download-enriched") downloadEnrichedCsv(el.getAttribute("data-key"), el, document.getElementById("modal-pin-status"));
   else if (a === "profile-load") applySavedProfile(Number(el.getAttribute("data-idx")));
+  else if (a === "profile-live-url") copySavedProfileLiveUrl(Number(el.getAttribute("data-idx")), el);
   else if (a === "profile-share") shareSavedProfile(Number(el.getAttribute("data-idx")), el);
   else if (a === "profile-delete") deleteSavedProfile(Number(el.getAttribute("data-idx")));
   else if (a === "copy-modal-link") copyModalShareLink(el);
@@ -2513,8 +2592,11 @@ curl -fsSL ${PAGES_BASE}/countries/us_ipv4.txt | awk '{print "allow " $1 ";"}' >
       intro: `Query the live <b>Cloudflare Worker API</b> (including auto-updating <code>/v1/custom</code> feeds), use the zero-dependency <b>Python CLI</b>, load the weekly <b>MaxMind .mmdb</b> release, or verify <b>Sigstore Cosign</b> bundles:`,
       code: `# 1. Live Cloudflare Worker API (no key required, 15m edge cache):
 curl -s ${API_BASE}/v1/lookup/23.130.104.129
-# Dynamic auto-updating custom list (merged, collapsed, carved-out on every 3h refresh):
-curl -fsSL "${API_BASE}/v1/custom?family=ipv4&lists=malware_threats_ipv4,tor_exit_nodes_ipv4,country:CN&excl=198.51.100.0/24&fmt=txt" -o custom_v4.txt
+# Batch lookup (GET or POST JSON, up to 100 IPs):
+curl -s -X POST ${API_BASE}/v1/lookup/bulk -H "Content-Type: application/json" -d '{"ips":["1.1.1.1","23.130.104.129"],"vpn":true}'
+# Auto-updating custom list: union (lists), intersect, exclude, ASN (asn:13335), guardrails & stats=1:
+curl -fsSL "${API_BASE}/v1/custom?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&excl=vpn:airvpn&min_prefix=16&limit=50000&fmt=txt" -o us_vpns.txt
+curl -s "${API_BASE}/v1/custom?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&stats=1"
 
 # 2. Zero-dependency Python CLI (local lists/, remote GitHub Pages, or .mmdb):
 python3 tools/iplists_cli.py lookup 185.159.157.1 --json
