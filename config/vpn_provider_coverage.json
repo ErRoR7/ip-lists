@@ -119,14 +119,9 @@
     {
       "provider": "IPVanish",
       "status": "covered",
-      "source": "ipvanish_ovpn_zip",
-      "url": "https://configs.ipvanish.com/configs/configs.zip",
-      "kind": "zip_ovpn",
-      "domain_suffixes": [
-        "ipvanish.com"
-      ],
-      "timeout": 45,
-      "notes": "Official IPVanish OpenVPN config bundle supplementing Gluetun; 2,000+ *.ipvanish.com remotes (5/5 sample live at Dec 31, 2026 audit)."
+      "source": "gluetun:ipvanish.json",
+      "url": "",
+      "notes": "Gluetun already covers 2,099/2,099 IPVanish hosts at 100% recall; configs.ipvanish.com/configs/configs.zip returns curl exit 22 from CI IPs."
     },
     {
       "provider": "Proton VPN",
@@ -196,16 +191,10 @@
     },
     {
       "provider": "OctaneVPN",
-      "status": "covered",
-      "source": "haugene_octanevpn_ovpn",
-      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
-      "kind": "zip_ovpn",
-      "zip_prefix": "/openvpn/octanevpn/",
-      "domain_suffixes": [
-        "octanevpn.com"
-      ],
-      "timeout": 45,
-      "notes": "Community OpenVPN mirror (125 *.octanevpn.com hosts, 6/6 sample live at Dec 31, 2026 audit)."
+      "status": "defunct",
+      "source": "wildcard AWS parking verified Dec 31, 2026",
+      "url": "",
+      "notes": "All 125 *.octanevpn.com hostnames in haugene resolve identically to the same 2 AWS IPv4 + 2 AWS IPv6 parking/redirector addresses (AS14618, US). Excluded from active harvest."
     },
     {
       "provider": "GooseVPN",
