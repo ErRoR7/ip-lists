@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "updated_utc": "2027-01-01 07:14 UTC",
+  "updated_utc": "2027-01-01 10:08 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4399,
     "cohort_sample_rate_pct": 1.0,
     "snapshots_collected": 10,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2027-01-01 07:14 UTC",
+    "latest_snapshot_utc": "2027-01-01 10:08 UTC",
     "latest_added_entries": 0,
-    "latest_removed_entries": 0,
+    "latest_removed_entries": 1,
     "horizons": [
       {
         "days": 1,
@@ -17,7 +17,7 @@
         "retention_pct": 8.9,
         "cohort_size": 8832,
         "retained": 787,
-        "age_days": 1.4
+        "age_days": 1.5
       },
       {
         "days": 3,
@@ -25,7 +25,7 @@
         "retention_pct": 8.6,
         "cohort_size": 8659,
         "retained": 747,
-        "age_days": 3.4
+        "age_days": 3.5
       },
       {
         "days": 7,
@@ -33,7 +33,7 @@
         "retention_pct": 6.8,
         "cohort_size": 8852,
         "retained": 606,
-        "age_days": 7.4
+        "age_days": 7.5
       },
       {
         "days": 14,
@@ -46,10 +46,10 @@
     ]
   },
   "density": {
-    "total_cidrs": 446262,
-    "total_ips": 450460,
-    "unique_24s": 255027,
-    "unique_16s": 21498,
+    "total_cidrs": 446261,
+    "total_ips": 450459,
+    "unique_24s": 255026,
+    "unique_16s": 21497,
     "mean_ips_per_24": 1.77,
     "dense_24_threshold": 20,
     "dense_24_count": 821,
@@ -58,7 +58,7 @@
     "prefix_distribution": {
       "/30": 18,
       "/31": 4144,
-      "/32": 442100
+      "/32": 442099
     },
     "top_24s": [
       {
@@ -309,14 +309,14 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 251,
-      "share_pct": 0.056
+      "overlap_ips": 241,
+      "share_pct": 0.054
     },
     {
       "list": "malware_consensus_ipv4",
       "role": "block",
-      "overlap_ips": 21,
-      "share_pct": 0.005
+      "overlap_ips": 20,
+      "share_pct": 0.004
     },
     {
       "list": "bad_bots_ipv4",
@@ -393,14 +393,14 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 450460,
+    "total_ips": 450459,
     "hosting_ips": 623,
     "mobile_ips": 39734,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 409165,
+        "ips": 409164,
         "share_pct": 90.83,
         "top_asns": [
           {

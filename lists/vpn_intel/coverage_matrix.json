@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-01T07:10:52Z",
+ "generated_utc": "2027-01-01T10:05:33Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2864,
+   "unique_ipv4": 2851,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 523,
+   "unique_ipv4": 527,
    "unique_ipv6": 0
   },
   {
@@ -339,7 +339,7 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 101,
+   "unique_ipv4": 100,
    "unique_ipv6": 100
   },
   {
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3976,
+   "unique_ipv4": 3980,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 561,
+   "unique_ipv4": 559,
    "unique_ipv6": 0
   },
   {
@@ -834,7 +834,7 @@
    "notes": "Public server page lists *.trust.zone hostnames (69 at audit).",
    "hosts": 70,
    "hosts_resolved": 70,
-   "unique_ipv4": 78,
+   "unique_ipv4": 76,
    "unique_ipv6": 0
   },
   {
@@ -944,7 +944,7 @@
    "notes": "Unauthenticated JSON: alias hostnames + server IPs. Also curated static fleet.",
    "hosts": 62,
    "hosts_resolved": 44,
-   "unique_ipv4": 315,
+   "unique_ipv4": 319,
    "unique_ipv6": 41
   },
   {
