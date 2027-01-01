@@ -61,7 +61,7 @@ def run_e2e() -> int:
             page.goto(base_url, wait_until="networkidle")
             page.wait_for_selector("#scorecard-tbody tr")
             page.wait_for_selector("#catalog-container tr.click-row")
-            page.wait_for_selector("#countries-grid .vpn-row")
+            page.wait_for_selector("#countries-grid .country-row")
             page.wait_for_selector("#builder-country-select option[value='US']")
             page.wait_for_selector("#builder-vpn-select option[value='airvpn']")
 
