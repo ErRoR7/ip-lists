@@ -137,8 +137,9 @@ def run_e2e() -> int:
             # Verify API Explorer modal deep link (?modal=api)
             page.goto(f"{base_url}?modal=api", wait_until="networkidle")
             page.wait_for_selector("#sources-modal.open")
-            assert "/v1/custom" in page.inner_text("#sources-modal-body")
-            assert "/v1/lookup/bulk" in page.inner_text("#sources-modal-body")
+            assert "Dynamic Auto-Updating Custom List" in page.inner_text("#sources-modal-body")
+            assert "/v1/custom" in page.input_value("#api-path-0")
+            assert "/v1/lookup/bulk" in page.input_value("#api-path-2")
             page.goto(base_url, wait_until="networkidle")
             page.wait_for_selector("#scorecard-tbody tr")
 
