@@ -4,6 +4,91 @@ function isExtraBuilderKey(k) {
   return typeof k === "string" && (k.startsWith("country:") || k.startsWith("vpn:"));
 }
 
+function normalizeExtraBuilderKey(k) {
+  if (typeof k !== "string") return null;
+  const s = k.trim();
+  if (/^country:[A-Za-z]{2}$/i.test(s)) return `country:${s.slice(8).toUpperCase()}`;
+  if (/^vpn:[A-Za-z0-9_]+$/i.test(s)) return `vpn:${s.slice(4).toLowerCase()}`;
+  return null;
+}
+
+function getExcludedExtraKeys() {
+  const raw = document.getElementById("custom-exclude-input")?.value || "";
+  const out = [];
+  const seen = new Set();
+  for (const line of String(raw).split(/\r?\n/)) {
+    const stripped = line.replace(/#.*$/, "").trim();
+    if (!stripped) continue;
+    for (const tok of stripped.split(/[\s,;]+/)) {
+      const norm = normalizeExtraBuilderKey(tok);
+      if (norm && !seen.has(norm)) {
+        seen.add(norm);
+        out.push(norm);
+      }
+    }
+  }
+  return out;
+}
+
+function setExcludedExtraKey(key, shouldExclude) {
+  const norm = normalizeExtraBuilderKey(key);
+  if (!norm) return;
+  const el = document.getElementById("custom-exclude-input");
+  if (!el) return;
+  const lines = String(el.value || "").split(/\r?\n/);
+  const keptLines = [];
+  let alreadyPresent = false;
+  for (const line of lines) {
+    const hashIdx = line.indexOf("#");
+    const codePart = hashIdx >= 0 ? line.slice(0, hashIdx) : line;
+    const commentPart = hashIdx >= 0 ? line.slice(hashIdx) : "";
+    const trimmedCode = codePart.trim();
+    if (!trimmedCode) {
+      if (commentPart) keptLines.push(line);
+      continue;
+    }
+    const toks = trimmedCode.split(/[\s,;]+/).filter(Boolean);
+    const filtered = [];
+    for (const t of toks) {
+      const tn = normalizeExtraBuilderKey(t);
+      if (tn === norm) {
+        if (shouldExclude && !alreadyPresent) {
+          filtered.push(norm);
+          alreadyPresent = true;
+        }
+      } else {
+        filtered.push(t);
+      }
+    }
+    if (filtered.length) {
+      keptLines.push(commentPart ? `${filtered.join(" ")} ${commentPart}` : filtered.join(" "));
+    } else if (commentPart) {
+      keptLines.push(commentPart);
+    }
+  }
+  if (shouldExclude && !alreadyPresent) keptLines.push(norm);
+  el.value = keptLines.join("\n");
+  if (shouldExclude) {
+    selectedKeys.delete(norm);
+    const det = document.getElementById("custom-exclude-details");
+    if (det) det.open = true;
+  }
+}
+
+function clearExcludedExtraKeys() {
+  for (const k of getExcludedExtraKeys()) setExcludedExtraKey(k, false);
+}
+
+function syncExcludeSummary() {
+  const sum = document.getElementById("custom-exclude-summary");
+  if (!sum) return;
+  const clean = cleanExclForUrl(document.getElementById("custom-exclude-input")?.value || "");
+  const count = clean ? clean.split(",").filter(Boolean).length : 0;
+  sum.textContent = count > 0
+    ? `Exclude / Carve-Out Custom IPs, Countries, or VPNs (${count} active)`
+    : "Exclude / Carve-Out Custom IPs, Countries, or VPNs (optional)";
+}
+
 function resolveBuilderKeyMeta(k, fam = builderFamily) {
   const map = getFamilyMap(fam);
   if (hasOwn(map, k) && map[k]?.file) {
@@ -58,32 +143,51 @@ function resolveBuilderKeyMeta(k, fam = builderFamily) {
 function renderBuilderExtraPickers() {
   const wrap = document.getElementById("builder-extra-pickers");
   if (!wrap) return;
+  const prevCountry = document.getElementById("builder-country-select")?.value || "";
+  const prevVpn = document.getElementById("builder-vpn-select")?.value || "";
   const countries = COUNTRY_LISTS_DOC?.countries ? getSortedCountries("name") : [];
   const vpns = (VPN_PROVIDERS_INDEX_DOC?.providers || []).slice().sort((a, b) => a.provider.localeCompare(b.provider));
-  const extraKeys = [...selectedKeys].filter(isExtraBuilderKey);
-  const chips = extraKeys.map(k => {
+  const addChips = [...selectedKeys].filter(isExtraBuilderKey).map(k => {
     const m = resolveBuilderKeyMeta(k, builderFamily);
     if (!m) return "";
-    return `<span class="src-chip" style="gap:5px;"><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-extra" data-key="${escHtml(k)}" aria-label="Remove ${escHtml(m.label)}" title="Remove ${escHtml(m.label)}">✕</button></span>`;
-  }).filter(Boolean).join("");
+    return `<span class="src-chip chip-add" style="gap:5px;"><span class="mono" style="color:var(--good);font-weight:700;" aria-hidden="true">+</span><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-extra" data-key="${escHtml(k)}" aria-label="Remove included ${escHtml(m.label)}" title="Remove ${escHtml(m.label)}">✕</button></span>`;
+  }).filter(Boolean);
+  const subKeys = getExcludedExtraKeys();
+  const subChips = subKeys.map(k => {
+    const m = resolveBuilderKeyMeta(k, builderFamily);
+    if (!m) return "";
+    return `<span class="src-chip chip-sub" style="gap:5px;"><span class="mono" style="color:var(--bad);font-weight:700;" aria-hidden="true">−</span><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-excl-extra" data-key="${escHtml(k)}" aria-label="Remove subtracted ${escHtml(m.label)}" title="Stop subtracting ${escHtml(m.label)}">✕</button></span>`;
+  }).filter(Boolean);
+  const chipsHtml = [...addChips, ...subChips].join("");
   const cOpts = countries.length
-    ? countries.map(c => `<option value="${escHtml(c.code)}">${escHtml(c._name)} (${escHtml(c.code)}) — ${(Number(builderFamily === "ipv6" ? c.ipv6_entries : c.ipv4_entries) || 0).toLocaleString()} CIDRs</option>`).join("")
+    ? countries.map(c => `<option value="${escHtml(c.code)}"${c.code === prevCountry ? " selected" : ""}>${escHtml(c._name)} (${escHtml(c.code)}) — ${(Number(builderFamily === "ipv6" ? c.ipv6_entries : c.ipv4_entries) || 0).toLocaleString()} CIDRs</option>`).join("")
     : `<option value="">Loading countries…</option>`;
   const vOpts = vpns.length
-    ? vpns.map(p => `<option value="${escHtml(p.slug)}">${escHtml(p.provider)} — ${(Number(builderFamily === "ipv6" ? p.published_ipv6 : p.published_ipv4) || 0).toLocaleString()} ${builderFamily === "ipv6" ? "IPv6" : "IPv4"}</option>`).join("")
+    ? vpns.map(p => `<option value="${escHtml(p.slug)}"${p.slug === prevVpn ? " selected" : ""}>${escHtml(p.provider)} — ${(Number(builderFamily === "ipv6" ? p.published_ipv6 : p.published_ipv4) || 0).toLocaleString()} ${builderFamily === "ipv6" ? "IPv6" : "IPv4"}</option>`).join("")
     : `<option value="">Loading VPN providers…</option>`;
-  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add Countries &amp; Individual VPN Providers (Merge &amp; Export in All 13 Formats)</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
-      <div style="display:flex;gap:6px;align-items:center;">
-        <select id="builder-country-select" class="search-box" aria-label="Select country to add to builder" style="flex:1;min-width:0;font-size:12px;">${cOpts}</select>
-        <button type="button" class="btn btn-xs" data-action="builder-add-country"${countries.length ? "" : " disabled"}>+ Country</button>
+  const needIncludeNote = subChips.length > 0 && selectedKeys.size === 0
+    ? `<div class="muted-xs" style="margin-top:6px;">Select at least one list, bundle, country, or VPN to include — subtracted items are carved out from your included selection.</div>`
+    : "";
+  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add or Subtract Countries &amp; Individual VPN Providers (Live API &amp; All 13 Export Formats)</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;">
+      <div class="builder-picker-card">
+        <label class="builder-picker-lbl" for="builder-country-select">Country GeoIP</label>
+        <div class="builder-picker-row">
+          <select id="builder-country-select" class="search-box" aria-label="Select country to add or subtract" style="flex:1;min-width:0;font-size:12px;">${cOpts}</select>
+          <button type="button" class="btn btn-xs" data-action="builder-add-country" title="Include selected country in merged list"${countries.length ? "" : " disabled"}>+ Add</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-country" title="Subtract selected country from merged list"${countries.length ? "" : " disabled"}>− Sub</button>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <select id="builder-vpn-select" class="search-box" aria-label="Select VPN provider to add to builder" style="flex:1;min-width:0;font-size:12px;">${vOpts}</select>
-        <button type="button" class="btn btn-xs" data-action="builder-add-vpn"${vpns.length ? "" : " disabled"}>+ VPN</button>
+      <div class="builder-picker-card">
+        <label class="builder-picker-lbl" for="builder-vpn-select">Individual VPN Provider</label>
+        <div class="builder-picker-row">
+          <select id="builder-vpn-select" class="search-box" aria-label="Select VPN provider to add or subtract" style="flex:1;min-width:0;font-size:12px;">${vOpts}</select>
+          <button type="button" class="btn btn-xs" data-action="builder-add-vpn" title="Include selected VPN provider in merged list"${vpns.length ? "" : " disabled"}>+ Add</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-vpn" title="Subtract selected VPN provider from merged list"${vpns.length ? "" : " disabled"}>− Sub</button>
+        </div>
       </div>
     </div>
-    ${chips ? `<div class="src-chip-list" style="margin-top:8px;">${chips}</div>` : ""}`;
+    ${chipsHtml ? `<div class="src-chip-list" style="margin-top:8px;">${chipsHtml}</div>` : ""}${needIncludeNote}`;
 }
 
 function renderBuilder() {
@@ -153,6 +257,7 @@ function toggleKey(k, checked) {
 }
 function clearSelection() {
   selectedKeys.clear();
+  clearExcludedExtraKeys();
   renderBuilder();
   syncBuilderDeepLink();
 }
@@ -178,12 +283,21 @@ function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
   const url = new URL(`${API_BASE}/v1/custom`);
   const fam = cfg.family === "ipv6" ? "ipv6" : "ipv4";
   url.searchParams.set("family", fam);
-  const listArr = Array.isArray(cfg.lists) ? [...new Set(cfg.lists.filter(Boolean))].sort() : [];
+  const rawListArr = Array.isArray(cfg.lists) ? [...new Set(cfg.lists.filter(Boolean))].sort() : [];
+  let listArr = rawListArr;
+  // Collapse exact pre-built bundle selections to a single bundle key (shorter URL, 1 upstream fetch on the Worker)
+  const map = getFamilyMap(fam);
+  for (const b of (PRESET_BUNDLES[fam] || [])) {
+    if (b.members.length === rawListArr.length && b.members.every(k => rawListArr.includes(k)) && hasOwn(map, b.key)) {
+      listArr = [b.key];
+      break;
+    }
+  }
   if (listArr.length) url.searchParams.set("lists", listArr.join(","));
   const fmt = cfg.fmt || "txt";
   if (fmt !== "txt" && getValidExportFormats().has(fmt)) url.searchParams.set("fmt", fmt);
   if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
-  const allAllow = listArr.length > 0 && listArr.every(k => META_INFO[k]?.posture === "good");
+  const allAllow = rawListArr.length > 0 && rawListArr.every(k => META_INFO[k]?.posture === "good");
   if (allAllow) url.searchParams.set("posture", "allow");
   const exclClean = cleanExclForUrl(cfg.excl);
   let exclTruncated = false;
@@ -195,6 +309,7 @@ function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
 }
 
 function syncLiveUrlBox() {
+  syncExcludeSummary();
   const liveSec = document.getElementById("live-url-section");
   const badge = document.getElementById("out-badge");
   const descEl = document.getElementById("live-url-desc");
@@ -214,6 +329,7 @@ function syncLiveUrlBox() {
   const cfg = getCurrentBuilderConfig();
   const fmt = cfg.fmt || "txt";
   const exclClean = cleanExclForUrl(cfg.excl);
+  const exclCount = exclClean ? exclClean.split(",").filter(Boolean).length : 0;
   const match = findMatchingLiveFile();
   const isExactStatic = Boolean(match) && fmt === "txt" && cfg.bare !== false && !exclClean;
 
@@ -239,7 +355,8 @@ function syncLiveUrlBox() {
   const { url: apiUrl, exclTruncated } = buildCustomApiUrl(cfg);
   if (badge) {
     badge.className = "tag tag-good";
-    badge.textContent = `LIVE CUSTOM URL · ${selectedKeys.size} ${selectedKeys.size === 1 ? "list" : "lists"}`;
+    const exclBadge = exclCount > 0 ? ` · −${exclCount} excl` : "";
+    badge.textContent = `LIVE CUSTOM URL · ${selectedKeys.size} ${selectedKeys.size === 1 ? "list" : "lists"}${exclBadge}`;
   }
   if (descEl) {
     descEl.textContent = "Auto-updating Custom API URL (dynamically merged, collapsed & formatted on every 3h refresh — no GitHub file needed):";
@@ -622,7 +739,7 @@ function syncBareIpControl() {
 
 function onCustomExcludeInput() {
   clearTimeout(BUILDER_LINK_TIMER);
-  BUILDER_LINK_TIMER = setTimeout(() => { syncLiveUrlBox(); syncBuilderDeepLink(); }, 250);
+  BUILDER_LINK_TIMER = setTimeout(() => { renderBuilderExtraPickers(); syncLiveUrlBox(); syncBuilderDeepLink(); }, 250);
   if (!lastMergedCidrs.length && !lastMergedText) return;
   lastMergedCidrs = [];
   lastMergedText = "";
@@ -689,13 +806,16 @@ async function runBrowserMerge() {
       else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
     }
 
-    // Parse optional custom exclusions (stripping # comments per line) & subtract
+    // Parse optional custom exclusions (IPs/CIDRs AND named country:/vpn:/list tokens) & subtract
     const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
     let exclCount = 0;
+    let exclNamedCount = 0;
     const ignoredExcl = [];
     let finalMerged = merged;
     if (exclRaw) {
       const exclIntervals = [];
+      const exclFileUrls = [];
+      const seenExclFiles = new Set();
       for (const line of exclRaw.split(/\r?\n/)) {
         const cleanLine = line.replace(/#.*$/, "").trim();
         if (!cleanLine) continue;
@@ -704,8 +824,29 @@ async function runBrowserMerge() {
           if (p && p.isV6 === isV6) {
             exclIntervals.push([p.start, p.end]);
             exclCount++;
+            continue;
+          }
+          const normExtra = normalizeExtraBuilderKey(tok) || tok;
+          const meta = resolveBuilderKeyMeta(normExtra, builderFamily);
+          if (meta && meta.file) {
+            if (!seenExclFiles.has(meta.file)) {
+              seenExclFiles.add(meta.file);
+              exclFileUrls.push(`./lists/${meta.file}`);
+              exclNamedCount++;
+            }
           } else {
             ignoredExcl.push(tok);
+          }
+        }
+      }
+      if (exclFileUrls.length) {
+        const exclTexts = await Promise.all(exclFileUrls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status} (${u})`); return r.text(); })));
+        for (const t of exclTexts) {
+          for (const raw of t.split(/\r?\n/)) {
+            const s = raw.trim();
+            if (!s || s.startsWith("#")) continue;
+            const p = validateAndParseQuery(s);
+            if (p && p.isV6 === isV6) exclIntervals.push([p.start, p.end]);
           }
         }
       }
@@ -749,7 +890,10 @@ async function runBrowserMerge() {
     refreshMergedFormat();
 
     const saved = rawCount > 0 ? ((1 - cidrs.length / rawCount) * 100).toFixed(1) : "0.0";
-    const exclNote = exclCount > 0 ? ` · ${exclCount} custom exclusion${exclCount === 1 ? "" : "s"} carved out` : "";
+    const exclParts = [];
+    if (exclNamedCount > 0) exclParts.push(`${exclNamedCount} subtracted list${exclNamedCount === 1 ? "" : "s"}`);
+    if (exclCount > 0) exclParts.push(`${exclCount} custom CIDR${exclCount === 1 ? "" : "s"}`);
+    const exclNote = exclParts.length ? ` · ${exclParts.join(" + ")} carved out` : "";
     document.getElementById("out-cidrs").textContent = cidrs.length.toLocaleString();
     if (!isV6) {
       document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";

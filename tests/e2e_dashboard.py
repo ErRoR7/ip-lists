@@ -65,7 +65,7 @@ def run_e2e() -> int:
             page.wait_for_selector("#builder-country-select option[value='US']")
             page.wait_for_selector("#builder-vpn-select option[value='airvpn']")
 
-            # Add Country + VPN to List Builder and verify chips appear
+            # Add & Subtract Countries + VPNs in List Builder and verify chips & Live Custom API URL
             page.select_option("#builder-country-select", "US")
             page.click("[data-action='builder-add-country']")
             page.select_option("#builder-vpn-select", "airvpn")
@@ -75,6 +75,22 @@ def run_e2e() -> int:
             assert "AirVPN (VPN)" in chips_txt, f"Expected AirVPN chip in builder, got: {chips_txt}"
             live_url = page.input_value("#live-url-input")
             assert "/v1/custom?" in live_url and "country%3AUS" in live_url and "vpn%3Aairvpn" in live_url, f"Expected Live Custom API URL, got: {live_url}"
+
+            # Subtract a Country (CA) and switch AirVPN from + Add to - Sub
+            page.select_option("#builder-country-select", "CA")
+            page.click("[data-action='builder-sub-country']")
+            page.select_option("#builder-vpn-select", "airvpn")
+            page.click("[data-action='builder-sub-vpn']")
+            sub_chips = page.locator("#builder-extra-pickers .chip-sub").all_inner_texts()
+            assert any("Canada (CA)" in t for t in sub_chips), f"Expected subtracted CA chip, got: {sub_chips}"
+            assert any("AirVPN (VPN)" in t for t in sub_chips), f"Expected subtracted AirVPN chip, got: {sub_chips}"
+            live_url_sub = page.input_value("#live-url-input")
+            assert "excl=" in live_url_sub and "country%3ACA" in live_url_sub and "vpn%3Aairvpn" in live_url_sub, f"Expected excl params in Live Custom API URL, got: {live_url_sub}"
+            assert "lists=country%3AUS" in live_url_sub or "country%3AUS" in live_url_sub, f"Expected US still included, got: {live_url_sub}"
+            # Remove subtracted CA chip and verify excl updates
+            page.click("[data-action='builder-remove-excl-extra'][data-key='country:CA']")
+            live_url_after = page.input_value("#live-url-input")
+            assert "country%3ACA" not in live_url_after and "vpn%3Aairvpn" in live_url_after, f"Expected CA removed from excl, got: {live_url_after}"
 
             # Verify Geo-Blocking & CLI/MMDB/Cosign setup tabs
             page.click("#setup-tabs button[data-setup='geoblocking']")

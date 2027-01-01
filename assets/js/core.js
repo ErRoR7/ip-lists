@@ -1647,16 +1647,50 @@ document.addEventListener("click", e => {
   else if (a === "builder-add-country") {
     const sel = document.getElementById("builder-country-select");
     const cc = String(sel?.value || "").trim().toUpperCase();
-    if (/^[A-Z]{2}$/.test(cc)) { selectedKeys.add(`country:${cc}`); renderBuilder(); syncBuilderDeepLink(); }
+    if (/^[A-Z]{2}$/.test(cc)) {
+      const k = `country:${cc}`;
+      setExcludedExtraKey(k, false);
+      selectedKeys.add(k);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
+  else if (a === "builder-sub-country") {
+    const sel = document.getElementById("builder-country-select");
+    const cc = String(sel?.value || "").trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(cc)) {
+      setExcludedExtraKey(`country:${cc}`, true);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
   }
   else if (a === "builder-add-vpn") {
     const sel = document.getElementById("builder-vpn-select");
     const slug = String(sel?.value || "").trim().toLowerCase();
-    if (/^[a-z0-9_]+$/.test(slug)) { selectedKeys.add(`vpn:${slug}`); renderBuilder(); syncBuilderDeepLink(); }
+    if (/^[a-z0-9_]+$/.test(slug)) {
+      const k = `vpn:${slug}`;
+      setExcludedExtraKey(k, false);
+      selectedKeys.add(k);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
+  }
+  else if (a === "builder-sub-vpn") {
+    const sel = document.getElementById("builder-vpn-select");
+    const slug = String(sel?.value || "").trim().toLowerCase();
+    if (/^[a-z0-9_]+$/.test(slug)) {
+      setExcludedExtraKey(`vpn:${slug}`, true);
+      renderBuilder();
+      syncBuilderDeepLink();
+    }
   }
   else if (a === "builder-remove-extra") {
     const k = el.getAttribute("data-key") || "";
     if (k) { selectedKeys.delete(k); renderBuilder(); syncBuilderDeepLink(); }
+  }
+  else if (a === "builder-remove-excl-extra") {
+    const k = el.getAttribute("data-key") || "";
+    if (k) { setExcludedExtraKey(k, false); renderBuilder(); syncBuilderDeepLink(); }
   }
   else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));

@@ -205,6 +205,23 @@ const v6Html15 = sandbox.renderVpnProbeRows(mkMap(15), "ultimate_vpn_ipv6", 12);
 assert.strictEqual((v6Html15.match(/class="vpn-row /g) || []).length, 11, "IPv6 with 15 providers must show 11 rows");
 assert(v6Html15.includes("Show more (+4)"), "IPv6 12th row must be Show more (+4)");
 
+// 10. Builder Country/VPN add & subtract helpers + Live Custom API URL generation
+assert.strictEqual(sandbox.normalizeExtraBuilderKey("country:us"), "country:US");
+assert.strictEqual(sandbox.normalizeExtraBuilderKey("vpn:AirVPN"), "vpn:airvpn");
+assert.strictEqual(sandbox.normalizeExtraBuilderKey("invalid:foo"), null);
+vm.runInContext("MANIFEST = " + JSON.stringify({ lists: manifest.lists, ipv6_lists: manifest.ipv6_lists }), sandbox);
+const firstBundle = vm.runInContext("PRESET_BUNDLES.ipv4[0]", sandbox);
+const apiBundleExcl = sandbox.buildCustomApiUrl({
+  family: "ipv4",
+  lists: firstBundle.members,
+  fmt: "txt",
+  bare: true,
+  excl: "country:US\nvpn:airvpn\n1.2.3.4/32",
+});
+assert(apiBundleExcl.url.includes("/v1/custom?"), "Expected /v1/custom URL");
+assert(apiBundleExcl.url.includes(`lists=${firstBundle.key}`), `Expected bundle collapse in URL, got: ${apiBundleExcl.url}`);
+assert(apiBundleExcl.url.includes("excl=country%3AUS%2Cvpn%3Aairvpn%2C1.2.3.4%2F32"), `Expected exclusions in URL, got: ${apiBundleExcl.url}`);
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

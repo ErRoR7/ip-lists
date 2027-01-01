@@ -1442,10 +1442,10 @@ function hydrateDeepLinks() {
       if (applied) {
         const famMap = getFamilyMap(builderFamily);
         const famBundles = PRESET_BUNDLES[builderFamily] || [];
-        const skipped = rawTokens.filter(tok => !famBundles.some(b => b.key === tok) && !(famMap[tok] && (META_INFO[tok]?.kind || "base") !== "bundle"));
+        const skipped = rawTokens.filter(tok => !isExtraBuilderKey(tok) && !famBundles.some(b => b.key === tok) && !(famMap[tok] && (META_INFO[tok]?.kind || "base") !== "bundle"));
         const statsEl = document.getElementById("merge-stats");
         const needsAutoBuild = !findMatchingLiveFile() || Boolean(exclText.trim()) || (fmtVal && fmtVal !== "txt" && getValidExportFormats().has(fmtVal));
-        const estCidrs = [...selectedKeys].reduce((a, k) => a + (famMap[k]?.entries || 0), 0);
+        const estCidrs = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.entries || 0), 0);
         if (needsAutoBuild) {
           if (estCidrs <= 150000) {
             runBrowserMerge();
