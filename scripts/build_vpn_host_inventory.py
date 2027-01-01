@@ -30,6 +30,7 @@ the run. Hosts that resolve nothing are reported as failed, not hidden.
 from __future__ import annotations
 
 import argparse
+import csv
 import ipaddress
 import json
 import os
@@ -323,6 +324,35 @@ def main() -> int:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1, sort_keys=True)
     os.replace(tmp, inv_path)
+
+    # Flat CSV export of every provider's hostname -> resolved IP mappings
+    # (one row per resolved IP, plus unresolved hosts with empty ip/family).
+    def _csv_safe(val: object) -> str:
+        s = str(val if val is not None else "")
+        if s and s.lstrip()[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + s
+        return s
+
+    csv_path = os.path.join(out_dir, "all_hosts.csv")
+    csv_tmp = f"{csv_path}.tmp.{os.getpid()}"
+    with open(csv_tmp, "w", encoding="utf-8", newline="") as cf:
+        w = csv.writer(cf)
+        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "sources"])
+        for provider in sorted(inventory):
+            hosts_map = inventory[provider]["hosts"]
+            for host in sorted(hosts_map):
+                rec = hosts_map[host]
+                srcs = ";".join(rec.get("sources") or [])
+                emitted = False
+                for ip_s, hit in zip(rec.get("ipv4") or [], rec.get("in_ultimate_v4") or []):
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv4", ip_s, "true" if hit else "false", _csv_safe(srcs)])
+                    emitted = True
+                for ip_s, hit in zip(rec.get("ipv6") or [], rec.get("in_ultimate_v6") or []):
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv6", ip_s, "true" if hit else "false", _csv_safe(srcs)])
+                    emitted = True
+                if not emitted:
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "", "", "", _csv_safe(srcs)])
+    os.replace(csv_tmp, csv_path)
 
     # Coverage matrix: config registry merged with live harvest results.
     matrix = []

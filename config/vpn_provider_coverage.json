@@ -46,13 +46,9 @@
     {
       "provider": "VPN.AC",
       "status": "partial",
-      "source": "vpnac_status_page",
-      "url": "https://vpn.ac/status",
-      "kind": "text",
-      "domain_suffixes": [
-        "vpn.ac"
-      ],
-      "notes": "Status page lists <cc><n>.vpn.ac hosts (verified resolving) but bot-walled (403) from some IPs; harvest records failure honestly."
+      "source": "vpnac_status_page (403 bot-wall)",
+      "url": "",
+      "notes": "Status page and /api/servers return HTTP 403 from automated/CI fetches. Cleared URL so harvests do not spam failed fetches."
     },
     {
       "provider": "StrongVPN",

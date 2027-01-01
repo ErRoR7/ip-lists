@@ -2507,7 +2507,7 @@ def main() -> None:
             if os.path.isdir(inv_src):
                 os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
                 for fname in ("host_inventory.json", "coverage_matrix.json",
-                              "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
+                              "all_hosts.csv", "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
                     src_f = os.path.join(inv_src, fname)
                     if os.path.exists(src_f):
                         shutil.copy2(src_f, os.path.join(inv_dest, fname))

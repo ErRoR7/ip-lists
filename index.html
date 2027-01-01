@@ -432,6 +432,43 @@
     /* Single smooth vertical scroll inside modals (avoid nested scroll-traps except huge CIDR browsers) */
     .modal-body .table-wrap { max-height: none !important; overflow-y: visible !important; }
     .modal-body .table-wrap.keep-scroll { max-height: 420px !important; overflow-y: auto !important; }
+    .vpn-bulk-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin: 14px 0 4px; padding: 9px 11px;
+      border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+    }
+    .vpn-bulk-bar .vpn-bulk-label {
+      font-size: 11.5px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px;
+    }
+    .vpn-dl-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin: 0 0 10px;
+    }
+    .vpn-host-controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin: 8px 0;
+    }
+    .vpn-host-controls input[type="search"],
+    .vpn-host-controls select {
+      flex: 1 1 180px; min-width: 140px;
+      padding: 5px 9px; font-size: 12.5px;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg); color: var(--text);
+    }
+    .vpn-host-table-wrap thead th {
+      position: sticky; top: 0; z-index: 1; background: var(--surface);
+      box-shadow: 0 1px 0 var(--border);
+    }
+    .vpn-host-pager {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 8px; font-size: 12px; color: var(--muted);
+    }
+    .vpn-ip-chip { display: inline-block; margin: 1px 4px 1px 0; }
+    .btn-link-xs {
+      text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .btn-link-xs:hover { text-decoration: none; }
     .out-sources-box {
       margin-top: 10px; border: 1px solid var(--border); border-radius: 6px;
       background: var(--surface); padding: 8px 10px; font-size: 12px;
@@ -1408,6 +1445,15 @@
             <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
             <tbody id="scorecard-tbody"></tbody>
           </table>
+        </div>
+        <div id="vpn-bulk-bar" class="vpn-bulk-bar" style="display:none;">
+          <span class="vpn-bulk-label">VPN Host &amp; IP Data</span>
+          <button type="button" class="btn btn-primary btn-xs" data-action="vpn-hosts-browser">Browse All Hosts &amp; IPs</button>
+          <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="csv">Download All CSV</button>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">All JSON</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">All IPv4 .txt</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">All IPv6 .txt</a>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="vpn-coverage-matrix.json">Coverage JSON</a>
         </div>
         <div class="vpn-split-grid">
           <div>
@@ -3183,6 +3229,19 @@ document.addEventListener("click", e => {
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
   else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"), el.getAttribute("data-list") || "ultimate_vpn_ipv4");
   else if (a === "vpn-show-more") showVpnMoreModal(el.getAttribute("data-list") || "ultimate_vpn_ipv4", Number(el.getAttribute("data-offset") || 0));
+  else if (a === "vpn-hosts-browser") showVpnAllHostsModal(el.getAttribute("data-prov") || "", el.getAttribute("data-query") || "");
+  else if (a === "vpn-dl-all") downloadAllVpnData(el.getAttribute("data-fmt") || "csv", el);
+  else if (a === "vpn-dl-prov") downloadVpnProviderData(el.getAttribute("data-prov") || "", el.getAttribute("data-fmt") || "csv", el);
+  else if (a === "vpn-host-filter") {
+    const prov = el.getAttribute("data-prov") || "";
+    const wrap = document.getElementById("vpn-all-hosts-browser");
+    const sel = wrap ? wrap.querySelector("select") : null;
+    if (sel) {
+      sel.value = prov;
+      sel.dispatchEvent(new Event("change"));
+      wrap.scrollIntoView({ behavior: scrollBehavior() });
+    }
+  }
   else if (a === "dc-tier") showDcTierModal(el.getAttribute("data-tier"), el.getAttribute("data-provider") || "");
   else if (a === "scorecard-detail") showScorecardDetail(el.getAttribute("data-kind"));
   else if (a === "trace-lookup-source") traceLookupSource(el.getAttribute("data-key"), el);
@@ -7570,6 +7629,343 @@ function _renderScorecardDetail(kind) {
   }
 }
 
+let VPN_HOST_INV_PROMISE = null;
+let VPN_HOST_INV_CACHE = null;
+
+function vpnSlug(name, fallbackSlug = "") {
+  return fallbackSlug || String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "vpn";
+}
+
+function loadVpnHostInventory() {
+  if (VPN_HOST_INV_CACHE) return Promise.resolve(VPN_HOST_INV_CACHE);
+  if (VPN_HOST_INV_PROMISE) return VPN_HOST_INV_PROMISE;
+  VPN_HOST_INV_PROMISE = fetch("./lists/vpn_intel/host_inventory.json", { cache: "no-cache" })
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then(doc => {
+      if (!doc || typeof doc !== "object" || !doc.providers) {
+        throw new Error("Invalid host_inventory.json format");
+      }
+      VPN_HOST_INV_CACHE = doc;
+      return doc;
+    })
+    .catch(err => {
+      VPN_HOST_INV_PROMISE = null;
+      throw err;
+    });
+  return VPN_HOST_INV_PROMISE;
+}
+
+function buildVpnHostsCsv(inv, filterProvider = "") {
+  const lines = ["provider,hostname,family,ip,in_ultimate,sources"];
+  const provMap = inv?.providers || {};
+  const names = filterProvider
+    ? (hasOwn(provMap, filterProvider) ? [filterProvider] : [])
+    : Object.keys(provMap).sort((a, b) => a.localeCompare(b));
+  for (const prov of names) {
+    const hosts = provMap[prov]?.hosts || {};
+    for (const host of Object.keys(hosts).sort((a, b) => a.localeCompare(b))) {
+      const rec = hosts[host] || {};
+      const srcs = Array.isArray(rec.sources) ? rec.sources.join(";") : "";
+      let emitted = false;
+      const v4s = Array.isArray(rec.ipv4) ? rec.ipv4 : [];
+      const in4 = Array.isArray(rec.in_ultimate_v4) ? rec.in_ultimate_v4 : [];
+      for (let i = 0; i < v4s.length; i++) {
+        lines.push([csvCell(prov), csvCell(host), "ipv4", csvCell(v4s[i]), in4[i] ? "true" : "false", csvCell(srcs)].join(","));
+        emitted = true;
+      }
+      const v6s = Array.isArray(rec.ipv6) ? rec.ipv6 : [];
+      const in6 = Array.isArray(rec.in_ultimate_v6) ? rec.in_ultimate_v6 : [];
+      for (let i = 0; i < v6s.length; i++) {
+        lines.push([csvCell(prov), csvCell(host), "ipv6", csvCell(v6s[i]), in6[i] ? "true" : "false", csvCell(srcs)].join(","));
+        emitted = true;
+      }
+      if (!emitted) {
+        lines.push([csvCell(prov), csvCell(host), "", "", "", csvCell(srcs)].join(","));
+      }
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+function flattenVpnHostRows(inv, filterProvider = "", familyFilter = "all") {
+  const rows = [];
+  const provMap = inv?.providers || {};
+  const names = filterProvider
+    ? (hasOwn(provMap, filterProvider) ? [filterProvider] : [])
+    : Object.keys(provMap).sort((a, b) => a.localeCompare(b));
+  for (const prov of names) {
+    const hosts = provMap[prov]?.hosts || {};
+    for (const host of Object.keys(hosts).sort((a, b) => a.localeCompare(b))) {
+      const rec = hosts[host] || {};
+      const srcs = Array.isArray(rec.sources) ? rec.sources.join(", ") : "";
+      const v4s = Array.isArray(rec.ipv4) ? rec.ipv4 : [];
+      const in4 = Array.isArray(rec.in_ultimate_v4) ? rec.in_ultimate_v4 : [];
+      const v6s = Array.isArray(rec.ipv6) ? rec.ipv6 : [];
+      const in6 = Array.isArray(rec.in_ultimate_v6) ? rec.in_ultimate_v6 : [];
+      let emitted = false;
+      if (familyFilter !== "ipv6") {
+        for (let i = 0; i < v4s.length; i++) {
+          rows.push({ prov, host, family: "ipv4", ip: v4s[i], hit: Boolean(in4[i]), status: in4[i] ? "in_list" : "missed", srcs });
+          emitted = true;
+        }
+      }
+      if (familyFilter !== "ipv4") {
+        for (let i = 0; i < v6s.length; i++) {
+          rows.push({ prov, host, family: "ipv6", ip: v6s[i], hit: Boolean(in6[i]), status: in6[i] ? "in_list" : "missed", srcs });
+          emitted = true;
+        }
+      }
+      if (!emitted && (familyFilter === "all" || (!v4s.length && !v6s.length))) {
+        rows.push({ prov, host, family: "", ip: "", hit: false, status: "unresolved", srcs });
+      }
+    }
+  }
+  return rows;
+}
+
+async function downloadAllVpnData(fmt = "csv", btn = null) {
+  const orig = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
+  try {
+    const inv = await loadVpnHostInventory();
+    if (fmt === "json") {
+      downloadBlob([JSON.stringify(inv, null, 2)], "vpn-host-inventory.json", "application/json;charset=utf-8");
+    } else {
+      const csv = buildVpnHostsCsv(inv, "");
+      downloadBlob([csv], "vpn-all-hosts-ips.csv", "text/csv;charset=utf-8");
+    }
+  } catch (err) {
+    if (btn) btn.textContent = "Download failed";
+    console.error("Failed to download all VPN hosts:", err);
+  } finally {
+    if (btn) {
+      setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 1200);
+    }
+  }
+}
+
+async function downloadVpnProviderData(prov, fmt = "csv", btn = null) {
+  if (!prov) return;
+  const orig = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
+  try {
+    const inv = await loadVpnHostInventory();
+    const entry = hasOwn(inv.providers, prov) ? inv.providers[prov] : null;
+    if (!entry) throw new Error(`Provider not found: ${prov}`);
+    const slug = vpnSlug(prov, entry.slug);
+    if (fmt === "json") {
+      const payload = {
+        provider: prov,
+        generated_utc: inv.generated_utc || "",
+        ...entry,
+      };
+      downloadBlob([JSON.stringify(payload, null, 2)], `vpn-${slug}-hosts-ips.json`, "application/json;charset=utf-8");
+    } else {
+      const csv = buildVpnHostsCsv(inv, prov);
+      downloadBlob([csv], `vpn-${slug}-hosts-ips.csv`, "text/csv;charset=utf-8");
+    }
+  } catch (err) {
+    if (btn) btn.textContent = "Download failed";
+    console.error("Failed to download provider VPN hosts:", err);
+  } finally {
+    if (btn) {
+      setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 1200);
+    }
+  }
+}
+
+function mountVpnHostBrowser(containerId, inv, opts = {}) {
+  const hostEl = document.getElementById(containerId);
+  if (!hostEl) return;
+  const showProviderCol = !opts.fixedProvider;
+  const familyFilter = opts.familyFilter || "all";
+  const pageSize = opts.pageSize || 150;
+  let curProv = opts.fixedProvider || opts.initialProvider || "";
+  let curStatus = "all";
+  let curQuery = String(opts.initialQuery || "").trim().toLowerCase();
+  let curPage = 0;
+  let cachedRows = flattenVpnHostRows(inv, curProv, familyFilter);
+
+  const provNames = Object.keys(inv.providers || {}).sort((a, b) => a.localeCompare(b));
+  const provOptions = showProviderCol
+    ? `<option value="">All providers (${provNames.length})</option>` + provNames.map(p => `<option value="${escHtml(p)}"${p === curProv ? " selected" : ""}>${escHtml(p)} (${(inv.providers[p]?.stats?.hosts_attempted || 0).toLocaleString()} hosts)</option>`).join("")
+    : "";
+
+  const uid = containerId;
+  hostEl.innerHTML = `
+    <div class="vpn-host-controls">
+      ${showProviderCol ? `<select id="${uid}-prov" aria-label="Filter by VPN provider">${provOptions}</select>` : ""}
+      <input type="search" id="${uid}-q" value="${escHtml(opts.initialQuery || "")}" placeholder="Search hostname, IP, or source…" aria-label="Search VPN hostnames and resolved IPs" autocomplete="off">
+      <div class="seg" role="group" aria-label="Filter host status">
+        <button type="button" data-hstat="all" class="active">All</button>
+        <button type="button" data-hstat="in_list">In List</button>
+        <button type="button" data-hstat="missed">Missed</button>
+        <button type="button" data-hstat="unresolved">Unresolved</button>
+      </div>
+    </div>
+    <div tabindex="0" role="region" aria-label="${escHtml(opts.ariaLabel || "VPN hostnames and resolved IP addresses")}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table>
+        <thead><tr>${showProviderCol ? "<th>Provider</th>" : ""}<th>Hostname</th><th>Resolved IP</th><th>Family</th><th>Status</th><th>Lookup</th></tr></thead>
+        <tbody id="${uid}-tbody"></tbody>
+      </table>
+    </div>
+    <div class="vpn-host-pager">
+      <span id="${uid}-meta"></span>
+      <span style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-xs" id="${uid}-prev">Prev</button>
+        <button type="button" class="btn btn-xs" id="${uid}-next">Next</button>
+      </span>
+    </div>`;
+
+  const tbody = document.getElementById(`${uid}-tbody`);
+  const metaEl = document.getElementById(`${uid}-meta`);
+  const prevBtn = document.getElementById(`${uid}-prev`);
+  const nextBtn = document.getElementById(`${uid}-next`);
+  const qEl = document.getElementById(`${uid}-q`);
+  const provEl = showProviderCol ? document.getElementById(`${uid}-prov`) : null;
+
+  function render() {
+    const filtered = cachedRows.filter(r => {
+      if (curStatus !== "all" && r.status !== curStatus) return false;
+      if (curQuery) {
+        const hay = `${r.prov} ${r.host} ${r.ip} ${r.srcs}`.toLowerCase();
+        if (!hay.includes(curQuery)) return false;
+      }
+      return true;
+    });
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (curPage >= totalPages) curPage = totalPages - 1;
+    const start = curPage * pageSize;
+    const slice = filtered.slice(start, start + pageSize);
+    const colSpan = showProviderCol ? 6 : 5;
+    if (!slice.length) {
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted" style="text-align:center;padding:16px;">No matching hosts or IPs.</td></tr>`;
+    } else {
+      tbody.innerHTML = slice.map(r => {
+        const badge = r.status === "in_list"
+          ? `<span class="tag tag-good">IN LIST</span>`
+          : (r.status === "missed"
+            ? `<span class="tag tag-warn">MISSED</span>`
+            : `<span class="tag tag-neutral">UNRESOLVED</span>`);
+        const ipCell = r.ip ? `<span class="mono"><b>${escHtml(r.ip)}</b></span>` : `<span class="muted">No record</span>`;
+        const famCell = r.family ? `<span class="mono muted">${r.family === "ipv6" ? "IPv6" : "IPv4"}</span>` : `<span class="muted">—</span>`;
+        const actCell = r.ip ? `<button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(r.ip)}">Check IP</button>` : `<span class="muted">—</span>`;
+        return `<tr>${showProviderCol ? `<td class="wrap-sub"><b>${escHtml(r.prov)}</b></td>` : ""}<td class="mono wrap-sub">${escHtml(r.host)}${r.srcs ? `<div class="muted-xs">${escHtml(r.srcs)}</div>` : ""}</td><td>${ipCell}</td><td>${famCell}</td><td>${badge}</td><td class="cell-actions">${actCell}</td></tr>`;
+      }).join("");
+    }
+    const end = Math.min(total, start + slice.length);
+    metaEl.textContent = total
+      ? `Showing ${(start + 1).toLocaleString()}–${end.toLocaleString()} of ${total.toLocaleString()} rows (page ${curPage + 1}/${totalPages})`
+      : "0 rows";
+    if (prevBtn) prevBtn.disabled = curPage <= 0;
+    if (nextBtn) nextBtn.disabled = curPage >= totalPages - 1;
+  }
+
+  hostEl.querySelectorAll("[data-hstat]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      curStatus = btn.getAttribute("data-hstat") || "all";
+      curPage = 0;
+      hostEl.querySelectorAll("[data-hstat]").forEach(b => b.classList.toggle("active", b === btn));
+      render();
+    });
+  });
+  if (qEl) {
+    let t = 0;
+    qEl.addEventListener("input", () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        curQuery = String(qEl.value || "").trim().toLowerCase();
+        curPage = 0;
+        render();
+      }, 120);
+    });
+  }
+  if (provEl) {
+    provEl.addEventListener("change", () => {
+      curProv = provEl.value || "";
+      curPage = 0;
+      cachedRows = flattenVpnHostRows(inv, curProv, familyFilter);
+      render();
+      if (typeof opts.onProviderChange === "function") opts.onProviderChange(curProv);
+    });
+  }
+  if (prevBtn) prevBtn.addEventListener("click", () => { if (curPage > 0) { curPage--; render(); } });
+  if (nextBtn) nextBtn.addEventListener("click", () => { curPage++; render(); });
+  render();
+}
+
+function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
+  const body = `<div class="modal-explain">Browse and download every VPN provider's server hostnames and the exact IPv4/IPv6 addresses they resolved to. Download all providers at once below, or grab any individual provider one by one.</div>
+  <div class="vpn-dl-bar">
+    <button type="button" class="btn btn-primary btn-xs" data-action="vpn-dl-all" data-fmt="csv">Download All Hosts &amp; IPs (CSV)</button>
+    <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="json">Download All JSON</button>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">All IPv4 .txt</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">All IPv6 .txt</a>
+    <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="vpn-coverage-matrix.json">Coverage JSON</a>
+  </div>
+  <div id="vpn-all-hosts-status" class="muted-sm" style="margin-bottom:8px;">Loading full host inventory (<code>host_inventory.json</code>)…</div>
+  <div id="vpn-all-hosts-browser"></div>
+  <div id="vpn-all-prov-dl-wrap" style="margin-top:16px;"></div>`;
+
+  openDetailModal(
+    "All VPN Hosts & Resolved IPs",
+    "Mass downloads & per-provider host-to-IP browser",
+    `<span class="tag tag-neutral">ALL PROVIDERS</span>`,
+    body
+  );
+
+  loadVpnHostInventory().then(inv => {
+    const statusEl = document.getElementById("vpn-all-hosts-status");
+    const dlWrap = document.getElementById("vpn-all-prov-dl-wrap");
+    if (!statusEl || !dlWrap) return;
+    const t = inv.totals || {};
+    statusEl.innerHTML = `Loaded <b>${(t.providers || Object.keys(inv.providers || {}).length).toLocaleString()}</b> providers · <b>${(t.unique_hostnames || 0).toLocaleString()}</b> hosts · <b>${(t.unique_ipv4 || 0).toLocaleString()}</b> IPv4 / <b>${(t.unique_ipv6 || 0).toLocaleString()}</b> IPv6 IPs (${escHtml(inv.generated_utc || "")}).`;
+    mountVpnHostBrowser("vpn-all-hosts-browser", inv, {
+      initialProvider,
+      initialQuery,
+      pageSize: 200,
+      ariaLabel: "All VPN hostnames and resolved IP addresses",
+    });
+
+    const provRows = Object.keys(inv.providers || {}).sort((a, b) => a.localeCompare(b)).map(prov => {
+      const entry = inv.providers[prov] || {};
+      const st = entry.stats || {};
+      const slug = vpnSlug(prov, entry.slug);
+      const v4Url = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv4.txt`;
+      const v6Url = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv6.txt`;
+      return `<tr>
+        <td class="wrap-sub"><b>${escHtml(prov)}</b></td>
+        <td class="mono">${(st.hosts_resolved || 0).toLocaleString()}/${(st.hosts_attempted || 0).toLocaleString()}</td>
+        <td class="mono">${(st.unique_ipv4 || 0).toLocaleString()}</td>
+        <td class="mono">${(st.unique_ipv6 || 0).toLocaleString()}</td>
+        <td class="cell-actions" style="white-space:nowrap;">
+          <button type="button" class="btn btn-xs" data-action="${hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, prov) ? "vpn-provider" : "vpn-host-filter"}" data-prov="${escHtml(prov)}" data-list="ultimate_vpn_ipv4">${hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, prov) ? "View" : "Filter"}</button>
+          <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">CSV</button>
+          <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">JSON</button>
+          <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" download="${escHtml(slug)}_ipv4.txt">v4 .txt</a>
+          <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" download="${escHtml(slug)}_ipv6.txt">v6 .txt</a>
+        </td>
+      </tr>`;
+    }).join("");
+    dlWrap.innerHTML = `<div class="group-label" style="margin-bottom:6px;">Download Per Provider (One by One)</div>
+      <div tabindex="0" role="region" aria-label="Per-provider VPN host and IP downloads" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table>
+          <thead><tr><th>Provider</th><th>Hosts Resolved</th><th>IPv4</th><th>IPv6</th><th>Downloads</th></tr></thead>
+          <tbody>${provRows}</tbody>
+        </table>
+      </div>`;
+  }).catch(err => {
+    const statusEl = document.getElementById("vpn-all-hosts-status");
+    if (statusEl) {
+      statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). You can still download directly: <a href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">host_inventory.json</a> · <a href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">all_providers_ipv4.txt</a> · <a href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">all_providers_ipv6.txt</a>.`;
+    }
+  });
+}
+
 function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
   const probes = MANIFEST.scorecard?.live_dns_probes;
   const vpns = hasOwn(probes, listName) ? probes[listName] : {};
@@ -7581,6 +7977,9 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
   const pct = st.recall_pct ?? 0;
   const isDead = (st.resolved || 0) === 0;
   const isFullInv = st.probe_mode === "full_inventory";
+  const slug = vpnSlug(prov, st.slug);
+  const provV4File = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv4.txt`;
+  const provV6File = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv6.txt`;
   let body = isFullInv
     ? `<div class="modal-explain">Full-fleet inventory resolving every known <b>${escHtml(prov)}</b> server hostname (<code>A</code> + <code>AAAA</code> via multi-resolver DoH) and verifying unique ${isV6 ? "IPv6" : "IPv4"} addresses against <code>${escHtml(fileLabel)}</code>.</div>`
     : `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames (<code>${recLabel}</code> records) and checking whether the returned ${isV6 ? "IPv6" : "IPv4"} addresses are covered by <code>${escHtml(fileLabel)}</code>.</div>`;
@@ -7629,19 +8028,19 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
       </table>
     </div>`;
   } else if (isFullInv) {
-    const slug = st.slug || prov.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-    const provFile = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_${isV6 ? "ipv6" : "ipv4"}.txt`;
-    body += `<div class="muted-sm" style="margin-bottom:10px;">Unique ${isV6 ? "IPv6" : "IPv4"} IPs: <b>${(st.hits || 0).toLocaleString()}</b> matched · <b>${(st.missed_count || 0).toLocaleString()}</b> missed (${pct}%).${st.learned_new ? ` <b>+${st.learned_new}</b> queued for <code>Probe_Learned</code>.` : ""}</div>`;
-    body += `<div class="muted-sm" style="margin-bottom:10px;">Exports: <a href="${escHtml(provFile)}" target="_blank" rel="noopener noreferrer">providers/${escHtml(slug)}_${isV6 ? "ipv6" : "ipv4"}.txt</a> · <a href="./lists/vpn_intel/host_inventory.json" target="_blank" rel="noopener noreferrer">host_inventory.json</a> · <a href="./lists/vpn_intel/coverage_matrix.json" target="_blank" rel="noopener noreferrer">coverage_matrix.json</a></div>`;
-    if (Array.isArray(st.missed_ips) && st.missed_ips.length > 0) {
-      const mRows = st.missed_ips.map(ip => `<tr><td class="mono wrap-sub"><b>${escHtml(ip)}</b></td><td><span class="tag tag-warn">MISSED</span></td><td class="cell-actions"><button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(ip)}">Check IP</button></td></tr>`).join("");
-      body += `<div class="group-label" style="margin:10px 0 6px;">Sample Missed IPs (${st.missed_ips.length}${st.missed_count > st.missed_ips.length ? ` of ${st.missed_count}` : ""})</div>
-      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
-        <table><thead><tr><th>IP Address</th><th>Status</th><th>Lookup</th></tr></thead><tbody>${mRows}</tbody></table>
-      </div>`;
-    }
+    body += `<div class="muted-sm" style="margin-bottom:8px;">Unique ${isV6 ? "IPv6" : "IPv4"} IPs: <b>${(st.hits || 0).toLocaleString()}</b> matched · <b>${(st.missed_count || 0).toLocaleString()}</b> missed (${pct}%).${st.learned_new ? ` <b>+${st.learned_new}</b> queued for <code>Probe_Learned</code>.` : ""}</div>`;
+    body += `<div class="vpn-dl-bar">
+      <button type="button" class="btn btn-primary btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">Download ${escHtml(prov)} CSV</button>
+      <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">Download JSON</button>
+      <a class="btn btn-xs btn-link-xs" href="${escHtml(provV4File)}" download="${escHtml(slug)}_ipv4.txt">IPv4 .txt</a>
+      <a class="btn btn-xs btn-link-xs" href="${escHtml(provV6File)}" download="${escHtml(slug)}_ipv6.txt">IPv6 .txt</a>
+      <button type="button" class="btn btn-xs" data-action="vpn-hosts-browser" data-prov="${escHtml(prov)}">Browse All VPNs</button>
+    </div>`;
+    body += `<div class="group-label" style="margin:6px 0 4px;">Hostnames &amp; Resolved IPs</div>
+      <div id="vpn-prov-hosts-status" class="muted-sm" style="margin-bottom:6px;">Loading <b>${escHtml(prov)}</b> hostnames and resolved IPs from <code>host_inventory.json</code>…</div>
+      <div id="vpn-prov-hosts-browser"></div>`;
     if (Array.isArray(st.dead_hosts) && st.dead_hosts.length > 0) {
-      body += `<div class="group-label" style="margin:10px 0 6px;">Sample Unresolved Hostnames (${st.dead_hosts.length}${(st.hosts_failed || 0) > st.dead_hosts.length ? ` of ${st.hosts_failed}` : ""})</div>
+      body += `<div class="group-label" style="margin:12px 0 4px;">Sample Unresolved Hostnames (${st.dead_hosts.length}${(st.hosts_failed || 0) > st.dead_hosts.length ? ` of ${st.hosts_failed}` : ""})</div>
       <div class="mono muted-xs" style="line-height:1.6;">${st.dead_hosts.map(h => escHtml(h)).join(", ")}</div>`;
     }
   } else {
@@ -7655,6 +8054,31 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
     body
   );
   setModalDeepLink(listName && listName !== "ultimate_vpn_ipv4" ? { vpn: prov, vlist: listName } : { vpn: prov });
+
+  if (isFullInv) {
+    loadVpnHostInventory().then(inv => {
+      const statusEl = document.getElementById("vpn-prov-hosts-status");
+      const wrapEl = document.getElementById("vpn-prov-hosts-browser");
+      if (!statusEl || !wrapEl) return;
+      if (!hasOwn(inv.providers, prov)) {
+        statusEl.textContent = `No detailed host entries found for ${prov} in host_inventory.json.`;
+        return;
+      }
+      const pSt = inv.providers[prov]?.stats || {};
+      statusEl.innerHTML = `Showing <b>${(pSt.hosts_attempted || 0).toLocaleString()}</b> hostnames (${(pSt.hosts_resolved || 0).toLocaleString()} resolved, ${(pSt.unique_ipv4 || 0).toLocaleString()} IPv4, ${(pSt.unique_ipv6 || 0).toLocaleString()} IPv6).`;
+      mountVpnHostBrowser("vpn-prov-hosts-browser", inv, {
+        fixedProvider: prov,
+        familyFilter: isV6 ? "ipv6" : "all",
+        pageSize: 150,
+        ariaLabel: `${prov} hostnames and resolved IP addresses`,
+      });
+    }).catch(err => {
+      const statusEl = document.getElementById("vpn-prov-hosts-status");
+      if (statusEl) {
+        statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). Download directly: <a href="${escHtml(provV4File)}" download="${escHtml(slug)}_ipv4.txt">${escHtml(slug)}_ipv4.txt</a> · <a href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">host_inventory.json</a>.`;
+      }
+    });
+  }
 }
 
 function showDcTierModal(tierKey, focusProvider = "") {
@@ -7943,6 +8367,8 @@ function renderScorecard() {
   }
 
   const hasFullInv = Number(sc.host_inventory?.totals?.unique_hostnames || 0) > 0;
+  const vpnBulkBar = document.getElementById("vpn-bulk-bar");
+  if (vpnBulkBar) vpnBulkBar.style.display = hasFullInv ? "flex" : "none";
   const invHostsTxt = hasFullInv ? ` · ${Number(sc.host_inventory.totals.unique_hostnames).toLocaleString()} hosts` : "";
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
   const vpnCount = Object.keys(vpns).length;
