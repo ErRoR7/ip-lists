@@ -13955,6 +13955,184 @@ function showVpnProviderAnalysisModal(prov) {
   });
 }
 
+const COUNTRY_LIST_ANL_CACHE = new Map();
+let ACTIVE_COUNTRY_ANL_TOKEN = 0;
+
+function expandIpv6Hextets(addr) {
+  const s = String(addr || "").trim().toLowerCase();
+  if (!s || !s.includes(":")) return null;
+  const parts = s.split("::");
+  if (parts.length > 2) return null;
+  const left = parts[0] ? parts[0].split(":").filter(Boolean) : [];
+  const right = parts.length === 2 && parts[1] ? parts[1].split(":").filter(Boolean) : [];
+  if (parts.length === 1 && left.length !== 8) return null;
+  if (parts.length === 2 && left.length + right.length > 7) return null;
+  const zeros = parts.length === 2 ? new Array(8 - left.length - right.length).fill("0") : [];
+  const all = [...left, ...zeros, ...right];
+  if (all.length !== 8) return null;
+  for (let i = 0; i < 8; i++) {
+    if (!/^[0-9a-f]{1,4}$/.test(all[i])) return null;
+    all[i] = all[i].replace(/^0+/, "") || "0";
+  }
+  return all;
+}
+
+function parseIpv4PrefixStats(text) {
+  const prefixDist = new Map();
+  const by16 = new Map();
+  const by24 = new Map();
+  const largest = [];
+  let totalCidrs = 0;
+  let totalIps = 0;
+  let broadLt24 = 0;
+  let broadLt16 = 0;
+  const buckets = { lt16: { cidrs: 0, ips: 0 }, p16_23: { cidrs: 0, ips: 0 }, p24: { cidrs: 0, ips: 0 }, gt24: { cidrs: 0, ips: 0 } };
+  let gt24Cidrs = 0;
+
+  const lines = String(text || "").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].trim();
+    if (!raw || raw[0] === "#") continue;
+    const slash = raw.indexOf("/");
+    const ipStr = slash >= 0 ? raw.slice(0, slash).trim() : raw;
+    const plen = slash >= 0 ? Number(raw.slice(slash + 1).trim()) : 32;
+    if (!Number.isInteger(plen) || plen < 0 || plen > 32) continue;
+    const octs = ipStr.split(".");
+    if (octs.length !== 4) continue;
+    const a = Number(octs[0]), b = Number(octs[1]), c = Number(octs[2]);
+    if (!(a >= 0 && a <= 255 && b >= 0 && b <= 255 && c >= 0 && c <= 255)) continue;
+
+    const ips = Math.pow(2, 32 - plen);
+    totalCidrs++;
+    totalIps += ips;
+    prefixDist.set(plen, (prefixDist.get(plen) || 0) + 1);
+
+    if (plen < 16) { broadLt16++; buckets.lt16.cidrs++; buckets.lt16.ips += ips; }
+    else if (plen < 24) { buckets.p16_23.cidrs++; buckets.p16_23.ips += ips; }
+    else if (plen === 24) { buckets.p24.cidrs++; buckets.p24.ips += ips; }
+    else { buckets.gt24.cidrs++; buckets.gt24.ips += ips; gt24Cidrs++; }
+    if (plen < 24) broadLt24++;
+
+    if (plen >= 16) {
+      const k16 = `${a}.${b}.0.0/16`;
+      let e16 = by16.get(k16);
+      if (!e16) { e16 = { cidr: k16, ips: 0, cidrs: 0 }; by16.set(k16, e16); }
+      e16.ips += ips;
+      e16.cidrs++;
+    }
+    if (plen >= 24) {
+      const k24 = `${a}.${b}.${c}.0/24`;
+      let e24 = by24.get(k24);
+      if (!e24) { e24 = { cidr: k24, ips: 0, cidrs: 0 }; by24.set(k24, e24); }
+      e24.ips += ips;
+      e24.cidrs++;
+    }
+    if (largest.length < 10 || plen < largest[largest.length - 1].plen) {
+      largest.push({ cidr: slash >= 0 ? raw : `${ipStr}/32`, plen, ips });
+      largest.sort((x, y) => x.plen - y.plen || x.cidr.localeCompare(y.cidr));
+      if (largest.length > 10) largest.length = 10;
+    }
+  }
+
+  const top16s = [...by16.values()].sort((x, y) => y.ips - x.ips || y.cidrs - x.cidrs).slice(0, 10);
+  const frag24All = [...by24.values()].filter(x => x.cidrs > 1);
+  const topFrag24s = frag24All.sort((x, y) => y.cidrs - x.cidrs || y.ips - x.ips).slice(0, 10);
+  const sortedPrefixes = [...prefixDist.entries()].sort((x, y) => x[0] - y[0]);
+
+  return {
+    totalCidrs,
+    totalIps,
+    broadLt16,
+    broadLt24,
+    gt24Cidrs,
+    unique16s: by16.size,
+    unique24s: by24.size,
+    meanIpsPer16: by16.size ? Math.round((totalIps - buckets.lt16.ips) / by16.size) : 0,
+    frag24Count: frag24All.length,
+    buckets,
+    prefixDist: sortedPrefixes,
+    largestCidrs: largest,
+    top16s,
+    topFrag24s,
+  };
+}
+
+function parseIpv6PrefixStats(text) {
+  const prefixDist = new Map();
+  const by32 = new Map();
+  const by48 = new Map();
+  const largest = [];
+  let totalCidrs = 0;
+  let broadLt32 = 0;
+  let entriesGe48 = 0;
+
+  const lines = String(text || "").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].trim();
+    if (!raw || raw[0] === "#") continue;
+    const slash = raw.indexOf("/");
+    const ipStr = slash >= 0 ? raw.slice(0, slash).trim() : raw;
+    const plen = slash >= 0 ? Number(raw.slice(slash + 1).trim()) : 128;
+    if (!Number.isInteger(plen) || plen < 0 || plen > 128) continue;
+    const hextets = expandIpv6Hextets(ipStr);
+    if (!hextets) continue;
+
+    totalCidrs++;
+    prefixDist.set(plen, (prefixDist.get(plen) || 0) + 1);
+    if (plen < 32) {
+      broadLt32++;
+    } else {
+      const k32 = `${hextets[0]}:${hextets[1]}::/32`;
+      by32.set(k32, (by32.get(k32) || 0) + 1);
+    }
+    if (plen >= 48) {
+      entriesGe48++;
+      const k48 = `${hextets[0]}:${hextets[1]}:${hextets[2]}::/48`;
+      by48.set(k48, (by48.get(k48) || 0) + 1);
+    }
+    if (largest.length < 10 || plen < largest[largest.length - 1].plen) {
+      largest.push({ cidr: slash >= 0 ? raw : `${ipStr}/128`, plen });
+      largest.sort((x, y) => x.plen - y.plen || x.cidr.localeCompare(y.cidr));
+      if (largest.length > 10) largest.length = 10;
+    }
+  }
+
+  const top32s = [...by32.entries()].map(([cidr, entries]) => ({ cidr, entries })).sort((x, y) => y.entries - x.entries).slice(0, 10);
+  const frag48All = [...by48.entries()].filter(([, n]) => n > 1).map(([cidr, entries]) => ({ cidr, entries }));
+  const top48s = frag48All.sort((x, y) => y.entries - x.entries).slice(0, 10);
+  const sortedPrefixes = [...prefixDist.entries()].sort((x, y) => x[0] - y[0]);
+
+  return {
+    totalCidrs,
+    broadLt32,
+    unique32s: by32.size,
+    unique48s: by48.size,
+    meanEntriesPer48: by48.size ? (entriesGe48 / by48.size).toFixed(2) : "0",
+    frag48Count: frag48All.length,
+    prefixDist: sortedPrefixes,
+    largestCidrs: largest,
+    top32s,
+    top48s,
+  };
+}
+
+function loadCountryListAnalysis(cc, v4File, v6File) {
+  const key = String(cc || "").toUpperCase();
+  if (COUNTRY_LIST_ANL_CACHE.has(key)) return COUNTRY_LIST_ANL_CACHE.get(key);
+  const p = Promise.all([
+    fetch(`./${v4File}`, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`IPv4 HTTP ${r.status}`); return r.text(); }),
+    fetch(`./${v6File}`, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`IPv6 HTTP ${r.status}`); return r.text(); }),
+  ]).then(([v4Text, v6Text]) => ({
+    v4: parseIpv4PrefixStats(v4Text),
+    v6: parseIpv6PrefixStats(v6Text),
+  })).catch(err => {
+    COUNTRY_LIST_ANL_CACHE.delete(key);
+    throw err;
+  });
+  COUNTRY_LIST_ANL_CACHE.set(key, p);
+  return p;
+}
+
 function showCountryAnalysisModal(code) {
   if (!COUNTRY_LISTS_DOC || !Array.isArray(COUNTRY_LISTS_DOC.countries)) return;
   const cc = String(code || "").toUpperCase();
@@ -13964,6 +14142,7 @@ function showCountryAnalysisModal(code) {
   const slug = c.slug || cc.toLowerCase();
   const v4File = c.ipv4_file || `lists/countries/${slug}_ipv4.txt`;
   const v6File = c.ipv6_file || `lists/countries/${slug}_ipv6.txt`;
+  const reqToken = ++ACTIVE_COUNTRY_ANL_TOKEN;
 
   const byV4 = [...COUNTRY_LISTS_DOC.countries].sort((a, b) => (Number(b.ipv4_ips) || 0) - (Number(a.ipv4_ips) || 0));
   const byV6 = [...COUNTRY_LISTS_DOC.countries].sort((a, b) => (Number(b.ipv6_entries) || 0) - (Number(a.ipv6_entries) || 0));
@@ -13993,20 +14172,20 @@ function showCountryAnalysisModal(code) {
   const body = `<div class="vpn-dl-bar">
       <button type="button" class="btn btn-xs" data-action="country-detail" data-cc="${escHtml(cc)}">← Back to ${escHtml(name)}</button>
       <button type="button" class="btn btn-primary btn-xs" data-action="countries-analysis">All Countries Analysis</button>
-      <button type="button" class="btn btn-xs" data-action="vpn-analysis">All VPNs Analysis</button>
       <a class="btn btn-xs btn-link-xs" href="./${escHtml(v4File)}" target="_blank" rel="noopener noreferrer">View IPv4 ↗</a>
       <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" target="_blank" rel="noopener noreferrer">View IPv6 ↗</a>
+      <a class="btn btn-xs btn-link-xs" href="./${escHtml(v4File)}" download="${escHtml(slug)}_ipv4.txt">Download IPv4 .txt</a>
+      <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" download="${escHtml(slug)}_ipv6.txt">Download IPv6 .txt</a>
     </div>
-    <div class="modal-explain">Per-country GeoIP &amp; VPN hosting analysis for <b>${escHtml(name)}</b> (<code>${escHtml(cc)}</code>) from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""}. Pivot back to <b>All Countries Analysis</b> above.</div>
+    <div class="modal-explain">GeoIP CIDR list analysis for <b>${escHtml(name)}</b> (<code>${escHtml(cc)}</code>) from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""} — prefix distribution, block clustering, fragmentation, and global peer comparison.</div>
     <div class="anl-kpi-grid">
       <div class="anl-kpi"><div class="anl-kpi-lbl">IPv4 Rank</div><div class="anl-kpi-val">#${rankV4}</div><div class="anl-kpi-sub">${shareV4}% of allocated IPv4</div></div>
       <div class="anl-kpi"><div class="anl-kpi-lbl">IPv4 Space</div><div class="anl-kpi-val">${fmtCompactCount(Number(c.ipv4_ips) || 0)}</div><div class="anl-kpi-sub">${(Number(c.ipv4_entries) || 0).toLocaleString()} CIDRs</div></div>
       <div class="anl-kpi"><div class="anl-kpi-lbl">Avg IPs / CIDR</div><div class="anl-kpi-val">${avgCidr.toLocaleString()}</div><div class="anl-kpi-sub">IPv4 contiguity</div></div>
       <div class="anl-kpi"><div class="anl-kpi-lbl">IPv6 Rank</div><div class="anl-kpi-val">#${rankV6}</div><div class="anl-kpi-sub">${shareV6}% of v6 CIDRs</div></div>
     </div>
-    <div class="group-label" style="margin:12px 0 6px;">VPN Providers &amp; Hosting ASNs in ${escHtml(name)}</div>
-    <div id="country-anl-vpn-wrap" class="muted-sm">Loading VPN exit distribution from <code>all_hosts.csv</code>…</div>
-    <div class="group-label" style="margin:14px 0 6px;">Global IPv4 Peer Comparison</div>
+    <div id="country-anl-list-wrap" class="muted-sm" style="margin-top:12px;">Analyzing <code>${escHtml(v4File)}</code> and <code>${escHtml(v6File)}</code>…</div>
+    <div class="group-label" style="margin:14px 0 6px;">4. Global IPv4 Peer Comparison</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table><thead><tr><th>Rank</th><th>Country</th><th>IPv4 IPs</th><th>CIDRs</th><th>Share</th></tr></thead><tbody>${peerRows}</tbody></table>
     </div>`;
@@ -14019,40 +14198,113 @@ function showCountryAnalysisModal(code) {
   );
   setModalDeepLink({ country_analysis: cc });
 
-  loadVpnHostsAnalytics().then(anl => {
-    const el = document.getElementById("country-anl-vpn-wrap");
+  loadCountryListAnalysis(cc, v4File, v6File).then(({ v4, v6 }) => {
+    if (reqToken !== ACTIVE_COUNTRY_ANL_TOKEN) return;
+    const el = document.getElementById("country-anl-list-wrap");
     if (!el) return;
-    const vc = anl.byCountry.get(cc);
-    if (!vc || !vc.ips) {
-      el.innerHTML = `<div class="muted-sm" style="padding:6px 0;">No inventoried VPN exits are currently registered in <code>${escHtml(cc)}</code>.</div>`;
-      return;
-    }
-    const maxP = vc.topProviders[0]?.ips || 1;
-    const provRows = vc.topProviders.map(p => `<tr>
-      <td><button type="button" class="asn-link" data-action="vpn-provider-analysis" data-prov="${escHtml(p.prov)}"><b>${escHtml(p.prov)}</b></button></td>
-      <td class="mono">${(p.v4 || 0).toLocaleString()}</td>
-      <td class="mono">${(p.v6 || 0).toLocaleString()}</td>
-      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(p.ips / maxP * 100))}%"></div></div><span class="mono muted-xs">${vc.ips ? (p.ips / vc.ips * 100).toFixed(1) : 0}%</span></td>
-    </tr>`).join("");
-    const maxA = (vc.topAsns || [])[0]?.ips || 1;
-    const asnRows = (vc.topAsns || []).slice(0, 12).map(a => `<tr>
-      <td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="${escHtml(a.asn)}">${escHtml(a.asn)}</button></td>
-      <td class="wrap-sub">${escHtml(a.org || "—")}</td>
-      <td class="mono">${a.ips.toLocaleString()}</td>
-      <td class="mono">${a.providers}</td>
-      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(a.ips / maxA * 100))}%"></div></div><span class="mono muted-xs">${vc.ips ? (a.ips / vc.ips * 100).toFixed(1) : 0}%</span></td>
-    </tr>`).join("");
-    el.innerHTML = `<div class="muted-sm" style="margin-bottom:8px;"><b>${vc.v4.toLocaleString()}</b> IPv4 / <b>${vc.v6.toLocaleString()}</b> IPv6 VPN exits across <b>${vc.providers}</b> provider${vc.providers === 1 ? "" : "s"} (${vc.pct}% of all inventoried VPN IPs).</div>
-      <div tabindex="0" role="region" aria-label="VPN providers in ${escHtml(name)}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
-        <table><thead><tr><th>VPN Provider</th><th>IPv4</th><th>IPv6</th><th>Share in ${escHtml(cc)}</th></tr></thead><tbody>${provRows}</tbody></table>
-      </div>
-      ${asnRows ? `<div class="group-label" style="margin:12px 0 6px;">Top VPN Hosting ASNs in ${escHtml(name)}</div>
-      <div tabindex="0" role="region" aria-label="VPN hosting ASNs in ${escHtml(name)}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
-        <table><thead><tr><th>ASN</th><th>Organization</th><th>VPN IPs</th><th>VPNs</th><th>Share</th></tr></thead><tbody>${asnRows}</tbody></table>
-      </div>` : ""}`;
-  }).catch(() => {
-    const el = document.getElementById("country-anl-vpn-wrap");
-    if (el) el.textContent = "Could not load all_hosts.csv for VPN breakdown.";
+
+    const v4PrefChips = v4.prefixDist.map(([p, n]) =>
+      `<span class="src-chip mono" style="font-size:10.5px;">/${p}: ${n.toLocaleString()}</span>`
+    ).join(" ");
+    const v6PrefChips = v6.prefixDist.map(([p, n]) =>
+      `<span class="src-chip mono" style="font-size:10.5px;">/${p}: ${n.toLocaleString()}</span>`
+    ).join(" ");
+
+    const bRows = [
+      { label: "Supernets (</16)", data: v4.buckets.lt16 },
+      { label: "Large (/16–/23)", data: v4.buckets.p16_23 },
+      { label: "Standard (/24)", data: v4.buckets.p24 },
+      { label: "Subnets (>/24)", data: v4.buckets.gt24 },
+    ].map(b => {
+      const ipShare = v4.totalIps ? (b.data.ips / v4.totalIps * 100).toFixed(2) : "0.00";
+      return `<tr><td><b>${escHtml(b.label)}</b></td><td class="mono">${b.data.cidrs.toLocaleString()}</td><td class="mono">${b.data.ips.toLocaleString()}</td><td class="mono muted-xs">${ipShare}%</td></tr>`;
+    }).join("");
+
+    const v4LargestRows = v4.largestCidrs.map(r => {
+      const share = v4.totalIps ? (r.ips / v4.totalIps * 100).toFixed(2) : "0.00";
+      return `<tr><td class="mono">${escHtml(r.cidr)}</td><td class="mono">${r.ips.toLocaleString()}</td><td class="mono muted-xs">${share}%</td></tr>`;
+    }).join("");
+
+    const max16 = v4.top16s[0]?.ips || 1;
+    const v4Top16Rows = v4.top16s.map(r => {
+      const share = v4.totalIps ? (r.ips / v4.totalIps * 100).toFixed(2) : "0.00";
+      return `<tr>
+        <td class="mono">${escHtml(r.cidr)}</td>
+        <td class="mono">${r.ips.toLocaleString()}</td>
+        <td class="mono">${r.cidrs.toLocaleString()}</td>
+        <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(r.ips / max16 * 100))}%"></div></div><span class="mono muted-xs">${share}%</span></td>
+      </tr>`;
+    }).join("");
+
+    const v4Frag24Rows = v4.topFrag24s.map(r =>
+      `<tr><td class="mono">${escHtml(r.cidr)}</td><td class="mono">${r.cidrs.toLocaleString()}</td><td class="mono">${r.ips.toLocaleString()}</td></tr>`
+    ).join("");
+
+    const v6LargestRows = v6.largestCidrs.map(r =>
+      `<tr><td class="mono">${escHtml(r.cidr)}</td><td class="mono">/${r.plen}</td></tr>`
+    ).join("");
+
+    const max32 = v6.top32s[0]?.entries || 1;
+    const v6Top32Rows = v6.top32s.map(r => {
+      const share = v6.totalCidrs ? (r.entries / v6.totalCidrs * 100).toFixed(2) : "0.00";
+      return `<tr>
+        <td class="mono">${escHtml(r.cidr)}</td>
+        <td class="mono">${r.entries.toLocaleString()}</td>
+        <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(r.entries / max32 * 100))}%"></div></div><span class="mono muted-xs">${share}%</span></td>
+      </tr>`;
+    }).join("");
+
+    const v6Top48Rows = v6.top48s.map(r =>
+      `<tr><td class="mono">${escHtml(r.cidr)}</td><td class="mono">${r.entries.toLocaleString()}</td></tr>`
+    ).join("");
+
+    const v4Headline = `<b>${v4.totalIps.toLocaleString()}</b> IPs (<b>${v4.totalCidrs.toLocaleString()}</b> CIDRs) across <b>${v4.unique16s.toLocaleString()}</b> /16s (≥/16) and <b>${v4.unique24s.toLocaleString()}</b> /24s (≥/24)${v4.broadLt16 ? ` plus <b>${v4.broadLt16.toLocaleString()}</b> supernet${v4.broadLt16 === 1 ? "" : "s"} (&lt;/16)` : ""}. <b>${v4.broadLt24.toLocaleString()}</b> broad CIDRs (&lt;/24)${v4.frag24Count ? ` · <b>${v4.frag24Count.toLocaleString()}</b> fragmented /24s with multiple sub-CIDRs.` : "."}`;
+    const v6Headline = `<b>${v6.totalCidrs.toLocaleString()}</b> IPv6 CIDRs across <b>${v6.unique32s.toLocaleString()}</b> /32s (≥/32) and <b>${v6.unique48s.toLocaleString()}</b> /48s (≥/48; avg ${v6.meanEntriesPer48} entries/48)${v6.broadLt32 ? ` plus <b>${v6.broadLt32.toLocaleString()}</b> broad prefix${v6.broadLt32 === 1 ? "" : "es"} (&lt;/32)` : ""}.`;
+
+    el.innerHTML = `
+      <div class="group-label" style="margin-bottom:6px;">1. Prefix Length Distribution</div>
+      <div class="muted-xs" style="margin-bottom:4px;"><b>IPv4</b> (${v4.prefixDist.length} prefix sizes)</div>
+      ${v4PrefChips ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${v4PrefChips}</div>` : `<div class="muted-sm" style="margin-bottom:8px;">No IPv4 prefixes in this country file.</div>`}
+      ${v4.totalCidrs ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:10px;">
+        <table><thead><tr><th>IPv4 Block Tier</th><th>CIDRs</th><th>IPv4 IPs</th><th>Share</th></tr></thead><tbody>${bRows}</tbody></table>
+      </div>` : ""}
+      <div class="muted-xs" style="margin-bottom:4px;"><b>IPv6</b> (${v6.prefixDist.length} prefix sizes)</div>
+      ${v6PrefChips ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px;">${v6PrefChips}</div>` : `<div class="muted-sm" style="margin-bottom:14px;">No IPv6 prefixes in this country file.</div>`}
+
+      <div class="group-label" style="margin-bottom:6px;">2. IPv4 Prefix Clustering &amp; Block Density</div>
+      <div class="muted-xs" style="margin-bottom:8px;">${v4Headline}</div>
+      ${v4LargestRows ? `<div class="muted-xs" style="margin-bottom:4px;"><b>Largest Single IPv4 CIDRs</b></div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:10px;">
+        <table><thead><tr><th>CIDR Block</th><th>IPv4 IPs</th><th>Share of ${escHtml(cc)}</th></tr></thead><tbody>${v4LargestRows}</tbody></table>
+      </div>` : ""}
+      ${v4Top16Rows ? `<div class="muted-xs" style="margin-bottom:4px;"><b>Top /16 Aggregates (≥/16)</b></div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:210px;overflow-y:auto;margin-bottom:10px;">
+        <table><thead><tr><th>/16 Prefix</th><th>IPv4 IPs</th><th>CIDRs</th><th>Share</th></tr></thead><tbody>${v4Top16Rows}</tbody></table>
+      </div>` : ""}
+      ${v4Frag24Rows ? `<div class="muted-xs" style="margin-bottom:4px;"><b>Most Fragmented /24s</b> (${v4.frag24Count.toLocaleString()} total with &gt;1 sub-CIDR)</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:14px;">
+        <table><thead><tr><th>/24 Block</th><th>Sub-CIDRs</th><th>IPv4 IPs</th></tr></thead><tbody>${v4Frag24Rows}</tbody></table>
+      </div>` : ""}
+
+      <div class="group-label" style="margin-bottom:6px;">3. IPv6 Prefix Clustering (/32 &amp; /48)</div>
+      <div class="muted-xs" style="margin-bottom:8px;">${v6Headline}</div>
+      ${v6LargestRows ? `<div class="muted-xs" style="margin-bottom:4px;"><b>Broadest IPv6 Prefixes</b></div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:190px;overflow-y:auto;margin-bottom:10px;">
+        <table><thead><tr><th>IPv6 CIDR</th><th>Prefix</th></tr></thead><tbody>${v6LargestRows}</tbody></table>
+      </div>` : ""}
+      ${v6Top32Rows ? `<div class="muted-xs" style="margin-bottom:4px;"><b>Top /32 Prefixes by Entry Count (≥/32)</b></div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:210px;overflow-y:auto;margin-bottom:10px;">
+        <table><thead><tr><th>/32 Prefix</th><th>Entries</th><th>Share</th></tr></thead><tbody>${v6Top32Rows}</tbody></table>
+      </div>` : ""}
+      ${v6Top48Rows ? `<div class="muted-xs" style="margin-bottom:4px;"><b>Most Fragmented /48s</b> (${v6.frag48Count.toLocaleString()} total with &gt;1 sub-CIDR)</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:190px;overflow-y:auto;">
+        <table><thead><tr><th>/48 Prefix</th><th>Entries</th></tr></thead><tbody>${v6Top48Rows}</tbody></table>
+      </div>` : ""}
+    `;
+  }).catch(err => {
+    if (reqToken !== ACTIVE_COUNTRY_ANL_TOKEN) return;
+    const el = document.getElementById("country-anl-list-wrap");
+    if (el) el.textContent = `Could not analyze ${v4File} / ${v6File} (${err.message}).`;
   });
 }
 
@@ -14194,50 +14446,83 @@ function showCountriesAnalysisModal() {
   }).join("");
 
   const fragRows = mostFrag.map(c => `<tr>
-    <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}">${escHtml(c._name)}</button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+    <td><button type="button" class="asn-link" data-action="country-analysis" data-cc="${escHtml(c.code)}">${escHtml(c._name)}</button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
     <td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td>
     <td class="mono">${Math.round(c._avg).toLocaleString()}</td>
   </tr>`).join("");
 
   const consolRows = mostConsol.map(c => `<tr>
-    <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}">${escHtml(c._name)}</button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+    <td><button type="button" class="asn-link" data-action="country-analysis" data-cc="${escHtml(c.code)}">${escHtml(c._name)}</button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
     <td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td>
     <td class="mono">${Math.round(c._avg).toLocaleString()}</td>
   </tr>`).join("");
 
-  const body = `<div class="modal-explain">Global IPv4 &amp; IPv6 allocation breakdown across <b>${countries.length}</b> ISO-2 countries from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""}. IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</div>
+  const sumIps = (arr) => arr.reduce((s, c) => s + (Number(c.ipv4_ips) || 0), 0);
+  const top10Ips = sumIps(byV4.slice(0, 10));
+  const next15Ips = sumIps(byV4.slice(10, 25));
+  const next75Ips = sumIps(byV4.slice(25, 100));
+  const restIps = Math.max(0, totalV4Ips - top10Ips - next15Ips - next75Ips);
+  const pctOf = (n) => totalV4Ips ? +(n / totalV4Ips * 100).toFixed(1) : 0;
+  const concSegs = [
+    { label: "Top 10", ips: top10Ips, pct: pctOf(top10Ips), color: "var(--link)" },
+    { label: "Rank 11–25", ips: next15Ips, pct: pctOf(next15Ips), color: "var(--warn)" },
+    { label: "Rank 26–100", ips: next75Ips, pct: pctOf(next75Ips), color: "var(--good)" },
+    { label: "Remaining", ips: restIps, pct: pctOf(restIps), color: "var(--muted)" },
+  ];
+  const concBar = concSegs.filter(s => s.pct > 0).map(s =>
+    `<div style="width:${s.pct}%;background:${s.color};height:10px;" title="${escHtml(s.label)}: ${s.pct}%"></div>`
+  ).join("");
+  const tiers = [
+    { label: "≥100M IPv4 IPs", min: 1e8, max: Infinity },
+    { label: "10M – 100M", min: 1e7, max: 1e8 },
+    { label: "1M – 10M", min: 1e6, max: 1e7 },
+    { label: "100k – 1M", min: 1e5, max: 1e6 },
+    { label: "10k – 100k", min: 1e4, max: 1e5 },
+    { label: "<10k IPv4 IPs", min: 0, max: 1e4 },
+  ].map(tr => {
+    const grp = countries.filter(c => { const n = Number(c.ipv4_ips) || 0; return n >= tr.min && n < tr.max; });
+    const ips = sumIps(grp);
+    return `<tr><td><b>${escHtml(tr.label)}</b></td><td class="mono">${grp.length}</td><td class="mono">${fmtCompactCount(ips)}</td><td class="mono muted-xs">${pctOf(ips)}%</td></tr>`;
+  }).join("");
+  const v6ActiveCount = countries.filter(c => (Number(c.ipv6_entries) || 0) > 0).length;
+  const v4ActiveCount = countries.filter(c => (Number(c.ipv4_entries) || 0) > 0).length;
+
+  const body = `<div class="modal-explain">Global IPv4 &amp; IPv6 CIDR list analysis across <b>${countries.length}</b> ISO-2 countries from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""}. Click any country to inspect its prefix distribution, /16 &amp; /24 clustering, IPv6 /32 &amp; /48 prefixes, and peer comparison. IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</div>
     <div class="vpn-dl-bar">
       <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" target="_blank" rel="noopener noreferrer">View index.json ↗</a>
       <button type="button" class="btn btn-xs" data-action="countries-show-more" data-offset="23">Browse All Countries</button>
-      <button type="button" class="btn btn-xs" data-action="vpn-analysis">VPN Analysis</button>
     </div>
     <div class="anl-kpi-grid">
-      <div class="anl-kpi"><div class="anl-kpi-lbl">Countries</div><div class="anl-kpi-val">${countries.length}</div><div class="anl-kpi-sub">ISO-2 codes</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Countries</div><div class="anl-kpi-val">${countries.length}</div><div class="anl-kpi-sub">${v4ActiveCount} v4 · ${v6ActiveCount} v6</div></div>
       <div class="anl-kpi"><div class="anl-kpi-lbl">IPv4 Space</div><div class="anl-kpi-val">${fmtCompactCount(totalV4Ips)}</div><div class="anl-kpi-sub">${pctOfGlobalV4}% of 2^32</div></div>
       <div class="anl-kpi"><div class="anl-kpi-lbl">IPv4 CIDRs</div><div class="anl-kpi-val">${totalV4Entries.toLocaleString()}</div><div class="anl-kpi-sub">Avg ${Math.round(totalV4Ips / (totalV4Entries || 1)).toLocaleString()} IPs/CIDR</div></div>
       <div class="anl-kpi"><div class="anl-kpi-lbl">IPv6 CIDRs</div><div class="anl-kpi-val">${totalV6Entries.toLocaleString()}</div><div class="anl-kpi-sub">Collapsed prefixes</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Top-10 Share</div><div class="anl-kpi-val">${pctOf(top10Ips)}%</div><div class="anl-kpi-sub">Of allocated IPv4</div></div>
     </div>
-    <div class="group-label" style="margin:12px 0 6px;">Top 15 Countries by IPv4 Address Space</div>
+    <div class="group-label" style="margin:12px 0 6px;">1. Allocation Concentration &amp; Size Tiers (IPv4)</div>
+    <div style="display:flex;overflow:hidden;border-radius:4px;border:1px solid var(--border);margin-bottom:6px;">${concBar}</div>
+    <div class="muted-xs" style="margin-bottom:8px;">${concSegs.map(s => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${s.color};margin-right:4px;"></i><b>${escHtml(s.label)}</b>: ${s.pct}%`).join(" · ")}</div>
+    <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
+      <table><thead><tr><th>Country Size Tier</th><th>Countries</th><th>IPv4 Space</th><th>Share</th></tr></thead><tbody>${tiers}</tbody></table>
+    </div>
+    <div class="group-label" style="margin:12px 0 6px;">2. Top 15 Countries by IPv4 Address Space</div>
     <div tabindex="0" role="region" aria-label="Top countries by IPv4 address space" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table><thead><tr><th>Rank</th><th>Country</th><th>IPv4 IPs</th><th>CIDRs</th><th>Share</th></tr></thead><tbody>${v4Rows}</tbody></table>
     </div>
-    <div class="group-label" style="margin:14px 0 6px;">Top 15 Countries by IPv6 CIDR Entries</div>
+    <div class="group-label" style="margin:14px 0 6px;">3. Top 15 Countries by IPv6 CIDR Entries</div>
     <div tabindex="0" role="region" aria-label="Top countries by IPv6 CIDR entries" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table><thead><tr><th>Rank</th><th>Country</th><th>IPv6 CIDRs</th><th>Share</th></tr></thead><tbody>${v6Rows}</tbody></table>
     </div>
-    <div id="countries-vpn-conc-wrap" style="margin-top:14px;">
-      <div class="group-label" style="margin-bottom:6px;">VPN Concentration by Country</div>
-      <div id="countries-vpn-conc-body" class="muted-sm">Loading VPN exit distribution from <code>all_hosts.csv</code>…</div>
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px;">
+    <div class="group-label" style="margin:14px 0 6px;">4. Fragmentation &amp; Contiguity (≥100 IPv4 CIDRs)</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">
       <div>
-        <div class="group-label" style="margin-bottom:6px;">Most Fragmented (≥100 CIDRs)</div>
+        <div class="muted-xs" style="margin-bottom:4px;"><b>Most Fragmented</b> (smallest avg IPs/CIDR)</div>
         <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
           <table><thead><tr><th>Country</th><th>CIDRs</th><th>Avg IPs/CIDR</th></tr></thead><tbody>${fragRows}</tbody></table>
         </div>
       </div>
       <div>
-        <div class="group-label" style="margin-bottom:6px;">Most Consolidated (≥100 CIDRs)</div>
+        <div class="muted-xs" style="margin-bottom:4px;"><b>Most Consolidated</b> (largest avg IPs/CIDR)</div>
         <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
           <table><thead><tr><th>Country</th><th>CIDRs</th><th>Avg IPs/CIDR</th></tr></thead><tbody>${consolRows}</tbody></table>
         </div>
@@ -14246,30 +14531,11 @@ function showCountriesAnalysisModal() {
 
   openDetailModal(
     "Country GeoIP Allocation Analysis",
-    `${countries.length} countries · ${fmtCompactCount(totalV4Ips)} IPv4 IPs (${pctOfGlobalV4}% of global space)`,
+    `${countries.length} countries · ${fmtCompactCount(totalV4Ips)} IPv4 IPs (${pctOfGlobalV4}% of global space) · ${totalV6Entries.toLocaleString()} IPv6 CIDRs`,
     `<span class="tag tag-neutral">COUNTRY ANALYSIS</span>`,
     body
   );
   setModalDeepLink({ modal: "countries-analysis" });
-
-  loadVpnHostsAnalytics().then(anl => {
-    const el = document.getElementById("countries-vpn-conc-body");
-    if (!el) return;
-    const maxV = anl.topCountries[0]?.ips || 1;
-    const rows = anl.topCountries.slice(0, 12).map(c => `<tr>
-      <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}"><b>${escHtml(countryDisplayName(c.code))}</b></button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
-      <td class="mono">${c.v4.toLocaleString()}</td>
-      <td class="mono">${c.v6.toLocaleString()}</td>
-      <td class="mono">${c.providers}</td>
-      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(c.ips / maxV * 100))}%"></div></div><span class="mono muted-xs">${c.pct}%</span></td>
-    </tr>`).join("");
-    el.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
-      <table><thead><tr><th>Country</th><th>VPN IPv4</th><th>VPN IPv6</th><th>Providers</th><th>VPN Share</th></tr></thead><tbody>${rows}</tbody></table>
-    </div>`;
-  }).catch(() => {
-    const el = document.getElementById("countries-vpn-conc-body");
-    if (el) el.textContent = "Could not load all_hosts.csv for VPN concentration overlay.";
-  });
 }
 
 let COUNTRY_LISTS_DOC = null;
