@@ -469,3 +469,90 @@ For alert triage you often want to know *whose* range fired, not just which list
 - Download from the [releases page](https://github.com/ErRoR7/ip-lists/releases?q=enrichment-).
 - Join event IPs against `cidr` with a longest-prefix match to attach origin ASN, org, **registered** (registry) country (not user location — see [`README.md`](../README.md#ip-enrichment-asn--org--country)), list memberships, and VPN provider where build provenance exists.
 - For quick reporting without a join, use each list's `enrichment` aggregates in [`lists/manifest.json`](../lists/manifest.json) or the dashboard's **Search ASNs / Countries** modal.
+
+---
+
+## 23. Country Geo-Blocking & Geo-Fencing
+
+Every ISO-2 country code has collapsed, bogon-stripped IPv4 and IPv6 CIDR files generated from DB-IP Lite (CC BY 4.0) at:
+
+- `https://error7.github.io/ip-lists/lists/countries/<cc>_ipv4.txt` (lowercase `<cc>`, e.g. `us_ipv4.txt`, `de_ipv4.txt`)
+- `https://error7.github.io/ip-lists/lists/countries/<cc>_ipv6.txt`
+- Discovery manifest: `https://error7.github.io/ip-lists/lists/countries/index.json`
+
+### UniFi / OPNsense / Palo Alto / FortiGate / pfSense
+Paste `https://error7.github.io/ip-lists/lists/countries/<cc>_ipv4.txt` directly as an External Dynamic List / URL Table Alias, or combine multiple countries (e.g., `US + CA + GB` allowlist or `CN + RU` blocklist) in the dashboard **List Builder → Countries** and export in your platform's native format.
+
+### Linux `nftables` (atomic country block set)
+```bash
+curl -fsSL https://error7.github.io/ip-lists/lists/countries/cn_ipv4.txt -o /tmp/cn_v4.txt
+{
+  echo "flush set inet filter geo_block_v4"
+  echo -n "add element inet filter geo_block_v4 { "
+  paste -sd, /tmp/cn_v4.txt
+  echo " }"
+} | sudo nft -f -
+```
+
+### nginx (`geo` allow/deny)
+```bash
+curl -fsSL https://error7.github.io/ip-lists/lists/countries/us_ipv4.txt \
+  | awk '{print "allow " $1 ";"}' > /etc/nginx/conf.d/geo_allow_us.conf
+nginx -t && systemctl reload nginx
+```
+
+---
+
+## 24. MaxMind `.mmdb` Binary Database
+
+Weekly releases (`enrichment-YYYY-Www`) publish `ip-lists.mmdb` alongside `ip-lists.mmdb.sha256` and a Cosign bundle (`ip-lists.mmdb.sigstore.json`). The dual-stack MMDB v2.0 database encodes published threat/VPN/datacenter/bot lists, per-provider VPN attribution, and country CIDRs for sub-microsecond local lookups.
+
+### Python (`maxminddb` or built-in CLI)
+```python
+import maxminddb
+
+with maxminddb.open_database("ip-lists.mmdb") as reader:
+    rec = reader.get("185.159.157.1")
+    # {'country': 'CH', 'lists': ['ultimate_vpn_ipv4'], 'posture': 'challenge', 'vpn_providers': ['Proton VPN']}
+```
+
+### nginx (`ngx_http_geoip2_module`)
+```nginx
+geoip2 /etc/nginx/ip-lists.mmdb {
+    auto_reload 1h;
+    $iplists_posture posture;
+    $iplists_country country;
+}
+```
+
+---
+
+## 25. Supply-Chain Verification (Sigstore Cosign & Build Provenance)
+
+Every automated refresh signs `lists/SHA256SUMS.txt` using keyless GitHub OIDC Cosign (`lists/SHA256SUMS.txt.sigstore.json`) and publishes GitHub Build Provenance Attestations.
+
+```bash
+# 1. Verify the Cosign signature bundle on SHA256SUMS.txt
+cosign verify-blob \
+  --bundle lists/SHA256SUMS.txt.sigstore.json \
+  --certificate-identity-regexp "^https://github\.com/ErRoR7/ip-lists/\.github/workflows/update-lists\.yml@" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  lists/SHA256SUMS.txt
+
+# 2. Verify every downloaded list file against SHA256SUMS.txt
+(cd lists && sha256sum -c --quiet SHA256SUMS.txt)
+```
+
+---
+
+## 26. Lightweight Lookup CLI & Cloudflare Worker API
+
+- **Zero-dependency Python CLI** ([`tools/iplists_cli.py`](../tools/iplists_cli.py)):
+  ```bash
+  python3 tools/iplists_cli.py lookup 185.159.157.1 --json
+  python3 tools/iplists_cli.py lookup 185.159.157.1 --mmdb dist/ip-lists.mmdb
+  python3 tools/iplists_cli.py vpn mullvad --family ipv4
+  python3 tools/iplists_cli.py country US --family ipv4
+  python3 tools/iplists_cli.py verify
+  ```
+- **Cloudflare Worker Lookup API** ([`cloudflare/lookup-api/`](../cloudflare/lookup-api/README.md)): deploy on Cloudflare's free tier (`npx wrangler deploy`) for edge-cached `GET /v1/lookup/:ip`, `GET /v1/vpn/:slug`, and `GET /v1/country/:cc` endpoints.

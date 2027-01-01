@@ -18,24 +18,38 @@ const ROOT = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "lists", "manifest.json"), "utf8"));
 
-// 1. Compile every inline <script> block
-const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+// 1. Compile every inline <script> block AND local <script src="./assets/js/..."> file
+const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const scripts = [];
+const appScripts = [];
 let match;
 while ((match = scriptRe.exec(html)) !== null) {
-  new vm.Script(match[1], { filename: `index.html#script${scripts.length + 1}` });
-  scripts.push(match[1]);
+  const attrs = match[1] || "";
+  const srcM = attrs.match(/\bsrc=["']([^"']+)["']/i);
+  if (srcM) {
+    const rel = srcM[1].replace(/^\.\//, "");
+    const fullPath = path.join(ROOT, rel);
+    assert(fs.existsSync(fullPath), `Missing external script referenced in index.html: ${srcM[1]}`);
+    const code = fs.readFileSync(fullPath, "utf8");
+    new vm.Script(code, { filename: rel });
+    scripts.push(code);
+    appScripts.push(code);
+  } else {
+    new vm.Script(match[2], { filename: `index.html#script${scripts.length + 1}` });
+    scripts.push(match[2]);
+  }
 }
-assert(scripts.length >= 2, `Expected >=2 inline script blocks, got ${scripts.length}`);
+assert(scripts.length >= 2, `Expected >=2 script blocks/files, got ${scripts.length}`);
+const allSourcesText = html + "\n" + appScripts.join("\n");
 
-// 2. target="_blank" must include rel="noopener noreferrer"
-const blankLinks = [...html.matchAll(/<a\b[^>]*target="_blank"[^>]*>/gi)].map(m => m[0]);
+// 2. target="_blank" must include rel="noopener noreferrer" across HTML and JS templates
+const blankLinks = [...allSourcesText.matchAll(/<a\b[^>]*target="_blank"[^>]*>/gi)].map(m => m[0]);
 const missingRel = blankLinks.filter(tag => !/rel="noopener noreferrer"/.test(tag));
 assert.strictEqual(missingRel.length, 0, `Links missing rel="noopener noreferrer": ${missingRel.join(", ")}`);
 
 // 3. Literal getElementById(...) targets must exist in HTML/templates
 const ids = [...new Set([...scripts.join("\n").matchAll(/getElementById\(["']([^"']+)["']\)/g)].map(m => m[1]))];
-const missingIds = ids.filter(id => !html.includes(`id="${id}"`) && !html.includes(`id='${id}'`));
+const missingIds = ids.filter(id => !allSourcesText.includes(`id="${id}"`) && !allSourcesText.includes(`id='${id}'`));
 assert.strictEqual(missingIds.length, 0, `Missing getElementById targets: ${missingIds.join(", ")}`);
 
 // 4. Load main script in isolated VM sandbox
@@ -95,7 +109,7 @@ const sandbox = {
   history: { replaceState() {} },
   performance: { now: () => 0 },
 };
-const mainScript = scripts[scripts.length - 1].replace(/^initDashboard\(\);/m, "");
+const mainScript = (appScripts.length ? appScripts.join("\n") : scripts[scripts.length - 1]).replace(/^initDashboard\(\);/m, "");
 vm.createContext(sandbox);
 vm.runInContext(mainScript, sandbox);
 
@@ -152,7 +166,7 @@ for (const asset of swAssets) {
 }
 
 // 7. Guard against stale 6h cadence strings sneaking back into docs/UI
-for (const rel of ["index.html", "README.md", "CONTRIBUTING.md"]) {
+for (const rel of ["index.html", "assets/js/core.js", "assets/js/catalog.js", "README.md", "CONTRIBUTING.md"]) {
   const txt = fs.readFileSync(path.join(ROOT, rel), "utf8");
   const bad = txt.match(/every 6 hours|Every 6 Hours|Refresh Rate: <code>360<\/code> minutes|Refresh: <code>0\.25<\/code> days/g);
   assert.strictEqual(bad, null, `Stale 6h cadence text found in ${rel}: ${bad && bad.join(", ")}`);

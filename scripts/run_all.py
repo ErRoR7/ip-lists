@@ -318,7 +318,8 @@ def main() -> None:
             run_step(
                 "Build full VPN host inventory (all providers, all hosts)",
                 [py, os.path.join(scripts_dir, "build_vpn_host_inventory.py"),
-                 "--lists-dir", staging, "--report-dir", reports],
+                 "--lists-dir", staging, "--report-dir", reports,
+                 "--prev-dir", os.path.join(args.target, "vpn_intel")],
                 allow_fail=True,
                 timeout=1800,
             )
@@ -407,8 +408,8 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 9d-2. Per-country GeoIP CIDR lists (DB-IP Lite CC BY 4.0); monthly-only
-        #       rebuild via --only-if-changed so 3-hour runs skip in milliseconds.
+        # 9d-2. Per-country GeoIP CIDR lists (DB-IP Lite CC BY 4.0) + Country analysis
+        #       (DB-IP network classes & cross-list overlaps).
         if not args.vpn_only:
             run_step(
                 "Build per-country GeoIP CIDR lists (DB-IP Lite)",
@@ -418,6 +419,16 @@ def main() -> None:
                     "--out-dir",
                     os.path.join(args.target, "countries"),
                     "--only-if-changed",
+                ],
+                allow_fail=True,
+            )
+            run_step(
+                "Analyze per-country GeoIP lists (ASN classes & cross-list overlaps)",
+                [
+                    py,
+                    os.path.join(scripts_dir, "analyze_countries.py"),
+                    "--lists-dir",
+                    args.target,
                 ],
                 allow_fail=True,
             )

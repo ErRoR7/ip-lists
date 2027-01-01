@@ -3,8 +3,8 @@
 //   - Network-first for HTML documents, lists/, and manifest.json so index.html
 //     stays in sync with manifest data when online and falls back to cache offline.
 //   - Stale-while-revalidate for static shell assets (icons, webmanifest).
-const CACHE_NAME = "ip-lists-shell-v6";
-const DATA_CACHE = "ip-lists-data-v6";
+const CACHE_NAME = "ip-lists-shell-v7";
+const DATA_CACHE = "ip-lists-data-v7";
 const MAX_DATA_CACHE_ENTRIES = 24;
 
 async function trimDataCache(cache) {
@@ -25,11 +25,26 @@ async function trimDataCache(cache) {
 const SHELL_ASSETS = [
   "./",
   "./index.html",
+  "./assets/css/styles.css",
+  "./assets/js/core.js",
+  "./assets/js/builder.js",
+  "./assets/js/catalog.js",
+  "./assets/js/lookup.js",
+  "./assets/js/analysis_geo.js",
   "./site.webmanifest",
   "./favicon.ico",
   "./mask-icon.svg",
 ];
-const CRITICAL_SHELL_ASSETS = ["./", "./index.html"];
+const CRITICAL_SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./assets/css/styles.css",
+  "./assets/js/core.js",
+  "./assets/js/builder.js",
+  "./assets/js/catalog.js",
+  "./assets/js/lookup.js",
+  "./assets/js/analysis_geo.js",
+];
 const OPTIONAL_SHELL_ASSETS = SHELL_ASSETS.filter(a => !CRITICAL_SHELL_ASSETS.includes(a));
 
 self.addEventListener("install", event => {

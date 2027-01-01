@@ -104,6 +104,11 @@ class HostRecord:
     sources: set[str] = field(default_factory=set)
     listed_ipv4: set[str] = field(default_factory=set)
     listed_ipv6: set[str] = field(default_factory=set)
+    city: str = ""
+    country_hint: str = ""
+    protocols: set[str] = field(default_factory=set)
+    owned: bool | None = None
+    multihop: bool = False
 
 
 @dataclass
@@ -112,7 +117,19 @@ class ProviderHarvest:
     hosts: dict[str, HostRecord] = field(default_factory=dict)
     source_status: list[dict] = field(default_factory=list)
 
-    def add(self, host: object, source: str, ipv4: object = None, ipv6: object = None) -> None:
+    def add(
+        self,
+        host: object,
+        source: str,
+        ipv4: object = None,
+        ipv6: object = None,
+        *,
+        city: object = None,
+        country_hint: object = None,
+        protocols: object = None,
+        owned: bool | None = None,
+        multihop: bool = False,
+    ) -> None:
         h = clean_host(host)
         if h is None:
             return
@@ -125,6 +142,21 @@ class ProviderHarvest:
                     acc.add(str(cls(val.strip())))
                 except ValueError:
                     pass
+        if isinstance(city, str) and city.strip() and not rec.city:
+            rec.city = city.strip()[:64]
+        if isinstance(country_hint, str) and country_hint.strip() and not rec.country_hint:
+            rec.country_hint = country_hint.strip()[:64]
+        if protocols:
+            if isinstance(protocols, str):
+                protocols = [protocols]
+            for pr in protocols:
+                p_clean = str(pr or "").strip().lower()
+                if p_clean in ("wireguard", "openvpn", "ikev2", "socks5", "shadowsocks", "nordlynx", "stealth", "tcp", "udp"):
+                    rec.protocols.add("wireguard" if p_clean == "nordlynx" else p_clean)
+        if isinstance(owned, bool) and rec.owned is None:
+            rec.owned = owned
+        if multihop:
+            rec.multihop = True
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +178,25 @@ def extract_gluetun(data: object, harvest: ProviderHarvest, source: str) -> int:
                 ips.append(srv[key])
         v4 = [i for i in ips if ":" not in i]
         v6 = [i for i in ips if ":" in i]
-        harvest.add(host, source, ipv4=v4[0] if v4 else None, ipv6=v6[0] if v6 else None)
+        protos = []
+        vpn_type = str(srv.get("vpn") or "").strip().lower()
+        if vpn_type in ("wireguard", "openvpn"):
+            protos.append(vpn_type)
+        if srv.get("wg_ip") or srv.get("wgpubkey"):
+            protos.append("wireguard")
+        if srv.get("ovpn_ip") or srv.get("tcp") or srv.get("udp"):
+            protos.append("openvpn")
+        harvest.add(
+            host,
+            source,
+            ipv4=v4[0] if v4 else None,
+            ipv6=v6[0] if v6 else None,
+            city=srv.get("city"),
+            country_hint=srv.get("country"),
+            protocols=protos,
+            owned=srv.get("owned") if isinstance(srv.get("owned"), bool) else None,
+            multihop=bool(srv.get("multihop") or srv.get("multihop_only")),
+        )
         rec = harvest.hosts[clean_host(host)]  # type: ignore[index]
         for i in v4:
             try:
@@ -167,8 +217,41 @@ def extract_nord(data: object, harvest: ProviderHarvest, source: str) -> int:
     if isinstance(data, list):
         for row in data:
             if isinstance(row, dict) and clean_host(row.get("hostname")):
-                harvest.add(row["hostname"], source,
-                            ipv4=row.get("station"), ipv6=row.get("ipv6_station"))
+                city = None
+                country = None
+                locs = row.get("locations")
+                if isinstance(locs, list) and locs and isinstance(locs[0], dict):
+                    c_obj = locs[0].get("country") or {}
+                    if isinstance(c_obj, dict):
+                        country = c_obj.get("name") or c_obj.get("code")
+                        city_obj = c_obj.get("city") or {}
+                        if isinstance(city_obj, dict):
+                            city = city_obj.get("name")
+                protos = []
+                for tech in row.get("technologies") or []:
+                    if not isinstance(tech, dict):
+                        continue
+                    ident = str(tech.get("identifier") or "").lower()
+                    if "wireguard" in ident or "nordlynx" in ident:
+                        protos.append("wireguard")
+                    elif "openvpn" in ident:
+                        protos.append("openvpn")
+                    elif "ikev2" in ident:
+                        protos.append("ikev2")
+                multihop = any(
+                    isinstance(g, dict) and "double" in str(g.get("identifier") or "").lower()
+                    for g in (row.get("groups") or [])
+                )
+                harvest.add(
+                    row["hostname"],
+                    source,
+                    ipv4=row.get("station"),
+                    ipv6=row.get("ipv6_station"),
+                    city=city,
+                    country_hint=country,
+                    protocols=protos,
+                    multihop=multihop,
+                )
                 n += 1
     return n
 
@@ -180,8 +263,17 @@ def extract_mullvad(data: object, harvest: ProviderHarvest, source: str) -> int:
             if isinstance(row, dict):
                 host = row.get("fqdn") or row.get("hostname")
                 if clean_host(host):
-                    harvest.add(host, source, ipv4=row.get("ipv4_addr_in"),
-                                ipv6=row.get("ipv6_addr_in"))
+                    ptype = str(row.get("type") or "").strip().lower()
+                    harvest.add(
+                        host,
+                        source,
+                        ipv4=row.get("ipv4_addr_in"),
+                        ipv6=row.get("ipv6_addr_in"),
+                        city=row.get("city_name"),
+                        country_hint=row.get("country_name") or row.get("country_code"),
+                        protocols=[ptype] if ptype else None,
+                        owned=row.get("owned") if isinstance(row.get("owned"), bool) else None,
+                    )
                     n += 1
                 # Intentionally skip row["socks_name"]: Mullvad's *-wg-socks5-*
                 # DNS names resolve to internal RFC1918 WireGuard addresses
@@ -217,15 +309,17 @@ def extract_ivpn(data: object, harvest: ProviderHarvest, source: str) -> int:
             for srv in data.get(proto, []) or []:
                 if not isinstance(srv, dict):
                     continue
+                city = srv.get("city")
+                country = srv.get("country") or srv.get("country_code")
                 if clean_host(srv.get("gateway")):
-                    harvest.add(srv["gateway"], source)
+                    harvest.add(srv["gateway"], source, city=city, country_hint=country, protocols=[proto])
                     n += 1
                 for h in srv.get("hosts", []) or []:
                     if not isinstance(h, dict):
                         continue
                     for key in ("hostname", "dns_name"):
                         if clean_host(h.get(key)):
-                            harvest.add(h[key], source, ipv4=h.get("host"))
+                            harvest.add(h[key], source, ipv4=h.get("host"), city=city, country_hint=country, protocols=[proto])
                             n += 1
     return n
 
@@ -270,7 +364,13 @@ def extract_surfshark(data: object, harvest: ProviderHarvest, source: str) -> in
     if isinstance(data, list):
         for row in data:
             if isinstance(row, dict) and clean_host(row.get("connectionName")):
-                harvest.add(row["connectionName"], source)
+                harvest.add(
+                    row["connectionName"],
+                    source,
+                    city=row.get("location"),
+                    country_hint=row.get("country") or row.get("countryCode"),
+                    multihop=str(row.get("type") or "").lower() == "double",
+                )
                 n += 1
     return n
 
@@ -434,7 +534,16 @@ def extract_proton_logicals(data: object, harvest: ProviderHarvest, source: str)
         dom = clean_host(srv.get("Domain"))
         if not dom:
             continue
-        harvest.add(dom, source)
+        # ProtonVPN Features bitmask: bit 0 (1) = Secure Core (multihop)
+        feats = int(srv.get("Features") or 0) if str(srv.get("Features") or "").isdigit() else 0
+        harvest.add(
+            dom,
+            source,
+            city=srv.get("City"),
+            country_hint=srv.get("ExitCountry"),
+            protocols=["wireguard", "openvpn"],
+            multihop=bool(feats & 1),
+        )
         rec = harvest.hosts[dom]
         for sv in srv.get("Servers") or []:
             if not isinstance(sv, dict):

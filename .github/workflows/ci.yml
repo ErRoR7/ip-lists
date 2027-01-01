@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "scripts/**"
+      - "tools/**"
+      - "assets/**"
       - "config/**"
       - "tests/**"
       - "lists/**"
@@ -33,7 +35,7 @@ jobs:
           python-version: "3.11"
 
       - name: Compile-check Python scripts
-        run: python3 -m py_compile scripts/*.py scripts/lib/*.py tests/*.py
+        run: python3 -m py_compile scripts/*.py scripts/lib/*.py tools/*.py tests/*.py
 
       - name: Validate workflow YAML syntax
         run: |
@@ -85,36 +87,5 @@ jobs:
           python3 -m pip install --quiet "playwright==1.65.2"
           python3 -m playwright install chromium --with-deps
 
-      - name: Smoke-test dashboard (zero JS errors, zero mobile overflow)
-        run: |
-          python3 - <<'PY'
-          import http.server, re, socketserver, threading
-          from playwright.sync_api import sync_playwright
-
-          class Quiet(http.server.SimpleHTTPRequestHandler):
-              def log_message(self, *a): pass
-
-          httpd = socketserver.TCPServer(("127.0.0.1", 0), Quiet)
-          port = httpd.server_address[1]
-          threading.Thread(target=httpd.serve_forever, daemon=True).start()
-          errors = []
-          with sync_playwright() as p:
-              b = p.chromium.launch()
-              ctx = b.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
-              page = ctx.new_page()
-              page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-              page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
-              page.route(re.compile(r"^https://"), lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
-              page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle")
-              page.wait_for_selector("#scorecard-tbody tr")
-              page.wait_for_selector("#catalog-container tr.click-row")
-              for w in (1280, 375):
-                  page.set_viewport_size({"width": w, "height": 900})
-                  page.wait_for_timeout(80)
-                  ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-                  assert ov <= 1, f"Horizontal overflow {ov}px at {w}px"
-              b.close()
-          httpd.shutdown()
-          assert not errors, f"Browser errors: {errors}"
-          print("OK: Playwright smoke test passed (0 errors, 0 overflow)")
-          PY
+      - name: Run Playwright E2E dashboard smoke test (zero JS errors, interactive flows, zero mobile overflow)
+        run: python3 tests/e2e_dashboard.py

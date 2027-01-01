@@ -298,6 +298,17 @@ jobs:
           print("Copied verified lists/, README.md, and CHANGELOG.md into checkout")
           PY
 
+      - name: Install Cosign for keyless OIDC checksum signing
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign SHA256SUMS.txt with Sigstore Cosign (keyless OIDC)
+        run: |
+          if [ -f lists/SHA256SUMS.txt ]; then
+            cosign sign-blob --yes \
+              --bundle lists/SHA256SUMS.txt.sigstore.json \
+              lists/SHA256SUMS.txt
+          fi
+
       - name: Commit and push updated lists and README
         run: |
           git config user.name "github-actions[bot]"

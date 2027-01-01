@@ -113,6 +113,10 @@ def main() -> int:
                     help="Directory holding DB-IP Lite CSVs for ASN/org/country enrichment")
     ap.add_argument("--offline", action="store_true",
                     help="Do not download DB-IP Lite dataset if missing")
+    ap.add_argument("--prev-dir", default="",
+                    help="Previous vpn_intel directory for rolling IP first-seen/last-seen history & churn")
+    ap.add_argument("--history-days", type=int, default=30,
+                    help="Retention window in days for ip_history.json (default 30)")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -200,7 +204,7 @@ def main() -> int:
                     failed_host_names.append(host)
             in_v4 = [ult_v4.contains_int(int(ipaddress.IPv4Address(i))) for i in ipv4]
             in_v6 = [ult_v6.contains(i) for i in ipv6]
-            hosts_doc[host] = {
+            host_entry = {
                 "ipv4": ipv4,
                 "ipv6": ipv6,
                 "in_ultimate_v4": in_v4,
@@ -208,6 +212,15 @@ def main() -> int:
                 "sources": sorted(rec.sources),
                 "resolved_at": resolved_at,
             }
+            if rec.city:
+                host_entry["city"] = rec.city
+            if rec.protocols:
+                host_entry["protocols"] = sorted(rec.protocols)
+            if rec.owned is not None:
+                host_entry["owned"] = rec.owned
+            if rec.multihop:
+                host_entry["multihop"] = True
+            hosts_doc[host] = host_entry
             prov_v4.update(ipv4)
             prov_v6.update(ipv6)
             for ip_s, hit in zip(ipv4, in_v4):
@@ -379,24 +392,122 @@ def main() -> int:
     csv_tmp = f"{csv_path}.tmp.{os.getpid()}"
     with open(csv_tmp, "w", encoding="utf-8", newline="") as cf:
         w = csv.writer(cf)
-        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "asn", "as_org", "country", "sources"])
+        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "asn", "as_org", "country", "sources", "city", "protocols", "owned"])
         for provider in sorted(inventory):
             hosts_map = inventory[provider]["hosts"]
             for host in sorted(hosts_map):
                 rec = hosts_map[host]
                 srcs = ";".join(rec.get("sources") or [])
+                city_s = str(rec.get("city") or "")
+                protos_s = ";".join(rec.get("protocols") or [])
+                owned_v = rec.get("owned")
+                owned_s = "true" if owned_v is True else ("false" if owned_v is False else "")
                 emitted = False
                 for ip_s, hit in zip(rec.get("ipv4") or [], rec.get("in_ultimate_v4") or []):
                     asn_s, org_s, cc_s = _lookup_geo(4, ip_s)
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs)])
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs), _csv_safe(city_s), _csv_safe(protos_s), owned_s])
                     emitted = True
                 for ip_s, hit in zip(rec.get("ipv6") or [], rec.get("in_ultimate_v6") or []):
                     asn_s, org_s, cc_s = _lookup_geo(6, ip_s)
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs)])
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs), _csv_safe(city_s), _csv_safe(protos_s), owned_s])
                     emitted = True
                 if not emitted:
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "", "", "", "", "", "", _csv_safe(srcs)])
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "", "", "", "", "", "", _csv_safe(srcs), _csv_safe(city_s), _csv_safe(protos_s), owned_s])
     os.replace(csv_tmp, csv_path)
+
+    # Rolling IP first-seen / last-seen history & per-provider churn delta
+    # (30-day retention by default so historical VPN lookups work without git bloat).
+    today_ymd = resolved_at[:10]
+    prev_dir = os.path.abspath(args.prev_dir) if args.prev_dir else os.path.join(repo_root(), "lists", "vpn_intel")
+    prev_hist_path = os.path.join(prev_dir, "ip_history.json")
+    if not os.path.exists(prev_hist_path):
+        prev_hist_path = os.path.join(out_dir, "ip_history.json")
+    prev_ips: dict[str, dict] = {}
+    prev_active_by_prov: dict[str, dict[str, set[str]]] = {}
+    if os.path.exists(prev_hist_path):
+        try:
+            with open(prev_hist_path, encoding="utf-8") as hf:
+                prev_doc = json.load(hf)
+            raw_ips = prev_doc.get("ips") or {}
+            prev_last_run_ymd = str(prev_doc.get("updated_utc") or "")[:10]
+            if isinstance(raw_ips, dict):
+                prev_ips = raw_ips
+                for ip_k, entry in raw_ips.items():
+                    if not isinstance(entry, dict):
+                        continue
+                    if prev_last_run_ymd and entry.get("l") == prev_last_run_ymd:
+                        fam = "v6" if ":" in ip_k else "v4"
+                        for pn in entry.get("p") or []:
+                            prev_active_by_prov.setdefault(pn, {"v4": set(), "v6": set()})[fam].add(ip_k)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] Could not load prior ip_history.json ({exc}); starting fresh", file=sys.stderr)
+
+    cur_ip_provs: dict[str, set[str]] = {}
+    cur_active_by_prov: dict[str, dict[str, set[str]]] = {}
+    for provider, pdata in inventory.items():
+        slot = cur_active_by_prov.setdefault(provider, {"v4": set(), "v6": set()})
+        for rec in (pdata.get("hosts") or {}).values():
+            for ip_s in rec.get("ipv4") or []:
+                cur_ip_provs.setdefault(ip_s, set()).add(provider)
+                slot["v4"].add(ip_s)
+            for ip_s in rec.get("ipv6") or []:
+                cur_ip_provs.setdefault(ip_s, set()).add(provider)
+                slot["v6"].add(ip_s)
+
+    from datetime import timedelta
+    cutoff_dt = datetime.strptime(today_ymd, "%Y-%m-%d").replace(tzinfo=timezone.utc) - timedelta(days=max(1, args.history_days))
+    cutoff_ymd = cutoff_dt.strftime("%Y-%m-%d")
+
+    merged_ips: dict[str, dict] = {}
+    for ip_k, old in prev_ips.items():
+        if not isinstance(old, dict):
+            continue
+        last_d = str(old.get("l") or "")
+        if last_d >= cutoff_ymd:
+            merged_ips[ip_k] = {
+                "f": str(old.get("f") or last_d),
+                "l": last_d,
+                "p": list(old.get("p") or []),
+            }
+    for ip_k, provs_set in cur_ip_provs.items():
+        old = merged_ips.get(ip_k)
+        if old:
+            old["l"] = today_ymd
+            old["p"] = sorted(set(old.get("p") or []) | provs_set)
+        else:
+            merged_ips[ip_k] = {"f": today_ymd, "l": today_ymd, "p": sorted(provs_set)}
+
+    per_prov_churn: dict[str, dict] = {}
+    for provider in sorted(set(cur_active_by_prov) | set(prev_active_by_prov)):
+        cur_p = cur_active_by_prov.get(provider, {"v4": set(), "v6": set()})
+        prv_p = prev_active_by_prov.get(provider, {"v4": set(), "v6": set()})
+        has_prev = bool(prev_active_by_prov)
+        per_prov_churn[provider] = {
+            "active_v4": len(cur_p["v4"]),
+            "active_v6": len(cur_p["v6"]),
+            "added_v4": len(cur_p["v4"] - prv_p["v4"]) if has_prev else 0,
+            "removed_v4": len(prv_p["v4"] - cur_p["v4"]) if has_prev else 0,
+            "added_v6": len(cur_p["v6"] - prv_p["v6"]) if has_prev else 0,
+            "removed_v6": len(prv_p["v6"] - cur_p["v6"]) if has_prev else 0,
+        }
+
+    hist_doc = {
+        "schema_version": 1,
+        "updated_utc": resolved_at,
+        "retention_days": max(1, args.history_days),
+        "totals": {
+            "tracked_ips": len(merged_ips),
+            "active_today": len(cur_ip_provs),
+            "retired_retained": len(merged_ips) - len(cur_ip_provs),
+        },
+        "per_provider_churn": per_prov_churn,
+        "ips": merged_ips,
+    }
+    hist_path = os.path.join(out_dir, "ip_history.json")
+    hist_tmp = f"{hist_path}.tmp.{os.getpid()}"
+    with open(hist_tmp, "w", encoding="utf-8") as hf:
+        json.dump(hist_doc, hf, separators=(",", ":"), sort_keys=True)
+    os.replace(hist_tmp, hist_path)
 
     # Compact per-provider discovery manifest so external tools can list every
     # provider's .txt URLs and counts without fetching the full host_inventory.json.
@@ -408,6 +519,7 @@ def main() -> int:
         "all_providers_ipv6_url": "lists/vpn_intel/all_providers_ipv6.txt",
         "all_hosts_csv_url": "lists/vpn_intel/all_hosts.csv",
         "host_inventory_json_url": "lists/vpn_intel/host_inventory.json",
+        "ip_history_json_url": "lists/vpn_intel/ip_history.json",
         "coverage_matrix_json_url": "lists/vpn_intel/coverage_matrix.json",
         "totals": totals,
         "providers": [

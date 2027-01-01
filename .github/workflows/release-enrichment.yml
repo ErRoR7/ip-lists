@@ -21,6 +21,7 @@ jobs:
     # Only this job publishes the release; nothing else needs write access.
     permissions:
       contents: write
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +54,21 @@ jobs:
             --per-list-dir dist/enriched
           ls -la dist/
           ls -la dist/enriched/ | sed -n '1,20p'
+
+      - name: Build MaxMind DB (.mmdb) binary release asset
+        run: |
+          python3 scripts/build_mmdb.py \
+            --lists-dir lists \
+            --out dist/ip-lists.mmdb
+          ls -lh dist/ip-lists.mmdb dist/ip-lists.mmdb.sha256
+
+      - name: Install Cosign for keyless OIDC release signing
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign release artifacts with Sigstore Cosign
+        run: |
+          cosign sign-blob --yes --bundle dist/ip-enrichment.csv.gz.sigstore.json dist/ip-enrichment.csv.gz
+          cosign sign-blob --yes --bundle dist/ip-lists.mmdb.sigstore.json dist/ip-lists.mmdb
 
       - name: Create or update the weekly enrichment release
         env:
@@ -89,11 +105,22 @@ jobs:
           print("\n".join(lines))
           PYEOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ip-enrichment.csv.gz --clobber
+            gh release upload "$TAG" \
+              dist/ip-enrichment.csv.gz \
+              dist/ip-enrichment.csv.gz.sigstore.json \
+              dist/ip-lists.mmdb \
+              dist/ip-lists.mmdb.sha256 \
+              dist/ip-lists.mmdb.sigstore.json \
+              --clobber
             gh release edit "$TAG" --notes-file release-notes.md
           else
-            gh release create "$TAG" dist/ip-enrichment.csv.gz \
-              --title "IP Enrichment Sidecar $TAG" \
+            gh release create "$TAG" \
+              dist/ip-enrichment.csv.gz \
+              dist/ip-enrichment.csv.gz.sigstore.json \
+              dist/ip-lists.mmdb \
+              dist/ip-lists.mmdb.sha256 \
+              dist/ip-lists.mmdb.sigstore.json \
+              --title "IP Enrichment & MMDB Release $TAG" \
               --notes-file release-notes.md
           fi
 

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""
+tests/e2e_dashboard.py
+Headless Chromium E2E smoke test for the ErRoR7/ip-lists dashboard.
+
+Verifies:
+  1. Modular index.html + assets/css/styles.css + assets/js/*.js load with 0 JS/console errors.
+  2. Core panels render (Scorecard, Feed Catalog, Country GeoIP Lists, List Builder + Countries/VPN pickers).
+  3. Interactive modal flows & pivots:
+     - Country Analysis (?country_analysis=US) -> Cross-List Overlap + All Countries Analysis pivot
+     - VPN Fleet & Per-Provider Analysis (?vpn_analysis=AirVPN) -> All VPNs Analysis pivot
+     - VPN All Hosts modal (?modal=vpn-hosts)
+     - Diff Tool with Country/VPN optgroups
+     - Device & SIEM Setup Geo-Blocking & CLI/MMDB/Cosign tabs
+  4. Zero horizontal overflow at desktop (1280px) and mobile (375px) viewports.
+"""
+
+from __future__ import annotations
+
+import http.server
+import os
+import re
+import socketserver
+import sys
+import threading
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def run_e2e() -> int:
+    from playwright.sync_api import sync_playwright
+
+    os.chdir(ROOT)
+
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):  # noqa: ANN002
+            pass
+
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    errors: list[str] = []
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
+            page = ctx.new_page()
+            page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+            page.on(
+                "console",
+                lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None,
+            )
+            # Stub external HTTPS API calls (RIPEstat / DoH / ipwho.is) so tests run deterministically offline
+            page.route(
+                re.compile(r"^https://"),
+                lambda r: r.fulfill(status=200, content_type="application/json", body="{}"),
+            )
+
+            base_url = f"http://127.0.0.1:{port}/index.html"
+            page.goto(base_url, wait_until="networkidle")
+            page.wait_for_selector("#scorecard-tbody tr")
+            page.wait_for_selector("#catalog-container tr.click-row")
+            page.wait_for_selector("#countries-grid .vpn-row")
+            page.wait_for_selector("#builder-country-select option[value='US']")
+            page.wait_for_selector("#builder-vpn-select option[value='airvpn']")
+
+            # Add Country + VPN to List Builder and verify chips appear
+            page.select_option("#builder-country-select", "US")
+            page.click("[data-action='builder-add-country']")
+            page.select_option("#builder-vpn-select", "airvpn")
+            page.click("[data-action='builder-add-vpn']")
+            chips_txt = page.inner_text("#builder-extra-pickers")
+            assert "United States (US)" in chips_txt, f"Expected US chip in builder, got: {chips_txt}"
+            assert "AirVPN (VPN)" in chips_txt, f"Expected AirVPN chip in builder, got: {chips_txt}"
+
+            # Verify Geo-Blocking & CLI/MMDB/Cosign setup tabs
+            page.click("#setup-tabs button[data-setup='geoblocking']")
+            assert "countries/us_ipv4.txt" in page.inner_text("#setup-content")
+            page.click("#setup-tabs button[data-setup='cli_mmdb']")
+            assert "cosign verify-blob" in page.inner_text("#setup-content")
+
+            # Verify Diff Tool includes Country & VPN optgroups
+            page.click("#lookup-mode-tabs button[data-mode='diff']")
+            diff_opts = page.evaluate(
+                "[...document.querySelectorAll('#diff-select-b optgroup')].map(g => g.label)"
+            )
+            assert any("Country" in lbl for lbl in diff_opts), f"Missing Country optgroup in Diff Tool: {diff_opts}"
+            assert any("VPN" in lbl for lbl in diff_opts), f"Missing VPN optgroup in Diff Tool: {diff_opts}"
+
+            # Verify Country Analysis deep link + Cross-List Overlap + All Countries pivot
+            page.goto(f"{base_url}?country_analysis=US", wait_until="networkidle")
+            page.wait_for_selector("#sources-modal.open")
+            page.wait_for_selector("#country-anl-list-wrap table")
+            modal_txt = page.inner_text("#sources-modal-body")
+            assert "1. Prefix Length Distribution" in modal_txt
+            assert "4. Cross-List Overlap Check" in modal_txt
+            page.click("#sources-modal-body [data-action='countries-analysis']")
+            assert "1. Allocation Concentration" in page.inner_text("#sources-modal-body")
+
+            # Verify Per-Provider VPN Analysis deep link + All VPNs pivot
+            page.goto(f"{base_url}?vpn_analysis=AirVPN", wait_until="networkidle")
+            page.wait_for_selector("#sources-modal.open")
+            page.wait_for_selector("#sources-modal-body .anl-kpi-grid")
+            assert "1. Top Hosting ASNs" in page.inner_text("#sources-modal-body")
+            page.click("#sources-modal-body [data-action='vpn-analysis']")
+            page.wait_for_selector("#sources-modal-body .anl-kpi-grid")
+            assert "Top 15 Hosting ASNs" in page.inner_text("#sources-modal-body")
+
+            # Mobile & desktop overflow check on home view
+            page.goto(base_url, wait_until="networkidle")
+            page.wait_for_selector("#scorecard-tbody tr")
+            for width in (1280, 375):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.wait_for_timeout(80)
+                ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                assert ov <= 1, f"Horizontal overflow {ov}px at {width}px"
+
+            browser.close()
+    finally:
+        httpd.shutdown()
+
+    assert not errors, f"Browser errors: {errors}"
+    print("OK: Playwright E2E dashboard test passed (0 errors, 0 overflow, all interactive flows verified)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_e2e())

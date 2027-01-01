@@ -1,0 +1,1358 @@
+let VPN_PROVIDERS_INDEX_DOC = null;
+
+function isExtraBuilderKey(k) {
+  return typeof k === "string" && (k.startsWith("country:") || k.startsWith("vpn:"));
+}
+
+function resolveBuilderKeyMeta(k, fam = builderFamily) {
+  const map = getFamilyMap(fam);
+  if (hasOwn(map, k) && map[k]?.file) {
+    return {
+      key: k,
+      file: map[k].file,
+      label: META_INFO[k]?.label || k,
+      posture: META_INFO[k]?.posture || "warn",
+      entries: Number(map[k].entries) || 0,
+      unique_ipv4: Number(map[k].unique_ipv4) || 0,
+      edl_cap: map[k].edl_cap || "",
+      broadest_cidr: map[k].broadest_cidr || "",
+      isExtra: false,
+    };
+  }
+  if (typeof k === "string" && k.startsWith("country:")) {
+    const cc = k.slice(8).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc)) return null;
+    const slug = cc.toLowerCase();
+    const c = (COUNTRY_LISTS_DOC?.countries || []).find(x => x.code === cc);
+    return {
+      key: `country:${cc}`,
+      file: `countries/${slug}_${fam}.txt`,
+      label: `${countryDisplayName(cc)} (${cc})`,
+      posture: "warn",
+      entries: c ? Number(fam === "ipv6" ? c.ipv6_entries : c.ipv4_entries) || 0 : 0,
+      unique_ipv4: c && fam === "ipv4" ? Number(c.ipv4_ips) || 0 : 0,
+      edl_cap: "Country GeoIP",
+      broadest_cidr: "",
+      isExtra: true,
+    };
+  }
+  if (typeof k === "string" && k.startsWith("vpn:")) {
+    const slug = k.slice(4).toLowerCase();
+    if (!/^[a-z0-9_]+$/.test(slug)) return null;
+    const p = (VPN_PROVIDERS_INDEX_DOC?.providers || []).find(x => x.slug === slug);
+    return {
+      key: `vpn:${slug}`,
+      file: `vpn_intel/providers/${slug}_${fam}.txt`,
+      label: `${p ? p.provider : slug} (VPN)`,
+      posture: "warn",
+      entries: p ? Number(fam === "ipv6" ? p.published_ipv6 : p.published_ipv4) || 0 : 0,
+      unique_ipv4: p && fam === "ipv4" ? Number(p.published_ipv4) || 0 : 0,
+      edl_cap: "VPN Provider",
+      broadest_cidr: "",
+      isExtra: true,
+    };
+  }
+  return null;
+}
+
+function renderBuilderExtraPickers() {
+  const wrap = document.getElementById("builder-extra-pickers");
+  if (!wrap) return;
+  const countries = COUNTRY_LISTS_DOC?.countries ? getSortedCountries("name") : [];
+  const vpns = (VPN_PROVIDERS_INDEX_DOC?.providers || []).slice().sort((a, b) => a.provider.localeCompare(b.provider));
+  const extraKeys = [...selectedKeys].filter(isExtraBuilderKey);
+  const chips = extraKeys.map(k => {
+    const m = resolveBuilderKeyMeta(k, builderFamily);
+    if (!m) return "";
+    return `<span class="src-chip" style="gap:5px;"><span>${escHtml(m.label)}</span><button type="button" class="asn-link" data-action="builder-remove-extra" data-key="${escHtml(k)}" aria-label="Remove ${escHtml(m.label)}" title="Remove ${escHtml(m.label)}">✕</button></span>`;
+  }).filter(Boolean).join("");
+  const cOpts = countries.length
+    ? countries.map(c => `<option value="${escHtml(c.code)}">${escHtml(c._name)} (${escHtml(c.code)}) — ${(Number(builderFamily === "ipv6" ? c.ipv6_entries : c.ipv4_entries) || 0).toLocaleString()} CIDRs</option>`).join("")
+    : `<option value="">Loading countries…</option>`;
+  const vOpts = vpns.length
+    ? vpns.map(p => `<option value="${escHtml(p.slug)}">${escHtml(p.provider)} — ${(Number(builderFamily === "ipv6" ? p.published_ipv6 : p.published_ipv4) || 0).toLocaleString()} ${builderFamily === "ipv6" ? "IPv6" : "IPv4"}</option>`).join("")
+    : `<option value="">Loading VPN providers…</option>`;
+  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add Countries &amp; Individual VPN Providers (Merge &amp; Export in All 13 Formats)</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select id="builder-country-select" class="search-box" aria-label="Select country to add to builder" style="flex:1;min-width:0;font-size:12px;">${cOpts}</select>
+        <button type="button" class="btn btn-xs" data-action="builder-add-country"${countries.length ? "" : " disabled"}>+ Country</button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select id="builder-vpn-select" class="search-box" aria-label="Select VPN provider to add to builder" style="flex:1;min-width:0;font-size:12px;">${vOpts}</select>
+        <button type="button" class="btn btn-xs" data-action="builder-add-vpn"${vpns.length ? "" : " disabled"}>+ VPN</button>
+      </div>
+    </div>
+    ${chips ? `<div class="src-chip-list" style="margin-top:8px;">${chips}</div>` : ""}`;
+}
+
+function renderBuilder() {
+  const map = getFamilyMap(builderFamily);
+  const bundles = PRESET_BUNDLES[builderFamily] || [];
+
+  document.getElementById("bundle-grid").innerHTML = bundles.map(b => {
+    const m = map[b.key];
+    const isMatch = b.members.length === selectedKeys.size && b.members.every(k => selectedKeys.has(k));
+    return `<div class="bundle-btn posture-${b.posture} ${isMatch ? "active" : ""}">
+      <button type="button" class="bundle-main" data-action="select-bundle" data-key="${escHtml(b.key)}" aria-pressed="${isMatch}">
+        <span class="b-top">
+          <span>${escHtml(b.title)}</span>
+          ${m ? `<span class="mono muted-xs">${m.entries.toLocaleString()}</span>` : ""}
+        </span>
+        <span class="b-sub">${escHtml(b.desc)}</span>
+      </button>
+      <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(b.key)}" data-prevent aria-label="About ${escHtml(b.title)} and its upstream sources" title="About ${escHtml(b.title)} &amp; its upstream sources">i</button>
+    </div>`;
+  }).join("");
+
+  const baseKeys = Object.keys(map).filter(k => (META_INFO[k]?.kind || "base") !== "bundle");
+  const groups = [
+    { posture: "bad",  title: "Blocklists — Known Malicious / High-Risk", dot: "dot-bad" },
+    { posture: "warn", title: "Challenge / Tag — Policy-Dependent (VPN, Proxies, VPS, Scanners)", dot: "dot-warn" },
+    { posture: "good", title: "Allowlists — Trusted Infrastructure & Good Bots (Do Not Block)", dot: "dot-good" },
+  ];
+
+  document.getElementById("builder-groups").innerHTML = groups.map(g => {
+    const keys = baseKeys.filter(k => (META_INFO[k]?.posture || "warn") === g.posture);
+    if (!keys.length) return "";
+    return `<div class="group-label"><i class="dot ${g.dot}"></i> ${escHtml(g.title)}</div>
+      <div class="check-list">${keys.map(k => {
+        const m = map[k];
+        const info = META_INFO[k] || { label: k, posture: "warn" };
+        const checked = selectedKeys.has(k);
+        const srcCount = getSourcesForKeys([k]).length;
+        return `<div class="check-row posture-${info.posture} ${checked ? "selected" : ""}">
+          <label class="check-row-label">
+            <input type="checkbox" ${checked ? "checked" : ""} data-toggle-key="${escHtml(k)}" />
+            <div class="check-row-main">
+              <div class="c-name">${escHtml(info.label)}</div>
+              <div class="c-meta">${m.entries.toLocaleString()} · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
+            </div>
+          </label>
+          <button type="button" class="info-btn" data-action="show-list" data-key="${escHtml(k)}" data-prevent aria-label="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"} for ${escHtml(info.label)}" title="View ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">i</button>
+        </div>`;
+      }).join("")}</div>`;
+  }).join("");
+
+  renderBuilderExtraPickers();
+  updateOutputPanel();
+}
+
+function selectBundle(bundleKey) {
+  const b = (PRESET_BUNDLES[builderFamily] || []).find(x => x.key === bundleKey);
+  if (!b) return;
+  const map = getFamilyMap(builderFamily);
+  selectedKeys = new Set(b.members.filter(k => hasOwn(map, k)));
+  renderBuilder();
+  syncBuilderDeepLink();
+}
+function toggleKey(k, checked) {
+  if (checked) selectedKeys.add(k); else selectedKeys.delete(k);
+  renderBuilder();
+  syncBuilderDeepLink();
+}
+function clearSelection() {
+  selectedKeys.clear();
+  renderBuilder();
+  syncBuilderDeepLink();
+}
+
+function findMatchingLiveFile() {
+  if (selectedKeys.size === 1) {
+    const k = [...selectedKeys][0];
+    const resolved = resolveBuilderKeyMeta(k, builderFamily);
+    if (resolved) {
+      return { key: k, meta: resolved, label: resolved.label, posture: resolved.posture };
+    }
+  }
+  const map = getFamilyMap(builderFamily);
+  for (const b of (PRESET_BUNDLES[builderFamily] || [])) {
+    if (b.members.length === selectedKeys.size && b.members.every(k => selectedKeys.has(k)) && map[b.key]) {
+      return { key: b.key, meta: map[b.key], label: b.title, posture: b.posture };
+    }
+  }
+  return null;
+}
+
+function updateOutputPanel() {
+  // Reset any previous merged payload so changing selection or family never
+  // leaves stale IPv4/IPv6 output behind for format dropdown changes.
+  lastMergedCidrs = [];
+  lastMergedText = "";
+  lastMergedPosture = "block";
+
+  const hasSelection = selectedKeys.size > 0;
+  for (const id of ["btn-merge-now", "btn-copy-builder-link", "btn-curl-unix", "btn-curl-win", "btn-clear-sel"]) {
+    const b = document.getElementById(id);
+    if (b) b.disabled = !hasSelection;
+  }
+
+  const postures = new Set([...selectedKeys].map(k => META_INFO[k]?.posture || "warn"));
+  const mixedGoodBad = postures.has("good") && (postures.has("bad") || postures.has("warn"));
+  document.getElementById("mix-warning").style.display = mixedGoodBad ? "block" : "none";
+
+  const badge = document.getElementById("out-badge");
+  const liveSec = document.getElementById("live-url-section");
+  const metricsEl = document.getElementById("out-metrics");
+  const sourcesWrap = document.getElementById("out-sources-wrap");
+  const cidrsEl = document.getElementById("out-cidrs");
+  const ipsEl = document.getElementById("out-ips");
+  const ipsLbl = document.getElementById("out-ips-label");
+  document.getElementById("btn-download").style.display = "none";
+  document.getElementById("btn-copy-merged").style.display = "none";
+  document.getElementById("merge-stats").textContent = "";
+
+  const match = findMatchingLiveFile();
+  if (!hasSelection) {
+    badge.className = "tag tag-neutral";
+    badge.textContent = "0 selected";
+    metricsEl.style.display = "none";
+    sourcesWrap.style.display = "none";
+    liveSec.style.display = "none";
+    return;
+  }
+
+  const map = getFamilyMap(builderFamily);
+  const isV4 = builderFamily === "ipv4";
+  metricsEl.style.display = "grid";
+
+  // Populate live Upstream Sources drawer for selected list(s)
+  const selSources = getSourcesForKeys([...selectedKeys]);
+  if (selSources.length > 0) {
+    const chips = selSources.map(s => {
+      const dot = (s.builtin || s.scheduled) ? "" : `<i class="dot ${s.ok ? "dot-good" : "dot-warn"}"></i>`;
+      const href = safeUrl(s.url);
+      return href
+        ? `<a class="src-chip" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escHtml(href)}">${dot}${escHtml(s.name)}</a>`
+        : `<span class="src-chip" title="${escHtml(s.note || s.url || "")}">${dot}${escHtml(s.name)}</span>`;
+    }).join("");
+    sourcesWrap.innerHTML = `<details class="out-sources-box">
+      <summary>
+        <span>Upstream Sources (${selSources.length}) ▾</span>
+        <button type="button" class="btn btn-xs" data-action="show-selected-sources" data-prevent data-stop>Details</button>
+      </summary>
+      <div class="src-chip-list">${chips}</div>
+    </details>`;
+    sourcesWrap.style.display = "block";
+  } else {
+    sourcesWrap.style.display = "none";
+  }
+
+  if (match) {
+    const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
+    const rawUrl = `${RAW_BASE}/${match.meta.file}`;
+    badge.className = `tag tag-${match.posture}`;
+    badge.textContent = `LIVE URL · ${match.meta.edl_cap}`;
+    cidrsEl.textContent = match.meta.entries.toLocaleString();
+    if (isV4) {
+      ipsLbl.textContent = "Total Unique IPv4s";
+      ipsEl.textContent = match.meta.unique_ipv4.toLocaleString();
+    } else {
+      ipsLbl.textContent = "Broadest Prefix";
+      ipsEl.textContent = match.meta.broadest_cidr || "n/a";
+    }
+    document.getElementById("live-url-input").value = pagesUrl;
+    document.getElementById("open-raw-link").href = safeUrl(pagesUrl) || "#";
+    document.getElementById("copy-raw-btn").onclick = function () { copyText(rawUrl, this); };
+    const pinBtn = document.getElementById("copy-pinned-sha-btn");
+    const pinStatus = document.getElementById("live-url-pin-status");
+    if (pinStatus) { pinStatus.style.display = "none"; pinStatus.textContent = ""; }
+    if (pinBtn) {
+      pinBtn.onclick = function () { pinAndCopyCommitShaUrl(match.meta.file, this, pinStatus); };
+    }
+    liveSec.style.display = "block";
+  } else {
+    badge.className = "tag tag-neutral";
+    badge.textContent = `CUSTOM · ${selectedKeys.size} lists`;
+    const estCidrs = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.entries || 0), 0);
+    cidrsEl.textContent = `~${estCidrs.toLocaleString()}`;
+    if (isV4) {
+      const estIps = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.unique_ipv4 || 0), 0);
+      ipsLbl.textContent = "Est. IPv4s (pre-merge)";
+      ipsEl.textContent = `≤ ${estIps.toLocaleString()}`;
+    } else {
+      ipsLbl.textContent = "Lists Combined";
+      ipsEl.textContent = `${selectedKeys.size} IPv6 feeds`;
+    }
+    liveSec.style.display = "none";
+  }
+}
+
+// --- Exact BigInt CIDR Merger & Collapser (IPv4 & IPv6) ---
+function parseIPv4(s) {
+  const p = s.split(".").map(Number);
+  return ((BigInt(p[0]) << 24n) | (BigInt(p[1]) << 16n) | (BigInt(p[2]) << 8n) | BigInt(p[3]));
+}
+function fmtIPv4(n) {
+  return `${(n >> 24n) & 255n}.${(n >> 16n) & 255n}.${(n >> 8n) & 255n}.${n & 255n}`;
+}
+function parseIPv6(s) {
+  const halves = s.split("::");
+  const left = halves[0] ? halves[0].split(":").map(x => parseInt(x, 16)) : [];
+  const right = halves.length > 1 && halves[1] ? halves[1].split(":").map(x => parseInt(x, 16)) : [];
+  const zeros = new Array(8 - left.length - right.length).fill(0);
+  let n = 0n;
+  for (const w of [...left, ...zeros, ...right]) n = (n << 16n) | BigInt(w);
+  return n;
+}
+function fmtIPv6(n) {
+  const words = [];
+  for (let i = 7; i >= 0; i--) words.push(((n >> BigInt(i * 16)) & 0xffffn).toString(16));
+  let bestStart = -1, bestLen = 0, curStart = -1, curLen = 0;
+  for (let i = 0; i < 8; i++) {
+    if (words[i] === "0") {
+      if (curStart === -1) { curStart = i; curLen = 1; } else curLen++;
+      if (curLen > bestLen) { bestStart = curStart; bestLen = curLen; }
+    } else { curStart = -1; curLen = 0; }
+  }
+  if (bestLen > 1) return words.slice(0, bestStart).join(":") + "::" + words.slice(bestStart + bestLen).join(":");
+  return words.join(":");
+}
+function parseCIDR(line, isV6) {
+  const bits = isV6 ? 128 : 32;
+  const [ipStr, plStr] = line.split("/");
+  const pl = plStr !== undefined ? parseInt(plStr, 10) : bits;
+  const ip = isV6 ? parseIPv6(ipStr) : parseIPv4(ipStr);
+  const hostBits = BigInt(bits - pl);
+  const start = (ip >> hostBits) << hostBits;
+  const end = start + ((1n << hostBits) - 1n);
+  return [start, end];
+}
+function summarizeRange(start, end, isV6, bareSingle) {
+  const bits = isV6 ? 128 : 32;
+  const out = [];
+  let cur = start;
+  while (cur <= end) {
+    let maxShift = 0n;
+    while (maxShift < BigInt(bits) && ((cur & (1n << maxShift)) === 0n) && (cur + (1n << (maxShift + 1n)) - 1n <= end)) {
+      maxShift++;
+    }
+    const pl = bits - Number(maxShift);
+    const ipTxt = isV6 ? fmtIPv6(cur) : fmtIPv4(cur);
+    out.push(bareSingle && pl === bits ? ipTxt : `${ipTxt}/${pl}`);
+    cur += (1n << maxShift);
+  }
+  return out;
+}
+
+let lastMergedCidrs = [];
+let lastMergedIsV6 = false;
+let lastMergedPosture = "block";
+let lastMergedMime = "text/plain;charset=utf-8";
+
+function genUuidV4() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, ch => {
+    const r = Math.random() * 16 | 0;
+    return (ch === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+function escXml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"
+  }[ch]));
+}
+
+function subtractIntervalsBigInt(src, excl) {
+  if (!excl.length) return src;
+  const out = [];
+  let j = 0;
+  for (const [s0, e0] of src) {
+    let cur = s0;
+    while (j < excl.length && excl[j][1] < cur) j++;
+    let k = j;
+    while (k < excl.length && excl[k][0] <= e0) {
+      const [es, ee] = excl[k];
+      if (es > cur) out.push([cur, es - 1n]);
+      cur = ee + 1n;
+      if (cur > e0) break;
+      k++;
+    }
+    if (cur <= e0) out.push([cur, e0]);
+  }
+  return out;
+}
+
+function formatExportedList(cidrs, isV6, fmt, postureMode = "block") {
+  const listName = `ip_lists_${isV6 ? "v6" : "v4"}`;
+  const isAllow = postureMode === "allow";
+  const fam = isV6 ? "v6" : "v4";
+  if (fmt === "mikrotik") {
+    const prefix = isV6 ? "/ipv6 firewall address-list" : "/ip firewall address-list";
+    const lines = cidrs.map(c => `add list=${listName} address=${c}`);
+    return {
+      ext: "rsc",
+      mime: "text/plain;charset=utf-8",
+      text: `${prefix}\n` + (lines.length ? lines.join("\n") + "\n" : ""),
+    };
+  }
+  if (fmt === "nftables") {
+    const t = isV6 ? "ipv6_addr" : "ipv4_addr";
+    const body = cidrs.length ? `\n  ${cidrs.join(",\n  ")}\n` : "";
+    return {
+      ext: "nft",
+      mime: "text/plain;charset=utf-8",
+      text: `define ${listName} = {${body}}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
+    };
+  }
+  if (fmt === "ipset") {
+    const inetFam = isV6 ? "inet6" : "inet";
+    const lines = cidrs.map(c => `add ${listName} ${c} -exist`);
+    return {
+      ext: "ipset",
+      mime: "text/plain;charset=utf-8",
+      text: `create ${listName} hash:net family ${inetFam} maxelem ${Math.max(65536, cidrs.length + 1024)} -exist\n` +
+        (lines.length ? lines.join("\n") + "\n" : ""),
+    };
+  }
+  if (fmt === "nginx") {
+    const directive = isAllow ? "allow" : "deny";
+    const hdr = isAllow
+      ? "# Posture: ALLOWLIST — include inside http/server/location block\n"
+      : "# Posture: BLOCKLIST — include inside http/server/location block\n";
+    const lines = cidrs.map(c => `${directive} ${c};`);
+    return {
+      ext: "conf",
+      mime: "text/plain;charset=utf-8",
+      text: hdr + (lines.length ? lines.join("\n") + "\n" : ""),
+    };
+  }
+  if (fmt === "htaccess") {
+    if (isAllow) {
+      const lines = cidrs.map(c => `  Require ip ${c}`);
+      return {
+        ext: "htaccess",
+        mime: "text/plain;charset=utf-8",
+        text: `# Posture: ALLOWLIST\n<RequireAny>\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAny>\n`,
+      };
+    }
+    const lines = cidrs.map(c => `  Require not ip ${c}`);
+    return {
+      ext: "htaccess",
+      mime: "text/plain;charset=utf-8",
+      text: `# Posture: BLOCKLIST\n<RequireAll>\n  Require all granted\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAll>\n`,
+    };
+  }
+  if (fmt === "cisco") {
+    const cmd = isV6 ? "ipv6 prefix-list" : "ip prefix-list";
+    return {
+      ext: "txt",
+      mime: "text/plain;charset=utf-8",
+      text: cidrs.length ? cidrs.map((c, i) => `${cmd} ${listName} seq ${(i + 1) * 5} permit ${c}`).join("\n") + "\n" : "",
+    };
+  }
+  if (fmt === "juniper") {
+    return {
+      ext: "conf",
+      mime: "text/plain;charset=utf-8",
+      text: cidrs.length ? cidrs.map(c => `set policy-options prefix-list ${listName} ${c}`).join("\n") + "\n" : "",
+    };
+  }
+  if (fmt === "cloudflare") {
+    return {
+      ext: "txt",
+      mime: "text/plain;charset=utf-8",
+      text: cidrs.length ? `ip.src in { ${cidrs.join(" ")} }\n` : "",
+    };
+  }
+  if (fmt === "paloalto") {
+    const hdr = `# Palo Alto PAN-OS CLI address objects (${cidrs.length} entries)\n# Tip: for dynamic 3h updates, prefer External Dynamic Lists (EDL) pointing at a plain .txt URL.\n`;
+    if (!cidrs.length) return { ext: "txt", mime: "text/plain;charset=utf-8", text: hdr };
+    const names = cidrs.map((_, i) => `ipl_${fam}_${i + 1}`);
+    const lines = cidrs.map((c, i) => `set address ${names[i]} ip-netmask ${c}`);
+    const chunkSize = 250;
+    for (let i = 0; i < names.length; i += chunkSize) {
+      lines.push(`set address-group ${listName} static [ ${names.slice(i, i + chunkSize).join(" ")} ]`);
+    }
+    return {
+      ext: "txt",
+      mime: "text/plain;charset=utf-8",
+      text: hdr + lines.join("\n") + "\n",
+    };
+  }
+  if (fmt === "pfsense") {
+    const xml = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<!-- pfSense Aliases XML: paste the <alias> node into config.xml (restoring Aliases area replaces existing aliases) -->`,
+      `<aliases>`,
+      `  <alias>`,
+      `    <name>${escXml(listName)}</name>`,
+      `    <type>network</type>`,
+      `    <address>${escXml(cidrs.join(" "))}</address>`,
+      `    <descr>${escXml(`ErRoR7/ip-lists (${postureMode}, ${cidrs.length} entries)`)}</descr>`,
+      `    <detail></detail>`,
+      `  </alias>`,
+      `</aliases>`,
+      "",
+    ].join("\n");
+    return { ext: "xml", mime: "application/xml;charset=utf-8", text: xml };
+  }
+  if (fmt === "stix") {
+    const nowIso = new Date().toISOString();
+    const identityId = `identity--${genUuidV4()}`;
+    const bundleId = `bundle--${genUuidV4()}`;
+    const obsKey = isV6 ? "ipv6-addr" : "ipv4-addr";
+    const indType = isAllow ? "benign" : "malicious-activity";
+    const famLabel = isV6 ? "ipv6" : "ipv4";
+    const objs = [
+      JSON.stringify({
+        type: "identity",
+        spec_version: "2.1",
+        id: identityId,
+        created: nowIso,
+        modified: nowIso,
+        name: "ErRoR7/ip-lists",
+        identity_class: "organization",
+      }),
+    ];
+    for (const c of cidrs) {
+      objs.push(JSON.stringify({
+        type: "indicator",
+        spec_version: "2.1",
+        id: `indicator--${genUuidV4()}`,
+        created: nowIso,
+        modified: nowIso,
+        created_by_ref: identityId,
+        name: `${famLabel.toUpperCase()} ${postureMode}: ${c}`,
+        pattern: `[${obsKey}:value = '${c}']`,
+        pattern_type: "stix",
+        valid_from: nowIso,
+        indicator_types: [indType],
+        labels: [postureMode, famLabel],
+      }));
+    }
+    return {
+      ext: "json",
+      mime: "application/json;charset=utf-8",
+      text: `{"type":"bundle","id":"${bundleId}","objects":[${objs.join(",")}]}\n`,
+    };
+  }
+  if (fmt === "misp") {
+    const toIds = isAllow ? "false" : "true";
+    const comment = `ErRoR7/ip-lists (${postureMode})`;
+    const lines = ["type,category,value,to_ids,comment"];
+    for (const c of cidrs) {
+      lines.push(`ip-dst,Network activity,"${c}",${toIds},"${comment}"`);
+    }
+    return {
+      ext: "csv",
+      mime: "text/csv;charset=utf-8",
+      text: lines.join("\n") + "\n",
+    };
+  }
+  return { ext: "txt", mime: "text/plain;charset=utf-8", text: cidrs.length ? cidrs.join("\n") + "\n" : "" };
+}
+
+function syncBareIpControl() {
+  const fmt = document.getElementById("opt-export-format")?.value || "txt";
+  const cb = document.getElementById("opt-bare-ip");
+  const lbl = document.getElementById("opt-bare-ip-label");
+  const isTxt = fmt === "txt";
+  if (cb) cb.disabled = !isTxt;
+  if (lbl) lbl.classList.toggle("opt-disabled", !isTxt);
+}
+
+function onCustomExcludeInput() {
+  clearTimeout(BUILDER_LINK_TIMER);
+  BUILDER_LINK_TIMER = setTimeout(() => syncBuilderDeepLink(), 250);
+  if (!lastMergedCidrs.length && !lastMergedText) return;
+  lastMergedCidrs = [];
+  lastMergedText = "";
+  const dl = document.getElementById("btn-download");
+  const cp = document.getElementById("btn-copy-merged");
+  const st = document.getElementById("merge-stats");
+  if (dl) dl.style.display = "none";
+  if (cp) cp.style.display = "none";
+  if (st) st.textContent = "Exclusions modified — click Merge & Export to rebuild.";
+}
+
+function refreshMergedFormat() {
+  syncBareIpControl();
+  syncBuilderDeepLink();
+  if (!lastMergedCidrs.length) return;
+  const fmt = document.getElementById("opt-export-format").value || "txt";
+  const bareSingle = fmt === "txt" && document.getElementById("opt-bare-ip").checked;
+  const src = bareSingle
+    ? lastMergedCidrs.map(c => c.replace(/\/(32|128)$/, ""))
+    : lastMergedCidrs;
+  const res = formatExportedList(src, lastMergedIsV6, fmt, lastMergedPosture);
+  lastMergedText = res.text;
+  lastMergedMime = res.mime || "text/plain;charset=utf-8";
+  lastMergedFilename = `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}.${res.ext}`;
+  const dlBtn = document.getElementById("btn-download");
+  if (dlBtn) dlBtn.textContent = `Download .${res.ext}`;
+}
+
+async function runBrowserMerge() {
+  if (selectedKeys.size === 0) return;
+  const stats = document.getElementById("merge-stats");
+  const btn = document.getElementById("btn-merge-now");
+  const dlBtn = document.getElementById("btn-download");
+  const cpBtn = document.getElementById("btn-copy-merged");
+  btn.disabled = true;
+  stats.textContent = "Fetching & collapsing CIDRs…";
+
+  try {
+    const isV6 = builderFamily === "ipv6";
+    const urls = [...selectedKeys]
+      .map(k => resolveBuilderKeyMeta(k, builderFamily))
+      .filter(m => m && m.file)
+      .map(m => `./lists/${m.file}`);
+    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })));
+
+    const intervals = [];
+    let rawCount = 0;
+    for (const t of texts) {
+      for (const raw of t.split(/\r?\n/)) {
+        const s = raw.trim();
+        if (!s || s.startsWith("#")) continue;
+        const p = validateAndParseQuery(s);
+        if (!p || p.isV6 !== isV6) continue;
+        rawCount++;
+        intervals.push([p.start, p.end]);
+      }
+    }
+    intervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
+
+    const merged = [];
+    for (const [s, e] of intervals) {
+      if (!merged.length || s > merged[merged.length - 1][1] + 1n) merged.push([s, e]);
+      else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
+    }
+
+    // Parse optional custom exclusions (stripping # comments per line) & subtract
+    const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
+    let exclCount = 0;
+    const ignoredExcl = [];
+    let finalMerged = merged;
+    if (exclRaw) {
+      const exclIntervals = [];
+      for (const line of exclRaw.split(/\r?\n/)) {
+        const cleanLine = line.replace(/#.*$/, "").trim();
+        if (!cleanLine) continue;
+        for (const tok of cleanLine.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)) {
+          const p = validateAndParseQuery(tok);
+          if (p && p.isV6 === isV6) {
+            exclIntervals.push([p.start, p.end]);
+            exclCount++;
+          } else {
+            ignoredExcl.push(tok);
+          }
+        }
+      }
+      if (exclIntervals.length) {
+        exclIntervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
+        const exclMerged = [];
+        for (const [s, e] of exclIntervals) {
+          if (!exclMerged.length || s > exclMerged[exclMerged.length - 1][1] + 1n) exclMerged.push([s, e]);
+          else if (e > exclMerged[exclMerged.length - 1][1]) exclMerged[exclMerged.length - 1][1] = e;
+        }
+        finalMerged = subtractIntervalsBigInt(merged, exclMerged);
+      }
+    }
+
+    const cidrs = [];
+    let totalIps = 0n;
+    for (const [s, e] of finalMerged) {
+      totalIps += (e - s + 1n);
+      cidrs.push(...summarizeRange(s, e, isV6, false));
+    }
+
+    lastMergedIsV6 = isV6;
+    lastMergedPosture = [...selectedKeys].every(k => META_INFO[k]?.posture === "good") ? "allow" : "block";
+    const ignoredNote = ignoredExcl.length
+      ? ` · ${ignoredExcl.length} exclusion${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
+      : "";
+
+    if (cidrs.length === 0) {
+      lastMergedCidrs = [];
+      lastMergedText = "";
+      document.getElementById("out-cidrs").textContent = "0";
+      document.getElementById("out-ips-label").textContent = isV6 ? "Merged IPv6 Space" : "Total Unique IPv4s";
+      document.getElementById("out-ips").textContent = "0";
+      stats.textContent = `0 CIDRs remaining (all entries excluded)${ignoredNote}`;
+      if (dlBtn) dlBtn.style.display = "none";
+      if (cpBtn) cpBtn.style.display = "none";
+      return;
+    }
+
+    lastMergedCidrs = cidrs;
+    refreshMergedFormat();
+
+    const saved = rawCount > 0 ? ((1 - cidrs.length / rawCount) * 100).toFixed(1) : "0.0";
+    const exclNote = exclCount > 0 ? ` · ${exclCount} custom exclusion${exclCount === 1 ? "" : "s"} carved out` : "";
+    document.getElementById("out-cidrs").textContent = cidrs.length.toLocaleString();
+    if (!isV6) {
+      document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";
+      document.getElementById("out-ips").textContent = Number(totalIps).toLocaleString();
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction${exclNote})${ignoredNote}`;
+    } else {
+      const slash64s = totalIps >> 64n;
+      document.getElementById("out-ips-label").textContent = "Merged IPv6 Space";
+      document.getElementById("out-ips").textContent = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${totalIps.toLocaleString()} IPs`;
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction${exclNote})${ignoredNote}`;
+    }
+    if (dlBtn) dlBtn.style.display = "inline-flex";
+    if (cpBtn) cpBtn.style.display = "inline-flex";
+  } catch (err) {
+    stats.textContent = `Merge failed: ${err.message}`;
+  } finally {
+    btn.disabled = selectedKeys.size === 0;
+  }
+}
+
+async function downloadAllLists(btn) {
+  if (!MANIFEST) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  try {
+    const files = [...Object.values(MANIFEST.lists || {}), ...Object.values(MANIFEST.ipv6_lists || {})]
+      .map(m => m.file)
+      .sort();
+    const results = new Array(files.length);
+    let nextIdx = 0;
+    let done = 0;
+    const workers = Array.from({ length: Math.min(5, files.length) }, async () => {
+      while (nextIdx < files.length) {
+        const i = nextIdx++;
+        const file = files[i];
+        const resp = await fetch(`./lists/${file}`, { cache: "no-cache" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${file}`);
+        const text = await resp.text();
+        results[i] = `\n# ===== ${file} =====\n${text.replace(/\s+$/, "")}\n`;
+        btn.textContent = `Fetching ${++done}/${files.length}…`;
+      }
+    });
+    await Promise.all(workers);
+    const chunks = [`# ErRoR7/ip-lists — all published lists, concatenated\n# Generated ${new Date().toISOString()} · manifest updated ${MANIFEST.updated_utc || "unknown"}\n`, ...results];
+    downloadBlob(chunks, "ip-lists_all.txt", "text/plain;charset=utf-8");
+    btn.textContent = "Downloaded";
+  } catch (err) {
+    btn.textContent = `Failed: ${err.message}`;
+  } finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 2500);
+  }
+}
+
+function downloadMerged() {
+  if (!lastMergedText) return;
+  downloadBlob([lastMergedText], lastMergedFilename, lastMergedMime || "text/plain;charset=utf-8");
+}
+function copyMerged(btn) { copyText(lastMergedText, btn); }
+function copyCurlCmd(btn, osMode = "unix") {
+  if (selectedKeys.size === 0) return;
+  const match = findMatchingLiveFile();
+  let urls;
+  let out;
+  if (match) {
+    urls = [`${PAGES_BASE}/${match.meta.file}`];
+    out = match.meta.file.split("/").pop();
+  } else {
+    urls = [...selectedKeys]
+      .map(k => resolveBuilderKeyMeta(k, builderFamily))
+      .filter(m => m && m.file)
+      .map(m => `${PAGES_BASE}/${m.file}`);
+    if (!urls.length) return;
+    out = `custom_${builderFamily}.txt`;
+  }
+  if (osMode === "win") {
+    const cmd = urls.length === 1
+      ? `curl.exe -fsSL ${urls[0]} -o ${out}`
+      : `(curl.exe -fsSL ${urls.join(" ")}) | Where-Object { $_ } | Sort-Object -Unique | Set-Content -Encoding utf8 ${out}`;
+    copyText(cmd, btn);
+    return;
+  }
+  const cmd = urls.length === 1
+    ? `curl -fsSL ${urls[0]} -o ${out}`
+    : `curl -fsSL ${urls.join(" ")} | sort -u > ${out}`;
+  copyText(cmd, btn);
+}
+
+// --- Shareable Builder URLs & Saved Custom Profiles ---
+const PROFILES_STORAGE_KEY = "iplists-profiles-v1";
+const PROFILES_MAX = 50;
+
+function getValidExportFormats() {
+  const sel = document.getElementById("opt-export-format");
+  if (!sel) return new Set(["txt"]);
+  return new Set([...sel.options].map(o => o.value));
+}
+
+function cleanExclForUrl(rawExcl) {
+  const tokens = [];
+  for (const line of String(rawExcl || "").split(/\r?\n/)) {
+    const stripped = line.replace(/#.*$/, "").trim();
+    if (!stripped) continue;
+    for (const tok of stripped.split(/[\s,;]+/)) {
+      const t = tok.trim();
+      if (t) tokens.push(t);
+    }
+  }
+  return [...new Set(tokens)].join(",");
+}
+
+function getCurrentBuilderConfig() {
+  return {
+    family: builderFamily === "ipv6" ? "ipv6" : "ipv4",
+    lists: [...selectedKeys],
+    fmt: document.getElementById("opt-export-format")?.value || "txt",
+    bare: Boolean(document.getElementById("opt-bare-ip")?.checked),
+    excl: document.getElementById("custom-exclude-input")?.value || "",
+  };
+}
+
+function applyBuilderConfig(cfg) {
+  if (!cfg || !MANIFEST) return false;
+  const fam = cfg.family === "ipv6" ? "ipv6" : "ipv4";
+  const map = getFamilyMap(fam);
+  const bundles = PRESET_BUNDLES[fam] || [];
+  const nextSel = new Set();
+  for (const rawKey of (Array.isArray(cfg.lists) ? cfg.lists : [])) {
+    const k = String(rawKey || "").trim();
+    if (!k) continue;
+    const bundle = bundles.find(b => b.key === k);
+    if (bundle) {
+      bundle.members.forEach(m => { if (hasOwn(map, m)) nextSel.add(m); });
+    } else if (hasOwn(map, k) && ((hasOwn(META_INFO, k) ? META_INFO[k]?.kind : null) || "base") !== "bundle") {
+      nextSel.add(k);
+    } else if (/^country:[A-Za-z]{2}$/.test(k)) {
+      nextSel.add(`country:${k.slice(8).toUpperCase()}`);
+    } else if (/^vpn:[a-z0-9_]+$/i.test(k)) {
+      nextSel.add(`vpn:${k.slice(4).toLowerCase()}`);
+    }
+  }
+  if (nextSel.size === 0) return false;
+
+  builderFamily = fam;
+  document.querySelectorAll("#builder-family-tabs button").forEach(b => {
+    b.classList.toggle("active", b.dataset.family === fam);
+  });
+  syncSegPressed("#builder-family-tabs");
+  selectedKeys = nextSel;
+
+  const fmtEl = document.getElementById("opt-export-format");
+  const validFmts = getValidExportFormats();
+  if (fmtEl && cfg.fmt && validFmts.has(cfg.fmt)) fmtEl.value = cfg.fmt;
+
+  const bareEl = document.getElementById("opt-bare-ip");
+  if (bareEl) bareEl.checked = Boolean(cfg.bare);
+
+  const exclEl = document.getElementById("custom-exclude-input");
+  const exclDet = document.getElementById("custom-exclude-details");
+  if (exclEl) {
+    exclEl.value = typeof cfg.excl === "string" ? cfg.excl : "";
+    if (exclDet && exclEl.value.trim()) exclDet.open = true;
+  }
+
+  syncBareIpControl();
+  renderBuilder();
+  return nextSel.size > 0;
+}
+
+function buildBuilderShareUrl(cfg = getCurrentBuilderConfig()) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("family", cfg.family === "ipv6" ? "ipv6" : "ipv4");
+  const listArr = Array.isArray(cfg.lists) ? [...new Set(cfg.lists.filter(Boolean))].sort() : [];
+  if (listArr.length) url.searchParams.set("lists", listArr.join(","));
+  const fmt = cfg.fmt || "txt";
+  if (fmt !== "txt" && getValidExportFormats().has(fmt)) {
+    url.searchParams.set("fmt", fmt);
+  }
+  if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
+  const exclClean = cleanExclForUrl(cfg.excl);
+  let exclTruncated = false;
+  if (exclClean) {
+    if (exclClean.length <= 600) url.searchParams.set("excl", exclClean);
+    else exclTruncated = true;
+  }
+  url.hash = "builder";
+  return { url: url.toString(), exclTruncated };
+}
+
+function syncBuilderDeepLink() {
+  if (IS_HYDRATING_LINK || MODAL_DEEP_LINK) return;
+  if (selectedKeys.size === 0) {
+    replaceUrlState(url => {
+      for (const k of ["family", "lists", "fmt", "bare", "excl", "builder"]) url.searchParams.delete(k);
+      if (url.hash === "#builder") url.hash = "";
+    });
+    return;
+  }
+  const { url } = buildBuilderShareUrl();
+  try { history.replaceState(null, "", url); } catch (_) {}
+}
+
+function copyBuilderShareLink(btn) {
+  if (selectedKeys.size === 0) return;
+  const { url, exclTruncated } = buildBuilderShareUrl();
+  try { history.replaceState(null, "", url); } catch (_) {}
+  copyText(url, btn);
+  if (exclTruncated) {
+    const st = document.getElementById("merge-stats");
+    if (st) {
+      const note = "Share link copied without exclusions (exceeded 600-character URL limit).";
+      st.textContent = st.textContent ? `${st.textContent} · ${note}` : note;
+    }
+  }
+}
+
+function setProfileStatus(msg, isErr = false) {
+  const el = document.getElementById("profile-status");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.color = isErr ? "var(--bad)" : "var(--muted)";
+}
+
+function validateProfileObj(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const name = typeof p.name === "string" ? p.name.trim() : "";
+  if (!name || name.length > 60) return null;
+  if (p.family !== "ipv4" && p.family !== "ipv6") return null;
+  if (!Array.isArray(p.lists)) return null;
+  const lists = [...new Set(p.lists.map(x => typeof x === "string" ? x.trim() : "").filter(x => x && x.length <= 80))];
+  if (!lists.length || lists.length > 50) return null;
+  const validFmts = getValidExportFormats();
+  const fmt = p.fmt === undefined ? "txt" : (typeof p.fmt === "string" && validFmts.has(p.fmt) ? p.fmt : null);
+  if (!fmt) return null;
+  const bare = typeof p.bare === "boolean" ? p.bare : Boolean(p.bare === undefined ? false : null);
+  if (p.bare !== undefined && typeof p.bare !== "boolean") return null;
+  if (p.excl !== undefined && (typeof p.excl !== "string" || p.excl.length > 4000)) return null;
+  return {
+    name,
+    family: p.family,
+    lists,
+    fmt,
+    bare,
+    excl: typeof p.excl === "string" ? p.excl : "",
+    savedAt: typeof p.savedAt === "string" ? p.savedAt.slice(0, 40) : "",
+  };
+}
+
+function loadSavedProfiles() {
+  try {
+    const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(validateProfileObj).filter(Boolean).slice(0, PROFILES_MAX);
+  } catch (_) {
+    return [];
+  }
+}
+
+function persistSavedProfiles(arr) {
+  try {
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(arr.slice(0, PROFILES_MAX)));
+    return true;
+  } catch (err) {
+    setProfileStatus(`Could not save to localStorage: ${err.message}`, true);
+    return false;
+  }
+}
+
+function renderSavedProfiles() {
+  const profiles = loadSavedProfiles();
+  const sum = document.getElementById("saved-profiles-summary");
+  const listEl = document.getElementById("saved-profiles-list");
+  if (sum) sum.textContent = `Saved Profiles (${profiles.length})`;
+  if (!listEl) return;
+  if (!profiles.length) {
+    listEl.innerHTML = `<div class="muted-xs">No saved profiles yet. Select lists, exclusions, and export format above, then click Save Current.</div>`;
+    return;
+  }
+  listEl.innerHTML = profiles.map((p, i) => {
+    const famLabel = p.family === "ipv6" ? "IPv6" : "IPv4";
+    const exclNote = p.excl && p.excl.trim() ? " · excl" : "";
+    const meta = `${famLabel} · ${p.lists.length} list${p.lists.length === 1 ? "" : "s"} · ${p.fmt}${p.fmt === "txt" && p.bare ? " (bare)" : ""}${exclNote}`;
+    return `<div class="profile-row">
+      <div class="profile-row-main">
+        <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(p.name)}</div>
+        <div class="mono muted-xs">${escHtml(meta)}</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-shrink:0;">
+        <button type="button" class="btn btn-xs btn-primary" data-action="profile-load" data-idx="${i}">Load</button>
+        <button type="button" class="btn btn-xs" data-action="profile-share" data-idx="${i}">Share</button>
+        <button type="button" class="btn btn-xs" data-action="profile-delete" data-idx="${i}" aria-label="Delete profile ${escHtml(p.name)}">Delete</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function saveBuilderProfile() {
+  if (selectedKeys.size === 0) {
+    setProfileStatus("Select at least one list before saving a profile.", true);
+    return;
+  }
+  const input = document.getElementById("profile-name-input");
+  const name = (input?.value || "").trim();
+  if (!name) {
+    setProfileStatus("Enter a profile name (up to 60 characters).", true);
+    input?.focus();
+    return;
+  }
+  const cfg = getCurrentBuilderConfig();
+  if (cfg.excl.length > 4000) {
+    setProfileStatus("Exclusions exceed 4,000 characters; trim them before saving.", true);
+    return;
+  }
+  const entry = validateProfileObj({
+    name,
+    family: cfg.family,
+    lists: cfg.lists,
+    fmt: cfg.fmt,
+    bare: cfg.bare,
+    excl: cfg.excl,
+    savedAt: new Date().toISOString(),
+  });
+  if (!entry) {
+    setProfileStatus("Could not validate current builder configuration.", true);
+    return;
+  }
+  const profiles = loadSavedProfiles();
+  const existingIdx = profiles.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  if (existingIdx >= 0) {
+    profiles[existingIdx] = entry;
+  } else {
+    if (profiles.length >= PROFILES_MAX) {
+      setProfileStatus(`Maximum of ${PROFILES_MAX} saved profiles reached. Delete one first.`, true);
+      return;
+    }
+    profiles.unshift(entry);
+  }
+  if (!persistSavedProfiles(profiles)) return;
+  if (input) input.value = "";
+  renderSavedProfiles();
+  setProfileStatus(`${existingIdx >= 0 ? "Updated" : "Saved"} profile "${entry.name}".`);
+}
+
+function applySavedProfile(idx) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  const ok = applyBuilderConfig(p);
+  if (ok) {
+    setProfileStatus(`Loaded "${p.name}". Click Merge & Export to rebuild output.`);
+  } else {
+    setProfileStatus(`Profile "${p.name}" has no lists matching the current manifest.`, true);
+  }
+}
+
+function shareSavedProfile(idx, btn) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  const { url, exclTruncated } = buildBuilderShareUrl(p);
+  copyText(url, btn);
+  if (exclTruncated) {
+    setProfileStatus(`Copied share link for "${p.name}" without exclusions (>600 chars).`);
+  } else {
+    setProfileStatus(`Copied share link for "${p.name}".`);
+  }
+}
+
+function deleteSavedProfile(idx) {
+  const profiles = loadSavedProfiles();
+  const p = profiles[idx];
+  if (!p) return;
+  profiles.splice(idx, 1);
+  if (!persistSavedProfiles(profiles)) return;
+  renderSavedProfiles();
+  setProfileStatus(`Deleted "${p.name}".`);
+}
+
+function exportProfilesJson() {
+  const profiles = loadSavedProfiles();
+  if (!profiles.length) {
+    setProfileStatus("No saved profiles to export.", true);
+    return;
+  }
+  const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), profiles }, null, 2);
+  downloadBlob([payload], "ip-lists-profiles.json", "application/json;charset=utf-8");
+  setProfileStatus(`Exported ${profiles.length} profile${profiles.length === 1 ? "" : "s"} to ip-lists-profiles.json.`);
+}
+
+function importProfilesJson(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  if (file.size > 512 * 1024) {
+    setProfileStatus("Profile file too large (max 512 KB).", true);
+    input.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ""));
+      const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.profiles) ? parsed.profiles : null);
+      if (!rawList) {
+        setProfileStatus("Invalid JSON: expected an array or { profiles: [...] }.", true);
+        return;
+      }
+      const existing = loadSavedProfiles();
+      let added = 0, updated = 0, rejected = 0;
+      for (const item of rawList) {
+        const valid = validateProfileObj(item);
+        if (!valid) { rejected++; continue; }
+        const idx = existing.findIndex(p => p.name.toLowerCase() === valid.name.toLowerCase());
+        if (idx >= 0) {
+          existing[idx] = valid;
+          updated++;
+        } else if (existing.length < PROFILES_MAX) {
+          existing.push(valid);
+          added++;
+        } else {
+          rejected++;
+        }
+      }
+      if (!persistSavedProfiles(existing)) return;
+      renderSavedProfiles();
+      const parts = [];
+      if (added) parts.push(`${added} added`);
+      if (updated) parts.push(`${updated} updated`);
+      if (rejected) parts.push(`${rejected} skipped/invalid`);
+      setProfileStatus(parts.length ? `Imported profiles: ${parts.join(", ")}.` : "No profiles found in file.", added === 0 && updated === 0);
+    } catch (err) {
+      setProfileStatus(`Failed to parse JSON: ${err.message}`, true);
+    } finally {
+      input.value = "";
+    }
+  };
+  reader.onerror = () => {
+    setProfileStatus("Failed to read profile file.", true);
+    input.value = "";
+  };
+  reader.readAsText(file);
+}
+
+function renderDeltaSparkline(m, listKey = "") {
+  const d = typeof m.delta_entries === "number" ? m.delta_entries : 0;
+  const cls = d > 0 ? "delta-up" : d < 0 ? "delta-down" : "delta-flat";
+  const sign = d > 0 ? "+" : "";
+  const label = d === 0 ? "0" : `${sign}${d.toLocaleString()}`;
+  const hist = Array.isArray(m.history) && m.history.length >= 2 ? m.history : null;
+  let svg = "";
+  if (hist) {
+    const min = Math.min(...hist);
+    const max = Math.max(...hist);
+    const span = max - min;
+    const w = 44, h = 14;
+    const pts = hist.map((v, i) => {
+      const x = (i / (hist.length - 1)) * w;
+      const y = span === 0 ? h / 2 : h - 2 - ((v - min) / span) * (h - 4);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Entry-count history sparkline" style="vertical-align:middle;margin-left:6px;"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
+  }
+  const tipParts = ["Change since previous 3h refresh"];
+  if (typeof m.added_entries === "number" || typeof m.removed_entries === "number") {
+    tipParts.push(`+${(m.added_entries || 0).toLocaleString()} / -${(m.removed_entries || 0).toLocaleString()}`);
+  }
+  if (m.updated_utc) tipParts.push(`last changed ${fmtUtcAndLocal(m.updated_utc)}`);
+  if (listKey && hist) {
+    tipParts.push("click for 14-run history chart");
+    return `<button type="button" class="spark-btn mono ${cls}" data-action="show-history" data-key="${escHtml(listKey)}" title="${escHtml(tipParts.join(" · "))}">${label}${svg}</button>`;
+  }
+  return `<span class="mono ${cls}" title="${escHtml(tipParts.join(" · "))}">${label}${svg}</span>`;
+}
+
+function matchesCatalogFilter(k, m, filter) {
+  if (!filter || filter === "all") return true;
+  const info = META_INFO[k] || {};
+  if (filter === "bad" || filter === "warn" || filter === "good") return info.posture === filter;
+  if (filter === "changed") return (Number(m.added_entries) || 0) > 0 || (Number(m.removed_entries) || 0) > 0 || (Number(m.delta_entries) || 0) !== 0;
+  if (filter === "edl50k") return (Number(m.entries) || 0) <= 50000;
+  if (filter === "edl100k") return (Number(m.entries) || 0) <= 100000;
+  return true;
+}
+
+function getFilteredCatalogEntries(tabOverride = null) {
+  const tab = tabOverride || (catalogTab === "ipv6" ? "ipv6" : "ipv4");
+  const rawQ = (document.getElementById("catalog-search")?.value || "").trim();
+  const q = rawQ.toLowerCase();
+  const map = getFamilyMap(tab);
+  const order = { bad: 0, warn: 1, good: 2 };
+  return Object.entries(map)
+    .sort((a, b) => {
+      const pa = order[META_INFO[a[0]]?.posture] ?? 1;
+      const pb = order[META_INFO[b[0]]?.posture] ?? 1;
+      if (pa !== pb) return pa - pb;
+      const ka = META_INFO[a[0]]?.kind === "bundle" ? 0 : 1;
+      const kb = META_INFO[b[0]]?.kind === "bundle" ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      return (META_INFO[a[0]]?.label || a[0]).localeCompare(META_INFO[b[0]]?.label || b[0]);
+    })
+    .filter(([k, m]) => {
+      if (!matchesCatalogFilter(k, m, catalogFilter)) return false;
+      if (!q) return true;
+      const info = META_INFO[k] || {};
+      const desc = LIST_DESCRIPTIONS[k] || "";
+      const srcNames = getSourcesForKeys([k]).map(s => s.name).join(" ");
+      const hay = `${k} ${m.file || ""} ${info.label || ""} ${info.tag || ""} ${info.action || ""} ${desc} ${srcNames}`.toLowerCase();
+      return hay.includes(q);
+    });
+}
+
+function exportCatalogReport(fmt) {
+  if (!MANIFEST) return;
+  const tab = catalogTab === "ipv6" ? "ipv6" : "ipv4";
+  const entries = getFilteredCatalogEntries(tab);
+  const ts = (MANIFEST.updated_utc || new Date().toISOString()).replace(/[^0-9a-zA-Z]+/g, "-").replace(/^-|-$/g, "");
+  if (fmt === "json") {
+    const payload = {
+      generated_at: new Date().toISOString(),
+      manifest_updated_utc: MANIFEST.updated_utc || "",
+      family: tab,
+      filter: catalogFilter,
+      search: (document.getElementById("catalog-search")?.value || "").trim(),
+      count: entries.length,
+      lists: entries.map(([key, m]) => ({
+        key,
+        label: META_INFO[key]?.label || key,
+        posture: META_INFO[key]?.posture || "",
+        tag: META_INFO[key]?.tag || "",
+        action: META_INFO[key]?.action || "",
+        url: `${PAGES_BASE}/${m.file}`,
+        ...m,
+      })),
+    };
+    downloadBlob([JSON.stringify(payload, null, 2)], `ip-lists_catalog_${tab}_${ts}.json`, "application/json;charset=utf-8");
+    return;
+  }
+  const hdr = "key,label,posture,family,file,entries,added_entries,removed_entries,delta_entries,unique_ipv4,broadest_cidr,size_bytes,edl_cap,updated_utc,sha256,url";
+  const lines = [hdr];
+  for (const [k, m] of entries) {
+    const info = META_INFO[k] || {};
+    lines.push([
+      csvCell(k),
+      csvCell(info.label || k),
+      csvCell(info.tag || info.posture || ""),
+      csvCell(tab),
+      csvCell(m.file || ""),
+      m.entries ?? 0,
+      m.added_entries ?? 0,
+      m.removed_entries ?? 0,
+      m.delta_entries ?? 0,
+      typeof m.unique_ipv4 === "number" ? m.unique_ipv4 : "",
+      csvCell(m.broadest_cidr || ""),
+      m.size_bytes ?? 0,
+      csvCell(m.edl_cap || ""),
+      csvCell(m.updated_utc || ""),
+      csvCell(m.sha256 || ""),
+      csvCell(`${PAGES_BASE}/${m.file}`),
+    ].join(","));
+  }
+  downloadBlob([lines.join("\n") + "\n"], `ip-lists_catalog_${tab}_${ts}.csv`, "text/csv;charset=utf-8");
+}
+
+function exportScorecardReport(fmt) {
+  if (!MANIFEST) return;
+  const sc = MANIFEST.scorecard || {};
+  const ts = (MANIFEST.updated_utc || new Date().toISOString()).replace(/[^0-9a-zA-Z]+/g, "-").replace(/^-|-$/g, "");
+  if (fmt === "json") {
+    const payload = {
+      generated_at: new Date().toISOString(),
+      manifest_updated_utc: MANIFEST.updated_utc || "",
+      scorecard: sc,
+      exclusivity: MANIFEST.exclusivity || [],
+      allow_block_overlaps: MANIFEST.allow_block_overlaps || [],
+      circuit_breakers_tripped: MANIFEST.circuit_breakers_tripped || [],
+      missing_lists: MANIFEST.missing_lists || [],
+      overrides: MANIFEST.overrides || {},
+      sources: MANIFEST.sources || [],
+    };
+    downloadBlob([JSON.stringify(payload, null, 2)], `ip-lists_scorecard_${ts}.json`, "application/json;charset=utf-8");
+    return;
+  }
+  const lines = ["section,name,target_or_ip,passed,metric,detail"];
+  for (const a of (sc.anchors || [])) {
+    lines.push([
+      csvCell("anchor"),
+      csvCell(a.name),
+      csvCell(a.ip),
+      csvCell(a.passed ? "PASS" : "FAIL"),
+      csvCell(a.category || ""),
+      csvCell(`missed=${(a.missed || []).join(";")};overblocked=${(a.overblocked || []).join(";")}`),
+    ].join(","));
+  }
+  for (const [listName, provs] of Object.entries(sc.live_dns_probes || {})) {
+    for (const [prov, st] of Object.entries(provs || {})) {
+      lines.push([
+        csvCell(`vpn_probe_${listName}`),
+        csvCell(prov),
+        csvCell(listName),
+        csvCell((st.resolved || 0) === 0 ? "DEAD" : ((st.recall_pct ?? 0) >= 80 ? "PASS" : "WARN")),
+        csvCell(`${st.hits ?? 0}/${st.resolved ?? 0} (${st.recall_pct ?? 0}%)`),
+        csvCell((st.probes || []).map(p => `${p.host}:${(p.ips || []).map(x => `${x.ip}=${x.hit ? "IN" : "MISS"}`).join("|")}`).join("; ")),
+      ].join(","));
+    }
+  }
+  for (const group of [sc.datacenter_tiers || {}, sc.datacenter_tiers_v6 || {}]) {
+    for (const [tierKey, data] of Object.entries(group)) {
+      for (const p of (data.providers || [])) {
+        lines.push([
+          csvCell("dc_tier"),
+          csvCell(p.provider),
+          csvCell(p.ip),
+          csvCell(p.passed ? "PASS" : "FAIL"),
+          csvCell(tierKey),
+          csvCell(`in_expected=${p.in_expected};leaked_into=${(p.leaked_into || []).join(";")}`),
+        ].join(","));
+      }
+    }
+  }
+  for (const dp of (sc.dead_probes || [])) {
+    lines.push([
+      csvCell("dead_probe"),
+      csvCell(dp.provider),
+      csvCell(dp.list),
+      csvCell("DEAD"),
+      csvCell("0 resolved"),
+      csvCell((dp.hosts || []).join(";")),
+    ].join(","));
+  }
+  for (const s of (MANIFEST.sources || [])) {
+    lines.push([
+      csvCell("source"),
+      csvCell(s.name),
+      csvCell(s.url || ""),
+      csvCell(s.ok ? "OK" : "FAIL"),
+      csvCell(String(s.raw_entries ?? 0)),
+      csvCell(s.error || ""),
+    ].join(","));
+  }
+  downloadBlob([lines.join("\n") + "\n"], `ip-lists_scorecard_${ts}.csv`, "text/csv;charset=utf-8");
+}
+
+let CATALOG_SORT = { col: "posture", dir: "asc" };
+
+const CATALOG_SORT_COLS = [
+  { key: "posture", label: "Posture", first: "asc", type: "num", get: ([k]) => ({ bad: 0, warn: 1, good: 2 })[META_INFO[k]?.posture] ?? 3 },
+  { key: "list", label: "List", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.label || k },
+  { key: "entries", label: "CIDRs", first: "desc", type: "num", get: ([, m]) => Number(m.entries) || 0 },
+  { key: "delta", label: "3h Delta", first: "desc", type: "num", get: ([, m]) => Number(m.delta_entries) || 0 },
+  { key: "addr", label: "Unique IPv4s", first: "desc", type: "num", get: ([, m], isV4) => {
+    if (isV4) return Number(m.unique_ipv4) || 0;
+    const pl = parseInt(String(m.broadest_cidr ?? "128").replace("/", ""), 10);
+    return Number.isFinite(pl) ? (128 - pl) : 0;
+  } },
+  { key: "size", label: "Size", first: "desc", type: "num", get: ([, m]) => Number(m.size_bytes) || 0 },
+  { key: "edl", label: "EDL", first: "asc", type: "num", get: ([, m]) => m.edl_cap === "<=50k" ? 0 : m.edl_cap === "<=100k" ? 1 : 2 },
+  { key: "updated", label: "Recommended Action", first: "asc", type: "text", get: ([k]) => META_INFO[k]?.action || "" },
+];
+
+function sortCatalogTable(colKey) {
+  const col = CATALOG_SORT_COLS.find(c => c.key === colKey);
+  if (!col) return;
+  if (CATALOG_SORT.col === colKey) {
+    CATALOG_SORT = { col: colKey, dir: CATALOG_SORT.dir === "desc" ? "asc" : "desc" };
+  } else {
+    CATALOG_SORT = { col: colKey, dir: col.first };
+  }
+  renderCatalog();
+  syncCatalogDeepLink();
+}
+

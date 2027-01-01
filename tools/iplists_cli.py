@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""
+tools/iplists_cli.py
+Zero-dependency CLI for querying ErRoR7/ip-lists locally (lists/ or ip-lists.mmdb)
+or remotely from GitHub Pages (https://error7.github.io/ip-lists).
+
+Examples:
+  python3 tools/iplists_cli.py lookup 1.1.1.1
+  python3 tools/iplists_cli.py lookup 185.159.157.1 --json
+  python3 tools/iplists_cli.py lookup 1.1.1.1 --mmdb dist/ip-lists.mmdb
+  python3 tools/iplists_cli.py vpn list
+  python3 tools/iplists_cli.py vpn mullvad --family ipv4
+  python3 tools/iplists_cli.py country US --family ipv4
+  python3 tools/iplists_cli.py verify --lists-dir lists
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import ipaddress
+import json
+import os
+import struct
+import sys
+import urllib.request
+
+DEFAULT_BASE_URL = "https://error7.github.io/ip-lists"
+METADATA_MARKER = b"\xab\xcd\xefMaxMind.com"
+
+
+def _fetch_text(base_url: str, rel: str, local_root: str | None) -> str:
+    if local_root:
+        p = os.path.join(local_root, rel.replace("/", os.sep))
+        if os.path.exists(p):
+            return open(p, encoding="utf-8", errors="replace").read()
+    url = f"{base_url.rstrip('/')}/{rel.lstrip('/')}"
+    req = urllib.request.Request(url, headers={"User-Agent": "iplists-cli/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def _mmdb_lookup(mmdb_path: str, ip_str: str) -> dict | None:
+    blob = open(mmdb_path, "rb").read()
+    m_idx = blob.rfind(METADATA_MARKER)
+    if m_idx < 0:
+        raise ValueError("Invalid MMDB file: missing metadata marker")
+
+    def decode(pos: int) -> tuple[object, int]:
+        ctrl = blob[pos]
+        pos += 1
+        t = ctrl >> 5
+        size = ctrl & 0x1F
+        if t == 0:
+            t = blob[pos] + 7
+            pos += 1
+        if t == 14:
+            return bool(size), pos
+        if size == 29:
+            size = 29 + blob[pos]
+            pos += 1
+        elif size == 30:
+            size = 285 + struct.unpack(">H", blob[pos : pos + 2])[0]
+            pos += 2
+        elif size == 31:
+            size = 65821 + struct.unpack(">I", b"\x00" + blob[pos : pos + 3])[0]
+            pos += 3
+        if t == 2:
+            return blob[pos : pos + size].decode("utf-8"), pos + size
+        if t in (5, 6, 9):
+            return int.from_bytes(blob[pos : pos + size], "big") if size else 0, pos + size
+        if t == 7:
+            out = {}
+            for _ in range(size):
+                k, pos = decode(pos)
+                v, pos = decode(pos)
+                out[k] = v
+            return out, pos
+        if t == 11:
+            arr = []
+            for _ in range(size):
+                v, pos = decode(pos)
+                arr.append(v)
+            return arr, pos
+        raise ValueError(f"Unsupported MMDB data type {t}")
+
+    meta, _ = decode(m_idx + len(METADATA_MARKER))
+    node_count = int(meta["node_count"])  # type: ignore[index]
+    rec_size = int(meta["record_size"])   # type: ignore[index]
+    if rec_size != 32:
+        raise ValueError(f"CLI built-in MMDB reader expects 32-bit records (got {rec_size})")
+    data_start = node_count * 8 + 16
+    addr_int = int(ipaddress.ip_address(ip_str))
+    node = 0
+    for bit_pos in range(127, -1, -1):
+        bit = (addr_int >> bit_pos) & 1
+        left, right = struct.unpack_from(">II", blob, node * 8)
+        val = right if bit else left
+        if val == node_count:
+            return None
+        if val > node_count:
+            rec, _ = decode(data_start + (val - node_count - 16))
+            return rec  # type: ignore[return-value]
+        node = val
+    return None
+
+
+def cmd_lookup(args: argparse.Namespace) -> int:
+    ip_obj = ipaddress.ip_address(args.ip.strip())
+    is_v6 = isinstance(ip_obj, ipaddress.IPv6Address)
+
+    if args.mmdb:
+        hit = _mmdb_lookup(args.mmdb, str(ip_obj)) or {}
+        out = {"ip": str(ip_obj), "source": args.mmdb, "match": hit}
+        print(json.dumps(out, indent=2) if args.json else f"{ip_obj}: {json.dumps(hit)}")
+        return 0
+
+    local_root = None if args.remote else args.root
+    manifest = json.loads(_fetch_text(args.base_url, "lists/manifest.json", local_root))
+    fam_map = manifest.get("ipv6_lists" if is_v6 else "lists") or {}
+    matched_lists: list[str] = []
+    for lkey, meta in sorted(fam_map.items()):
+        if not args.include_residential and lkey == "residential_proxies_ipv4":
+            continue
+        rel = meta.get("file") or ""
+        if not rel:
+            continue
+        try:
+            txt = _fetch_text(args.base_url, rel, local_root)
+        except Exception:
+            continue
+        for line in txt.splitlines():
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            try:
+                if ip_obj in ipaddress.ip_network(s, strict=False):
+                    matched_lists.append(lkey)
+                    break
+            except ValueError:
+                continue
+
+    vpn_matches: list[dict] = []
+    try:
+        csv_txt = _fetch_text(args.base_url, "lists/vpn_intel/all_hosts.csv", local_root)
+        for row in csv.DictReader(csv_txt.splitlines()):
+            if row.get("ip") == str(ip_obj):
+                vpn_matches.append({
+                    "provider": row.get("provider", ""),
+                    "hostname": row.get("hostname", ""),
+                    "asn": row.get("asn", ""),
+                    "as_org": row.get("as_org", ""),
+                    "country": row.get("country", ""),
+                    "city": row.get("city", ""),
+                    "protocols": row.get("protocols", ""),
+                })
+    except Exception:
+        pass
+
+    result = {
+        "ip": str(ip_obj),
+        "family": "ipv6" if is_v6 else "ipv4",
+        "lists": matched_lists,
+        "vpn_attribution": vpn_matches,
+    }
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"IP: {result['ip']} ({result['family']})")
+        print(f"Matched lists ({len(matched_lists)}): {', '.join(matched_lists) or 'None'}")
+        if vpn_matches:
+            for m in vpn_matches[:5]:
+                extra = " · ".join(x for x in (m["city"], m["country"], m["asn"], m["protocols"]) if x)
+                print(f"  VPN: {m['provider']} ({m['hostname']}){' — ' + extra if extra else ''}")
+    return 0
+
+
+def cmd_vpn(args: argparse.Namespace) -> int:
+    local_root = None if args.remote else args.root
+    idx = json.loads(_fetch_text(args.base_url, "lists/vpn_intel/providers/index.json", local_root))
+    if args.target.lower() == "list":
+        if args.json:
+            print(json.dumps(idx, indent=2))
+        else:
+            for p in idx.get("providers") or []:
+                print(f"{p['slug']:24s} {p['provider']:26s} v4={p['unique_ipv4']:5d} v6={p['unique_ipv6']:5d}")
+        return 0
+    needle = args.target.lower().strip()
+    hit = next((p for p in (idx.get("providers") or []) if p["slug"] == needle or p["provider"].lower() == needle), None)
+    if not hit:
+        print(f"Unknown VPN provider: {args.target}", file=sys.stderr)
+        return 1
+    rel = hit["ipv6_txt"] if args.family == "ipv6" else hit["ipv4_txt"]
+    sys.stdout.write(_fetch_text(args.base_url, rel, local_root))
+    return 0
+
+
+def cmd_country(args: argparse.Namespace) -> int:
+    local_root = None if args.remote else args.root
+    idx = json.loads(_fetch_text(args.base_url, "lists/countries/index.json", local_root))
+    if args.target.lower() == "list":
+        if args.json:
+            print(json.dumps(idx, indent=2))
+        else:
+            for c in idx.get("countries") or []:
+                print(f"{c['code']}  v4_cidrs={c['ipv4_entries']:6d}  v4_ips={c['ipv4_ips']:11d}  v6_cidrs={c['ipv6_entries']:6d}")
+        return 0
+    cc = args.target.upper().strip()
+    hit = next((c for c in (idx.get("countries") or []) if c["code"] == cc), None)
+    if not hit:
+        print(f"Unknown ISO-2 country code: {args.target}", file=sys.stderr)
+        return 1
+    rel = hit["ipv6_file"] if args.family == "ipv6" else hit["ipv4_file"]
+    sys.stdout.write(_fetch_text(args.base_url, rel, local_root))
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    lists_dir = os.path.join(args.root, "lists")
+    sums_path = os.path.join(lists_dir, "SHA256SUMS.txt")
+    if not os.path.exists(sums_path):
+        print(f"Missing {sums_path}", file=sys.stderr)
+        return 1
+    ok = crlf_ok = bad = 0
+    with open(sums_path, encoding="utf-8") as sf:
+        for line in sf:
+            s = line.strip()
+            if not s:
+                continue
+            expected, rel = s.split(None, 1)
+            rel = rel.lstrip("*")
+            fp = os.path.join(lists_dir, rel)
+            if not os.path.exists(fp):
+                print(f"MISSING: {rel}", file=sys.stderr)
+                bad += 1
+                continue
+            with open(fp, "rb") as f:
+                raw = f.read()
+            got = hashlib.sha256(raw).hexdigest()
+            if got == expected:
+                ok += 1
+            elif b"\r\n" in raw and hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() == expected:
+                crlf_ok += 1
+            else:
+                print(f"MISMATCH: {rel}", file=sys.stderr)
+                bad += 1
+    note = f" ({crlf_ok} matched after CRLF->LF normalization)" if crlf_ok else ""
+    print(f"Verified {ok + crlf_ok} files OK{note}, {bad} failed.")
+    return 0 if bad == 0 else 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="CLI for querying and verifying ErRoR7/ip-lists.")
+    ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    help="Local repo root (auto-used when present unless --remote is set)")
+    ap.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Remote GitHub Pages base URL")
+    ap.add_argument("--remote", action="store_true", help="Always fetch from --base-url instead of local files")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_l = sub.add_parser("lookup", help="Look up an IPv4 or IPv6 address")
+    p_l.add_argument("ip", help="IPv4 or IPv6 address")
+    p_l.add_argument("--mmdb", default="", help="Query a local ip-lists.mmdb binary file")
+    p_l.add_argument("--include-residential", action="store_true", help="Also scan full 24h residential_proxies_ipv4.txt")
+    p_l.add_argument("--json", action="store_true", help="Output JSON")
+    p_l.set_defaults(func=cmd_lookup)
+
+    p_v = sub.add_parser("vpn", help="List VPN providers or output a provider's IP list")
+    p_v.add_argument("target", help="'list' or provider name/slug (e.g. mullvad)")
+    p_v.add_argument("--family", choices=("ipv4", "ipv6"), default="ipv4")
+    p_v.add_argument("--json", action="store_true")
+    p_v.set_defaults(func=cmd_vpn)
+
+    p_c = sub.add_parser("country", help="List countries or output a country's CIDR list")
+    p_c.add_argument("target", help="'list' or ISO-2 country code (e.g. US)")
+    p_c.add_argument("--family", choices=("ipv4", "ipv6"), default="ipv4")
+    p_c.add_argument("--json", action="store_true")
+    p_c.set_defaults(func=cmd_country)
+
+    p_ver = sub.add_parser("verify", help="Verify local lists/ against SHA256SUMS.txt")
+    p_ver.set_defaults(func=cmd_verify)
+
+    args = ap.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
