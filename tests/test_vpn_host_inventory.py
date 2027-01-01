@@ -24,8 +24,11 @@ from lib.vpn_hosts import (  # noqa: E402
     extract_ivpn,
     extract_mullvad,
     extract_nord,
+    extract_nym,
     extract_ovpn,
     extract_pia,
+    extract_riseup,
+    extract_windscribe,
     harvest_all,
     provider_slug,
     resolve_hosts,
@@ -69,7 +72,8 @@ class TestExtractors(unittest.TestCase):
         extract_mullvad([{"fqdn": "se-mma-wg-001.relays.mullvad.net",
                           "ipv4_addr_in": "45.1.1.1", "ipv6_addr_in": "2a04::1",
                           "socks_name": "se-mma-wg-socks5-001.relays.mullvad.net"}], hv, "mullvad_api")
-        self.assertEqual(len(hv.hosts), 2)
+        # socks_name resolves to internal RFC1918 (10.124.x.x) and must be skipped.
+        self.assertEqual(sorted(hv.hosts), ["se-mma-wg-001.relays.mullvad.net"])
 
         hv = self.hv("IVPN")
         extract_ivpn({"wireguard": [{"gateway": "ar.wg.ivpn.net", "hosts": [
@@ -96,6 +100,33 @@ class TestExtractors(unittest.TestCase):
                                      "ip_v6_in1": "2001:ac8::1"}]}, hv, "airvpn_api")
         self.assertIn("ch.vpn.airdns.org", hv.hosts)
         self.assertIn("185.156.175.170", hv.hosts["ch.vpn.airdns.org"].listed_ipv4)
+
+    def test_riseup_nym_windscribe(self):
+        hv = self.hv("RiseupVPN")
+        self.assertEqual(extract_riseup({"gateways": [
+            {"host": "vpn02-par.riseup.net", "ip_address": "51.159.197.108"},
+            {"host": "bad", "ip_address": "51.15.9.205"},
+        ]}, hv, "riseup_api"), 1)
+        self.assertIn("51.159.197.108", hv.hosts["vpn02-par.riseup.net"].listed_ipv4)
+
+        hv = self.hv("NymVPN")
+        self.assertEqual(extract_nym([
+            {"description": {"declared_role": {"exit_ipr": False, "exit_nr": False},
+                             "host_information": {"hostname": "mix.example.net", "ip_address": ["93.184.10.1"]}}},
+            {"description": {"declared_role": {"exit_ipr": True, "exit_nr": False},
+                             "host_information": {"hostname": "exit1.nym.works", "ip_address": ["104.36.229.164", "2001:ac8::1"]}}},
+        ], hv, "nym_api"), 1)
+        self.assertNotIn("mix.example.net", hv.hosts)
+        self.assertIn("2001:ac8::1", hv.hosts["exit1.nym.works"].listed_ipv6)
+
+        hv = self.hv("Windscribe")
+        self.assertEqual(extract_windscribe({"data": [{"groups": [{
+            "wg_endpoint": "dfw-86-wg.whiskergalaxy.com",
+            "ovpn_x509": "dfw-86.windscribe.com",
+            "ping_ip": "198.44.137.19",
+            "nodes": [{"hostname": "dfw-86-01.whiskergalaxy.com", "ip": "93.184.10.1", "ip2": "93.184.10.2"}],
+        }]}]}, hv, "windscribe_api"), 3)
+        self.assertIn("93.184.10.2", hv.hosts["dfw-86-01.whiskergalaxy.com"].listed_ipv4)
 
     def test_generic_suffix_gate_blocks_poisoning(self):
         hv = self.hv("Example")
@@ -182,14 +213,17 @@ class TestScorecardInventoryIntegration(unittest.TestCase):
             "totals": {"providers": 1, "unique_hostnames": 3},
             "providers": {"TestVPN": {
                 "slug": "testvpn", "hosts_attempted": 3, "hosts_resolved": 2,
-                "hosts_failed": 1, "unique_ipv4": 2, "unique_ipv6": 1,
+                "hosts_failed": 1, "failed_hosts_sample": ["dead1.testvpn.example"],
+                "unique_ipv4": 2, "unique_ipv6": 1,
                 "hits_v4": 1, "missed_v4": 1, "hits_v6": 1, "missed_v6": 0,
                 "recall_v4_pct": 50.0, "recall_v6_pct": 100.0,
                 "missed_v4_sample": ["45.6.6.6"], "missed_v6_sample": [],
             }},
             "learned": {"ipv4": ["45.6.6.6"], "ipv6": [],
                         "seen_ipv4": ["45.6.6.6", "45.6.6.7"], "seen_ipv6": ["2606::1"],
-                        "by_provider": {"TestVPN (full)": 1}},
+                        "by_provider": {"TestVPN (full)": 1},
+                        "by_provider_v4": {"TestVPN": 1},
+                        "by_provider_v6": {}},
         }
         learned_out: dict = {}
         sc = run_scorecard(
@@ -201,14 +235,54 @@ class TestScorecardInventoryIntegration(unittest.TestCase):
         self.assertEqual(prov["probe_mode"], "full_inventory")
         self.assertEqual(prov["hosts_attempted"], 3)
         self.assertEqual(prov["recall_pct"], 50.0)
+        self.assertEqual(prov["learned_new"], 1)
+        self.assertEqual(sc["live_dns_probes"]["ultimate_vpn_ipv6"]["TestVPN"]["learned_new"], 0)
+        self.assertEqual(prov["dead_host_count"], 1)
+        self.assertEqual(sc["degraded_probes"][0]["dead_hosts"], ["dead1.testvpn.example"])
         self.assertEqual(learned_out["ipv4"], ["45.6.6.6"])
         self.assertTrue(sc["rotating_hostname_probes"]["TestVPN"]["full_fleet"])
         self.assertEqual(sc["host_inventory"]["totals"]["unique_hostnames"], 3)
         self.assertEqual(sc["probe_learned"]["ipv4_count"], 1)
 
+    def test_ipv4_only_provider_not_flagged_dead_ipv6(self):
+        import ipaddress
 
-if __name__ == "__main__":
-    unittest.main()
+        from validate_and_score import run_scorecard
+
+        summary = {
+            "generated_utc": "2026-12-31T00:00:00Z",
+            "totals": {"providers": 2, "unique_hostnames": 3},
+            "providers": {
+                "V4OnlyVPN": {
+                    "slug": "v4onlyvpn", "hosts_attempted": 2, "hosts_resolved": 2,
+                    "hosts_failed": 0, "failed_hosts_sample": [],
+                    "unique_ipv4": 2, "unique_ipv6": 0,
+                    "hits_v4": 2, "missed_v4": 0, "hits_v6": 0, "missed_v6": 0,
+                    "recall_v4_pct": 100.0, "recall_v6_pct": None,
+                    "missed_v4_sample": [], "missed_v6_sample": [],
+                },
+                "TotallyDeadVPN": {
+                    "slug": "totallydeadvpn", "hosts_attempted": 1, "hosts_resolved": 0,
+                    "hosts_failed": 1, "failed_hosts_sample": ["dead.example"],
+                    "unique_ipv4": 0, "unique_ipv6": 0,
+                    "hits_v4": 0, "missed_v4": 0, "hits_v6": 0, "missed_v6": 0,
+                    "recall_v4_pct": None, "recall_v6_pct": None,
+                    "missed_v4_sample": [], "missed_v6_sample": [],
+                },
+            },
+            "learned": {"ipv4": [], "ipv6": [], "seen_ipv4": [], "seen_ipv6": [],
+                        "by_provider": {}, "by_provider_v4": {}, "by_provider_v6": {}},
+        }
+        sc = run_scorecard(
+            {"ultimate_vpn_ipv4": [ipaddress.IPv4Network("45.6.6.7/32")]},
+            {"ultimate_vpn_ipv6": []},
+            live_probes=True, learned_out={}, inventory_summary=summary,
+        )
+        self.assertIn("V4OnlyVPN", sc["live_dns_probes"]["ultimate_vpn_ipv4"])
+        self.assertNotIn("V4OnlyVPN", sc["live_dns_probes"]["ultimate_vpn_ipv6"])
+        dead_pairs = {(d["list"], d["provider"]) for d in sc["dead_probes"]}
+        self.assertNotIn(("ultimate_vpn_ipv6", "V4OnlyVPN"), dead_pairs)
+        self.assertIn(("ultimate_vpn_ipv4", "TotallyDeadVPN"), dead_pairs)
 
 
 class TestCuratedContainingRangeExclusion(unittest.TestCase):
@@ -250,3 +324,7 @@ class TestCuratedContainingRangeExclusion(unittest.TestCase):
                 self.assertNotIn("5.254.106.12", body, fname)
                 self.assertNotIn("5.254.106.14", body, fname)
                 self.assertIn("45.9.9.9", body, fname)
+
+
+if __name__ == "__main__":
+    unittest.main()

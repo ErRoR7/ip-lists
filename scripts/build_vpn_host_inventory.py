@@ -159,8 +159,11 @@ def main() -> int:
     seen_v4: set[str] = set()
     seen_v6: set[str] = set()
     learned_by_provider: dict[str, int] = {}
+    learned_by_provider_v4: dict[str, int] = {}
+    learned_by_provider_v6: dict[str, int] = {}
     all_pub_v4: set[str] = set()
     all_pub_v6: set[str] = set()
+    written_prov_files: set[str] = set()
 
     for provider in sorted(harvests):
         hv = harvests[provider]
@@ -168,8 +171,8 @@ def main() -> int:
         hosts_doc: dict[str, dict] = {}
         prov_v4: set[str] = set()
         prov_v6: set[str] = set()
+        failed_host_names: list[str] = []
         resolved_hosts = failed_hosts = dns_resolved_hosts = 0
-        hit_v4 = hit_v6 = miss_v4 = miss_v6 = 0
         for host in sorted(hv.hosts):
             rec = hv.hosts[host]
             res = resolution.get(host, {"ipv4": [], "ipv6": []})
@@ -186,6 +189,8 @@ def main() -> int:
                 resolved_hosts += 1
             else:
                 failed_hosts += 1
+                if len(failed_host_names) < 25:
+                    failed_host_names.append(host)
             in_v4 = [ult_v4.contains_int(int(ipaddress.IPv4Address(i))) for i in ipv4]
             in_v6 = [ult_v6.contains(i) for i in ipv6]
             hosts_doc[host] = {
@@ -198,10 +203,6 @@ def main() -> int:
             }
             prov_v4.update(ipv4)
             prov_v6.update(ipv6)
-            hit_v4 += sum(in_v4)
-            miss_v4 += len(in_v4) - sum(in_v4)
-            hit_v6 += sum(in_v6)
-            miss_v6 += len(in_v6) - sum(in_v6)
             for ip_s, hit in zip(ipv4, in_v4):
                 v = int(ipaddress.IPv4Address(ip_s))
                 if hard_v4.contains_int(v):
@@ -216,30 +217,26 @@ def main() -> int:
                 if not hit:
                     learned_v6.add(ip_s)
 
-        # Per-provider published lists: hard-exclusion filtered, collapsed.
-        pub_v4 = subtract_intervals(
-            collapse_nets(ipaddress.IPv4Network(f"{i}/32") for i in prov_v4),
-            list(BOGONS) + list(load_overrides("never_block.txt")),
-        )
-        # subtract full hard set via index filter on addresses (exact, no CIDR math drift)
-        pub_v4 = [n for n in pub_v4
-                  if not (n.prefixlen == 32 and hard_v4.contains_int(int(n.network_address)))]
-        if any(n.prefixlen < 32 for n in pub_v4):
-            # Collapsing created a supernet that may span excluded space:
-            # re-expand to addresses, filter, re-collapse. Host IPs only.
-            addrs = [str(ip) for n in pub_v4 for ip in n
-                     if not hard_v4.contains_int(int(ip))]
-            pub_v4 = collapse_nets(ipaddress.IPv4Network(f"{i}/32") for i in addrs)
+        # Compute recall over UNIQUE provider IPs (no double-counting shared IPs across aliases).
+        hit_v4 = sum(1 for i in prov_v4 if ult_v4.contains_int(int(ipaddress.IPv4Address(i))))
+        miss_v4 = len(prov_v4) - hit_v4
+        hit_v6 = sum(1 for i in prov_v6 if ult_v6.contains(i))
+        miss_v6 = len(prov_v6) - hit_v6
+
+        # Per-provider published lists: filter hard exclusions BEFORE collapsing
+        # so supernets can never span excluded space.
+        pub_v4_addrs = [i for i in prov_v4 if not hard_v4.contains_int(int(ipaddress.IPv4Address(i)))]
+        pub_v4 = collapse_nets(ipaddress.IPv4Network(f"{i}/32") for i in pub_v4_addrs)
         pub_v6_addrs = [i for i in prov_v6 if not hard_v6.contains(i)]
         pub_v6 = collapse_nets_v6(ipaddress.IPv6Network(f"{i}/128") for i in pub_v6_addrs)
-        if any(n.prefixlen < 128 for n in pub_v6):
-            addrs6 = [str(ip) for n in pub_v6 for ip in n if not hard_v6.contains(str(ip))]
-            pub_v6 = collapse_nets_v6(ipaddress.IPv6Network(f"{i}/128") for i in addrs6)
 
-        atomic_write_list(os.path.join(prov_dir, f"{slug}_ipv4.txt"), pub_v4)
-        atomic_write_list(os.path.join(prov_dir, f"{slug}_ipv6.txt"), pub_v6)
-        all_pub_v4.update(str(ip) for n in pub_v4 for ip in n)
-        all_pub_v6.update(str(ip) for n in pub_v6 for ip in n)
+        f4_name = f"{slug}_ipv4.txt"
+        f6_name = f"{slug}_ipv6.txt"
+        atomic_write_list(os.path.join(prov_dir, f4_name), pub_v4)
+        atomic_write_list(os.path.join(prov_dir, f6_name), pub_v6)
+        written_prov_files.update((f4_name, f6_name))
+        all_pub_v4.update(pub_v4_addrs)
+        all_pub_v6.update(pub_v6_addrs)
 
         total_v4 = hit_v4 + miss_v4
         total_v6 = hit_v6 + miss_v6
@@ -249,6 +246,7 @@ def main() -> int:
             "hosts_resolved": resolved_hosts,
             "hosts_dns_resolved": dns_resolved_hosts,
             "hosts_failed": failed_hosts,
+            "failed_hosts_sample": failed_host_names,
             "unique_ipv4": len(prov_v4),
             "unique_ipv6": len(prov_v6),
             "published_ipv4": sum(n.num_addresses for n in pub_v4),
@@ -267,16 +265,28 @@ def main() -> int:
         }
         summary_providers[provider] = stats
         inventory[provider] = {"slug": slug, "stats": stats, "hosts": hosts_doc}
-        prov_learned = sum(1 for i in prov_v4
-                           if not ult_v4.contains_int(int(ipaddress.IPv4Address(i)))
-                           and not hard_v4.contains_int(int(ipaddress.IPv4Address(i))))
-        prov_learned += sum(1 for i in prov_v6
-                            if not ult_v6.contains(i) and not hard_v6.contains(i))
-        if prov_learned:
-            learned_by_provider[f"{provider} (full)"] = prov_learned
+        prov_learned_v4 = sum(1 for i in prov_v4
+                              if not ult_v4.contains_int(int(ipaddress.IPv4Address(i)))
+                              and not hard_v4.contains_int(int(ipaddress.IPv4Address(i))))
+        prov_learned_v6 = sum(1 for i in prov_v6
+                              if not ult_v6.contains(i) and not hard_v6.contains(i))
+        if prov_learned_v4:
+            learned_by_provider_v4[provider] = prov_learned_v4
+        if prov_learned_v6:
+            learned_by_provider_v6[provider] = prov_learned_v6
+        if prov_learned_v4 + prov_learned_v6:
+            learned_by_provider[f"{provider} (full)"] = prov_learned_v4 + prov_learned_v6
         print(f"  {provider:26s} hosts {resolved_hosts:5,}/{len(hv.hosts):5,}  "
               f"v4 {len(prov_v4):6,} (recall {stats['recall_v4_pct']}%)  "
               f"v6 {len(prov_v6):5,} (recall {stats['recall_v6_pct']}%)")
+
+    # Prune stale provider files if a provider was removed or renamed.
+    for existing in os.listdir(prov_dir):
+        if existing.endswith(".txt") and existing not in written_prov_files:
+            try:
+                os.remove(os.path.join(prov_dir, existing))
+            except OSError:
+                pass
 
     atomic_write_list(os.path.join(out_dir, "all_providers_ipv4.txt"),
                       collapse_nets(ipaddress.IPv4Network(f"{i}/32") for i in all_pub_v4))
@@ -361,6 +371,8 @@ def main() -> int:
             "seen_ipv4": sorted(seen_v4, key=lambda s: int(ipaddress.IPv4Address(s))),
             "seen_ipv6": sorted(seen_v6, key=lambda s: int(ipaddress.IPv6Address(s))),
             "by_provider": dict(sorted(learned_by_provider.items())),
+            "by_provider_v4": dict(sorted(learned_by_provider_v4.items())),
+            "by_provider_v6": dict(sorted(learned_by_provider_v6.items())),
         },
     }
     if args.report_dir:

@@ -28,7 +28,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from lib.iputils import curl_get, doh_resolve_records
+from lib.iputils import curl_get
 
 GLUETUN_BASE = "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/"
 
@@ -183,9 +183,9 @@ def extract_mullvad(data: object, harvest: ProviderHarvest, source: str) -> int:
                     harvest.add(host, source, ipv4=row.get("ipv4_addr_in"),
                                 ipv6=row.get("ipv6_addr_in"))
                     n += 1
-                socks = row.get("socks_name")
-                if clean_host(socks):
-                    harvest.add(socks, source + ":socks")
+                # Intentionally skip row["socks_name"]: Mullvad's *-wg-socks5-*
+                # DNS names resolve to internal RFC1918 WireGuard addresses
+                # (10.124.x.x), not public exit IPs.
     return n
 
 
@@ -328,6 +328,99 @@ def extract_azire(data: object, harvest: ProviderHarvest, source: str) -> int:
     return n
 
 
+def extract_riseup(data: object, harvest: ProviderHarvest, source: str) -> int:
+    """RiseupVPN LEAP eip-service.json: gateways[].host + ip_address."""
+    n = 0
+    if isinstance(data, dict):
+        for gw in data.get("gateways") or []:
+            if not isinstance(gw, dict):
+                continue
+            host = gw.get("host")
+            ip_s = str(gw.get("ip_address") or "").strip()
+            v4 = ip_s if (ip_s and ":" not in ip_s) else None
+            v6 = ip_s if (ip_s and ":" in ip_s) else None
+            if clean_host(host):
+                harvest.add(host, source, ipv4=v4, ipv6=v6)
+                n += 1
+    return n
+
+
+def extract_nym(data: object, harvest: ProviderHarvest, source: str) -> int:
+    """Nym validator API: exit gateways only (exit_ipr / exit_nr)."""
+    items = data.get("data", data) if isinstance(data, dict) else data
+    n = 0
+    if not isinstance(items, list):
+        return 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        desc = it.get("description") or {}
+        if not isinstance(desc, dict):
+            continue
+        role = desc.get("declared_role") or {}
+        if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+            continue
+        hi = desc.get("host_information") or {}
+        if not isinstance(hi, dict):
+            continue
+        host = hi.get("hostname")
+        if not clean_host(host):
+            continue
+        ips = [str(x).strip() for x in (hi.get("ip_address") or []) if x]
+        v4s = [x for x in ips if ":" not in x]
+        v6s = [x for x in ips if ":" in x]
+        harvest.add(host, source, ipv4=v4s[0] if v4s else None, ipv6=v6s[0] if v6s else None)
+        rec = harvest.hosts[clean_host(host)]  # type: ignore[index]
+        for x in v4s:
+            try:
+                rec.listed_ipv4.add(str(ipaddress.IPv4Address(x)))
+            except ValueError:
+                pass
+        for x in v6s:
+            try:
+                rec.listed_ipv6.add(str(ipaddress.IPv6Address(x)))
+            except ValueError:
+                pass
+        n += 1
+    return n
+
+
+def extract_windscribe(data: object, harvest: ProviderHarvest, source: str) -> int:
+    """Windscribe public mob-v2 serverlist JSON."""
+    n = 0
+    if not isinstance(data, dict):
+        return 0
+    for loc in data.get("data") or []:
+        if not isinstance(loc, dict):
+            continue
+        for grp in loc.get("groups") or []:
+            if not isinstance(grp, dict):
+                continue
+            ping_ip = grp.get("ping_ip")
+            for hkey in ("wg_endpoint", "ovpn_x509"):
+                h = grp.get(hkey)
+                if clean_host(h):
+                    harvest.add(h, source, ipv4=ping_ip if hkey == "ovpn_x509" else None)
+                    n += 1
+            for node in grp.get("nodes") or []:
+                if not isinstance(node, dict):
+                    continue
+                nh = node.get("hostname")
+                if not clean_host(nh):
+                    continue
+                harvest.add(nh, source, ipv4=node.get("ip"))
+                rec = harvest.hosts[clean_host(nh)]  # type: ignore[index]
+                for k in ("ip", "ip2", "ip3"):
+                    v = node.get(k)
+                    if v:
+                        try:
+                            rec.listed_ipv4.add(str(ipaddress.IPv4Address(str(v).strip())))
+                        except ValueError:
+                            pass
+                n += 1
+    return n
+
+
 def extract_generic_hosts(data: object, harvest: ProviderHarvest, source: str,
                           *, domain_suffixes: tuple[str, ...] = ()) -> int:
     """Recursively harvest hostname-like string values from a JSON payload.
@@ -397,6 +490,9 @@ LIVE_API_SPECS: tuple[tuple[str, str, str, str, int], ...] = (
     ("Hide.me", "hideme_api", "https://api.hide.me/v1/network/free/en", "hideme", 30),
     ("OVPN", "ovpn_api", "https://www.ovpn.com/v2/api/client/entry", "ovpn", 30),
     ("AzireVPN", "azire_api", "https://api.azirevpn.com/v3/locations", "azire", 30),
+    ("RiseupVPN", "riseup_api", "https://api.black.riseup.net/3/config/eip-service.json", "riseup", 25),
+    ("NymVPN", "nym_api", "https://validator.nymtech.net/api/v1/nym-nodes/described", "nym", 35),
+    ("Windscribe", "windscribe_api", "https://assets.windscribe.com/serverlist/mob-v2/1/1", "windscribe", 30),
 )
 
 _EXTRACTORS = {
@@ -408,6 +504,9 @@ _EXTRACTORS = {
     "hideme": extract_hideme,
     "ovpn": extract_ovpn,
     "azire": extract_azire,
+    "riseup": extract_riseup,
+    "nym": extract_nym,
+    "windscribe": extract_windscribe,
 }
 
 

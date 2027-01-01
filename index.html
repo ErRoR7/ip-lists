@@ -1415,7 +1415,7 @@
               <h3 class="subhead" style="margin:0;" id="vpn-spot-title">Live VPN Endpoint Spot-Check</h3>
               <span id="vpn-spark-v4"></span>
             </div>
-            <div class="muted-sm" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)</div>
+            <div class="muted-sm" id="vpn-spot-sub" style="margin-bottom:10px;">Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)</div>
             <div id="vpn-bars" class="vpn-grid-2"></div>
           </div>
           <div id="vpn-v6-wrap" style="display:none;">
@@ -1423,7 +1423,7 @@
               <h3 class="subhead" style="margin:0;" id="vpn-v6-title">Live IPv6 VPN Spot-Check</h3>
               <span id="vpn-spark-v6"></span>
             </div>
-            <div class="muted-sm" style="margin-bottom:10px;">AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code></div>
+            <div class="muted-sm" id="vpn-v6-sub" style="margin-bottom:10px;">AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code></div>
             <div id="vpn-v6-bars"></div>
           </div>
         </div>
@@ -7546,7 +7546,7 @@ function _renderScorecardDetail(kind) {
         return `<tr><td><b>${escHtml(prov)}</b></td><td class="mono">${(d.hosts_sampled || 0).toLocaleString()}/${(d.fleet_size || 0).toLocaleString()}${isFull ? " (100%)" : ""}</td><td class="mono">${(d.hits || 0).toLocaleString()}/${(d.resolved || 0).toLocaleString()}</td><td><span class="tag ${pct >= 95 ? "tag-good" : "tag-warn"}">${pct}%</span></td></tr>`;
       }).join("");
 
-    const body = `<div class="modal-explain">Full 4-layer VPN verification suite testing 100% of official API inventories, full/capped-250 hostname fleet sweeps, curated static DNS anchors, and zero-leak safety invariants.</div>
+    const body = `<div class="modal-explain">Full 4-layer VPN verification suite testing 100% of official API inventories, full-fleet hostname resolution, curated static DNS anchors (fallback), and zero-leak safety invariants.${sc.host_inventory?.totals?.unique_hostnames ? ` Full artifacts: <a href="./lists/vpn_intel/host_inventory.json" target="_blank" rel="noopener noreferrer">host_inventory.json</a> · <a href="./lists/vpn_intel/coverage_matrix.json" target="_blank" rel="noopener noreferrer">coverage_matrix.json</a>.` : ""}</div>
     <div class="group-label" style="margin-bottom:6px;">Test Layers</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table><thead><tr><th>Layer</th><th>Status</th><th>Result</th></tr></thead><tbody>${layerRows}</tbody></table>
@@ -7580,20 +7580,30 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
   const fileLabel = isV6 ? `ipv6/${listName}.txt` : `${listName}.txt`;
   const pct = st.recall_pct ?? 0;
   const isDead = (st.resolved || 0) === 0;
-  let body = `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames (<code>${recLabel}</code> records) and checking whether the returned ${isV6 ? "IPv6" : "IPv4"} addresses are covered by <code>${escHtml(fileLabel)}</code>.</div>`;
+  const isFullInv = st.probe_mode === "full_inventory";
+  let body = isFullInv
+    ? `<div class="modal-explain">Full-fleet inventory resolving every known <b>${escHtml(prov)}</b> server hostname (<code>A</code> + <code>AAAA</code> via multi-resolver DoH) and verifying unique ${isV6 ? "IPv6" : "IPv4"} addresses against <code>${escHtml(fileLabel)}</code>.</div>`
+    : `<div class="modal-explain">Live DNS probe resolving public <b>${escHtml(prov)}</b> gateway hostnames (<code>${recLabel}</code> records) and checking whether the returned ${isV6 ? "IPv6" : "IPv4"} addresses are covered by <code>${escHtml(fileLabel)}</code>.</div>`;
 
   const dynMap = hasOwn(MANIFEST.scorecard?.dynamic_api_probes, listName) ? MANIFEST.scorecard.dynamic_api_probes[listName] : null;
   const dynSt = dynMap && hasOwn(dynMap, prov) ? dynMap[prov] : null;
   const rotSt = (!isV6 && hasOwn(MANIFEST.scorecard?.rotating_hostname_probes, prov)) ? MANIFEST.scorecard.rotating_hostname_probes[prov] : null;
   const crossNotes = [];
   if (dynSt) {
-    const fsTxt = dynSt.fleet_size ? ` (sampled from ${Number(dynSt.fleet_size).toLocaleString()} IPs)` : "";
-    crossNotes.push(`<b>Dynamic API cross-check:</b> ${dynSt.hits}/${dynSt.resolved} (${dynSt.recall_pct ?? 0}%)${fsTxt}`);
+    const fsTxt = dynSt.mode === "full"
+      ? " (full 100% API inventory)"
+      : (dynSt.fleet_size ? ` (sampled from ${Number(dynSt.fleet_size).toLocaleString()} IPs)` : "");
+    crossNotes.push(`<b>Official API check:</b> ${dynSt.hits}/${dynSt.resolved} (${dynSt.recall_pct ?? 0}%)${fsTxt}`);
   }
-  if (rotSt) {
-    crossNotes.push(`<b>Rotating fleet sample:</b> ${rotSt.hits}/${rotSt.resolved} (${rotSt.recall_pct ?? 0}%) across ${rotSt.hosts_sampled}/${rotSt.fleet_size} hosts`);
+  if (rotSt && !isFullInv) {
+    crossNotes.push(`<b>Hostname fleet sweep:</b> ${rotSt.hits}/${rotSt.resolved} (${rotSt.recall_pct ?? 0}%) across ${rotSt.hosts_sampled}/${rotSt.fleet_size} hosts`);
   }
-  if ((st.dead_host_count || 0) > 0) {
+  if (isFullInv) {
+    crossNotes.push(`<b>Hosts resolved:</b> ${(st.hosts_resolved || 0).toLocaleString()}/${(st.hosts_attempted || 0).toLocaleString()}`);
+    if ((st.hosts_failed || 0) > 0) {
+      crossNotes.push(`<b>Unresolved hosts:</b> ${Number(st.hosts_failed).toLocaleString()}`);
+    }
+  } else if ((st.dead_host_count || 0) > 0) {
     crossNotes.push(`<b>Unresolved hostnames:</b> ${st.dead_host_count} of ${(st.probes || []).length} returned no ${recLabel} record`);
   }
   if (crossNotes.length) {
@@ -7618,12 +7628,28 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
         <tbody>${rows}</tbody>
       </table>
     </div>`;
+  } else if (isFullInv) {
+    const slug = st.slug || prov.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    const provFile = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_${isV6 ? "ipv6" : "ipv4"}.txt`;
+    body += `<div class="muted-sm" style="margin-bottom:10px;">Unique ${isV6 ? "IPv6" : "IPv4"} IPs: <b>${(st.hits || 0).toLocaleString()}</b> matched · <b>${(st.missed_count || 0).toLocaleString()}</b> missed (${pct}%).${st.learned_new ? ` <b>+${st.learned_new}</b> queued for <code>Probe_Learned</code>.` : ""}</div>`;
+    body += `<div class="muted-sm" style="margin-bottom:10px;">Exports: <a href="${escHtml(provFile)}" target="_blank" rel="noopener noreferrer">providers/${escHtml(slug)}_${isV6 ? "ipv6" : "ipv4"}.txt</a> · <a href="./lists/vpn_intel/host_inventory.json" target="_blank" rel="noopener noreferrer">host_inventory.json</a> · <a href="./lists/vpn_intel/coverage_matrix.json" target="_blank" rel="noopener noreferrer">coverage_matrix.json</a></div>`;
+    if (Array.isArray(st.missed_ips) && st.missed_ips.length > 0) {
+      const mRows = st.missed_ips.map(ip => `<tr><td class="mono wrap-sub"><b>${escHtml(ip)}</b></td><td><span class="tag tag-warn">MISSED</span></td><td class="cell-actions"><button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(ip)}">Check IP</button></td></tr>`).join("");
+      body += `<div class="group-label" style="margin:10px 0 6px;">Sample Missed IPs (${st.missed_ips.length}${st.missed_count > st.missed_ips.length ? ` of ${st.missed_count}` : ""})</div>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:220px;overflow-y:auto;">
+        <table><thead><tr><th>IP Address</th><th>Status</th><th>Lookup</th></tr></thead><tbody>${mRows}</tbody></table>
+      </div>`;
+    }
+    if (Array.isArray(st.dead_hosts) && st.dead_hosts.length > 0) {
+      body += `<div class="group-label" style="margin:10px 0 6px;">Sample Unresolved Hostnames (${st.dead_hosts.length}${(st.hosts_failed || 0) > st.dead_hosts.length ? ` of ${st.hosts_failed}` : ""})</div>
+      <div class="mono muted-xs" style="line-height:1.6;">${st.dead_hosts.map(h => escHtml(h)).join(", ")}</div>`;
+    }
   } else {
     body += `<div class="muted" style="font-size:12.5px;">Matched <b>${st.hits}</b> of <b>${st.resolved}</b> resolved gateway IPs (<b>${pct}%</b>). Per-IP breakdown will appear automatically after the next scheduled/manual GitHub Actions refresh completes.</div>`;
   }
 
   openDetailModal(
-    `${prov} — Live ${isV6 ? "IPv6 " : ""}VPN Spot-Check`,
+    `${prov} — ${isFullInv ? `Full ${isV6 ? "IPv6 " : ""}VPN Inventory` : `Live ${isV6 ? "IPv6 " : ""}VPN Spot-Check`}`,
     isDead ? `0 endpoints resolved against ${fileLabel} (stale probe hostnames)` : `${st.hits}/${st.resolved} resolved endpoints matched (${pct}%) against ${fileLabel}`,
     isDead ? `<span class="tag tag-warn">DEAD PROBE</span>` : `<span class="tag ${pct >= 80 ? "tag-good" : "tag-warn"}">${pct}% RECALL</span>`,
     body
@@ -7916,9 +7942,19 @@ function renderScorecard() {
     }
   }
 
+  const hasFullInv = Number(sc.host_inventory?.totals?.unique_hostnames || 0) > 0;
+  const invHostsTxt = hasFullInv ? ` · ${Number(sc.host_inventory.totals.unique_hostnames).toLocaleString()} hosts` : "";
   const vpns = (sc.live_dns_probes || {}).ultimate_vpn_ipv4 || {};
   const vpnCount = Object.keys(vpns).length;
-  document.getElementById("vpn-spot-title").textContent = `Live VPN Endpoint Spot-Check (${vpnCount} Providers)`;
+  document.getElementById("vpn-spot-title").textContent = hasFullInv
+    ? `Full VPN Host Inventory (${vpnCount} Providers)`
+    : `Live VPN Endpoint Spot-Check (${vpnCount} Providers)`;
+  const v4Sub = document.getElementById("vpn-spot-sub");
+  if (v4Sub) {
+    v4Sub.innerHTML = hasFullInv
+      ? `All known server hostnames tested against <code>ultimate_vpn_ipv4.txt</code>${escHtml(invHostsTxt)}`
+      : `Tested against <code>ultimate_vpn_ipv4.txt</code> (VPNs)`;
+  }
   document.getElementById("vpn-bars").innerHTML = renderVpnProbeRows(vpns, "ultimate_vpn_ipv4", 24);
 
   const vpnsV6 = (sc.live_dns_probes || {}).ultimate_vpn_ipv6 || {};
@@ -7927,7 +7963,15 @@ function renderScorecard() {
   if (vpnV6Wrap) {
     if (vpnV6Count > 0) {
       vpnV6Wrap.style.display = "block";
-      document.getElementById("vpn-v6-title").textContent = `Live IPv6 VPN Spot-Check (${vpnV6Count} Providers)`;
+      document.getElementById("vpn-v6-title").textContent = hasFullInv
+        ? `Full IPv6 VPN Inventory (${vpnV6Count} Providers)`
+        : `Live IPv6 VPN Spot-Check (${vpnV6Count} Providers)`;
+      const v6Sub = document.getElementById("vpn-v6-sub");
+      if (v6Sub) {
+        v6Sub.innerHTML = hasFullInv
+          ? `AAAA inventory tested against <code>ipv6/ultimate_vpn_ipv6.txt</code>`
+          : `AAAA probes against <code>ipv6/ultimate_vpn_ipv6.txt</code>`;
+      }
       document.getElementById("vpn-v6-bars").innerHTML = renderVpnProbeRows(vpnsV6, "ultimate_vpn_ipv6", 12);
     } else {
       vpnV6Wrap.style.display = "none";

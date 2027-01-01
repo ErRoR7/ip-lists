@@ -57,20 +57,21 @@
     {
       "provider": "StrongVPN",
       "status": "partial",
-      "source": "strongvpn_locations",
-      "url": "https://strongvpn.com/locations/",
-      "kind": "text",
-      "domain_suffixes": [
-        "strongconnectivity.com"
-      ],
-      "notes": "Locations table + str-<city><nnn>.strongconnectivity.com pattern; page may bot-wall."
+      "source": "strongvpn_locations (no hostnames exposed)",
+      "url": "",
+      "notes": "strongvpn.com/locations/ and status.strongvpn.com contain marketing/portal links only (0 *.strongconnectivity.com hostnames exposed) and curl may return 403/404 from CI IPs. Cleared URL so harvests do not spam failed fetches."
     },
     {
       "provider": "CryptoStorm",
-      "status": "partial",
-      "source": "curated_static_fleet + github.com/cryptostorm/conf",
-      "url": "",
-      "notes": "Static *.cstorm.is fleet harvested/resolved A+AAAA; config repo per-node .ovpn is the upstream source."
+      "status": "covered",
+      "source": "cryptostorm_conf_repo",
+      "url": "https://codeload.github.com/cryptostorm/conf/zip/refs/heads/master",
+      "kind": "zip_text",
+      "domain_suffixes": [
+        "cstorm.is"
+      ],
+      "timeout": 30,
+      "notes": "Official github.com/cryptostorm/conf repo zip (RSA/ECC .ovpn configs); harvests all active *.cstorm.is remotes (37 verified resolving at audit)."
     },
     {
       "provider": "TunnelBear",

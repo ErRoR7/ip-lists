@@ -941,38 +941,62 @@ def run_scorecard(
         seen_v6.update(inv_learned.get("seen_ipv6") or [])
         learned_by_provider.update(inv_learned.get("by_provider") or {})
         live_results = {"ultimate_vpn_ipv4": {}, "ultimate_vpn_ipv6": {}}
+        by_prov_v4 = inv_learned.get("by_provider_v4")
+        by_prov_v6 = inv_learned.get("by_provider_v6")
+        by_prov_comb = inv_learned.get("by_provider") or {}
         for prov, st in sorted((inventory_summary.get("providers") or {}).items()):
+            failed_hosts = int(st.get("hosts_failed") or 0)
+            failed_sample = list(st.get("failed_hosts_sample") or [])[:25]
+            total_v4 = int(st.get("hits_v4") or 0) + int(st.get("missed_v4") or 0)
             for fam, list_name in (("v4", "ultimate_vpn_ipv4"), ("v6", "ultimate_vpn_ipv6")):
                 hits = int(st.get(f"hits_{fam}") or 0)
                 missed = int(st.get(f"missed_{fam}") or 0)
                 resolved = hits + missed
                 if not resolved and not st.get("hosts_attempted"):
                     continue
+                # IPv4-only providers legitimately resolve 0 IPv6 addresses;
+                # do not misreport them as dead IPv6 probes.
+                if fam == "v6" and resolved == 0 and total_v4 > 0:
+                    continue
+                if fam == "v4":
+                    prov_l = int(by_prov_v4.get(prov, 0)) if isinstance(by_prov_v4, dict) else int(by_prov_comb.get(f"{prov} (full)", 0))
+                else:
+                    prov_l = int(by_prov_v6.get(prov, 0)) if isinstance(by_prov_v6, dict) else 0
                 live_results[list_name][prov] = {
+                    "slug": st.get("slug", ""),
                     "hits": hits,
                     "resolved": resolved,
                     "recall_pct": st.get(f"recall_{fam}_pct"),
                     "missed_count": missed,
                     "missed_ips": list(st.get(f"missed_{fam}_sample") or [])[:25],
-                    "learned_new": int((inv_learned.get("by_provider") or {}).get(f"{prov} (full)", 0)) if fam == "v4" else 0,
+                    "learned_new": prov_l,
                     "hosts_attempted": int(st.get("hosts_attempted") or 0),
                     "hosts_resolved": int(st.get("hosts_resolved") or 0),
-                    "hosts_failed": int(st.get("hosts_failed") or 0),
+                    "hosts_failed": failed_hosts,
+                    "dead_host_count": failed_hosts,
+                    "dead_hosts": failed_sample,
                     "probe_mode": "full_inventory",
                     "probes": [],
                 }
                 if resolved == 0 and st.get("hosts_attempted"):
                     dead_probes.append({"list": list_name, "provider": prov,
-                                        "hosts": [f"{st['hosts_attempted']} inventory hosts, 0 resolved"]})
+                                        "hosts": failed_sample or [f"{st['hosts_attempted']} inventory hosts, 0 resolved"]})
+                elif fam == "v4" and failed_hosts > 0:
+                    degraded_probes.append({
+                        "list": list_name,
+                        "provider": prov,
+                        "dead_hosts": failed_sample or [f"{failed_hosts} unresolved host(s)"],
+                        "total_hosts": int(st.get("hosts_attempted") or 0),
+                    })
             rot_summary[prov] = {
                 "hosts_sampled": int(st.get("hosts_attempted") or 0),
                 "fleet_size": int(st.get("hosts_attempted") or 0),
                 "hosts_resolved": int(st.get("hosts_resolved") or 0),
-                "hosts_failed": int(st.get("hosts_failed") or 0),
+                "hosts_failed": failed_hosts,
                 "hits": int(st.get("hits_v4") or 0),
                 "resolved": int(st.get("hits_v4") or 0) + int(st.get("missed_v4") or 0),
                 "recall_pct": st.get("recall_v4_pct"),
-                "learned_new": int((inv_learned.get("by_provider") or {}).get(f"{prov} (full)", 0)),
+                "learned_new": int(by_prov_comb.get(f"{prov} (full)", 0)),
                 "full_fleet": True,
             }
     if live_probes and not inventory_summary:
@@ -2487,8 +2511,17 @@ def main() -> None:
                     src_f = os.path.join(inv_src, fname)
                     if os.path.exists(src_f):
                         shutil.copy2(src_f, os.path.join(inv_dest, fname))
+                promoted_prov_names: set[str] = set()
                 for src_f in sorted(glob.glob(os.path.join(inv_src, "providers", "*.txt"))):
-                    shutil.copy2(src_f, os.path.join(inv_dest, "providers", os.path.basename(src_f)))
+                    bname = os.path.basename(src_f)
+                    promoted_prov_names.add(bname)
+                    shutil.copy2(src_f, os.path.join(inv_dest, "providers", bname))
+                for existing_f in glob.glob(os.path.join(inv_dest, "providers", "*.txt")):
+                    if os.path.basename(existing_f) not in promoted_prov_names:
+                        try:
+                            os.remove(existing_f)
+                        except OSError:
+                            pass
 
     if args.promote:
         write_sha256sums(args.target)
