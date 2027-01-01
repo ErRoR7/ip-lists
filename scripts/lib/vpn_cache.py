@@ -33,6 +33,7 @@ ROTATING_DNS_SOURCES_V4: frozenset[str] = frozenset(
         "Live_CyberGhost",
         "Live_PureVPN",
         "Live_ExpressVPN",
+        "Live_TunnelBear",
         "Probe_Learned",
     }
 )
@@ -82,6 +83,7 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_CyberGhost": "tier_b_observed",
     "Live_PureVPN": "tier_b_observed",
     "Live_ExpressVPN": "tier_b_observed",
+    "Live_TunnelBear": "tier_b_observed",
     "Probe_Learned": "tier_b_observed",
     "X4BNet_vpn": "tier_b_observed",
     "az0_vpn_ip": "tier_b_observed",
@@ -101,7 +103,7 @@ DEDICATED_VPN_ORG_RE = re.compile(
     r"mullvad|proton\s*ag|nordvpn|nord\s*security|ivpn|airvpn|ovpn|azirevpn|"
     r"windscribe|surfshark|private\s+internet\s+access|expressvpn|cyberghost|"
     r"hide\.me|frootvpn|xeovo|cryptostorm|torguard|ipvanish|vyprvpn|purevpn|"
-    r"vypr|privado|privatevpn|vpnsecure|vpntunnel|31173\s*services|packethub"
+    r"vypr|privado|privatevpn|vpnsecure|vpntunnel|tunnelbear|31173\s*services|packethub"
     r")\b",
     re.I,
 )

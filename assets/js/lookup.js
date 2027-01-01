@@ -4433,8 +4433,17 @@ document.querySelectorAll("#builder-family-tabs button").forEach(btn => {
     btn.classList.add("active");
     syncSegPressed("#builder-family-tabs");
     builderFamily = btn.dataset.family;
+    filterBuilderTextareaForFamily("custom-exclude-input", builderFamily);
+    filterBuilderTextareaForFamily("custom-intersect-input", builderFamily);
+    if (builderFamily === "ipv4") {
+      for (const id of ["opt-min-prefix", "opt-max-prefix"]) {
+        const inp = document.getElementById(id);
+        if (inp && inp.value && Number(inp.value) > 32) inp.value = "";
+      }
+    }
     const famMap = getFamilyMap(builderFamily);
     selectedKeys = new Set(PRESET_BUNDLES[builderFamily][0].members.filter(k => hasOwn(famMap, k)));
+    syncBareIpControl();
     renderBuilder();
     syncBuilderDeepLink();
   });

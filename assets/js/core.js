@@ -101,7 +101,7 @@ const LIST_SOURCE_MAP = {
     "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
     "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo", "Live_CryptoStorm", "Live_VPNTunnel",
     "Live_RiseupVPN", "Live_NymVPN", "Live_Windscribe", "Live_ProtonVPN",
-    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN", "Probe_Learned",
+    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN", "Live_TunnelBear", "Probe_Learned",
   ],
   tor_exit_nodes_ipv4: [
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
@@ -248,6 +248,11 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/expressvpn.json",
     scheduleTag: "SCHEDULED",
     note: "Direct multi-pass DNS + DoH resolution of ExpressVPN hostnames with 14d sticky cache",
+  },
+  Live_TunnelBear: {
+    url: "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip",
+    scheduleTag: "SCHEDULED",
+    note: "Direct multi-pass DNS + DoH resolution of TunnelBear *.lazerpenguin.com OpenVPN hostnames with 14d sticky cache",
   },
   Live_CryptoStorm: {
     url: "https://cryptostorm.is",
@@ -1430,6 +1435,7 @@ function showShortcutsModal() {
     ["?tab=ipv6&filter=warn&q=tier#catalog", "Feed Catalog tab, quick filter, search, & sort (&sort=, &dir=)"],
     ["?setup=<PLATFORM>#integrations", "Device & SIEM Setup snippet tab (e.g. unifi, cloudflare, fail2ban)"],
     ["#sources", "Jump to and auto-expand Upstream Source Health"],
+    ["?modal=api", "Interactive API Explorer & live endpoint tester"],
     ["?modal=excluded-sources", "Sources not included (Q-Feeds, Talos, CrowdSec, AbuseIPDB, etc.)"],
   ].map(([pat, desc]) => `<tr><td class="mono wrap-sub"><code>${escHtml(pat)}</code></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
 
@@ -1451,6 +1457,142 @@ function showShortcutsModal() {
     body
   );
   setModalDeepLink({ modal: "shortcuts" });
+}
+
+const API_EXPLORER_ENDPOINTS = [
+  {
+    id: "custom",
+    method: "GET",
+    title: "Dynamic Auto-Updating Custom List",
+    desc: "Union (lists), intersect (intersect), carve-out (excl), ASN lookup (asn:NNNNN), prefix/size guardrails, stats=1 JSON summary, and all 13 firewall/SIEM formats.",
+    defaultPath: "/v1/custom?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&stats=1",
+  },
+  {
+    id: "lookup",
+    method: "GET",
+    title: "Single IP Lookup & VPN Attribution",
+    desc: "Checks an IPv4 or IPv6 against all published lists (including WARP, iCloud Private Relay, Unannounced, Malware Consensus & Trusted Allowlist). Add ?vpn=1 for forced host attribution or ?res=1 for Top 100k residential proxies.",
+    defaultPath: "/v1/lookup/1.1.1.1",
+  },
+  {
+    id: "bulk",
+    method: "POST",
+    title: "Bulk IP Lookup (up to 100 IPs)",
+    desc: "Batch-check up to 100 IPv4/IPv6 addresses in a single request with single-pass VPN attribution (also supports GET /v1/lookup/bulk?ips=...).",
+    defaultPath: "/v1/lookup/bulk",
+    defaultBody: JSON.stringify({ ips: ["1.1.1.1", "23.130.104.129"], vpn: true }, null, 2),
+  },
+  {
+    id: "vpn",
+    method: "GET",
+    title: "Per-Provider VPN Feeds & Manifest",
+    desc: "Fetch the full provider manifest (/v1/vpn) or an individual provider's plain-text IPv4/IPv6 list (/v1/vpn/:slug?family=ipv4|ipv6).",
+    defaultPath: "/v1/vpn/mullvad?family=ipv4",
+  },
+  {
+    id: "country",
+    method: "GET",
+    title: "Per-Country GeoIP Feeds & Manifest",
+    desc: "Fetch the country index (/v1/country) or any ISO-2 country's collapsed CIDR list (/v1/country/:cc?family=ipv4|ipv6).",
+    defaultPath: "/v1/country/IS?family=ipv4",
+  },
+];
+
+function showApiExplorerModal() {
+  const cards = API_EXPLORER_ENDPOINTS.map((ep, idx) => {
+    const isPost = ep.method === "POST";
+    const bodyBox = isPost
+      ? `<textarea id="api-body-${idx}" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:0;font-size:11.5px;resize:vertical;" aria-label="JSON request body for ${escHtml(ep.title)}">${escHtml(ep.defaultBody || "")}</textarea>`
+      : "";
+    return `<div class="api-endpoint-card">
+      <div class="api-endpoint-head">
+        <span class="api-method-badge${isPost ? " post" : ""}">${escHtml(ep.method)}</span>
+        <b style="font-size:13px;">${escHtml(ep.title)}</b>
+      </div>
+      <div class="muted-sm" style="margin-bottom:6px;">${escHtml(ep.desc)}</div>
+      <div class="api-test-row">
+        <input id="api-path-${idx}" class="search-box mono" value="${escHtml(ep.defaultPath)}" aria-label="Endpoint path for ${escHtml(ep.title)}" style="flex:1;min-width:min(220px,100%);font-size:11.5px;" />
+        <button type="button" class="btn btn-xs btn-primary" data-action="api-run-test" data-idx="${idx}">Run Live</button>
+        <button type="button" class="btn btn-xs" data-action="api-copy-curl" data-idx="${idx}">Copy curl</button>
+      </div>
+      ${bodyBox}
+      <div id="api-out-${idx}" class="api-test-out">
+        <div id="api-meta-${idx}" class="mono muted-xs"></div>
+        <pre id="api-pre-${idx}"></pre>
+      </div>
+    </div>`;
+  }).join("");
+
+  const body = `<div class="muted-sm" style="margin-bottom:12px;">
+    Base URL: <code class="mono">${escHtml(API_BASE)}</code> · Zero API key required · Edge-cached 15m (lists auto-refresh every 3h).
+    Full reference: <a href="https://github.com/ErRoR7/ip-lists/blob/main/cloudflare/lookup-api/README.md" target="_blank" rel="noopener noreferrer">cloudflare/lookup-api/README.md ↗</a>
+  </div>${cards}`;
+
+  openDetailModal(
+    "Lookup & Custom List API Explorer",
+    "Live interactive tester against the Cloudflare Worker edge API",
+    `<span class="tag tag-good">LIVE API</span>`,
+    body
+  );
+  setModalDeepLink({ modal: "api" });
+}
+
+async function runApiExplorerTest(idx, btn) {
+  const ep = API_EXPLORER_ENDPOINTS[idx];
+  if (!ep) return;
+  const pathVal = String(document.getElementById(`api-path-${idx}`)?.value || ep.defaultPath).trim();
+  const safePath = pathVal.startsWith("/") ? pathVal : `/${pathVal}`;
+  const fullUrl = `${API_BASE}${safePath}`;
+  const outWrap = document.getElementById(`api-out-${idx}`);
+  const metaEl = document.getElementById(`api-meta-${idx}`);
+  const preEl = document.getElementById(`api-pre-${idx}`);
+  if (outWrap) outWrap.style.display = "block";
+  if (metaEl) metaEl.textContent = `Fetching ${fullUrl}…`;
+  if (preEl) preEl.textContent = "";
+  if (btn) btn.disabled = true;
+  const t0 = performance.now();
+  try {
+    const opts = { method: ep.method, headers: {} };
+    if (ep.method === "POST") {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = document.getElementById(`api-body-${idx}`)?.value || ep.defaultBody || "{}";
+    }
+    const resp = await fetch(fullUrl, opts);
+    const ms = Math.round(performance.now() - t0);
+    const txt = await resp.text();
+    const hdrParts = [`HTTP ${resp.status}`, `${ms} ms`];
+    for (const h of ["X-IP-Lists-Count", "X-IP-Lists-Unique-IPs", "X-IP-Lists-Broadest-Prefix", "X-Cache"]) {
+      const v = resp.headers.get(h);
+      if (v) hdrParts.push(`${h.replace("X-IP-Lists-", "")}: ${v}`);
+    }
+    if (metaEl) {
+      metaEl.textContent = hdrParts.join(" · ");
+      metaEl.style.color = resp.ok ? "var(--good)" : "var(--bad)";
+    }
+    const lines = txt.split("\n");
+    const preview = lines.slice(0, 60).join("\n") + (lines.length > 60 ? `\n… (+${(lines.length - 60).toLocaleString()} more lines)` : "");
+    if (preEl) preEl.textContent = preview.slice(0, 12000);
+  } catch (err) {
+    if (metaEl) { metaEl.textContent = `Request failed: ${err.message}`; metaEl.style.color = "var(--bad)"; }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function copyApiExplorerCurl(idx, btn) {
+  const ep = API_EXPLORER_ENDPOINTS[idx];
+  if (!ep) return;
+  const pathVal = String(document.getElementById(`api-path-${idx}`)?.value || ep.defaultPath).trim();
+  const safePath = pathVal.startsWith("/") ? pathVal : `/${pathVal}`;
+  const fullUrl = `${API_BASE}${safePath}`;
+  let cmd;
+  if (ep.method === "POST") {
+    const rawBody = (document.getElementById(`api-body-${idx}`)?.value || ep.defaultBody || "{}").replace(/\s+/g, " ").trim();
+    cmd = `curl -s -X POST "${fullUrl}" -H "Content-Type: application/json" -d '${rawBody.replace(/'/g, "'\\''")}'`;
+  } else {
+    cmd = `curl -fsSL "${fullUrl}"`;
+  }
+  copyText(cmd, btn);
 }
 
 function showExcludedSourcesModal() {
@@ -1599,6 +1741,14 @@ document.addEventListener("keydown", e => {
   }
 });
 
+// Pressing Enter inside the ASN builder input triggers + Add.
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target instanceof Element && e.target.id === "builder-asn-input") {
+    e.preventDefault();
+    document.querySelector('[data-action="builder-add-asn"]')?.click();
+  }
+});
+
 // Focus trap: keep Tab cycling cleanly inside the open modal dialog.
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
@@ -1705,9 +1855,12 @@ document.addEventListener("click", e => {
     }
   }
   else if (a === "builder-add-asn" || a === "builder-int-asn" || a === "builder-sub-asn") {
-    const raw = (document.getElementById("builder-asn-input")?.value || "").trim();
+    const inp = document.getElementById("builder-asn-input");
+    const hint = document.getElementById("builder-asn-hint");
+    const raw = (inp?.value || "").trim();
     const m = raw.match(/^(?:as)?([1-9]\d{0,9})$/i);
     if (m) {
+      if (hint) { hint.textContent = ""; hint.style.display = "none"; }
       const k = `asn:${m[1]}`;
       if (a === "builder-add-asn") {
         setExcludedExtraKey(k, false);
@@ -1718,8 +1871,13 @@ document.addEventListener("click", e => {
       } else {
         setExcludedExtraKey(k, true);
       }
+      if (inp) inp.value = "";
       renderBuilder();
       syncBuilderDeepLink();
+    } else if (hint) {
+      hint.textContent = "Enter a valid ASN number (e.g. AS13335 or 13335).";
+      hint.style.display = "block";
+      inp?.focus();
     }
   }
   else if (a === "builder-toggle-sub") {
@@ -1803,6 +1961,9 @@ document.addEventListener("click", e => {
   else if (a === "jump-scorecard") jumpToScorecard();
   else if (a === "jump-sources") jumpToSources();
   else if (a === "excluded-sources") showExcludedSourcesModal();
+  else if (a === "api-explorer") showApiExplorerModal();
+  else if (a === "api-run-test") runApiExplorerTest(Number(el.getAttribute("data-idx") || 0), el);
+  else if (a === "api-copy-curl") copyApiExplorerCurl(Number(el.getAttribute("data-idx") || 0), el);
   else if (a === "jump-changes") jumpToRecentChanges();
   else if (a === "jump-catalog") jumpToCatalogTab(el.getAttribute("data-tab") || "ipv4");
   else if (a === "modal-tab-sources") switchModalListTab("sources");
@@ -2598,9 +2759,11 @@ curl -s -X POST ${API_BASE}/v1/lookup/bulk -H "Content-Type: application/json" -
 curl -fsSL "${API_BASE}/v1/custom?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&excl=vpn:airvpn&min_prefix=16&limit=50000&fmt=txt" -o us_vpns.txt
 curl -s "${API_BASE}/v1/custom?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&stats=1"
 
-# 2. Zero-dependency Python CLI (local lists/, remote GitHub Pages, or .mmdb):
+# 2. Zero-dependency Python CLI (local lists/, Worker API, remote GitHub Pages, or .mmdb):
 python3 tools/iplists_cli.py lookup 185.159.157.1 --json
 python3 tools/iplists_cli.py lookup 185.159.157.1 --mmdb ip-lists.mmdb
+python3 tools/iplists_cli.py bulk 1.1.1.1 23.130.104.129 --vpn --json
+python3 tools/iplists_cli.py custom --lists ultimate_vpn_ipv4 --intersect country:US --fmt mikrotik --name us_vpn
 python3 tools/iplists_cli.py vpn mullvad --family ipv4
 python3 tools/iplists_cli.py country US --family ipv4
 

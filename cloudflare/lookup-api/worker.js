@@ -48,9 +48,18 @@ function jsonResp(data, status = 200, maxAge = 300) {
   });
 }
 
+class UpstreamNotFoundError extends Error {
+  constructor(rel) {
+    super(`Upstream resource not found: ${rel}`);
+    this.name = "UpstreamNotFoundError";
+    this.status = 404;
+  }
+}
+
 async function fetchCachedText(base, rel) {
   const url = `${base.replace(/\/+$/, "")}/${rel.replace(/^\/+/, "")}`;
   const resp = await fetch(url, { cf: { cacheTtl: EDGE_TTL_SECONDS, cacheEverything: true } });
+  if (resp.status === 404) throw new UpstreamNotFoundError(rel);
   if (!resp.ok) throw new Error(`Upstream ${rel} returned HTTP ${resp.status}`);
   return resp.text();
 }
@@ -472,12 +481,17 @@ async function computeSha256Hex(text) {
 const DEFAULT_LOOKUP_V4 = [
   "block_strict_perimeter_ipv4",
   "malware_threats_ipv4",
+  "malware_consensus_ipv4",
   "internet_scanners_ipv4",
   "ultimate_vpn_ipv4",
   "tor_exit_nodes_ipv4",
   "bad_bots_ipv4",
+  "icloud_private_relay_ipv4",
+  "cloudflare_warp_egress_ipv4",
+  "unannounced_ranges_ipv4",
   "good_bots_ipv4",
   "ai_bots_ipv4",
+  "allow_trusted_all_ipv4",
   "dc_tier1_high_credibility",
   "dc_tier2_medium_questionable",
   "dc_tier3_low_reputability",
@@ -490,8 +504,12 @@ const DEFAULT_LOOKUP_V6 = [
   "ultimate_vpn_ipv6",
   "tor_exit_nodes_ipv6",
   "bad_bots_ipv6",
+  "icloud_private_relay_ipv6",
+  "cloudflare_warp_egress_ipv6",
+  "unannounced_ranges_ipv6",
   "good_bots_ipv6",
   "ai_bots_ipv6",
+  "allow_trusted_all_ipv6",
   "dc_tier1_high_credibility_ipv6",
   "dc_tier2_medium_questionable_ipv6",
   "dc_tier3_low_reputability_ipv6",
@@ -780,13 +798,45 @@ async function handleCustomList(request, url, upstream, ctx) {
   return request.method === "HEAD" ? new Response(null, { status: 200, headers }) : fullResp;
 }
 
-async function lookupSingleIp(rawIp, includeVpn, upstream, listCache) {
+function extractVpnAttributionForIps(csvTxt, targetIpSet) {
+  const byIp = new Map();
+  if (!csvTxt || !targetIpSet || !targetIpSet.size) return byIp;
+  const lines = csvTxt.split(/\r?\n/);
+  const hdr = parseCsvRow(lines[0] || "");
+  const idx = Object.fromEntries(hdr.map((h, i) => [h, i]));
+  const ipCol = idx.ip;
+  if (ipCol === undefined) return byIp;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    const cols = parseCsvRow(line);
+    const rowIp = cols[ipCol];
+    if (!rowIp || !targetIpSet.has(rowIp)) continue;
+    let arr = byIp.get(rowIp);
+    if (!arr) { arr = []; byIp.set(rowIp, arr); }
+    arr.push({
+      provider: cols[idx.provider] || "",
+      hostname: cols[idx.hostname] || "",
+      asn: cols[idx.asn] || "",
+      as_org: cols[idx.as_org] || "",
+      country: cols[idx.country] || "",
+      city: cols[idx.city] || "",
+      protocols: cols[idx.protocols] || "",
+    });
+  }
+  return byIp;
+}
+
+async function matchIpAgainstLists(rawIp, includeRes, upstream, listCache) {
   const v4Int = ipv4ToInt(rawIp);
   const v6Big = v4Int === null ? ipv6ToBigInt(rawIp) : null;
   if (v4Int === null && v6Big === null) return { ip: rawIp, error: "Invalid IPv4 or IPv6 address" };
   const isV6 = v6Big !== null;
   const target = isV6 ? v6Big : v4Int;
-  const listKeys = isV6 ? DEFAULT_LOOKUP_V6 : DEFAULT_LOOKUP_V4;
+  const canonicalIp = isV6 ? bigIntToIpv6(v6Big) : intToIpv4(v4Int);
+  const listKeys = isV6
+    ? DEFAULT_LOOKUP_V6
+    : (includeRes ? [...DEFAULT_LOOKUP_V4, "residential_proxies_top100k_ipv4"] : DEFAULT_LOOKUP_V4);
 
   const matched = [];
   for (const k of listKeys) {
@@ -798,9 +848,26 @@ async function lookupSingleIp(rawIp, includeVpn, upstream, listCache) {
     }
     if (txt && listContainsIp(txt, isV6, target)) matched.push(k);
   }
+  return { ip: rawIp, _canonicalIp: canonicalIp, family: isV6 ? "ipv6" : "ipv4", matched_lists: matched, vpn_attribution: [] };
+}
 
-  const vpnMatches = [];
-  if (includeVpn || matched.some(k => k.includes("vpn"))) {
+async function lookupSingleIp(rawIp, includeVpn, includeRes, upstream, listCache) {
+  const v4Int = ipv4ToInt(rawIp);
+  const v6Big = v4Int === null ? ipv6ToBigInt(rawIp) : null;
+  if (v4Int === null && v6Big === null) return { ip: rawIp, error: "Invalid IPv4 or IPv6 address" };
+  const isV6 = v6Big !== null;
+  const listKeys = isV6
+    ? DEFAULT_LOOKUP_V6
+    : (includeRes ? [...DEFAULT_LOOKUP_V4, "residential_proxies_top100k_ipv4"] : DEFAULT_LOOKUP_V4);
+  const preload = listKeys.map(k => (isV6 ? `lists/ipv6/${k}.txt` : `lists/${k}.txt`)).filter(rel => !listCache.has(rel));
+  if (preload.length) {
+    await Promise.all(preload.map(async rel => {
+      try { listCache.set(rel, await fetchCachedText(upstream, rel)); } catch { listCache.set(rel, null); }
+    }));
+  }
+  const res = await matchIpAgainstLists(rawIp, includeRes, upstream, listCache);
+  if (res.error) return res;
+  if (includeVpn || res.matched_lists.some(k => k.includes("vpn"))) {
     const csvRel = "lists/vpn_intel/all_hosts.csv";
     let csvTxt = listCache.get(csvRel);
     if (csvTxt === undefined) {
@@ -808,38 +875,26 @@ async function lookupSingleIp(rawIp, includeVpn, upstream, listCache) {
       listCache.set(csvRel, csvTxt);
     }
     if (csvTxt) {
-      const lines = csvTxt.split(/\r?\n/);
-      const hdr = parseCsvRow(lines[0] || "");
-      const idx = Object.fromEntries(hdr.map((h, i) => [h, i]));
-      for (let i = 1; i < lines.length; i++) {
-        if (!lines[i].includes(rawIp)) continue;
-        const cols = parseCsvRow(lines[i]);
-        if (cols[idx.ip] === rawIp) {
-          vpnMatches.push({
-            provider: cols[idx.provider] || "",
-            hostname: cols[idx.hostname] || "",
-            asn: cols[idx.asn] || "",
-            as_org: cols[idx.as_org] || "",
-            country: cols[idx.country] || "",
-            city: cols[idx.city] || "",
-            protocols: cols[idx.protocols] || "",
-          });
-        }
-      }
+      const want = new Set([rawIp, res._canonicalIp]);
+      const attrMap = extractVpnAttributionForIps(csvTxt, want);
+      res.vpn_attribution = attrMap.get(res._canonicalIp) || attrMap.get(rawIp) || [];
     }
   }
-  return { ip: rawIp, family: isV6 ? "ipv6" : "ipv4", matched_lists: matched, vpn_attribution: vpnMatches };
+  delete res._canonicalIp;
+  return res;
 }
 
 async function handleBulkLookup(request, url, upstream) {
   let rawIps = [];
   let includeVpn = url.searchParams.get("vpn") === "1";
+  let includeRes = url.searchParams.get("res") === "1";
   if (request.method === "POST") {
     let body;
-    try { body = await request.json(); } catch { return jsonResp({ error: "Expected JSON body: { ips: [...], vpn?: true }" }, 400); }
+    try { body = await request.json(); } catch { return jsonResp({ error: "Expected JSON body: { ips: [...], vpn?: true, res?: true }" }, 400); }
     if (!body || !Array.isArray(body.ips)) return jsonResp({ error: "Missing 'ips' array in JSON body" }, 400);
     rawIps = body.ips.map(x => String(x || "").trim()).filter(Boolean);
     if (body.vpn) includeVpn = true;
+    if (body.res) includeRes = true;
   } else {
     rawIps = (url.searchParams.get("ips") || "").split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
   }
@@ -852,16 +907,41 @@ async function handleBulkLookup(request, url, upstream) {
   const needV4 = uniq.some(ip => ipv4ToInt(ip) !== null);
   const needV6 = uniq.some(ip => ipv4ToInt(ip) === null && ipv6ToBigInt(ip) !== null);
   const preload = [];
-  if (needV4) for (const k of DEFAULT_LOOKUP_V4) preload.push(`lists/${k}.txt`);
+  if (needV4) {
+    for (const k of DEFAULT_LOOKUP_V4) preload.push(`lists/${k}.txt`);
+    if (includeRes) preload.push("lists/residential_proxies_top100k_ipv4.txt");
+  }
   if (needV6) for (const k of DEFAULT_LOOKUP_V6) preload.push(`lists/ipv6/${k}.txt`);
   await Promise.all(preload.map(async rel => {
     try { listCache.set(rel, await fetchCachedText(upstream, rel)); } catch { listCache.set(rel, null); }
   }));
 
   const results = [];
+  const vpnNeedIps = new Set();
   for (const ip of uniq) {
-    results.push(await lookupSingleIp(ip, includeVpn, upstream, listCache));
+    const r = await matchIpAgainstLists(ip, includeRes, upstream, listCache);
+    if (!r.error && (includeVpn || r.matched_lists.some(k => k.includes("vpn")))) {
+      vpnNeedIps.add(ip);
+      vpnNeedIps.add(r._canonicalIp);
+    }
+    results.push(r);
   }
+
+  // Single-pass CSV scan for all IPs needing VPN attribution (O(lines) instead of O(N*lines))
+  if (vpnNeedIps.size > 0) {
+    let csvTxt = null;
+    try { csvTxt = await fetchCachedText(upstream, "lists/vpn_intel/all_hosts.csv"); } catch { csvTxt = null; }
+    if (csvTxt) {
+      const attrMap = extractVpnAttributionForIps(csvTxt, vpnNeedIps);
+      for (const r of results) {
+        if (!r.error) {
+          r.vpn_attribution = attrMap.get(r._canonicalIp) || attrMap.get(r.ip) || [];
+        }
+      }
+    }
+  }
+  for (const r of results) delete r._canonicalIp;
+
   return jsonResp({ count: results.length, results }, 200, 120);
 }
 
@@ -875,8 +955,9 @@ export default {
     if (request.method === "POST" && path === "/v1/lookup/bulk") {
       try { return await handleBulkLookup(request, url, upstream); }
       catch (err) {
-        console.error(JSON.stringify({ event: "worker_error", path, error: String(err && err.message || err) }));
-        return jsonResp({ error: String(err && err.message || err) }, 502, 10);
+        const status = err && err.status === 404 ? 404 : 502;
+        if (status !== 404) console.error(JSON.stringify({ event: "worker_error", path, error: String(err && err.message || err) }));
+        return jsonResp({ error: String(err && err.message || err) }, status, status === 404 ? 60 : 10);
       }
     }
     if (request.method !== "GET" && request.method !== "HEAD") return jsonResp({ error: "Method not allowed" }, 405);
@@ -887,9 +968,9 @@ export default {
         upstream,
         endpoints: [
           "GET /v1/custom?family=ipv4|ipv6&lists=list1,country:CN,vpn:mullvad,asn:13335[&intersect=country:US][&excl=1.2.3.4/32,vpn:airvpn][&min_prefix=16&max_prefix=24&limit=50000&limit_sort=broadest][&stats=1][&fmt=txt|mikrotik|nftables|ipset|nginx|htaccess|cisco|juniper|cloudflare|paloalto|pfsense|stix|misp][&bare=1|0][&posture=block|allow][&name=my_list]",
-          "GET /v1/lookup/:ip[?vpn=1]",
-          "GET /v1/lookup/bulk?ips=1.1.1.1,23.130.104.129[&vpn=1]",
-          "POST /v1/lookup/bulk  (JSON: { \"ips\": [...], \"vpn\": true })",
+          "GET /v1/lookup/:ip[?vpn=1&res=1]",
+          "GET /v1/lookup/bulk?ips=1.1.1.1,23.130.104.129[&vpn=1&res=1]",
+          "POST /v1/lookup/bulk  (JSON: { \"ips\": [...], \"vpn\": true, \"res\": false })",
           "GET /v1/vpn",
           "GET /v1/vpn/:slug?family=ipv4|ipv6",
           "GET /v1/country",
@@ -930,14 +1011,21 @@ export default {
       if (path.startsWith("/v1/lookup/")) {
         const rawIp = decodeURIComponent(path.slice("/v1/lookup/".length)).trim();
         const listCache = new Map();
-        const res = await lookupSingleIp(rawIp, url.searchParams.get("vpn") === "1", upstream, listCache);
+        const res = await lookupSingleIp(
+          rawIp,
+          url.searchParams.get("vpn") === "1",
+          url.searchParams.get("res") === "1",
+          upstream,
+          listCache
+        );
         if (res.error) return jsonResp({ error: res.error }, 400);
         return jsonResp(res);
       }
       return jsonResp({ error: "Not found" }, 404);
     } catch (err) {
-      console.error(JSON.stringify({ event: "worker_error", path, error: String(err && err.message || err) }));
-      return jsonResp({ error: String(err && err.message || err) }, 502, 10);
+      const status = err && err.status === 404 ? 404 : 502;
+      if (status !== 404) console.error(JSON.stringify({ event: "worker_error", path, error: String(err && err.message || err) }));
+      return jsonResp({ error: String(err && err.message || err) }, status, status === 404 ? 60 : 10);
     }
   },
 };

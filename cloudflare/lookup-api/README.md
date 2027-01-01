@@ -10,13 +10,13 @@ Zero-cost serverless edge API backed by [ErRoR7/ip-lists](https://error7.github.
 |---|---|
 | `GET /` | API index and endpoint reference |
 | `GET /v1/custom` | **Auto-updating dynamic custom list** — merges, intersects (`∩`), carves out exclusions (`−`), filters by prefix/size, collapses, and formats any combination of lists, countries, VPN providers, and ASNs at a single static URL (refreshes automatically after every 3h pipeline run, zero GitHub files needed) |
-| `GET /v1/lookup/:ip` | Check an IPv4 or IPv6 address against published block/VPN/bot/DC lists + VPN provider attribution (`?vpn=1` forces attribution check) |
-| `GET /v1/lookup/bulk` | Batch lookup via `?ips=1.1.1.1,23.130.104.129[&vpn=1]` (up to 100 IPs) |
-| `POST /v1/lookup/bulk` | Batch lookup via JSON body `{ "ips": ["1.1.1.1", "23.130.104.129"], "vpn": true }` (up to 100 IPs) |
+| `GET /v1/lookup/:ip` | Check an IPv4 or IPv6 address against all published block/VPN/WARP/Private Relay/unannounced/bot/DC/allow lists + VPN provider attribution (`?vpn=1` forces attribution; `?res=1` adds Top 100k residential proxies) |
+| `GET /v1/lookup/bulk` | Batch lookup via `?ips=1.1.1.1,23.130.104.129[&vpn=1&res=1]` (up to 100 IPs, single-pass CSV attribution) |
+| `POST /v1/lookup/bulk` | Batch lookup via JSON body `{ "ips": ["1.1.1.1", "23.130.104.129"], "vpn": true, "res": false }` (up to 100 IPs) |
 | `GET /v1/vpn` | Full per-provider VPN discovery manifest (`providers/index.json`) |
-| `GET /v1/vpn/:slug?family=ipv4\|ipv6` | Raw IP list for one VPN provider (e.g. `/v1/vpn/mullvad`) |
+| `GET /v1/vpn/:slug?family=ipv4\|ipv6` | Raw IP list for one VPN provider (e.g. `/v1/vpn/mullvad`; returns HTTP `404` on unknown slug) |
 | `GET /v1/country` | All 250 countries GeoIP manifest (`countries/index.json`) |
-| `GET /v1/country/:cc?family=ipv4\|ipv6` | Raw CIDR list for one ISO-2 country (e.g. `/v1/country/US`) |
+| `GET /v1/country/:cc?family=ipv4\|ipv6` | Raw CIDR list for one ISO-2 country (e.g. `/v1/country/US`; returns HTTP `404` on unknown code) |
 
 ## Dynamic Custom List Parameters (`GET /v1/custom`)
 

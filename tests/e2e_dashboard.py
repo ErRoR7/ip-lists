@@ -98,13 +98,21 @@ def run_e2e() -> int:
             live_url_after = page.input_value("#live-url-input")
             assert "country%3ACA" not in live_url_after and "vpn%3Aairvpn" in live_url_after, f"Expected CA removed from excl, got: {live_url_after}"
 
-            # Intersect with a Country, add an ASN, set Ruleset name & guardrails
+            # Intersect with a Country, add an ASN, verify ruleset name enable/disable, prefix warning & guardrails
+            assert page.is_disabled("#opt-ruleset-name"), "Ruleset name should be disabled when format is plain txt"
+            page.select_option("#opt-export-format", "mikrotik")
+            assert not page.is_disabled("#opt-ruleset-name"), "Ruleset name should be enabled for mikrotik"
             page.select_option("#builder-country-select", "DE")
             page.click("[data-action='builder-int-country']")
             page.fill("#builder-asn-input", "AS13335")
             page.click("[data-action='builder-sub-asn']")
             page.fill("#opt-ruleset-name", "edge_custom")
+            page.fill("#opt-min-prefix", "28")
+            page.fill("#opt-max-prefix", "16")
+            page.wait_for_function("() => document.getElementById('builder-guardrail-warn')?.style.display === 'block'")
+            assert "cannot exceed" in page.inner_text("#builder-guardrail-warn").lower()
             page.fill("#opt-min-prefix", "16")
+            page.fill("#opt-max-prefix", "")
             page.fill("#opt-limit", "5000")
             # onRulesetNameInput / onCustomExcludeInput debounce syncLiveUrlBox by 200-250ms
             page.wait_for_function(
@@ -115,6 +123,24 @@ def run_e2e() -> int:
             assert "asn%3A13335" in live_url_full, live_url_full
             assert "name=edge_custom" in live_url_full, live_url_full
             assert "min_prefix=16" in live_url_full and "limit=5000" in live_url_full, live_url_full
+
+            # Verify Merge & Export live output preview & Open in Diff button
+            page.select_option("#opt-export-format", "txt")
+            page.click("#btn-clear-sel")
+            page.click("#builder-groups input[data-toggle-key='tor_exit_nodes_ipv4']")
+            page.click("#btn-merge-now")
+            page.wait_for_selector("#merged-preview-details", state="visible")
+            page.wait_for_selector("#btn-diff-merged", state="visible")
+            page.click("#btn-diff-merged")
+            assert page.input_value("#diff-input-a").strip() != "", "Open in Diff should populate Set A"
+
+            # Verify API Explorer modal deep link (?modal=api)
+            page.goto(f"{base_url}?modal=api", wait_until="networkidle")
+            page.wait_for_selector("#sources-modal.open")
+            assert "/v1/custom" in page.inner_text("#sources-modal-body")
+            assert "/v1/lookup/bulk" in page.inner_text("#sources-modal-body")
+            page.goto(base_url, wait_until="networkidle")
+            page.wait_for_selector("#scorecard-tbody tr")
 
             # Verify Geo-Blocking & CLI/MMDB/Cosign setup tabs
             page.click("#setup-tabs button[data-setup='geoblocking']")

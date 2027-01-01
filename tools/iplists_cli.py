@@ -8,6 +8,8 @@ Examples:
   python3 tools/iplists_cli.py lookup 1.1.1.1
   python3 tools/iplists_cli.py lookup 185.159.157.1 --json
   python3 tools/iplists_cli.py lookup 1.1.1.1 --mmdb dist/ip-lists.mmdb
+  python3 tools/iplists_cli.py bulk 1.1.1.1 23.130.104.129 --vpn --json
+  python3 tools/iplists_cli.py custom --lists ultimate_vpn_ipv4 --intersect country:US --fmt mikrotik --name us_vpn
   python3 tools/iplists_cli.py vpn list
   python3 tools/iplists_cli.py vpn mullvad --family ipv4
   python3 tools/iplists_cli.py country US --family ipv4
@@ -22,12 +24,20 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
 import struct
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
 DEFAULT_BASE_URL = "https://error7.github.io/ip-lists"
+DEFAULT_API_URL = "https://ip-lists-lookup-api.error7.workers.dev"
 METADATA_MARKER = b"\xab\xcd\xefMaxMind.com"
+VALID_CUSTOM_FORMATS = (
+    "txt", "mikrotik", "nftables", "ipset", "nginx", "htaccess",
+    "cisco", "juniper", "cloudflare", "paloalto", "pfsense", "stix", "misp",
+)
 
 
 def _fetch_text(base_url: str, rel: str, local_root: str | None) -> str:
@@ -126,6 +136,8 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         rel = meta.get("file") or ""
         if not rel:
             continue
+        if not rel.startswith("lists/"):
+            rel = f"lists/{rel.lstrip('/')}"
         try:
             txt = _fetch_text(args.base_url, rel, local_root)
         except Exception:
@@ -250,11 +262,195 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if bad == 0 else 1
 
 
+def cmd_custom(args: argparse.Namespace) -> int:
+    params: dict[str, str] = {
+        "family": args.family,
+        "lists": args.lists,
+    }
+    if args.intersect:
+        params["intersect"] = args.intersect
+    if args.excl:
+        params["excl"] = args.excl
+    if args.min_prefix is not None:
+        params["min_prefix"] = str(args.min_prefix)
+    if args.max_prefix is not None:
+        params["max_prefix"] = str(args.max_prefix)
+    if args.limit is not None:
+        params["limit"] = str(args.limit)
+        if args.limit_sort == "broadest":
+            params["limit_sort"] = "broadest"
+    if args.fmt != "txt":
+        params["fmt"] = args.fmt
+    if args.fmt == "txt" and not args.bare:
+        params["bare"] = "0"
+    if args.posture != "block":
+        params["posture"] = args.posture
+    if args.name:
+        params["name"] = args.name
+    if args.stats:
+        params["stats"] = "1"
+
+    qs = urllib.parse.urlencode(params)
+    url = f"{args.api_url.rstrip('/')}/v1/custom?{qs}"
+    req = urllib.request.Request(url, headers={"User-Agent": "iplists-cli/1.1"})
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        print(f"API error HTTP {exc.code}: {err_body}", file=sys.stderr)
+        return 1
+    if args.out:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+        print(f"Wrote {len(body):,} bytes to {args.out}", file=sys.stderr)
+    else:
+        sys.stdout.write(body)
+    return 0
+
+
+def _collect_bulk_ips(args: argparse.Namespace) -> list[str]:
+    raw_chunks: list[str] = list(args.ips or [])
+    if args.file:
+        if args.file == "-":
+            raw_chunks.append(sys.stdin.read())
+        else:
+            raw_chunks.append(open(args.file, encoding="utf-8", errors="replace").read())
+    elif not raw_chunks and not sys.stdin.isatty():
+        raw_chunks.append(sys.stdin.read())
+    seen: set[str] = set()
+    ips: list[str] = []
+    for chunk in raw_chunks:
+        for line in chunk.splitlines():
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            for tok in re.split(r"[\s,;]+", line):
+                t = tok.strip()
+                if t and t not in seen:
+                    seen.add(t)
+                    ips.append(t)
+    return ips
+
+
+def cmd_bulk(args: argparse.Namespace) -> int:
+    ips = _collect_bulk_ips(args)
+    if not ips:
+        print("Provide IPs as arguments, via --file, or on stdin.", file=sys.stderr)
+        return 1
+
+    all_results: list[dict] = []
+    if args.local:
+        manifest = json.loads(_fetch_text(args.base_url, "lists/manifest.json", args.root))
+        list_nets_cache: dict[str, list[ipaddress._BaseNetwork]] = {}
+        for ip_s in ips:
+            try:
+                ip_obj = ipaddress.ip_address(ip_s)
+            except ValueError:
+                all_results.append({"ip": ip_s, "error": "Invalid IPv4 or IPv6 address"})
+                continue
+            is_v6 = isinstance(ip_obj, ipaddress.IPv6Address)
+            fam_map = manifest.get("ipv6_lists" if is_v6 else "lists") or {}
+            matched: list[str] = []
+            for lkey, meta in sorted(fam_map.items()):
+                if not args.res and lkey in ("residential_proxies_ipv4", "residential_proxies_top100k_ipv4"):
+                    continue
+                if lkey == "residential_proxies_ipv4":
+                    continue
+                rel = meta.get("file") or ""
+                if not rel:
+                    continue
+                if not rel.startswith("lists/"):
+                    rel = f"lists/{rel.lstrip('/')}"
+                nets = list_nets_cache.get(rel)
+                if nets is None:
+                    nets = []
+                    try:
+                        txt = _fetch_text(args.base_url, rel, args.root)
+                        for line in txt.splitlines():
+                            s = line.strip()
+                            if not s or s.startswith("#"):
+                                continue
+                            try:
+                                nets.append(ipaddress.ip_network(s, strict=False))
+                            except ValueError:
+                                continue
+                    except Exception:
+                        pass
+                    list_nets_cache[rel] = nets
+                if any(ip_obj in n for n in nets):
+                    matched.append(lkey)
+            all_results.append({
+                "ip": str(ip_obj),
+                "family": "ipv6" if is_v6 else "ipv4",
+                "matched_lists": matched,
+                "vpn_attribution": [],
+            })
+        if args.vpn or any(any("vpn" in k for k in r.get("matched_lists", [])) for r in all_results):
+            want = {r["ip"] for r in all_results if "error" not in r}
+            try:
+                csv_txt = _fetch_text(args.base_url, "lists/vpn_intel/all_hosts.csv", args.root)
+                by_ip: dict[str, list[dict]] = {}
+                for row in csv.DictReader(csv_txt.splitlines()):
+                    rip = row.get("ip") or ""
+                    if rip in want:
+                        by_ip.setdefault(rip, []).append({
+                            "provider": row.get("provider", ""),
+                            "hostname": row.get("hostname", ""),
+                            "asn": row.get("asn", ""),
+                            "as_org": row.get("as_org", ""),
+                            "country": row.get("country", ""),
+                            "city": row.get("city", ""),
+                            "protocols": row.get("protocols", ""),
+                        })
+                for r in all_results:
+                    if "error" not in r:
+                        r["vpn_attribution"] = by_ip.get(r["ip"], [])
+            except Exception:
+                pass
+    else:
+        url = f"{args.api_url.rstrip('/')}/v1/lookup/bulk"
+        for i in range(0, len(ips), 100):
+            batch = ips[i : i + 100]
+            payload = json.dumps({"ips": batch, "vpn": bool(args.vpn), "res": bool(args.res)}).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                method="POST",
+                headers={"Content-Type": "application/json", "User-Agent": "iplists-cli/1.1"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            except urllib.error.HTTPError as exc:
+                err_body = exc.read().decode("utf-8", errors="replace")
+                print(f"API error HTTP {exc.code}: {err_body}", file=sys.stderr)
+                return 1
+            all_results.extend(data.get("results") or [])
+
+    if args.json:
+        print(json.dumps({"count": len(all_results), "results": all_results}, indent=2))
+    else:
+        for r in all_results:
+            if "error" in r:
+                print(f"{r['ip']}: ERROR {r['error']}")
+                continue
+            lists_s = ", ".join(r.get("matched_lists") or []) or "None"
+            vpn_s = ""
+            if r.get("vpn_attribution"):
+                provs = sorted({m.get("provider", "") for m in r["vpn_attribution"] if m.get("provider")})
+                if provs:
+                    vpn_s = f"  [VPN: {', '.join(provs)}]"
+            print(f"{r['ip']:40s} {lists_s}{vpn_s}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="CLI for querying and verifying ErRoR7/ip-lists.")
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     help="Local repo root (auto-used when present unless --remote is set)")
     ap.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Remote GitHub Pages base URL")
+    ap.add_argument("--api-url", default=DEFAULT_API_URL, help="Cloudflare Worker API base URL")
     ap.add_argument("--remote", action="store_true", help="Always fetch from --base-url instead of local files")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -264,6 +460,32 @@ def main() -> int:
     p_l.add_argument("--include-residential", action="store_true", help="Also scan full 24h residential_proxies_ipv4.txt")
     p_l.add_argument("--json", action="store_true", help="Output JSON")
     p_l.set_defaults(func=cmd_lookup)
+
+    p_b = sub.add_parser("bulk", help="Batch-lookup IPs via Worker API (chunked by 100) or --local lists")
+    p_b.add_argument("ips", nargs="*", help="IPv4/IPv6 addresses (or omit to read from --file / stdin)")
+    p_b.add_argument("--file", default="", help="Read IPs from a file (or '-' for stdin)")
+    p_b.add_argument("--vpn", action="store_true", help="Force VPN host attribution lookup for all IPs")
+    p_b.add_argument("--res", action="store_true", help="Include Top 100k residential proxies")
+    p_b.add_argument("--local", action="store_true", help="Scan local lists/ instead of calling --api-url")
+    p_b.add_argument("--json", action="store_true", help="Output JSON")
+    p_b.set_defaults(func=cmd_bulk)
+
+    p_cu = sub.add_parser("custom", help="Build/fetch a dynamic custom list via Worker /v1/custom")
+    p_cu.add_argument("--lists", required=True, help="Comma-separated list keys, country:CC, vpn:slug, or asn:NNNNN")
+    p_cu.add_argument("--family", choices=("ipv4", "ipv6"), default="ipv4")
+    p_cu.add_argument("--intersect", default="", help="Comma-separated tokens/CIDRs to intersect with")
+    p_cu.add_argument("--excl", default="", help="Comma-separated tokens/CIDRs to subtract")
+    p_cu.add_argument("--min-prefix", type=int, default=None, help="Skip prefixes broader than /N")
+    p_cu.add_argument("--max-prefix", type=int, default=None, help="Skip prefixes narrower than /N")
+    p_cu.add_argument("--limit", type=int, default=None, help="Maximum number of CIDRs to output")
+    p_cu.add_argument("--limit-sort", choices=("asc", "broadest"), default="asc")
+    p_cu.add_argument("--fmt", choices=VALID_CUSTOM_FORMATS, default="txt", help="Output format")
+    p_cu.add_argument("--no-bare", dest="bare", action="store_false", help="Keep /32 or /128 suffix in plain txt")
+    p_cu.add_argument("--posture", choices=("block", "allow"), default="block")
+    p_cu.add_argument("--name", default="", help="Custom ruleset/alias name for firewall formats")
+    p_cu.add_argument("--stats", action="store_true", help="Return JSON stats summary instead of list body")
+    p_cu.add_argument("-o", "--out", default="", help="Write output to file instead of stdout")
+    p_cu.set_defaults(func=cmd_custom, bare=True)
 
     p_v = sub.add_parser("vpn", help="List VPN providers or output a provider's IP list")
     p_v.add_argument("target", help="'list' or provider name/slug (e.g. mullvad)")

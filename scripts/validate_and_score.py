@@ -1448,7 +1448,7 @@ def write_sha256sums(target_dir: str) -> None:
         entries.append((sha256_file(p), f"vpn_intel/{os.path.basename(p)}"))
     for p in sorted(glob.glob(os.path.join(target_dir, "vpn_intel", "providers", "*.txt"))):
         entries.append((sha256_file(p), f"vpn_intel/providers/{os.path.basename(p)}"))
-    for json_name in ("host_inventory.json", "coverage_matrix.json"):
+    for json_name in ("host_inventory.json", "coverage_matrix.json", "ip_history.json"):
         p = os.path.join(target_dir, "vpn_intel", json_name)
         if os.path.exists(p):
             entries.append((sha256_file(p), f"vpn_intel/{json_name}"))
@@ -2507,7 +2507,7 @@ def main() -> None:
             inv_dest = os.path.join(args.target, "vpn_intel")
             if os.path.isdir(inv_src):
                 os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
-                for fname in ("host_inventory.json", "coverage_matrix.json",
+                for fname in ("host_inventory.json", "coverage_matrix.json", "ip_history.json",
                               "all_hosts.csv", "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
                     src_f = os.path.join(inv_src, fname)
                     if os.path.exists(src_f):

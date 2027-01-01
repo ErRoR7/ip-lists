@@ -1592,6 +1592,8 @@ function hydrateDeepLinks() {
       showVpnMoreModal("ultimate_vpn_ipv6", 11);
     } else if (mModal === "shortcuts") {
       showShortcutsModal();
+    } else if (mModal === "api") {
+      showApiExplorerModal();
     } else if (mModal === "excluded-sources") {
       showExcludedSourcesModal();
     } else if (mModal === "sources" && qLists && selectedKeys.size > 0) {

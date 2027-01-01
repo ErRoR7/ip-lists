@@ -57,6 +57,7 @@
         <a href="#scorecard">Scorecard</a>
         <a href="#countries">Countries</a>
         <a href="#integrations">Integrations</a>
+        <a href="?modal=api" id="nav-api-link" onclick="event.preventDefault();showApiExplorerModal();" title="Interactive API Explorer &amp; live tester">API</a>
         <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         <button type="button" class="btn btn-xs" id="shortcuts-btn" onclick="showShortcutsModal()" title="Keyboard shortcuts &amp; deep links (?)" aria-label="Keyboard shortcuts and deep links">?</button>
         <button type="button" class="btn btn-xs" id="theme-toggle" onclick="toggleTheme()">Light mode</button>
@@ -360,6 +361,7 @@
                       </select>
                     </div>
                   </div>
+                  <div id="builder-guardrail-warn" class="muted-xs" role="alert" style="display:none;color:var(--bad);margin-top:6px;"></div>
                   <div style="display:flex;justify-content:flex-end;margin-top:6px;">
                     <button type="button" class="btn btn-xs" id="btn-clear-adv" onclick="clearCustomFilters()">Clear Filters</button>
                   </div>
@@ -411,8 +413,13 @@
                 <button type="button" class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Export</button>
                 <button type="button" class="btn" id="btn-download" style="display:none;" onclick="downloadMerged()">Download</button>
                 <button type="button" class="btn" id="btn-copy-merged" style="display:none;" onclick="copyMerged(this)">Copy Output</button>
+                <button type="button" class="btn" id="btn-diff-merged" style="display:none;" onclick="openMergedInDiff()" title="Load merged CIDRs into Diff Tool Set A to compare against any published list or past snapshot">Open in Diff</button>
               </div>
               <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
+              <details id="merged-preview-details" style="display:none;margin-top:8px;">
+                <summary id="merged-preview-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Preview Output (first 50 lines)</summary>
+                <pre id="merged-preview-code" class="builder-preview-pre"></pre>
+              </details>
               <div class="divider"></div>
               <div class="btn-row">
                 <button type="button" class="btn btn-xs" id="btn-curl-unix" onclick="copyCurlCmd(this, 'unix')" title="Copy curl command for Linux/macOS">Copy curl</button>
@@ -631,7 +638,8 @@
         <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
         <a href="./lists/manifest.json">manifest.json</a> ·
         <a href="./lists/feed.xml">Atom feed</a> ·
-        <a href="https://ip-lists-lookup-api.error7.workers.dev" target="_blank" rel="noopener noreferrer">Lookup &amp; Custom List API ↗</a>
+        <a href="?modal=api" onclick="event.preventDefault();showApiExplorerModal();">API Explorer</a> ·
+        <a href="https://ip-lists-lookup-api.error7.workers.dev" target="_blank" rel="noopener noreferrer">Worker Endpoint ↗</a>
       </div>
     </footer>
   </main>

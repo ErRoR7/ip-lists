@@ -196,10 +196,13 @@ function getBuilderGuardrails(isV6 = builderFamily === "ipv6") {
   const maxPrefix = parseIntOrNull("opt-max-prefix", 0, maxBits);
   const limit = parseIntOrNull("opt-limit", 1, 500000);
   const limitSort = (document.getElementById("opt-limit-sort")?.value || "asc") === "broadest" ? "broadest" : "asc";
+  const prefixInvalid = (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix);
   return {
-    minPrefix: (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix) ? null : minPrefix,
-    maxPrefix: (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix) ? null : maxPrefix,
-    prefixInvalid: (minPrefix !== null && maxPrefix !== null && minPrefix > maxPrefix),
+    minPrefix: prefixInvalid ? null : minPrefix,
+    maxPrefix: prefixInvalid ? null : maxPrefix,
+    rawMinPrefix: minPrefix,
+    rawMaxPrefix: maxPrefix,
+    prefixInvalid,
     limit,
     limitSort,
   };
@@ -538,18 +541,63 @@ function syncExcludeSummary() {
       : "Exclude / Carve-Out Custom IPs, Countries, VPNs, or ASNs (optional)";
   }
   const intSum = document.getElementById("custom-intersect-summary");
+  const g = getBuilderGuardrails(builderFamily === "ipv6");
   if (intSum) {
     const intClean = cleanExclForUrl(document.getElementById("custom-intersect-input")?.value || "");
-    const g = getBuilderGuardrails(builderFamily === "ipv6");
     const badges = [];
     if (intClean) badges.push(`∩ ${intClean.split(",").filter(Boolean).length}`);
     if (g.minPrefix !== null) badges.push(`≥/${g.minPrefix}`);
     if (g.maxPrefix !== null) badges.push(`≤/${g.maxPrefix}`);
+    if (g.prefixInvalid) badges.push("invalid prefix range");
     if (g.limit !== null) badges.push(`limit ${g.limit.toLocaleString()}`);
     intSum.textContent = badges.length
       ? `Intersect (∩) & Prefix / Size Guardrails (${badges.join(" · ")})`
       : "Intersect (∩) & Prefix / Size Guardrails (optional)";
   }
+  const warnEl = document.getElementById("builder-guardrail-warn");
+  if (warnEl) {
+    if (g.prefixInvalid) {
+      warnEl.textContent = `Min prefix (/${g.rawMinPrefix}) cannot exceed Max prefix (/${g.rawMaxPrefix}) — prefix filter is ignored until corrected.`;
+      warnEl.style.display = "block";
+    } else {
+      warnEl.textContent = "";
+      warnEl.style.display = "none";
+    }
+  }
+}
+
+function filterBuilderTextareaForFamily(textareaId, targetFam) {
+  const el = document.getElementById(textareaId);
+  if (!el || !el.value.trim()) return;
+  const isV6 = targetFam === "ipv6";
+  const otherFam = isV6 ? "ipv4" : "ipv6";
+  const otherMap = getFamilyMap(otherFam);
+  const keptLines = [];
+  for (const line of String(el.value).split(/\r?\n/)) {
+    const hashIdx = line.indexOf("#");
+    const codePart = hashIdx >= 0 ? line.slice(0, hashIdx) : line;
+    const commentPart = hashIdx >= 0 ? line.slice(hashIdx) : "";
+    const trimmed = codePart.trim();
+    if (!trimmed) {
+      if (commentPart) keptLines.push(line);
+      continue;
+    }
+    const toks = trimmed.split(/[\s,;]+/).filter(Boolean);
+    const kept = [];
+    for (const tok of toks) {
+      if (normalizeExtraBuilderKey(tok)) { kept.push(tok); continue; }
+      const parsed = validateAndParseQuery(tok);
+      if (parsed) {
+        if (parsed.isV6 === isV6) kept.push(tok);
+        continue;
+      }
+      if (hasOwn(otherMap, tok)) continue; // drop opposite-family published list key
+      kept.push(tok);
+    }
+    if (kept.length) keptLines.push(commentPart ? `${kept.join(" ")} ${commentPart}` : kept.join(" "));
+    else if (commentPart) keptLines.push(commentPart);
+  }
+  el.value = keptLines.join("\n");
 }
 
 function resolveBuilderKeyMeta(k, fam = builderFamily) {
@@ -679,6 +727,7 @@ function renderBuilderExtraPickers() {
           <button type="button" class="btn btn-xs btn-int" data-action="builder-int-asn" title="Intersect with announced prefixes for this ASN">∩</button>
           <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-asn" title="Subtract announced prefixes for this ASN">−</button>
         </div>
+        <div id="builder-asn-hint" class="muted-xs" role="alert" style="display:none;color:var(--bad);margin-top:4px;"></div>
       </div>
     </div>
     ${chipsHtml ? `<div class="src-chip-list" style="margin-top:8px;">${chipsHtml}</div>` : ""}${needIncludeNote}`;
@@ -955,6 +1004,10 @@ function updateOutputPanel() {
   const ipsLbl = document.getElementById("out-ips-label");
   document.getElementById("btn-download").style.display = "none";
   document.getElementById("btn-copy-merged").style.display = "none";
+  const diffMergedBtn = document.getElementById("btn-diff-merged");
+  if (diffMergedBtn) diffMergedBtn.style.display = "none";
+  const prevDet = document.getElementById("merged-preview-details");
+  if (prevDet) { prevDet.style.display = "none"; prevDet.open = false; }
   document.getElementById("merge-stats").textContent = "";
 
   const match = findMatchingLiveFile();
@@ -1448,6 +1501,8 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName 
   return { ext: "txt", mime: "text/plain;charset=utf-8", text: cidrs.length ? cidrs.join("\n") + "\n" : "" };
 }
 
+const FORMATS_WITH_RULESET_NAME = new Set(["mikrotik", "nftables", "ipset", "cisco", "juniper", "paloalto", "pfsense"]);
+
 function syncBareIpControl() {
   const fmt = document.getElementById("opt-export-format")?.value || "txt";
   const cb = document.getElementById("opt-bare-ip");
@@ -1455,6 +1510,63 @@ function syncBareIpControl() {
   const isTxt = fmt === "txt";
   if (cb) cb.disabled = !isTxt;
   if (lbl) lbl.classList.toggle("opt-disabled", !isTxt);
+
+  const nameRow = document.getElementById("opt-ruleset-name-row");
+  const nameInp = document.getElementById("opt-ruleset-name");
+  const usesName = FORMATS_WITH_RULESET_NAME.has(fmt);
+  if (nameInp) {
+    nameInp.disabled = !usesName;
+    nameInp.placeholder = `ip_lists_${builderFamily === "ipv6" ? "v6" : "v4"} (optional, for firewall formats)`;
+  }
+  if (nameRow) nameRow.classList.toggle("opt-disabled", !usesName);
+}
+
+function updateMergedPreview() {
+  const det = document.getElementById("merged-preview-details");
+  const sum = document.getElementById("merged-preview-summary");
+  const pre = document.getElementById("merged-preview-code");
+  const diffBtn = document.getElementById("btn-diff-merged");
+  if (!det || !pre) return;
+  if (!lastMergedText) {
+    det.style.display = "none";
+    det.open = false;
+    pre.textContent = "";
+    if (diffBtn) diffBtn.style.display = "none";
+    return;
+  }
+  const allLines = lastMergedText.replace(/\n$/, "").split("\n");
+  const maxLines = 50;
+  const shown = allLines.slice(0, maxLines);
+  pre.textContent = shown.join("\n") + (allLines.length > maxLines ? `\n# … (+${(allLines.length - maxLines).toLocaleString()} more lines)` : "");
+  if (sum) {
+    sum.textContent = allLines.length > maxLines
+      ? `Preview Output (first ${maxLines} of ${allLines.length.toLocaleString()} lines)`
+      : `Preview Output (${allLines.length.toLocaleString()} ${allLines.length === 1 ? "line" : "lines"})`;
+  }
+  det.style.display = "block";
+  if (diffBtn) diffBtn.style.display = lastMergedCidrs.length ? "inline-flex" : "none";
+}
+
+function openMergedInDiff() {
+  if (!lastMergedCidrs.length) return;
+  setLookupMode("diff");
+  populateDiffSelectors();
+  const selA = document.getElementById("diff-preset-a");
+  if (selA) selA.value = "";
+  const ta = document.getElementById("diff-input-a");
+  if (ta) {
+    ta.disabled = false;
+    ta.style.opacity = "1";
+    ta.value = lastMergedCidrs.join("\n");
+  }
+  const wantPrefix = lastMergedIsV6 ? "ipv6:" : "ipv4:";
+  const selB = document.getElementById("diff-select-b");
+  if (selB && (!selB.value || !selB.value.startsWith(wantPrefix))) {
+    const matchOpt = [...selB.options].find(o => o.value.startsWith(wantPrefix));
+    if (matchOpt) selB.value = matchOpt.value;
+  }
+  document.getElementById("lookup")?.scrollIntoView({ behavior: scrollBehavior() });
+  document.getElementById("diff-run-btn")?.focus({ preventScroll: true });
 }
 
 function onCustomExcludeInput() {
@@ -1465,10 +1577,14 @@ function onCustomExcludeInput() {
   lastMergedText = "";
   const dl = document.getElementById("btn-download");
   const cp = document.getElementById("btn-copy-merged");
+  const df = document.getElementById("btn-diff-merged");
+  const pd = document.getElementById("merged-preview-details");
   const st = document.getElementById("merge-stats");
   if (dl) dl.style.display = "none";
   if (cp) cp.style.display = "none";
-  if (st) st.textContent = "Exclusions modified — click Merge & Export to rebuild.";
+  if (df) df.style.display = "none";
+  if (pd) { pd.style.display = "none"; pd.open = false; }
+  if (st) st.textContent = "Exclusions or filters modified — click Merge & Export to rebuild.";
 }
 
 function onRulesetNameInput() {
@@ -1495,6 +1611,7 @@ function refreshMergedFormat() {
   lastMergedFilename = `${baseFile}.${res.ext}`;
   const dlBtn = document.getElementById("btn-download");
   if (dlBtn) dlBtn.textContent = `Download .${res.ext}`;
+  updateMergedPreview();
 }
 
 async function runBrowserMerge() {
@@ -1578,6 +1695,7 @@ async function runBrowserMerge() {
       stats.textContent = `0 CIDRs remaining after filters/exclusions${ignoredNote}`;
       if (dlBtn) dlBtn.style.display = "none";
       if (cpBtn) cpBtn.style.display = "none";
+      updateMergedPreview();
       return;
     }
 

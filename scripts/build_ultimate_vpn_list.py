@@ -22,13 +22,16 @@ Safety guardrails:
 from __future__ import annotations
 
 import argparse
+import io
 import ipaddress
 import json
 import os
+import re
 import socket
 import sys
 import time
 import urllib.parse
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -40,6 +43,7 @@ from lib.iputils import (
     atomic_write_list,
     collapse_nets,
     curl_get,
+    curl_get_bytes,
     fetch_cdn_and_infra_guard,
     filter_max_prefix,
     load_list_file,
@@ -130,6 +134,7 @@ LIVE_PROVIDER_NAMES = {
     "Live_CyberGhost": "CyberGhost",
     "Live_PureVPN": "PureVPN",
     "Live_ExpressVPN": "ExpressVPN",
+    "Live_TunnelBear": "TunnelBear",
 }
 
 # Gluetun providers whose hostnames front rotating round-robin DNS pools;
@@ -180,6 +185,22 @@ VPNTUNNEL_HOSTS = [
         "hu", "sk", "hr", "lv", "lt", "ee", "lu", "is",
     )
 ]
+
+
+def extract_tunnelbear_hosts(zip_bytes: bytes) -> list[str]:
+    """Extract *.lazerpenguin.com hostnames from TunnelBear's official OpenVPN zip."""
+    remote_re = re.compile(r"^\s*remote\s+([a-z0-9][a-z0-9.-]*\.lazerpenguin\.com)\b", re.I | re.M)
+    hosts: set[str] = {"au.lazerpenguin.com", "us.lazerpenguin.com", "fr.lazerpenguin.com"}
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        for info in zf.infolist()[:500]:
+            if info.is_dir() or info.file_size > 1_000_000:
+                continue
+            if not info.filename.lower().endswith(".ovpn"):
+                continue
+            text = zf.read(info).decode("utf-8", errors="ignore")
+            for m in remote_re.findall(text):
+                hosts.add(m.lower().rstrip("."))
+    return sorted(hosts)
 
 
 def extract_riseup_ips(data: object) -> list[str]:
@@ -777,6 +798,19 @@ def main() -> None:
         except Exception as e:
             statuses.append(SourceStatus(name=src_name, url=src_url, ok=False, error=str(e)))
             print(f"[WARN] {src_name} failed: {e}", file=sys.stderr)
+
+    # TunnelBear (official S3 OpenVPN zip *.lazerpenguin.com hostnames -> multi-pass DNS + DoH)
+    tb_url = "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip"
+    try:
+        tb_hosts = extract_tunnelbear_hosts(curl_get_bytes(tb_url, timeout=30))
+        tb_nets = resolve_ipv4_nets(tb_hosts, passes=3, workers=24, use_doh=True)
+        if not tb_nets:
+            raise RuntimeError(f"0 IPv4 endpoints resolved from {len(tb_hosts)} TunnelBear hostnames")
+        live_feeds["Live_TunnelBear"] = tb_nets
+        statuses.append(SourceStatus(name="Live_TunnelBear", url=tb_url, ok=True, raw_entries=len(tb_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_TunnelBear", url=tb_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_TunnelBear failed: {e}", file=sys.stderr)
 
     # --- Sticky Seen-IP Cache (TTL decay for rotating-DNS providers) ---
     # Keeps recently observed IPs from TTL=0 round-robin pools across runs
