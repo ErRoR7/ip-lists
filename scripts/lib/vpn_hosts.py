@@ -511,14 +511,23 @@ _EXTRACTORS = {
 
 
 def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
-                extra_specs: tuple = (), log=lambda *a: None) -> dict[str, ProviderHarvest]:
+                extra_specs: tuple = (), api_ips_out: dict | None = None,
+                log=lambda *a: None) -> dict[str, ProviderHarvest]:
     """Harvest every hostname from every source. A failing source is recorded
-    in that provider's source_status and never aborts the harvest."""
+    in that provider's source_status and never aborts the harvest.
+
+    When ``api_ips_out`` is provided, it is populated with each official live
+    API's own listed IPs (keyed as ``ultimate_vpn_ipv4`` / ``ultimate_vpn_ipv6``
+    using scorecard display names such as ``PIA``) so validate_and_score.py can
+    reuse them without re-fetching all 9 APIs."""
     harvests: dict[str, ProviderHarvest] = {}
 
     def get(provider: str) -> ProviderHarvest:
         provider = canonical_provider(provider)
         return harvests.setdefault(provider, ProviderHarvest(provider=provider))
+
+    # Map canonical provider display names to scorecard dynamic_api_probes keys.
+    _api_scorecard_name = {"Private Internet Access": "PIA"}
 
     # 1. Gluetun provider JSONs (all 23) — every hostname, not just rotating 3.
     def fetch_gluetun(item: tuple[str, str]) -> tuple[str, str, object, str]:
@@ -545,7 +554,22 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
         hv = get(provider)
         try:
             raw = fetcher(url, timeout=timeout)
-            n = extract_pia(raw, hv, label) if kind == "pia" else _EXTRACTORS[kind](json.loads(raw), hv, label)
+            api_hv = ProviderHarvest(provider=provider)
+            n = extract_pia(raw, api_hv, label) if kind == "pia" else _EXTRACTORS[kind](json.loads(raw), api_hv, label)
+            # Merge into provider harvest.
+            for host, rec in api_hv.hosts.items():
+                dst = hv.hosts.setdefault(host, HostRecord(host=host))
+                dst.sources.update(rec.sources)
+                dst.listed_ipv4.update(rec.listed_ipv4)
+                dst.listed_ipv6.update(rec.listed_ipv6)
+            if api_ips_out is not None and n > 0:
+                sc_name = _api_scorecard_name.get(provider, provider)
+                v4_ips = sorted({ip for r in api_hv.hosts.values() for ip in r.listed_ipv4})
+                v6_ips = sorted({ip for r in api_hv.hosts.values() for ip in r.listed_ipv6})
+                if v4_ips:
+                    api_ips_out.setdefault("ultimate_vpn_ipv4", {})[sc_name] = v4_ips
+                if v6_ips:
+                    api_ips_out.setdefault("ultimate_vpn_ipv6", {})[sc_name] = v6_ips
             hv.source_status.append({"source": label, "ok": n > 0, "hosts": n,
                                      **({} if n else {"error": "0 hostnames extracted"})})
             if not n:

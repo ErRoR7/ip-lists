@@ -109,6 +109,10 @@ def main() -> int:
                     help="Harvest only (offline structural check); IPs = source-listed only")
     ap.add_argument("--max-hosts", type=int, default=0,
                     help="Cap resolved hosts (smoke tests only; 0 = all)")
+    ap.add_argument("--dbip-dir", default=os.path.join(repo_root(), ".dbip-cache"),
+                    help="Directory holding DB-IP Lite CSVs for ASN/org/country enrichment")
+    ap.add_argument("--offline", action="store_true",
+                    help="Do not download DB-IP Lite dataset if missing")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -132,7 +136,9 @@ def main() -> int:
             reference_probes = json.load(f).get("live_dns_probes", {})
 
     print("[INVENTORY] Harvesting hostnames from all sources…", flush=True)
+    api_listed_ips: dict[str, dict[str, list[str]]] = {}
     harvests = harvest_all(reference_probes=reference_probes, extra_specs=extra_specs,
+                           api_ips_out=api_listed_ips,
                            log=lambda m: print(m, file=sys.stderr))
     all_hosts = sorted({h for hv in harvests.values() for h in hv.hosts})
     print(f"[INVENTORY] {len(harvests)} providers, {len(all_hosts):,} unique hostnames "
@@ -325,8 +331,44 @@ def main() -> int:
         json.dump(doc, f, indent=1, sort_keys=True)
     os.replace(tmp, inv_path)
 
+    # Optional DB-IP Lite enrichment for all_hosts.csv (fail-open so a missing
+    # dataset or offline run never blocks inventory generation).
+    dbip_tables = None
+    dbip_vintage = ""
+    try:
+        from lib.dbip import DbipTables, ensure_dataset
+
+        ds = ensure_dataset(args.dbip_dir, offline=args.offline)
+        dbip_tables = DbipTables(args.dbip_dir)
+        dbip_vintage = ds.get("vintage") or ""
+        print(f"[INVENTORY] DB-IP Lite loaded for all_hosts.csv enrichment ({dbip_vintage or 'cached'})", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] DB-IP Lite unavailable for all_hosts.csv ({exc}); leaving ASN/org/country blank", file=sys.stderr)
+
+    geo_cache: dict[tuple[int, str], tuple[str, str, str]] = {}
+
+    def _lookup_geo(ver: int, ip_s: str) -> tuple[str, str, str]:
+        if dbip_tables is None:
+            return "", "", ""
+        key = (ver, ip_s)
+        cached = geo_cache.get(key)
+        if cached is not None:
+            return cached
+        try:
+            ip_int = int(ipaddress.IPv6Address(ip_s) if ver == 6 else ipaddress.IPv4Address(ip_s))
+            asn_hit = dbip_tables.lookup_asn(ver, ip_int)
+            asn_s = f"AS{asn_hit[0]}" if asn_hit and asn_hit[0] is not None else ""
+            org_s = str(asn_hit[1] or "") if asn_hit else ""
+            cc_s = str(dbip_tables.lookup_country(ver, ip_int) or "")
+            val = (asn_s, org_s, cc_s)
+        except Exception:
+            val = ("", "", "")
+        geo_cache[key] = val
+        return val
+
     # Flat CSV export of every provider's hostname -> resolved IP mappings
-    # (one row per resolved IP, plus unresolved hosts with empty ip/family).
+    # (one row per resolved IP, plus unresolved hosts with empty ip/family),
+    # enriched with DB-IP Lite ASN / org / registered country when available.
     def _csv_safe(val: object) -> str:
         s = str(val if val is not None else "")
         if s and s.lstrip()[:1] in ("=", "+", "-", "@", "\t", "\r"):
@@ -337,7 +379,7 @@ def main() -> int:
     csv_tmp = f"{csv_path}.tmp.{os.getpid()}"
     with open(csv_tmp, "w", encoding="utf-8", newline="") as cf:
         w = csv.writer(cf)
-        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "sources"])
+        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "asn", "as_org", "country", "sources"])
         for provider in sorted(inventory):
             hosts_map = inventory[provider]["hosts"]
             for host in sorted(hosts_map):
@@ -345,14 +387,54 @@ def main() -> int:
                 srcs = ";".join(rec.get("sources") or [])
                 emitted = False
                 for ip_s, hit in zip(rec.get("ipv4") or [], rec.get("in_ultimate_v4") or []):
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv4", ip_s, "true" if hit else "false", _csv_safe(srcs)])
+                    asn_s, org_s, cc_s = _lookup_geo(4, ip_s)
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs)])
                     emitted = True
                 for ip_s, hit in zip(rec.get("ipv6") or [], rec.get("in_ultimate_v6") or []):
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv6", ip_s, "true" if hit else "false", _csv_safe(srcs)])
+                    asn_s, org_s, cc_s = _lookup_geo(6, ip_s)
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs)])
                     emitted = True
                 if not emitted:
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "", "", "", _csv_safe(srcs)])
+                    w.writerow([_csv_safe(provider), _csv_safe(host), "", "", "", "", "", "", _csv_safe(srcs)])
     os.replace(csv_tmp, csv_path)
+
+    # Compact per-provider discovery manifest so external tools can list every
+    # provider's .txt URLs and counts without fetching the full host_inventory.json.
+    prov_index = {
+        "schema_version": 1,
+        "generated_utc": resolved_at,
+        "dbip_vintage": dbip_vintage,
+        "all_providers_ipv4_url": "lists/vpn_intel/all_providers_ipv4.txt",
+        "all_providers_ipv6_url": "lists/vpn_intel/all_providers_ipv6.txt",
+        "all_hosts_csv_url": "lists/vpn_intel/all_hosts.csv",
+        "host_inventory_json_url": "lists/vpn_intel/host_inventory.json",
+        "coverage_matrix_json_url": "lists/vpn_intel/coverage_matrix.json",
+        "totals": totals,
+        "providers": [
+            {
+                "provider": provider,
+                "slug": st["slug"],
+                "hosts_attempted": st["hosts_attempted"],
+                "hosts_resolved": st["hosts_resolved"],
+                "hosts_failed": st["hosts_failed"],
+                "unique_ipv4": st["unique_ipv4"],
+                "unique_ipv6": st["unique_ipv6"],
+                "published_ipv4": st["published_ipv4"],
+                "published_ipv6": st["published_ipv6"],
+                "recall_v4_pct": st["recall_v4_pct"],
+                "recall_v6_pct": st["recall_v6_pct"],
+                "ipv4_txt": f"lists/vpn_intel/providers/{st['slug']}_ipv4.txt",
+                "ipv6_txt": f"lists/vpn_intel/providers/{st['slug']}_ipv6.txt",
+                "sources": [s.get("source", "") for s in st.get("sources") or [] if s.get("ok")],
+            }
+            for provider, st in sorted(summary_providers.items())
+        ],
+    }
+    pidx_path = os.path.join(prov_dir, "index.json")
+    pidx_tmp = f"{pidx_path}.tmp.{os.getpid()}"
+    with open(pidx_tmp, "w", encoding="utf-8") as f:
+        json.dump(prov_index, f, indent=1)
+    os.replace(pidx_tmp, pidx_path)
 
     # Coverage matrix: config registry merged with live harvest results.
     matrix = []
@@ -395,6 +477,7 @@ def main() -> int:
         "generated_utc": resolved_at,
         "totals": totals,
         "providers": summary_providers,
+        "api_listed_ips": api_listed_ips,
         "learned": {
             "ipv4": sorted(learned_v4, key=lambda s: int(ipaddress.IPv4Address(s))),
             "ipv6": sorted(learned_v6, key=lambda s: int(ipaddress.IPv6Address(s))),

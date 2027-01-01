@@ -1326,6 +1326,7 @@ def run_scorecard(
         dyn_probes = run_dynamic_api_probes(
             indices.get("ultimate_vpn_ipv4"),
             indices_v6.get("ultimate_vpn_ipv6"),
+            prefetched_api_ips=(inventory_summary or {}).get("api_listed_ips"),
         )
         if dyn_probes:
             out_sc["dynamic_api_probes"] = dyn_probes
@@ -2516,6 +2517,9 @@ def main() -> None:
                     bname = os.path.basename(src_f)
                     promoted_prov_names.add(bname)
                     shutil.copy2(src_f, os.path.join(inv_dest, "providers", bname))
+                pidx_src = os.path.join(inv_src, "providers", "index.json")
+                if os.path.exists(pidx_src):
+                    shutil.copy2(pidx_src, os.path.join(inv_dest, "providers", "index.json"))
                 for existing_f in glob.glob(os.path.join(inv_dest, "providers", "*.txt")):
                     if os.path.basename(existing_f) not in promoted_prov_names:
                         try:

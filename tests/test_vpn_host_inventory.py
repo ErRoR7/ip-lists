@@ -164,6 +164,62 @@ class TestHarvestAllPartialFailure(unittest.TestCase):
         self.assertIn("se1.relays.mullvad.net", harvests["Mullvad"].hosts)
         self.assertIn("FrootVPN", harvests)  # static fleet always present
 
+    def test_api_ips_out_isolates_official_api_ips_and_maps_pia(self):
+        api_ips: dict = {}
+
+        def fetcher(url, timeout=30):
+            if "gluetun" in url:
+                return json.dumps({"servers": [{"hostname": "g1.example.com", "ips": ["198.51.100.9"]}]})
+            if "mullvad" in url:
+                return json.dumps([{"fqdn": "se1.relays.mullvad.net",
+                                    "ipv4_addr_in": "45.4.4.4", "ipv6_addr_in": "2a04::4"}])
+            if "piaservers" in url:
+                return json.dumps({"regions": [{"dns": "us.pvt.site", "servers": {
+                    "ovpnudp": [{"cn": "us.privacy.network", "ip": "45.8.8.8"}]}}]}) + "\n{}"
+            return json.dumps({})
+
+        harvest_all(fetcher=fetcher, api_ips_out=api_ips)
+        self.assertEqual(api_ips["ultimate_vpn_ipv4"]["Mullvad"], ["45.4.4.4"])
+        self.assertEqual(api_ips["ultimate_vpn_ipv6"]["Mullvad"], ["2a04::4"])
+        self.assertEqual(api_ips["ultimate_vpn_ipv4"]["PIA"], ["45.8.8.8"])
+        # Gluetun-only IP must not leak into official API prefetch list.
+        self.assertNotIn("198.51.100.9", api_ips["ultimate_vpn_ipv4"]["Mullvad"])
+
+    def test_dynamic_api_probes_uses_prefetched_without_http(self):
+        import ipaddress
+        from unittest.mock import patch
+
+        from lib.iputils import IntervalIndex, IntervalIndexV6
+        from lib.scorecard import run_dynamic_api_probes
+
+        pre = {
+            "ultimate_vpn_ipv4": {
+                "Mullvad": ["45.4.4.4"],
+                "NordVPN": ["89.1.2.3"],
+                "PIA": ["45.8.8.8"],
+                "OVPN": ["37.1.1.1"],
+                "IVPN": ["149.1.1.1"],
+                "AirVPN": ["185.1.1.1"],
+                "RiseupVPN": ["51.1.1.1"],
+                "NymVPN": ["104.1.1.1"],
+                "Windscribe": ["93.1.1.1"],
+            },
+            "ultimate_vpn_ipv6": {
+                "Mullvad": ["2a04::4"],
+                "AirVPN": ["2001:ac8::1"],
+                "NymVPN": ["2001:ac8::2"],
+            },
+        }
+        idx_v4 = IntervalIndex([ipaddress.IPv4Network("45.4.4.4/32"), ipaddress.IPv4Network("45.8.8.8/32")])
+        idx_v6 = IntervalIndexV6([ipaddress.IPv6Network("2a04::4/128")])
+        with patch("urllib.request.urlopen", side_effect=AssertionError("HTTP should not be called")):
+            out = run_dynamic_api_probes(idx_v4, idx_v6, prefetched_api_ips=pre)
+        self.assertEqual(out["ultimate_vpn_ipv4"]["Mullvad"]["hits"], 1)
+        self.assertEqual(out["ultimate_vpn_ipv4"]["PIA"]["hits"], 1)
+        self.assertEqual(out["ultimate_vpn_ipv6"]["Mullvad"]["hits"], 1)
+        self.assertEqual(len(out["ultimate_vpn_ipv4"]), 9)
+        self.assertEqual(len(out["ultimate_vpn_ipv6"]), 3)
+
 
 class TestResolveHosts(unittest.TestCase):
     def test_global_only_and_partial_failure(self):

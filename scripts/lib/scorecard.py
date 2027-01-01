@@ -121,16 +121,26 @@ def run_dynamic_api_probes(
     *,
     sample_per_provider: int = 0,
     timeout: int = 12,
+    prefetched_api_ips: dict | None = None,
 ) -> dict:
     """Verify official live VPN API inventories against ultimate_vpn_ipv4/ipv6.
     When ``sample_per_provider <= 0`` (default), tests 100% of every IP returned
-    by each API (full inventory test). Fail-open per provider so transient API
-    errors never break validation or refreshes."""
+    by each API (full inventory test). When ``prefetched_api_ips`` supplies a
+    provider's IP list (reused from build_vpn_host_inventory.py), skips the
+    redundant HTTP request. Fail-open per provider so transient API errors never
+    break validation or refreshes."""
     import random
     import urllib.request
 
     rng = random.Random(int(datetime.now(timezone.utc).strftime("%Y%m%d%H")))
     out: dict[str, dict] = {"ultimate_vpn_ipv4": {}, "ultimate_vpn_ipv6": {}}
+    pre = prefetched_api_ips if isinstance(prefetched_api_ips, dict) else {}
+
+    def _prefetched(list_name: str, prov: str) -> list[str] | None:
+        m = pre.get(list_name)
+        if isinstance(m, dict) and isinstance(m.get(prov), list) and m[prov]:
+            return [str(x).strip() for x in m[prov] if x]
+        return None
 
     def _fetch_json(url: str) -> object:
         req = urllib.request.Request(url, headers={"User-Agent": "ErRoR7-ip-lists/2.0"})
@@ -161,160 +171,199 @@ def run_dynamic_api_probes(
         }
 
     # Mullvad (v4 + v6)
-    try:
-        data = _fetch_json("https://api.mullvad.net/www/relays/all/")
-        if isinstance(data, list):
-            v4 = [r["ipv4_addr_in"] for r in data if isinstance(r, dict) and r.get("ipv4_addr_in")]
-            v6 = [r["ipv6_addr_in"] for r in data if isinstance(r, dict) and r.get("ipv6_addr_in")]
-            _record("ultimate_vpn_ipv4", "Mullvad", _sample(v4), idx_v4)
-            _record("ultimate_vpn_ipv6", "Mullvad", _sample(v6), idx_v6)
-    except Exception:
-        pass
+    pre_m4, pre_m6 = _prefetched("ultimate_vpn_ipv4", "Mullvad"), _prefetched("ultimate_vpn_ipv6", "Mullvad")
+    if pre_m4 is not None and pre_m6 is not None:
+        _record("ultimate_vpn_ipv4", "Mullvad", _sample(pre_m4), idx_v4)
+        _record("ultimate_vpn_ipv6", "Mullvad", _sample(pre_m6), idx_v6)
+    else:
+        try:
+            data = _fetch_json("https://api.mullvad.net/www/relays/all/")
+            if isinstance(data, list):
+                v4 = [r["ipv4_addr_in"] for r in data if isinstance(r, dict) and r.get("ipv4_addr_in")]
+                v6 = [r["ipv6_addr_in"] for r in data if isinstance(r, dict) and r.get("ipv6_addr_in")]
+                _record("ultimate_vpn_ipv4", "Mullvad", _sample(v4), idx_v4)
+                _record("ultimate_vpn_ipv6", "Mullvad", _sample(v6), idx_v6)
+        except Exception:
+            pass
 
     # NordVPN (v4 — full fleet, not just first 250)
-    try:
-        data = _fetch_json("https://api.nordvpn.com/v1/servers?limit=10000")
-        if isinstance(data, list):
-            v4 = [r["station"] for r in data if isinstance(r, dict) and r.get("station")]
-            _record("ultimate_vpn_ipv4", "NordVPN", _sample(v4), idx_v4)
-    except Exception:
-        pass
+    pre_n4 = _prefetched("ultimate_vpn_ipv4", "NordVPN")
+    if pre_n4 is not None:
+        _record("ultimate_vpn_ipv4", "NordVPN", _sample(pre_n4), idx_v4)
+    else:
+        try:
+            data = _fetch_json("https://api.nordvpn.com/v1/servers?limit=10000")
+            if isinstance(data, list):
+                v4 = [r["station"] for r in data if isinstance(r, dict) and r.get("station")]
+                _record("ultimate_vpn_ipv4", "NordVPN", _sample(v4), idx_v4)
+        except Exception:
+            pass
 
     # PIA (v4)
-    try:
-        req = urllib.request.Request(
-            "https://serverlist.piaservers.net/vpninfo/servers/v6",
-            headers={"User-Agent": "ErRoR7-ip-lists/2.0"},
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw_pia = resp.read().decode("utf-8", errors="replace")
-        pia_doc = json.loads(raw_pia.splitlines()[0]) if raw_pia.strip() else {}
-        if isinstance(pia_doc, dict):
-            v4 = [
-                str(s["ip"]).strip()
-                for reg in pia_doc.get("regions") or []
-                if isinstance(reg, dict)
-                for srvs in (reg.get("servers") or {}).values()
-                if isinstance(srvs, list)
-                for s in srvs
-                if isinstance(s, dict) and s.get("ip") and ":" not in str(s["ip"])
-            ]
-            _record("ultimate_vpn_ipv4", "PIA", _sample(v4), idx_v4)
-    except Exception:
-        pass
+    pre_p4 = _prefetched("ultimate_vpn_ipv4", "PIA")
+    if pre_p4 is not None:
+        _record("ultimate_vpn_ipv4", "PIA", _sample(pre_p4), idx_v4)
+    else:
+        try:
+            req = urllib.request.Request(
+                "https://serverlist.piaservers.net/vpninfo/servers/v6",
+                headers={"User-Agent": "ErRoR7-ip-lists/2.0"},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw_pia = resp.read().decode("utf-8", errors="replace")
+            pia_doc = json.loads(raw_pia.splitlines()[0]) if raw_pia.strip() else {}
+            if isinstance(pia_doc, dict):
+                v4 = [
+                    str(s["ip"]).strip()
+                    for reg in pia_doc.get("regions") or []
+                    if isinstance(reg, dict)
+                    for srvs in (reg.get("servers") or {}).values()
+                    if isinstance(srvs, list)
+                    for s in srvs
+                    if isinstance(s, dict) and s.get("ip") and ":" not in str(s["ip"])
+                ]
+                _record("ultimate_vpn_ipv4", "PIA", _sample(v4), idx_v4)
+        except Exception:
+            pass
 
     # OVPN (v4)
-    try:
-        data = _fetch_json("https://www.ovpn.com/v2/api/client/entry")
-        v4: list[str] = []
+    pre_o4 = _prefetched("ultimate_vpn_ipv4", "OVPN")
+    if pre_o4 is not None:
+        _record("ultimate_vpn_ipv4", "OVPN", _sample(pre_o4), idx_v4)
+    else:
+        try:
+            data = _fetch_json("https://www.ovpn.com/v2/api/client/entry")
+            v4: list[str] = []
 
-        def _walk_ovpn(node: object) -> None:
-            if isinstance(node, dict):
-                for k, v in node.items():
-                    if k in ("ip", "ipAddress", "ipv4") and isinstance(v, str) and "." in v and ":" not in v:
-                        v4.append(v.strip())
-                    else:
-                        _walk_ovpn(v)
-            elif isinstance(node, list):
-                for item in node:
-                    _walk_ovpn(item)
+            def _walk_ovpn(node: object) -> None:
+                if isinstance(node, dict):
+                    for k, v in node.items():
+                        if k in ("ip", "ipAddress", "ipv4") and isinstance(v, str) and "." in v and ":" not in v:
+                            v4.append(v.strip())
+                        else:
+                            _walk_ovpn(v)
+                elif isinstance(node, list):
+                    for item in node:
+                        _walk_ovpn(item)
 
-        _walk_ovpn(data)
-        _record("ultimate_vpn_ipv4", "OVPN", _sample(v4), idx_v4)
-    except Exception:
-        pass
+            _walk_ovpn(data)
+            _record("ultimate_vpn_ipv4", "OVPN", _sample(v4), idx_v4)
+        except Exception:
+            pass
 
     # IVPN (v4)
-    try:
-        data = _fetch_json("https://api.ivpn.net/v5/servers.json")
-        if isinstance(data, dict):
-            v4 = []
-            for key in ("wireguard", "openvpn"):
-                for r in data.get(key) or []:
-                    if isinstance(r, dict):
-                        for h in r.get("hosts") or []:
-                            if isinstance(h, dict) and h.get("host"):
-                                v4.append(h["host"])
-            _record("ultimate_vpn_ipv4", "IVPN", _sample(v4), idx_v4)
-    except Exception:
-        pass
+    pre_i4 = _prefetched("ultimate_vpn_ipv4", "IVPN")
+    if pre_i4 is not None:
+        _record("ultimate_vpn_ipv4", "IVPN", _sample(pre_i4), idx_v4)
+    else:
+        try:
+            data = _fetch_json("https://api.ivpn.net/v5/servers.json")
+            if isinstance(data, dict):
+                v4 = []
+                for key in ("wireguard", "openvpn"):
+                    for r in data.get(key) or []:
+                        if isinstance(r, dict):
+                            for h in r.get("hosts") or []:
+                                if isinstance(h, dict) and h.get("host"):
+                                    v4.append(h["host"])
+                _record("ultimate_vpn_ipv4", "IVPN", _sample(v4), idx_v4)
+        except Exception:
+            pass
 
     # AirVPN (v4 + v6)
-    try:
-        data = _fetch_json("https://airvpn.org/api/status/")
-        if isinstance(data, dict):
-            v4, v6 = [], []
-            for s in data.get("servers") or []:
-                if not isinstance(s, dict):
-                    continue
-                for k, v in s.items():
-                    if k.startswith("ip_v4_") and isinstance(v, str) and v:
-                        v4.append(v)
-                    elif k.startswith("ip_v6_") and isinstance(v, str) and ":" in v:
-                        v6.append(v)
-            _record("ultimate_vpn_ipv4", "AirVPN", _sample(v4), idx_v4)
-            _record("ultimate_vpn_ipv6", "AirVPN", _sample(v6), idx_v6)
-    except Exception:
-        pass
+    pre_a4, pre_a6 = _prefetched("ultimate_vpn_ipv4", "AirVPN"), _prefetched("ultimate_vpn_ipv6", "AirVPN")
+    if pre_a4 is not None and pre_a6 is not None:
+        _record("ultimate_vpn_ipv4", "AirVPN", _sample(pre_a4), idx_v4)
+        _record("ultimate_vpn_ipv6", "AirVPN", _sample(pre_a6), idx_v6)
+    else:
+        try:
+            data = _fetch_json("https://airvpn.org/api/status/")
+            if isinstance(data, dict):
+                v4, v6 = [], []
+                for s in data.get("servers") or []:
+                    if not isinstance(s, dict):
+                        continue
+                    for k, v in s.items():
+                        if k.startswith("ip_v4_") and isinstance(v, str) and v:
+                            v4.append(v)
+                        elif k.startswith("ip_v6_") and isinstance(v, str) and ":" in v:
+                            v6.append(v)
+                _record("ultimate_vpn_ipv4", "AirVPN", _sample(v4), idx_v4)
+                _record("ultimate_vpn_ipv6", "AirVPN", _sample(v6), idx_v6)
+        except Exception:
+            pass
 
     # RiseupVPN (v4)
-    try:
-        data = _fetch_json("https://api.black.riseup.net/3/config/eip-service.json")
-        if isinstance(data, dict):
-            v4 = [
-                str(g.get("ip_address")).strip()
-                for g in data.get("gateways") or []
-                if isinstance(g, dict) and g.get("ip_address") and ":" not in str(g.get("ip_address"))
-            ]
-            _record("ultimate_vpn_ipv4", "RiseupVPN", _sample(v4), idx_v4)
-    except Exception:
-        pass
+    pre_r4 = _prefetched("ultimate_vpn_ipv4", "RiseupVPN")
+    if pre_r4 is not None:
+        _record("ultimate_vpn_ipv4", "RiseupVPN", _sample(pre_r4), idx_v4)
+    else:
+        try:
+            data = _fetch_json("https://api.black.riseup.net/3/config/eip-service.json")
+            if isinstance(data, dict):
+                v4 = [
+                    str(g.get("ip_address")).strip()
+                    for g in data.get("gateways") or []
+                    if isinstance(g, dict) and g.get("ip_address") and ":" not in str(g.get("ip_address"))
+                ]
+                _record("ultimate_vpn_ipv4", "RiseupVPN", _sample(v4), idx_v4)
+        except Exception:
+            pass
 
     # NymVPN (v4 + v6, exit gateways only)
-    try:
-        data = _fetch_json("https://validator.nymtech.net/api/v1/nym-nodes/described")
-        items = data.get("data", data) if isinstance(data, dict) else data
-        if isinstance(items, list):
-            v4, v6 = [], []
-            for it in items:
-                if not isinstance(it, dict):
-                    continue
-                desc = it.get("description") or {}
-                role = desc.get("declared_role") if isinstance(desc, dict) else None
-                if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
-                    continue
-                hi = desc.get("host_information") or {}
-                for raw_ip in (hi.get("ip_address") if isinstance(hi, dict) else None) or []:
-                    s = str(raw_ip).strip()
-                    if not s:
+    pre_ny4, pre_ny6 = _prefetched("ultimate_vpn_ipv4", "NymVPN"), _prefetched("ultimate_vpn_ipv6", "NymVPN")
+    if pre_ny4 is not None and pre_ny6 is not None:
+        _record("ultimate_vpn_ipv4", "NymVPN", _sample(pre_ny4), idx_v4)
+        _record("ultimate_vpn_ipv6", "NymVPN", _sample(pre_ny6), idx_v6)
+    else:
+        try:
+            data = _fetch_json("https://validator.nymtech.net/api/v1/nym-nodes/described")
+            items = data.get("data", data) if isinstance(data, dict) else data
+            if isinstance(items, list):
+                v4, v6 = [], []
+                for it in items:
+                    if not isinstance(it, dict):
                         continue
-                    (v6 if ":" in s else v4).append(s)
-            _record("ultimate_vpn_ipv4", "NymVPN", _sample(v4), idx_v4)
-            _record("ultimate_vpn_ipv6", "NymVPN", _sample(v6), idx_v6)
-    except Exception:
-        pass
+                    desc = it.get("description") or {}
+                    role = desc.get("declared_role") if isinstance(desc, dict) else None
+                    if not (isinstance(role, dict) and (role.get("exit_ipr") or role.get("exit_nr"))):
+                        continue
+                    hi = desc.get("host_information") or {}
+                    for raw_ip in (hi.get("ip_address") if isinstance(hi, dict) else None) or []:
+                        s = str(raw_ip).strip()
+                        if not s:
+                            continue
+                        (v6 if ":" in s else v4).append(s)
+                _record("ultimate_vpn_ipv4", "NymVPN", _sample(v4), idx_v4)
+                _record("ultimate_vpn_ipv6", "NymVPN", _sample(v6), idx_v6)
+        except Exception:
+            pass
 
     # Windscribe (v4)
-    try:
-        data = _fetch_json("https://assets.windscribe.com/serverlist/mob-v2/1/1")
-        if isinstance(data, dict):
-            v4 = []
-            for loc in data.get("data") or []:
-                if not isinstance(loc, dict):
-                    continue
-                for grp in loc.get("groups") or []:
-                    if not isinstance(grp, dict):
+    pre_w4 = _prefetched("ultimate_vpn_ipv4", "Windscribe")
+    if pre_w4 is not None:
+        _record("ultimate_vpn_ipv4", "Windscribe", _sample(pre_w4), idx_v4)
+    else:
+        try:
+            data = _fetch_json("https://assets.windscribe.com/serverlist/mob-v2/1/1")
+            if isinstance(data, dict):
+                v4 = []
+                for loc in data.get("data") or []:
+                    if not isinstance(loc, dict):
                         continue
-                    if grp.get("ping_ip"):
-                        v4.append(str(grp["ping_ip"]).strip())
-                    for node in grp.get("nodes") or []:
-                        if isinstance(node, dict):
-                            for k in ("ip", "ip2", "ip3"):
-                                if node.get(k):
-                                    v4.append(str(node[k]).strip())
-            _record("ultimate_vpn_ipv4", "Windscribe", _sample(v4), idx_v4)
-    except Exception:
-        pass
+                    for grp in loc.get("groups") or []:
+                        if not isinstance(grp, dict):
+                            continue
+                        if grp.get("ping_ip"):
+                            v4.append(str(grp["ping_ip"]).strip())
+                        for node in grp.get("nodes") or []:
+                            if isinstance(node, dict):
+                                for k in ("ip", "ip2", "ip3"):
+                                    if node.get(k):
+                                        v4.append(str(node[k]).strip())
+                _record("ultimate_vpn_ipv4", "Windscribe", _sample(v4), idx_v4)
+        except Exception:
+            pass
 
     # Drop empty sections cleanly
     return {k: v for k, v in out.items() if v}
