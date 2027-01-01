@@ -62,8 +62,8 @@ def run_e2e() -> int:
             page.wait_for_selector("#scorecard-tbody tr")
             page.wait_for_selector("#catalog-container tr.click-row")
             page.wait_for_selector("#countries-grid .country-row")
-            page.wait_for_selector("#builder-country-select option[value='US']")
-            page.wait_for_selector("#builder-vpn-select option[value='airvpn']")
+            page.wait_for_selector("#builder-country-select option[value='US']", state="attached")
+            page.wait_for_selector("#builder-vpn-select option[value='airvpn']", state="attached")
 
             # Add & Subtract Countries + VPNs in List Builder and verify chips & Live Custom API URL
             page.select_option("#builder-country-select", "US")
