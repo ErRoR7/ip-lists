@@ -642,6 +642,25 @@
       font-size: 11.5px; color: var(--muted); text-align: right;
       white-space: nowrap; font-variant-numeric: tabular-nums;
     }
+    .anl-kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+      gap: 8px; margin: 10px 0 14px;
+    }
+    .anl-kpi {
+      border: 1px solid var(--border); border-radius: 6px;
+      background: var(--surface); padding: 8px 10px;
+    }
+    .anl-kpi-lbl {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--muted);
+    }
+    .anl-kpi-val {
+      font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums;
+      margin-top: 2px; color: var(--text);
+    }
+    .anl-kpi-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+    .anl-bar-cell { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+    .anl-bar-cell .bar-track { flex: 1; min-width: 56px; }
     .bar-track { height: 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; min-width: 44px; }
     .bar-val { height: 100%; background: var(--good); }
     .bar-val.mid { background: var(--warn); }
@@ -1465,6 +1484,7 @@
         <div id="vpn-bulk-bar" class="vpn-bulk-bar" style="display:none;">
           <span class="vpn-bulk-label">VPN Host &amp; IP Data</span>
           <button type="button" class="btn btn-primary btn-xs" data-action="vpn-hosts-browser">Browse All Hosts &amp; IPs</button>
+          <button type="button" class="btn btn-xs" data-action="vpn-analysis">Analysis</button>
           <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">All Hosts CSV</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/host_inventory.json" download="host_inventory.json">All JSON</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="all_providers_ipv4.txt">All IPv4 .txt</a>
@@ -1542,6 +1562,7 @@
         </div>
         <div class="panel-head-actions">
           <span class="mono muted-xs" id="countries-meta"></span>
+          <button type="button" class="btn btn-xs btn-primary" data-action="countries-analysis">Analysis</button>
           <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" target="_blank" rel="noopener noreferrer" title="View live country manifest JSON in browser">View Index ↗</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" download="index.json">Index JSON</a>
           <button type="button" class="btn btn-xs" id="countries-copy-index-curl">Copy curl Index</button>
@@ -3278,6 +3299,8 @@ document.addEventListener("click", e => {
   else if (a === "countries-show-more") showCountriesMoreModal(Number(el.getAttribute("data-offset") || 23));
   else if (a === "country-detail") showCountryModal(el.getAttribute("data-cc") || "");
   else if (a === "vpn-hosts-browser") showVpnAllHostsModal(el.getAttribute("data-prov") || "", el.getAttribute("data-query") || "");
+  else if (a === "vpn-analysis") showVpnAnalysisModal();
+  else if (a === "countries-analysis") showCountriesAnalysisModal();
   else if (a === "vpn-dl-all") downloadAllVpnData(el.getAttribute("data-fmt") || "csv", el);
   else if (a === "vpn-dl-prov") downloadVpnProviderData(el.getAttribute("data-prov") || "", el.getAttribute("data-fmt") || "csv", el);
   else if (a === "vpn-copy-ips") copyVpnProviderIps(el.getAttribute("data-prov") || "", el.getAttribute("data-fam") || "ipv4", el);
@@ -8020,6 +8043,7 @@ function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
   const body = `<div class="modal-explain">Browse and download every VPN provider's server hostnames and the exact IPv4/IPv6 addresses they resolved to. Download all providers at once below, or grab any individual provider one by one.</div>
   <div class="vpn-dl-bar">
     <a class="btn btn-primary btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">All Hosts CSV</a>
+    <button type="button" class="btn btn-xs" data-action="vpn-analysis">Analysis</button>
     <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="json">All JSON</button>
     <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="all_providers_ipv4.txt">All IPv4 .txt</a>
     <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="all_providers_ipv6.txt">All IPv6 .txt</a>
@@ -8176,6 +8200,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
       <a class="btn btn-xs btn-link-xs" href="${escHtml(provV6File)}" download="${escHtml(slug)}_ipv6.txt">IPv6 .txt</a>
       <button type="button" class="btn btn-xs" data-action="vpn-hosts-browser" data-prov="${escHtml(prov)}">Browse All VPNs</button>
     </div>`;
+    body += `<div id="vpn-prov-anl-box" class="muted-xs" style="margin:6px 0 10px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">Loading ASN &amp; country analysis for <b>${escHtml(prov)}</b>…</div>`;
     body += `<div class="group-label" style="margin:6px 0 4px;">Hostnames &amp; Resolved IPs</div>
       <div id="vpn-prov-hosts-status" class="muted-sm" style="margin-bottom:6px;">Loading <b>${escHtml(prov)}</b> hostnames and resolved IPs from <code>host_inventory.json</code>…</div>
       <div id="vpn-prov-hosts-browser"></div>`;
@@ -8196,6 +8221,21 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
   setModalDeepLink(listName && listName !== "ultimate_vpn_ipv4" ? { vpn: prov, vlist: listName } : { vpn: prov });
 
   if (isFullInv) {
+    loadVpnHostsAnalytics().then(anl => {
+      const box = document.getElementById("vpn-prov-anl-box");
+      if (!box) return;
+      const p = anl.byProvider.get(prov);
+      if (!p) { box.style.display = "none"; return; }
+      const topAsns = p.topAsns.slice(0, 4).map(a => `<button type="button" class="asn-link mono" data-action="lookup-asn" data-asn="${escHtml(a.asn)}">${escHtml(a.asn)}</button> <span class="muted">(${a.ips.toLocaleString()})</span>`).join(" · ") || "—";
+      const topCcs = p.topCountries.slice(0, 5).map(c => `<button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}">${escHtml(countryDisplayName(c.code))} (${escHtml(c.code)})</button> <span class="muted">${c.ips.toLocaleString()}</span>`).join(" · ") || "—";
+      box.innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-bottom:4px;"><b>Provider Analysis</b><button type="button" class="btn btn-xs" data-action="vpn-analysis">Full VPN Analysis</button></div>
+        <div style="line-height:1.6;"><b>Top ASNs:</b> ${topAsns}</div>
+        <div style="line-height:1.6;"><b>Top Countries:</b> ${topCcs}</div>
+        <div style="line-height:1.6;"><b>Shared IPs with other VPNs:</b> ${p.sharedCount.toLocaleString()} · <b>In-list:</b> ${p.inUltV4.toLocaleString()}/${p.uniqueV4.toLocaleString()} v4${p.uniqueV6 ? ` · ${p.inUltV6.toLocaleString()}/${p.uniqueV6.toLocaleString()} v6` : ""}</div>`;
+    }).catch(() => {
+      const box = document.getElementById("vpn-prov-anl-box");
+      if (box) box.style.display = "none";
+    });
     loadVpnHostInventory().then(inv => {
       const statusEl = document.getElementById("vpn-prov-hosts-status");
       const wrapEl = document.getElementById("vpn-prov-hosts-browser");
@@ -13614,6 +13654,411 @@ async function prefillVisitorIp() {
   }
 }
 
+let VPN_HOSTS_ANL_PROMISE = null;
+let VPN_HOSTS_ANL_CACHE = null;
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = "";
+  let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQ = true;
+    } else if (ch === ",") {
+      out.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+function buildVpnHostsAnalyticsFromCsv(csvText) {
+  const lines = String(csvText || "").replace(/\r\n/g, "\n").split("\n");
+  if (!lines.length) throw new Error("Empty all_hosts.csv");
+  const hdr = parseCsvLine(lines[0]).map(s => s.trim());
+  const col = (name) => hdr.indexOf(name);
+  const iProv = col("provider"), iHost = col("hostname"), iFam = col("family"), iIp = col("ip");
+  const iUlt = col("in_ultimate"), iAsn = col("asn"), iOrg = col("as_org"), iCc = col("country");
+  if (iProv < 0 || iHost < 0 || iIp < 0) throw new Error("Unexpected all_hosts.csv header");
+
+  const provStats = new Map();
+  const globalV4 = new Set(), globalV6 = new Set();
+  const globalUltV4 = new Set(), globalUltV6 = new Set();
+  const globalHosts = new Set(), resolvedHosts = new Set();
+  const asnMap = new Map(); // asn -> { org, ips:Set, provs:Set }
+  const ccMap = new Map();  // cc -> { v4:Set, v6:Set, ips:Set, provs:Map(prov->Set) }
+  const ipProvs = new Map(); // ip -> { fam, provs:Set, asn, org, cc }
+
+  for (let i = 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (!raw) continue;
+    const row = parseCsvLine(raw);
+    const prov = row[iProv] || "";
+    const host = row[iHost] || "";
+    const fam = row[iFam] || "";
+    const ip = row[iIp] || "";
+    const inUlt = row[iUlt] === "true";
+    const asn = iAsn >= 0 ? (row[iAsn] || "") : "";
+    const org = iOrg >= 0 ? (row[iOrg] || "") : "";
+    const cc = iCc >= 0 ? (row[iCc] || "").toUpperCase() : "";
+    if (!prov) continue;
+
+    let ps = provStats.get(prov);
+    if (!ps) {
+      ps = { prov, hosts: new Set(), resHosts: new Set(), v4: new Set(), v6: new Set(), ultV4: new Set(), ultV6: new Set(), asns: new Map(), ccs: new Map() };
+      provStats.set(prov, ps);
+    }
+    if (host) {
+      ps.hosts.add(host);
+      globalHosts.add(`${prov}|${host}`);
+    }
+    if (!ip) continue;
+    if (host) {
+      ps.resHosts.add(host);
+      resolvedHosts.add(`${prov}|${host}`);
+    }
+    if (fam === "ipv6") {
+      ps.v6.add(ip); globalV6.add(ip);
+      if (inUlt) { ps.ultV6.add(ip); globalUltV6.add(ip); }
+    } else {
+      ps.v4.add(ip); globalV4.add(ip);
+      if (inUlt) { ps.ultV4.add(ip); globalUltV4.add(ip); }
+    }
+    if (asn) {
+      let a = asnMap.get(asn);
+      if (!a) { a = { asn, org, ips: new Set(), provs: new Set() }; asnMap.set(asn, a); }
+      if (!a.org && org) a.org = org;
+      a.ips.add(ip); a.provs.add(prov);
+      let pa = ps.asns.get(asn);
+      if (!pa) { pa = { asn, org, ips: new Set() }; ps.asns.set(asn, pa); }
+      pa.ips.add(ip);
+    }
+    if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "ZZ") {
+      let c = ccMap.get(cc);
+      if (!c) { c = { code: cc, v4: new Set(), v6: new Set(), ips: new Set(), provIps: new Map() }; ccMap.set(cc, c); }
+      (fam === "ipv6" ? c.v6 : c.v4).add(ip);
+      c.ips.add(ip);
+      let cp = c.provIps.get(prov);
+      if (!cp) { cp = new Set(); c.provIps.set(prov, cp); }
+      cp.add(ip);
+      let pc = ps.ccs.get(cc);
+      if (!pc) { pc = new Set(); ps.ccs.set(cc, pc); }
+      pc.add(ip);
+    }
+    let ipRec = ipProvs.get(ip);
+    if (!ipRec) { ipRec = { ip, fam, provs: new Set(), asn, org, cc }; ipProvs.set(ip, ipRec); }
+    ipRec.provs.add(prov);
+  }
+
+  const sharedAll = [...ipProvs.values()].filter(r => r.provs.size >= 2);
+  const sharedByProv = new Map();
+  for (const r of sharedAll) {
+    for (const p of r.provs) sharedByProv.set(p, (sharedByProv.get(p) || 0) + 1);
+  }
+  const sharedIps = sharedAll
+    .sort((a, b) => b.provs.size - a.provs.size || a.ip.localeCompare(b.ip))
+    .slice(0, 60)
+    .map(r => ({ ip: r.ip, family: r.fam, providers: [...r.provs].sort(), asn: r.asn, org: r.org, country: r.cc }));
+
+  const totalUniqueIps = globalV4.size + globalV6.size;
+  const topAsns = [...asnMap.values()]
+    .map(a => ({ asn: a.asn, org: a.org, ips: a.ips.size, providers: a.provs.size, pct: totalUniqueIps ? +(a.ips.size / totalUniqueIps * 100).toFixed(1) : 0 }))
+    .sort((a, b) => b.ips - a.ips);
+
+  const byCountry = new Map();
+  const topCountries = [...ccMap.values()]
+    .map(c => {
+      const provList = [...c.provIps.entries()].map(([prov, s]) => ({ prov, ips: s.size })).sort((a, b) => b.ips - a.ips);
+      const item = { code: c.code, v4: c.v4.size, v6: c.v6.size, ips: c.ips.size, providers: provList.length, topProviders: provList, pct: totalUniqueIps ? +(c.ips.size / totalUniqueIps * 100).toFixed(1) : 0 };
+      byCountry.set(c.code, item);
+      return item;
+    })
+    .sort((a, b) => b.ips - a.ips);
+
+  const byProvider = new Map();
+  const providersList = [...provStats.values()].map(ps => {
+    const topAsnsP = [...ps.asns.values()].map(a => ({ asn: a.asn, org: a.org, ips: a.ips.size })).sort((a, b) => b.ips - a.ips);
+    const topCcsP = [...ps.ccs.entries()].map(([code, s]) => ({ code, ips: s.size })).sort((a, b) => b.ips - a.ips);
+    const row = {
+      prov: ps.prov,
+      hosts: ps.hosts.size,
+      hostsResolved: ps.resHosts.size,
+      uniqueV4: ps.v4.size,
+      uniqueV6: ps.v6.size,
+      inUltV4: ps.ultV4.size,
+      inUltV6: ps.ultV6.size,
+      topAsns: topAsnsP,
+      topCountries: topCcsP,
+      sharedCount: sharedByProv.get(ps.prov) || 0,
+    };
+    byProvider.set(ps.prov, row);
+    return row;
+  }).sort((a, b) => (b.uniqueV4 + b.uniqueV6) - (a.uniqueV4 + a.uniqueV6));
+
+  return {
+    totals: {
+      providers: provStats.size,
+      hosts: globalHosts.size,
+      hostsResolved: resolvedHosts.size,
+      uniqueV4: globalV4.size,
+      uniqueV6: globalV6.size,
+      inUltV4: globalUltV4.size,
+      inUltV6: globalUltV6.size,
+      asns: asnMap.size,
+      countries: ccMap.size,
+      sharedIps: sharedAll.length,
+    },
+    topAsns,
+    topCountries,
+    byCountry,
+    byProvider,
+    providersList,
+    sharedIps,
+  };
+}
+
+function loadVpnHostsAnalytics() {
+  if (VPN_HOSTS_ANL_CACHE) return Promise.resolve(VPN_HOSTS_ANL_CACHE);
+  if (VPN_HOSTS_ANL_PROMISE) return VPN_HOSTS_ANL_PROMISE;
+  VPN_HOSTS_ANL_PROMISE = fetch("./lists/vpn_intel/all_hosts.csv", { cache: "no-cache" })
+    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+    .then(txt => {
+      const anl = buildVpnHostsAnalyticsFromCsv(txt);
+      VPN_HOSTS_ANL_CACHE = anl;
+      return anl;
+    })
+    .catch(err => { VPN_HOSTS_ANL_PROMISE = null; throw err; });
+  return VPN_HOSTS_ANL_PROMISE;
+}
+
+function showVpnAnalysisModal() {
+  openDetailModal(
+    "VPN Fleet & Hosting Analysis",
+    "Loading DB-IP enriched lists/vpn_intel/all_hosts.csv…",
+    `<span class="tag tag-neutral">VPN ANALYSIS</span>`,
+    `<div class="muted" style="padding:12px 0;">Computing ASN, country, shared-IP, and per-provider breakdowns across all VPN hosts…</div>`
+  );
+  setModalDeepLink({ modal: "vpn-analysis" });
+
+  loadVpnHostsAnalytics().then(anl => {
+    const t = anl.totals;
+    const bodyEl = document.getElementById("sources-modal-body");
+    const subEl = document.getElementById("sources-modal-sub");
+    if (!bodyEl) return;
+    if (subEl) subEl.textContent = `${t.providers} providers · ${t.hosts.toLocaleString()} hosts · ${t.uniqueV4.toLocaleString()} IPv4 / ${t.uniqueV6.toLocaleString()} IPv6`;
+
+    const kpis = `<div class="anl-kpi-grid">
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Providers</div><div class="anl-kpi-val">${t.providers}</div><div class="anl-kpi-sub">${t.hostsResolved.toLocaleString()}/${t.hosts.toLocaleString()} hosts live</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Unique IPv4</div><div class="anl-kpi-val">${t.uniqueV4.toLocaleString()}</div><div class="anl-kpi-sub">${t.uniqueV4 ? (t.inUltV4 / t.uniqueV4 * 100).toFixed(1) : "0"}% in ultimate_vpn</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Unique IPv6</div><div class="anl-kpi-val">${t.uniqueV6.toLocaleString()}</div><div class="anl-kpi-sub">${t.uniqueV6 ? (t.inUltV6 / t.uniqueV6 * 100).toFixed(1) : "0"}% in ultimate_vpn</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Hosting ASNs</div><div class="anl-kpi-val">${t.asns.toLocaleString()}</div><div class="anl-kpi-sub">DB-IP Lite</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Countries</div><div class="anl-kpi-val">${t.countries}</div><div class="anl-kpi-sub">Registered GeoIP</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Shared IPs</div><div class="anl-kpi-val">${t.sharedIps.toLocaleString()}</div><div class="anl-kpi-sub">2+ VPN providers</div></div>
+    </div>`;
+
+    const maxAsn = anl.topAsns[0]?.ips || 1;
+    const asnRows = anl.topAsns.slice(0, 15).map(a => `<tr>
+      <td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="${escHtml(a.asn)}">${escHtml(a.asn)}</button></td>
+      <td class="wrap-sub">${escHtml(a.org || "—")}</td>
+      <td class="mono">${a.ips.toLocaleString()}</td>
+      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(a.ips / maxAsn * 100))}%"></div></div><span class="mono muted-xs">${a.pct}%</span></td>
+      <td class="mono">${a.providers}</td>
+    </tr>`).join("");
+
+    const maxCc = anl.topCountries[0]?.ips || 1;
+    const ccRows = anl.topCountries.slice(0, 15).map(c => `<tr>
+      <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}"><b>${escHtml(countryDisplayName(c.code))}</b></button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+      <td class="mono">${c.v4.toLocaleString()}</td>
+      <td class="mono">${c.v6.toLocaleString()}</td>
+      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(c.ips / maxCc * 100))}%"></div></div><span class="mono muted-xs">${c.pct}%</span></td>
+      <td class="mono">${c.providers}</td>
+    </tr>`).join("");
+
+    const sharedRows = anl.sharedIps.slice(0, 30).map(s => `<tr>
+      <td class="mono"><b>${escHtml(s.ip)}</b></td>
+      <td class="wrap-sub">${s.providers.map(p => escHtml(p)).join(", ")}</td>
+      <td class="mono">${s.asn ? `<button type="button" class="asn-link" data-action="lookup-asn" data-asn="${escHtml(s.asn)}">${escHtml(s.asn)}</button>` : "—"}</td>
+      <td class="mono">${escHtml(s.country || "—")}</td>
+      <td class="cell-actions"><button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(s.ip)}">Check IP</button></td>
+    </tr>`).join("");
+
+    const provRows = anl.providersList.map(p => {
+      const topA = p.topAsns[0];
+      const topC = p.topCountries[0];
+      const hasProbe = hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, p.prov);
+      return `<tr>
+        <td>${hasProbe ? `<button type="button" class="asn-link" data-action="vpn-provider" data-prov="${escHtml(p.prov)}" data-list="ultimate_vpn_ipv4"><b>${escHtml(p.prov)}</b></button>` : `<b>${escHtml(p.prov)}</b>`}</td>
+        <td class="mono">${p.hostsResolved}/${p.hosts}</td>
+        <td class="mono">${p.uniqueV4.toLocaleString()}</td>
+        <td class="mono">${p.uniqueV6.toLocaleString()}</td>
+        <td class="mono muted-xs">${topA ? `${escHtml(topA.asn)}` : "—"}</td>
+        <td class="mono muted-xs">${topC ? `${escHtml(topC.code)}` : "—"}</td>
+        <td class="mono">${p.sharedCount || "—"}</td>
+      </tr>`;
+    }).join("");
+
+    bodyEl.innerHTML = `<div class="modal-explain">Computed client-side from DB-IP Lite enriched <a href="./lists/vpn_intel/all_hosts.csv" target="_blank" rel="noopener noreferrer">all_hosts.csv ↗</a>. Click any ASN or country to pivot into its details.</div>
+      <div class="vpn-dl-bar">
+        <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">Download all_hosts.csv</a>
+        <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/providers/index.json" target="_blank" rel="noopener noreferrer">View providers/index.json ↗</a>
+        <button type="button" class="btn btn-xs" data-action="vpn-hosts-browser">Browse All Hosts &amp; IPs</button>
+        <button type="button" class="btn btn-xs" data-action="countries-analysis">Country Analysis</button>
+      </div>
+      ${kpis}
+      <div class="group-label" style="margin:12px 0 6px;">Top 15 Hosting ASNs Across All VPNs</div>
+      <div tabindex="0" role="region" aria-label="Top hosting ASNs across VPN providers" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table><thead><tr><th>ASN</th><th>Organization</th><th>Unique IPs</th><th>Share</th><th>VPNs</th></tr></thead><tbody>${asnRows}</tbody></table>
+      </div>
+      <div class="group-label" style="margin:14px 0 6px;">Top 15 Registered Countries Across All VPNs</div>
+      <div tabindex="0" role="region" aria-label="Top countries across VPN providers" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table><thead><tr><th>Country</th><th>IPv4</th><th>IPv6</th><th>Share</th><th>VPNs</th></tr></thead><tbody>${ccRows}</tbody></table>
+      </div>
+      ${sharedRows ? `<div class="group-label" style="margin:14px 0 6px;">Shared IPs Across Multiple VPN Providers (${t.sharedIps.toLocaleString()} total, showing top ${Math.min(30, anl.sharedIps.length)})</div>
+      <div tabindex="0" role="region" aria-label="IPs shared by multiple VPN providers" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table><thead><tr><th>IP</th><th>Providers</th><th>ASN</th><th>CC</th><th>Lookup</th></tr></thead><tbody>${sharedRows}</tbody></table>
+      </div>` : ""}
+      <div class="group-label" style="margin:14px 0 6px;">All ${anl.providersList.length} Providers Breakdown</div>
+      <div tabindex="0" role="region" aria-label="All VPN providers breakdown" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+        <table><thead><tr><th>Provider</th><th>Hosts</th><th>IPv4</th><th>IPv6</th><th>Top ASN</th><th>Top CC</th><th>Shared</th></tr></thead><tbody>${provRows}</tbody></table>
+      </div>`;
+  }).catch(err => {
+    const bodyEl = document.getElementById("sources-modal-body");
+    if (bodyEl) bodyEl.innerHTML = `<div class="muted">Could not load <code>lists/vpn_intel/all_hosts.csv</code> (${escHtml(err.message)}).</div>`;
+  });
+}
+
+function showCountriesAnalysisModal() {
+  if (!COUNTRY_LISTS_DOC || !Array.isArray(COUNTRY_LISTS_DOC.countries) || !COUNTRY_LISTS_DOC.countries.length) return;
+  const countries = COUNTRY_LISTS_DOC.countries.map(c => ({
+    ...c,
+    _name: countryDisplayName(c.code),
+    _avg: c.ipv4_entries ? c.ipv4_ips / c.ipv4_entries : 0,
+  }));
+  const t = COUNTRY_LISTS_DOC.totals || {};
+  const totalV4Ips = Number(t.ipv4_ips) || countries.reduce((s, c) => s + (Number(c.ipv4_ips) || 0), 0);
+  const totalV4Entries = Number(t.ipv4_entries) || countries.reduce((s, c) => s + (Number(c.ipv4_entries) || 0), 0);
+  const totalV6Entries = Number(t.ipv6_entries) || countries.reduce((s, c) => s + (Number(c.ipv6_entries) || 0), 0);
+  const pctOfGlobalV4 = (totalV4Ips / 4294967296 * 100).toFixed(1);
+
+  const byV4 = [...countries].sort((a, b) => (Number(b.ipv4_ips) || 0) - (Number(a.ipv4_ips) || 0));
+  const byV6 = [...countries].sort((a, b) => (Number(b.ipv6_entries) || 0) - (Number(a.ipv6_entries) || 0));
+  const fragPool = countries.filter(c => (Number(c.ipv4_entries) || 0) >= 100);
+  const mostFrag = [...fragPool].sort((a, b) => a._avg - b._avg).slice(0, 12);
+  const mostConsol = [...fragPool].sort((a, b) => b._avg - a._avg).slice(0, 12);
+
+  const maxV4 = Number(byV4[0]?.ipv4_ips) || 1;
+  const v4Rows = byV4.slice(0, 15).map((c, idx) => {
+    const share = totalV4Ips ? (c.ipv4_ips / totalV4Ips * 100).toFixed(1) : "0";
+    return `<tr>
+      <td class="mono muted-xs">#${idx + 1}</td>
+      <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}"><b>${escHtml(c._name)}</b></button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+      <td class="mono">${(Number(c.ipv4_ips) || 0).toLocaleString()}</td>
+      <td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td>
+      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(c.ipv4_ips / maxV4 * 100))}%"></div></div><span class="mono muted-xs">${share}%</span></td>
+    </tr>`;
+  }).join("");
+
+  const maxV6 = Number(byV6[0]?.ipv6_entries) || 1;
+  const v6Rows = byV6.slice(0, 15).map((c, idx) => {
+    const share = totalV6Entries ? (c.ipv6_entries / totalV6Entries * 100).toFixed(1) : "0";
+    return `<tr>
+      <td class="mono muted-xs">#${idx + 1}</td>
+      <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}"><b>${escHtml(c._name)}</b></button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+      <td class="mono">${(Number(c.ipv6_entries) || 0).toLocaleString()}</td>
+      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(c.ipv6_entries / maxV6 * 100))}%"></div></div><span class="mono muted-xs">${share}%</span></td>
+    </tr>`;
+  }).join("");
+
+  const fragRows = mostFrag.map(c => `<tr>
+    <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}">${escHtml(c._name)}</button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+    <td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td>
+    <td class="mono">${Math.round(c._avg).toLocaleString()}</td>
+  </tr>`).join("");
+
+  const consolRows = mostConsol.map(c => `<tr>
+    <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}">${escHtml(c._name)}</button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+    <td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td>
+    <td class="mono">${Math.round(c._avg).toLocaleString()}</td>
+  </tr>`).join("");
+
+  const body = `<div class="modal-explain">Global IPv4 &amp; IPv6 allocation breakdown across <b>${countries.length}</b> ISO-2 countries from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""}. IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</div>
+    <div class="vpn-dl-bar">
+      <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" target="_blank" rel="noopener noreferrer">View index.json ↗</a>
+      <button type="button" class="btn btn-xs" data-action="countries-show-more" data-offset="23">Browse All Countries</button>
+      <button type="button" class="btn btn-xs" data-action="vpn-analysis">VPN Analysis</button>
+    </div>
+    <div class="anl-kpi-grid">
+      <div class="anl-kpi"><div class="anl-kpi-lbl">Countries</div><div class="anl-kpi-val">${countries.length}</div><div class="anl-kpi-sub">ISO-2 codes</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">IPv4 Space</div><div class="anl-kpi-val">${fmtCompactCount(totalV4Ips)}</div><div class="anl-kpi-sub">${pctOfGlobalV4}% of 2^32</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">IPv4 CIDRs</div><div class="anl-kpi-val">${totalV4Entries.toLocaleString()}</div><div class="anl-kpi-sub">Avg ${Math.round(totalV4Ips / (totalV4Entries || 1)).toLocaleString()} IPs/CIDR</div></div>
+      <div class="anl-kpi"><div class="anl-kpi-lbl">IPv6 CIDRs</div><div class="anl-kpi-val">${totalV6Entries.toLocaleString()}</div><div class="anl-kpi-sub">Collapsed prefixes</div></div>
+    </div>
+    <div class="group-label" style="margin:12px 0 6px;">Top 15 Countries by IPv4 Address Space</div>
+    <div tabindex="0" role="region" aria-label="Top countries by IPv4 address space" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table><thead><tr><th>Rank</th><th>Country</th><th>IPv4 IPs</th><th>CIDRs</th><th>Share</th></tr></thead><tbody>${v4Rows}</tbody></table>
+    </div>
+    <div class="group-label" style="margin:14px 0 6px;">Top 15 Countries by IPv6 CIDR Entries</div>
+    <div tabindex="0" role="region" aria-label="Top countries by IPv6 CIDR entries" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table><thead><tr><th>Rank</th><th>Country</th><th>IPv6 CIDRs</th><th>Share</th></tr></thead><tbody>${v6Rows}</tbody></table>
+    </div>
+    <div id="countries-vpn-conc-wrap" style="margin-top:14px;">
+      <div class="group-label" style="margin-bottom:6px;">VPN Concentration by Country</div>
+      <div id="countries-vpn-conc-body" class="muted-sm">Loading VPN exit distribution from <code>all_hosts.csv</code>…</div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px;">
+      <div>
+        <div class="group-label" style="margin-bottom:6px;">Most Fragmented (≥100 CIDRs)</div>
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+          <table><thead><tr><th>Country</th><th>CIDRs</th><th>Avg IPs/CIDR</th></tr></thead><tbody>${fragRows}</tbody></table>
+        </div>
+      </div>
+      <div>
+        <div class="group-label" style="margin-bottom:6px;">Most Consolidated (≥100 CIDRs)</div>
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+          <table><thead><tr><th>Country</th><th>CIDRs</th><th>Avg IPs/CIDR</th></tr></thead><tbody>${consolRows}</tbody></table>
+        </div>
+      </div>
+    </div>`;
+
+  openDetailModal(
+    "Country GeoIP Allocation Analysis",
+    `${countries.length} countries · ${fmtCompactCount(totalV4Ips)} IPv4 IPs (${pctOfGlobalV4}% of global space)`,
+    `<span class="tag tag-neutral">COUNTRY ANALYSIS</span>`,
+    body
+  );
+  setModalDeepLink({ modal: "countries-analysis" });
+
+  loadVpnHostsAnalytics().then(anl => {
+    const el = document.getElementById("countries-vpn-conc-body");
+    if (!el) return;
+    const maxV = anl.topCountries[0]?.ips || 1;
+    const rows = anl.topCountries.slice(0, 12).map(c => `<tr>
+      <td><button type="button" class="asn-link" data-action="country-detail" data-cc="${escHtml(c.code)}"><b>${escHtml(countryDisplayName(c.code))}</b></button> <span class="mono muted-xs">${escHtml(c.code)}</span></td>
+      <td class="mono">${c.v4.toLocaleString()}</td>
+      <td class="mono">${c.v6.toLocaleString()}</td>
+      <td class="mono">${c.providers}</td>
+      <td class="anl-bar-cell"><div class="bar-track"><div class="bar-val" style="width:${Math.max(2, Math.round(c.ips / maxV * 100))}%"></div></div><span class="mono muted-xs">${c.pct}%</span></td>
+    </tr>`).join("");
+    el.innerHTML = `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
+      <table><thead><tr><th>Country</th><th>VPN IPv4</th><th>VPN IPv6</th><th>Providers</th><th>VPN Share</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>`;
+  }).catch(() => {
+    const el = document.getElementById("countries-vpn-conc-body");
+    if (el) el.textContent = "Could not load all_hosts.csv for VPN concentration overlay.";
+  });
+}
+
 let COUNTRY_LISTS_DOC = null;
 let PENDING_COUNTRY_LINK = null;
 const COUNTRY_NAMES_FMT = (typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function")
@@ -13673,7 +14118,21 @@ function showCountryModal(code) {
   const curlV4 = `curl -fsSL ${PAGES_BASE}/${v4File} -o ${slug}_ipv4.txt`;
   const curlV6 = `curl -fsSL ${PAGES_BASE}/${v6File} -o ${slug}_ipv6.txt`;
 
+  const byV4Rank = [...COUNTRY_LISTS_DOC.countries].sort((a, b) => (Number(b.ipv4_ips) || 0) - (Number(a.ipv4_ips) || 0));
+  const byV6Rank = [...COUNTRY_LISTS_DOC.countries].sort((a, b) => (Number(b.ipv6_entries) || 0) - (Number(a.ipv6_entries) || 0));
+  const rankV4 = byV4Rank.findIndex(x => x.code === cc) + 1;
+  const rankV6 = byV6Rank.findIndex(x => x.code === cc) + 1;
+  const totalV4Ips = Number(COUNTRY_LISTS_DOC.totals?.ipv4_ips) || byV4Rank.reduce((s, x) => s + (Number(x.ipv4_ips) || 0), 0);
+  const shareV4 = totalV4Ips ? ((Number(c.ipv4_ips) || 0) / totalV4Ips * 100).toFixed(2) : "0.00";
+  const avgPerCidr = c.ipv4_entries ? Math.round((Number(c.ipv4_ips) || 0) / c.ipv4_entries) : 0;
+
   const body = `<div class="modal-explain">Collapsed, bogon-stripped GeoIP CIDR lists for <b>${escHtml(name)}</b> (<code>${escHtml(cc)}</code>) from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""}. IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</div>
+  <div class="anl-kpi-grid">
+    <div class="anl-kpi"><div class="anl-kpi-lbl">Global IPv4 Rank</div><div class="anl-kpi-val">#${rankV4 || "—"}</div><div class="anl-kpi-sub">${shareV4}% of allocated IPv4</div></div>
+    <div class="anl-kpi"><div class="anl-kpi-lbl">Global IPv6 Rank</div><div class="anl-kpi-val">#${rankV6 || "—"}</div><div class="anl-kpi-sub">${(Number(c.ipv6_entries) || 0).toLocaleString()} CIDRs</div></div>
+    <div class="anl-kpi"><div class="anl-kpi-lbl">Avg IPs / CIDR</div><div class="anl-kpi-val">${avgPerCidr.toLocaleString()}</div><div class="anl-kpi-sub">IPv4 contiguity</div></div>
+  </div>
+  <div id="country-vpn-footprint" class="muted-xs" style="margin:-4px 0 10px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">Checking VPN exit footprint in <b>${escHtml(name)}</b>…</div>
   <div class="vpn-dl-bar">
     <a class="btn btn-primary btn-xs btn-link-xs" href="./${escHtml(v4File)}" target="_blank" rel="noopener noreferrer">View IPv4 ↗</a>
     <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" target="_blank" rel="noopener noreferrer">View IPv6 ↗</a>
@@ -13682,6 +14141,7 @@ function showCountryModal(code) {
     <button type="button" class="btn btn-xs" data-copy="${escHtml(curlV4)}">Copy curl IPv4</button>
     <button type="button" class="btn btn-xs" data-copy="${escHtml(curlV6)}">Copy curl IPv6</button>
     <button type="button" class="btn btn-xs" data-action="countries-show-more" data-offset="23">Browse All Countries</button>
+    <button type="button" class="btn btn-xs" data-action="countries-analysis">Analysis</button>
   </div>
   <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
     <table>
@@ -13700,6 +14160,25 @@ function showCountryModal(code) {
     body
   );
   setModalDeepLink({ country: cc });
+
+  loadVpnHostsAnalytics().then(anl => {
+    const el = document.getElementById("country-vpn-footprint");
+    if (!el) return;
+    const vc = anl.byCountry.get(cc);
+    if (!vc || !vc.ips) {
+      el.innerHTML = `<b>VPN Footprint in ${escHtml(name)}:</b> No inventoried VPN exits registered in <code>${escHtml(cc)}</code>.`;
+      return;
+    }
+    const topP = vc.topProviders.slice(0, 6).map(p => {
+      const hasProbe = hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, p.prov);
+      const label = hasProbe ? `<button type="button" class="asn-link" data-action="vpn-provider" data-prov="${escHtml(p.prov)}" data-list="ultimate_vpn_ipv4">${escHtml(p.prov)}</button>` : escHtml(p.prov);
+      return `${label} <span class="muted">(${p.ips})</span>`;
+    }).join(" · ");
+    el.innerHTML = `<b>VPN Footprint in ${escHtml(name)}:</b> ${vc.v4.toLocaleString()} IPv4 / ${vc.v6.toLocaleString()} IPv6 exits across <b>${vc.providers}</b> provider${vc.providers === 1 ? "" : "s"} (${vc.pct}% of all VPN IPs)<div style="margin-top:3px;line-height:1.6;"><b>Top providers:</b> ${topP}</div>`;
+  }).catch(() => {
+    const el = document.getElementById("country-vpn-footprint");
+    if (el) el.style.display = "none";
+  });
 }
 
 function showCountriesMoreModal(offset = 23) {
@@ -13834,6 +14313,7 @@ function loadCountryLists() {
         PENDING_COUNTRY_LINK = null;
         if (pending.type === "country") showCountryModal(pending.code);
         else if (pending.type === "more") showCountriesMoreModal(23);
+        else if (pending.type === "analysis") showCountriesAnalysisModal();
       }
     })
     .catch(() => {
@@ -14213,6 +14693,11 @@ function hydrateDeepLinks() {
     } else if (mModal === "countries") {
       if (COUNTRY_LISTS_DOC) showCountriesMoreModal(23);
       else PENDING_COUNTRY_LINK = { type: "more" };
+    } else if (mModal === "countries-analysis") {
+      if (COUNTRY_LISTS_DOC) showCountriesAnalysisModal();
+      else PENDING_COUNTRY_LINK = { type: "analysis" };
+    } else if (mModal === "vpn-analysis") {
+      showVpnAnalysisModal();
     } else if (mModal === "shortcuts") {
       showShortcutsModal();
     } else if (mModal === "excluded-sources") {
