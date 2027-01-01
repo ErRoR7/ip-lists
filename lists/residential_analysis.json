@@ -1,39 +1,39 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-31 22:09 UTC",
+  "updated_utc": "2027-01-01 00:35 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
-    "cohort_sample_size": 4500,
+    "cohort_sample_size": 4508,
     "cohort_sample_rate_pct": 1.0,
-    "snapshots_collected": 9,
+    "snapshots_collected": 10,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2026-12-31 22:09 UTC",
-    "latest_added_entries": 0,
-    "latest_removed_entries": 0,
+    "latest_snapshot_utc": "2027-01-01 00:35 UTC",
+    "latest_added_entries": 2481,
+    "latest_removed_entries": 1411,
     "horizons": [
       {
         "days": 1,
         "available": true,
-        "retention_pct": 53.5,
+        "retention_pct": 5.5,
         "cohort_size": 8832,
-        "retained": 4727,
-        "age_days": 1.0
+        "retained": 484,
+        "age_days": 1.1
       },
       {
         "days": 3,
         "available": true,
-        "retention_pct": 9.1,
+        "retention_pct": 5.1,
         "cohort_size": 8659,
-        "retained": 787,
-        "age_days": 3.0
+        "retained": 445,
+        "age_days": 3.1
       },
       {
         "days": 7,
         "available": true,
-        "retention_pct": 7.3,
+        "retention_pct": 3.9,
         "cohort_size": 8852,
-        "retained": 647,
-        "age_days": 7.0
+        "retained": 348,
+        "age_days": 7.1
       },
       {
         "days": 14,
@@ -46,31 +46,21 @@
     ]
   },
   "density": {
-    "total_cidrs": 446385,
-    "total_ips": 450557,
-    "unique_24s": 256520,
-    "unique_16s": 21462,
+    "total_cidrs": 447455,
+    "total_ips": 451647,
+    "unique_24s": 256933,
+    "unique_16s": 21470,
     "mean_ips_per_24": 1.76,
     "dense_24_threshold": 20,
-    "dense_24_count": 840,
-    "dense_24_ips": 19545,
-    "dense_24_share_pct": 4.34,
+    "dense_24_count": 841,
+    "dense_24_ips": 19462,
+    "dense_24_share_pct": 4.31,
     "prefix_distribution": {
-      "/30": 23,
-      "/31": 4103,
-      "/32": 442259
+      "/30": 21,
+      "/31": 4129,
+      "/32": 443305
     },
     "top_24s": [
-      {
-        "cidr": "193.255.128.0/24",
-        "ips": 126,
-        "gateway_risk": true,
-        "cgnat_risk": false,
-        "asn": 8517,
-        "org": "National Academic Network and Information Center",
-        "country": "TR",
-        "network_type": "edu_gov_enterprise"
-      },
       {
         "cidr": "69.174.54.0/24",
         "ips": 110,
@@ -210,6 +200,16 @@
         "org": "liasail global hongkong limited",
         "country": "US",
         "network_type": "broadband_isp"
+      },
+      {
+        "cidr": "38.28.185.0/24",
+        "ips": 31,
+        "gateway_risk": true,
+        "cgnat_risk": false,
+        "asn": 54600,
+        "org": "PEG TECH INC",
+        "country": "US",
+        "network_type": "broadband_isp"
       }
     ],
     "top_16s": [
@@ -309,20 +309,20 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 242,
-      "share_pct": 0.054
+      "overlap_ips": 267,
+      "share_pct": 0.059
     },
     {
       "list": "malware_consensus_ipv4",
       "role": "block",
-      "overlap_ips": 19,
+      "overlap_ips": 18,
       "share_pct": 0.004
     },
     {
       "list": "bad_bots_ipv4",
       "role": "block",
-      "overlap_ips": 2205,
-      "share_pct": 0.489
+      "overlap_ips": 2211,
+      "share_pct": 0.49
     },
     {
       "list": "internet_scanners_ipv4",
@@ -393,48 +393,48 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 450557,
-    "hosting_ips": 593,
-    "mobile_ips": 39576,
+    "total_ips": 451647,
+    "hosting_ips": 600,
+    "mobile_ips": 39602,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 409307,
-        "share_pct": 90.84,
+        "ips": 410483,
+        "share_pct": 90.89,
         "top_asns": [
           {
             "asn": 7922,
             "org": "Comcast Cable Communications, LLC",
-            "ips": 9978
+            "ips": 9982
           },
           {
             "asn": 9121,
             "org": "Turk Telekomunikasyon Anonim Sirketi",
-            "ips": 8125
+            "ips": 8124
           },
           {
             "asn": 36903,
             "org": "Office National des Postes et Telecommunications ONPT (Maroc Telecom) / IAM",
-            "ips": 6230
+            "ips": 6229
           },
           {
             "asn": 12389,
             "org": "PJSC Rostelecom",
-            "ips": 5872
+            "ips": 5880
           },
           {
             "asn": 45899,
             "org": "VNPT Corp",
-            "ips": 5064
+            "ips": 5071
           }
         ]
       },
       {
         "key": "mobile",
         "label": "Mobile / Cellular Carrier (CGNAT Risk)",
-        "ips": 39576,
-        "share_pct": 8.78,
+        "ips": 39602,
+        "share_pct": 8.77,
         "top_asns": [
           {
             "asn": 55836,
@@ -449,7 +449,7 @@
           {
             "asn": 24560,
             "org": "Bharti Airtel Limited",
-            "ips": 2880
+            "ips": 2879
           },
           {
             "asn": 21928,
@@ -459,14 +459,14 @@
           {
             "asn": 43766,
             "org": "Mobile Telecommunication Company Saudi Arabia Joint-Stock company",
-            "ips": 1051
+            "ips": 1050
           }
         ]
       },
       {
         "key": "hosting",
         "label": "Hosting / Cloud / VPS (Noise Risk)",
-        "ips": 593,
+        "ips": 600,
         "share_pct": 0.13,
         "top_asns": [
           {
@@ -477,7 +477,7 @@
           {
             "asn": 210644,
             "org": "AEZA GROUP LLC",
-            "ips": 85
+            "ips": 84
           },
           {
             "asn": 197537,
@@ -499,13 +499,13 @@
       {
         "key": "edu_gov_enterprise",
         "label": "Education / Gov / Enterprise",
-        "ips": 503,
-        "share_pct": 0.11,
+        "ips": 381,
+        "share_pct": 0.08,
         "top_asns": [
           {
             "asn": 8517,
             "org": "National Academic Network and Information Center",
-            "ips": 161
+            "ips": 35
           },
           {
             "asn": 23974,
@@ -532,7 +532,7 @@
       {
         "key": "unmatched",
         "label": "Unannounced / Unmatched",
-        "ips": 578,
+        "ips": 581,
         "share_pct": 0.13,
         "top_asns": []
       }
@@ -544,12 +544,12 @@
       {
         "name": "Avastel_1day_proxy_bots",
         "raw_entries": 500000,
-        "kept_ips": 440402,
-        "unique_ips": 440091,
-        "shared_ips": 311,
+        "kept_ips": 440404,
+        "unique_ips": 440050,
+        "shared_ips": 354,
         "unique_pct": 99.9,
-        "threat_corroborated_ips": 2267,
-        "threat_corroborated_pct": 0.51,
+        "threat_corroborated_ips": 2309,
+        "threat_corroborated_pct": 0.52,
         "hosting_noise_ips": 210,
         "hosting_noise_pct": 0.05,
         "mobile_cgnat_ips": 39200,
@@ -558,86 +558,86 @@
       },
       {
         "name": "IPLocate_30m_proxies",
-        "raw_entries": 5576,
-        "kept_ips": 924,
-        "unique_ips": 474,
-        "shared_ips": 450,
-        "unique_pct": 51.3,
-        "threat_corroborated_ips": 28,
-        "threat_corroborated_pct": 3.03,
-        "hosting_noise_ips": 26,
-        "hosting_noise_pct": 2.81,
-        "mobile_cgnat_ips": 31,
-        "mobile_cgnat_pct": 3.35,
-        "cleanliness_score": 97.2
+        "raw_entries": 6601,
+        "kept_ips": 914,
+        "unique_ips": 308,
+        "shared_ips": 606,
+        "unique_pct": 33.7,
+        "threat_corroborated_ips": 37,
+        "threat_corroborated_pct": 4.05,
+        "hosting_noise_ips": 30,
+        "hosting_noise_pct": 3.28,
+        "mobile_cgnat_ips": 37,
+        "mobile_cgnat_pct": 4.05,
+        "cleanliness_score": 96.7
       },
       {
         "name": "Monosans_hourly_proxies",
-        "raw_entries": 3508,
-        "kept_ips": 1943,
-        "unique_ips": 882,
-        "shared_ips": 1061,
-        "unique_pct": 45.4,
-        "threat_corroborated_ips": 38,
-        "threat_corroborated_pct": 1.96,
-        "hosting_noise_ips": 3,
+        "raw_entries": 4776,
+        "kept_ips": 2722,
+        "unique_ips": 1098,
+        "shared_ips": 1624,
+        "unique_pct": 40.3,
+        "threat_corroborated_ips": 50,
+        "threat_corroborated_pct": 1.84,
+        "hosting_noise_ips": 4,
         "hosting_noise_pct": 0.15,
-        "mobile_cgnat_ips": 74,
-        "mobile_cgnat_pct": 3.81,
+        "mobile_cgnat_ips": 102,
+        "mobile_cgnat_pct": 3.75,
         "cleanliness_score": 99.8
       },
       {
         "name": "Proxifly_5m_proxies",
-        "raw_entries": 14832,
-        "kept_ips": 9025,
-        "unique_ips": 7539,
-        "shared_ips": 1486,
-        "unique_pct": 83.5,
-        "threat_corroborated_ips": 107,
-        "threat_corroborated_pct": 1.19,
-        "hosting_noise_ips": 361,
-        "hosting_noise_pct": 4.0,
-        "mobile_cgnat_ips": 356,
-        "mobile_cgnat_pct": 3.94,
-        "cleanliness_score": 96.0
+        "raw_entries": 15960,
+        "kept_ips": 10055,
+        "unique_ips": 7980,
+        "shared_ips": 2075,
+        "unique_pct": 79.4,
+        "threat_corroborated_ips": 167,
+        "threat_corroborated_pct": 1.66,
+        "hosting_noise_ips": 366,
+        "hosting_noise_pct": 3.64,
+        "mobile_cgnat_ips": 375,
+        "mobile_cgnat_pct": 3.73,
+        "cleanliness_score": 96.4
       }
     ],
     "pairwise": [
       {
         "a": "Avastel_1day_proxy_bots",
         "b": "IPLocate_30m_proxies",
-        "overlap_ips": 34,
-        "overlap_of_smaller_pct": 3.68
+        "overlap_ips": 50,
+        "overlap_of_smaller_pct": 5.47
       },
       {
         "a": "Avastel_1day_proxy_bots",
         "b": "Monosans_hourly_proxies",
-        "overlap_ips": 106,
-        "overlap_of_smaller_pct": 5.46
+        "overlap_ips": 140,
+        "overlap_of_smaller_pct": 5.14
       },
       {
         "a": "Avastel_1day_proxy_bots",
         "b": "Proxifly_5m_proxies",
-        "overlap_ips": 261,
-        "overlap_of_smaller_pct": 2.89
+        "overlap_ips": 285,
+        "overlap_of_smaller_pct": 2.83
       },
       {
         "a": "IPLocate_30m_proxies",
         "b": "Monosans_hourly_proxies",
-        "overlap_ips": 121,
-        "overlap_of_smaller_pct": 13.1
+        "overlap_ips": 200,
+        "overlap_of_smaller_pct": 21.88
       },
       {
         "a": "IPLocate_30m_proxies",
         "b": "Proxifly_5m_proxies",
-        "overlap_ips": 401,
-        "overlap_of_smaller_pct": 43.4
+        "overlap_ips": 525,
+        "overlap_of_smaller_pct": 57.44
       },
       {
         "a": "Monosans_hourly_proxies",
         "b": "Proxifly_5m_proxies",
-        "overlap_ips": 985,
-        "overlap_of_smaller_pct": 50.69
+        "overlap_ips": 1498,
+        "overlap_of_smaller_pct": 55.03
       }
     ]
   }
