@@ -314,7 +314,7 @@
               <div class="muted" style="margin-bottom:6px;" id="live-url-desc">Auto-updating HTTPS feed URL (paste directly into UniFi, Palo Alto EDL, OPNsense, FortiGate):</div>
               <input id="live-url-input" class="url-field" readonly aria-label="Auto-updating feed URL for the current selection" />
               <div class="btn-row">
-                <button type="button" class="btn btn-sm btn-primary" onclick="copyText(document.getElementById('live-url-input').value, this)" title="Copy GitHub Pages URL">Copy Pages</button>
+                <button type="button" class="btn btn-sm btn-primary" id="copy-live-url-btn" onclick="copyText(document.getElementById('live-url-input').value, this)" title="Copy auto-updating URL">Copy Pages</button>
                 <button type="button" class="btn btn-sm" id="copy-raw-btn" title="Copy raw GitHub URL">Copy Raw</button>
                 <button type="button" class="btn btn-sm" id="copy-pinned-sha-btn" title="Fetch latest main commit SHA from GitHub and copy immutable pinned raw URL">Pinned SHA</button>
                 <a class="btn btn-sm" id="open-raw-link" target="_blank" rel="noopener noreferrer">Open ↗</a>
@@ -327,7 +327,7 @@
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
               <details id="custom-exclude-details" style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs or CIDRs (optional)</summary>
-                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract before export (newline/comma/space-separated, # comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:2px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs or CIDRs to exclude from the export" placeholder="Paste office/partner IPs or CIDRs to subtract (or country:US / vpn:nordvpn for Live Custom API URLs; # comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
               </details>
               <details id="saved-profiles-details" style="margin-bottom:10px;">
                 <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);" id="saved-profiles-summary">Saved Profiles (0)</summary>
@@ -590,7 +590,8 @@
         <a href="https://github.com/ErRoR7/ip-lists/blob/main/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">Attributions</a> ·
         <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
         <a href="./lists/manifest.json">manifest.json</a> ·
-        <a href="./lists/feed.xml">Atom feed</a>
+        <a href="./lists/feed.xml">Atom feed</a> ·
+        <a href="https://ip-lists-lookup-api.error7.workers.dev" target="_blank" rel="noopener noreferrer">Lookup &amp; Custom List API ↗</a>
       </div>
     </footer>
   </main>

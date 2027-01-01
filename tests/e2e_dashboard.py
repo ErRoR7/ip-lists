@@ -73,6 +73,8 @@ def run_e2e() -> int:
             chips_txt = page.inner_text("#builder-extra-pickers")
             assert "United States (US)" in chips_txt, f"Expected US chip in builder, got: {chips_txt}"
             assert "AirVPN (VPN)" in chips_txt, f"Expected AirVPN chip in builder, got: {chips_txt}"
+            live_url = page.input_value("#live-url-input")
+            assert "/v1/custom?" in live_url and "country%3AUS" in live_url and "vpn%3Aairvpn" in live_url, f"Expected Live Custom API URL, got: {live_url}"
 
             # Verify Geo-Blocking & CLI/MMDB/Cosign setup tabs
             page.click("#setup-tabs button[data-setup='geoblocking']")

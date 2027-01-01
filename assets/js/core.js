@@ -1,4 +1,5 @@
 const PAGES_BASE = "https://error7.github.io/ip-lists/lists";
+const API_BASE = "https://ip-lists-lookup-api.error7.workers.dev";
 // JS-driven scrolling honors the same reduced-motion preference the CSS
 // media query applies to transitions and animations.
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -2472,22 +2473,24 @@ curl -fsSL ${PAGES_BASE}/countries/cn_ipv4.txt -o /tmp/cn_v4.txt
 curl -fsSL ${PAGES_BASE}/countries/us_ipv4.txt | awk '{print "allow " $1 ";"}' > /etc/nginx/conf.d/geo_allow_us.conf`,
     },
     cli_mmdb: {
-      intro: `Query lists locally via the zero-dependency <b>Python CLI</b>, sub-microsecond <b>MaxMind .mmdb</b> weekly release, <b>Cloudflare Worker API</b>, or verify supply-chain integrity with <b>Sigstore Cosign</b>:`,
-      code: `# 1. Zero-dependency Python CLI (local lists/, remote GitHub Pages, or .mmdb):
+      intro: `Query the live <b>Cloudflare Worker API</b> (including auto-updating <code>/v1/custom</code> feeds), use the zero-dependency <b>Python CLI</b>, load the weekly <b>MaxMind .mmdb</b> release, or verify <b>Sigstore Cosign</b> bundles:`,
+      code: `# 1. Live Cloudflare Worker API (no key required, 15m edge cache):
+curl -s ${API_BASE}/v1/lookup/23.130.104.129
+# Dynamic auto-updating custom list (merged, collapsed, carved-out on every 3h refresh):
+curl -fsSL "${API_BASE}/v1/custom?family=ipv4&lists=malware_threats_ipv4,tor_exit_nodes_ipv4,country:CN&excl=198.51.100.0/24&fmt=txt" -o custom_v4.txt
+
+# 2. Zero-dependency Python CLI (local lists/, remote GitHub Pages, or .mmdb):
 python3 tools/iplists_cli.py lookup 185.159.157.1 --json
 python3 tools/iplists_cli.py lookup 185.159.157.1 --mmdb ip-lists.mmdb
 python3 tools/iplists_cli.py vpn mullvad --family ipv4
 python3 tools/iplists_cli.py country US --family ipv4
 
-# 2. Verify SHA256SUMS.txt keyless OIDC Cosign signature bundle:
+# 3. Verify SHA256SUMS.txt keyless OIDC Cosign signature bundle:
 cosign verify-blob \\
   --bundle ${PAGES_BASE}/SHA256SUMS.txt.sigstore.json \\
   --certificate-identity-regexp "^https://github\\.com/ErRoR7/ip-lists/\\.github/workflows/update-lists\\.yml@" \\
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \\
-  lists/SHA256SUMS.txt
-
-# 3. Deploy zero-cost Cloudflare Worker lookup API:
-cd cloudflare/lookup-api && npx wrangler deploy`,
+  lists/SHA256SUMS.txt`,
     },
   };
   const s = snippets[key];

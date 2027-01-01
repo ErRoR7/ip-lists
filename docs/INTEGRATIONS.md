@@ -555,4 +555,12 @@ cosign verify-blob \
   python3 tools/iplists_cli.py country US --family ipv4
   python3 tools/iplists_cli.py verify
   ```
-- **Cloudflare Worker Lookup API** ([`cloudflare/lookup-api/`](../cloudflare/lookup-api/README.md)): deploy on Cloudflare's free tier (`npx wrangler deploy`) for edge-cached `GET /v1/lookup/:ip`, `GET /v1/vpn/:slug`, and `GET /v1/country/:cc` endpoints.
+- **Live Cloudflare Worker Lookup & Dynamic Custom List API** ([`cloudflare/lookup-api/README.md`](../cloudflare/lookup-api/README.md)):
+  - Base URL: `https://ip-lists-lookup-api.error7.workers.dev` (edge-cached 15 min, supports `ETag`, `If-None-Match` `304`, and `HEAD`).
+  - **IP Lookup:** `GET /v1/lookup/:ip` (checks IPv4/IPv6 against published lists + VPN provider/hostname attribution).
+  - **Dynamic Auto-Updating Custom Lists (no GitHub file needed):** `GET /v1/custom?family=ipv4|ipv6&lists=<KEYS>&excl=<CIDRS_OR_KEYS>&fmt=<FMT>&bare=1|0&posture=block|allow&name=<SET>` — merges, collapses, carves out exclusions (including named exclusions like `excl=vpn:airvpn` or `excl=country:US`), and formats in all 13 export formats automatically after every 3h refresh.
+  - **VPN & Country Endpoints:** `GET /v1/vpn`, `GET /v1/vpn/:slug?family=ipv4|ipv6`, `GET /v1/country`, `GET /v1/country/:cc?family=ipv4|ipv6`.
+  ```bash
+  curl -s https://ip-lists-lookup-api.error7.workers.dev/v1/lookup/23.130.104.129
+  curl -fsSL "https://ip-lists-lookup-api.error7.workers.dev/v1/custom?family=ipv4&lists=malware_threats_ipv4,tor_exit_nodes_ipv4,country:CN&excl=198.51.100.0/24"
+  ```

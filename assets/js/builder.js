@@ -174,6 +174,88 @@ function findMatchingLiveFile() {
   return null;
 }
 
+function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
+  const url = new URL(`${API_BASE}/v1/custom`);
+  const fam = cfg.family === "ipv6" ? "ipv6" : "ipv4";
+  url.searchParams.set("family", fam);
+  const listArr = Array.isArray(cfg.lists) ? [...new Set(cfg.lists.filter(Boolean))].sort() : [];
+  if (listArr.length) url.searchParams.set("lists", listArr.join(","));
+  const fmt = cfg.fmt || "txt";
+  if (fmt !== "txt" && getValidExportFormats().has(fmt)) url.searchParams.set("fmt", fmt);
+  if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
+  const allAllow = listArr.length > 0 && listArr.every(k => META_INFO[k]?.posture === "good");
+  if (allAllow) url.searchParams.set("posture", "allow");
+  const exclClean = cleanExclForUrl(cfg.excl);
+  let exclTruncated = false;
+  if (exclClean) {
+    if (exclClean.length <= 1200) url.searchParams.set("excl", exclClean);
+    else exclTruncated = true;
+  }
+  return { url: url.toString(), exclTruncated };
+}
+
+function syncLiveUrlBox() {
+  const liveSec = document.getElementById("live-url-section");
+  const badge = document.getElementById("out-badge");
+  const descEl = document.getElementById("live-url-desc");
+  const urlInp = document.getElementById("live-url-input");
+  const openLink = document.getElementById("open-raw-link");
+  const copyLiveBtn = document.getElementById("copy-live-url-btn");
+  const copyRawBtn = document.getElementById("copy-raw-btn");
+  const pinBtn = document.getElementById("copy-pinned-sha-btn");
+  const pinStatus = document.getElementById("live-url-pin-status");
+  if (!liveSec || !urlInp) return;
+
+  if (selectedKeys.size === 0) {
+    liveSec.style.display = "none";
+    return;
+  }
+
+  const cfg = getCurrentBuilderConfig();
+  const fmt = cfg.fmt || "txt";
+  const exclClean = cleanExclForUrl(cfg.excl);
+  const match = findMatchingLiveFile();
+  const isExactStatic = Boolean(match) && fmt === "txt" && cfg.bare !== false && !exclClean;
+
+  if (pinStatus) { pinStatus.style.display = "none"; pinStatus.textContent = ""; }
+
+  if (isExactStatic) {
+    const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
+    const rawUrl = `${RAW_BASE}/${match.meta.file}`;
+    if (badge) {
+      badge.className = `tag tag-${match.posture}`;
+      badge.textContent = `LIVE URL · ${match.meta.edl_cap}`;
+    }
+    if (descEl) descEl.textContent = "Auto-updating HTTPS feed URL (paste directly into UniFi, Palo Alto EDL, OPNsense, FortiGate):";
+    urlInp.value = pagesUrl;
+    if (openLink) openLink.href = safeUrl(pagesUrl) || "#";
+    if (copyLiveBtn) { copyLiveBtn.textContent = "Copy Pages"; copyLiveBtn.title = "Copy GitHub Pages URL"; }
+    if (copyRawBtn) { copyRawBtn.style.display = ""; copyRawBtn.onclick = function () { copyText(rawUrl, this); }; }
+    if (pinBtn) { pinBtn.style.display = ""; pinBtn.onclick = function () { pinAndCopyCommitShaUrl(match.meta.file, this, pinStatus); }; }
+    liveSec.style.display = "block";
+    return;
+  }
+
+  const { url: apiUrl, exclTruncated } = buildCustomApiUrl(cfg);
+  if (badge) {
+    badge.className = "tag tag-good";
+    badge.textContent = `LIVE CUSTOM URL · ${selectedKeys.size} ${selectedKeys.size === 1 ? "list" : "lists"}`;
+  }
+  if (descEl) {
+    descEl.textContent = "Auto-updating Custom API URL (dynamically merged, collapsed & formatted on every 3h refresh — no GitHub file needed):";
+  }
+  urlInp.value = apiUrl;
+  if (openLink) openLink.href = safeUrl(apiUrl) || "#";
+  if (copyLiveBtn) { copyLiveBtn.textContent = "Copy Live URL"; copyLiveBtn.title = "Copy auto-updating Custom API URL"; }
+  if (copyRawBtn) copyRawBtn.style.display = "none";
+  if (pinBtn) pinBtn.style.display = "none";
+  if (exclTruncated && pinStatus) {
+    pinStatus.style.display = "block";
+    pinStatus.textContent = "Custom exclusions exceeded 1,200-char URL cap and were omitted from the live URL — use Merge & Export below for huge carve-out lists.";
+  }
+  liveSec.style.display = "block";
+}
+
 function updateOutputPanel() {
   // Reset any previous merged payload so changing selection or family never
   // leaves stale IPv4/IPv6 output behind for format dropdown changes.
@@ -212,7 +294,6 @@ function updateOutputPanel() {
     return;
   }
 
-  const map = getFamilyMap(builderFamily);
   const isV4 = builderFamily === "ipv4";
   metricsEl.style.display = "grid";
 
@@ -239,10 +320,6 @@ function updateOutputPanel() {
   }
 
   if (match) {
-    const pagesUrl = `${PAGES_BASE}/${match.meta.file}`;
-    const rawUrl = `${RAW_BASE}/${match.meta.file}`;
-    badge.className = `tag tag-${match.posture}`;
-    badge.textContent = `LIVE URL · ${match.meta.edl_cap}`;
     cidrsEl.textContent = match.meta.entries.toLocaleString();
     if (isV4) {
       ipsLbl.textContent = "Total Unique IPv4s";
@@ -251,19 +328,7 @@ function updateOutputPanel() {
       ipsLbl.textContent = "Broadest Prefix";
       ipsEl.textContent = match.meta.broadest_cidr || "n/a";
     }
-    document.getElementById("live-url-input").value = pagesUrl;
-    document.getElementById("open-raw-link").href = safeUrl(pagesUrl) || "#";
-    document.getElementById("copy-raw-btn").onclick = function () { copyText(rawUrl, this); };
-    const pinBtn = document.getElementById("copy-pinned-sha-btn");
-    const pinStatus = document.getElementById("live-url-pin-status");
-    if (pinStatus) { pinStatus.style.display = "none"; pinStatus.textContent = ""; }
-    if (pinBtn) {
-      pinBtn.onclick = function () { pinAndCopyCommitShaUrl(match.meta.file, this, pinStatus); };
-    }
-    liveSec.style.display = "block";
   } else {
-    badge.className = "tag tag-neutral";
-    badge.textContent = `CUSTOM · ${selectedKeys.size} lists`;
     const estCidrs = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.entries || 0), 0);
     cidrsEl.textContent = `~${estCidrs.toLocaleString()}`;
     if (isV4) {
@@ -274,8 +339,8 @@ function updateOutputPanel() {
       ipsLbl.textContent = "Lists Combined";
       ipsEl.textContent = `${selectedKeys.size} IPv6 feeds`;
     }
-    liveSec.style.display = "none";
   }
+  syncLiveUrlBox();
 }
 
 // --- Exact BigInt CIDR Merger & Collapser (IPv4 & IPv6) ---
@@ -557,7 +622,7 @@ function syncBareIpControl() {
 
 function onCustomExcludeInput() {
   clearTimeout(BUILDER_LINK_TIMER);
-  BUILDER_LINK_TIMER = setTimeout(() => syncBuilderDeepLink(), 250);
+  BUILDER_LINK_TIMER = setTimeout(() => { syncLiveUrlBox(); syncBuilderDeepLink(); }, 250);
   if (!lastMergedCidrs.length && !lastMergedText) return;
   lastMergedCidrs = [];
   lastMergedText = "";
@@ -571,6 +636,7 @@ function onCustomExcludeInput() {
 
 function refreshMergedFormat() {
   syncBareIpControl();
+  syncLiveUrlBox();
   syncBuilderDeepLink();
   if (!lastMergedCidrs.length) return;
   const fmt = document.getElementById("opt-export-format").value || "txt";
@@ -744,30 +810,24 @@ function downloadMerged() {
 function copyMerged(btn) { copyText(lastMergedText, btn); }
 function copyCurlCmd(btn, osMode = "unix") {
   if (selectedKeys.size === 0) return;
+  const cfg = getCurrentBuilderConfig();
+  const fmt = cfg.fmt || "txt";
+  const exclClean = cleanExclForUrl(cfg.excl);
   const match = findMatchingLiveFile();
-  let urls;
+  const isExactStatic = Boolean(match) && fmt === "txt" && cfg.bare !== false && !exclClean;
+  let targetUrl;
   let out;
-  if (match) {
-    urls = [`${PAGES_BASE}/${match.meta.file}`];
+  if (isExactStatic) {
+    targetUrl = `${PAGES_BASE}/${match.meta.file}`;
     out = match.meta.file.split("/").pop();
   } else {
-    urls = [...selectedKeys]
-      .map(k => resolveBuilderKeyMeta(k, builderFamily))
-      .filter(m => m && m.file)
-      .map(m => `${PAGES_BASE}/${m.file}`);
-    if (!urls.length) return;
-    out = `custom_${builderFamily}.txt`;
+    targetUrl = buildCustomApiUrl(cfg).url;
+    const extMap = { mikrotik: "rsc", nftables: "nft", ipset: "ipset", nginx: "conf", htaccess: "htaccess", juniper: "conf", pfsense: "xml", stix: "json", misp: "csv" };
+    out = `custom_${builderFamily}.${extMap[fmt] || "txt"}`;
   }
-  if (osMode === "win") {
-    const cmd = urls.length === 1
-      ? `curl.exe -fsSL ${urls[0]} -o ${out}`
-      : `(curl.exe -fsSL ${urls.join(" ")}) | Where-Object { $_ } | Sort-Object -Unique | Set-Content -Encoding utf8 ${out}`;
-    copyText(cmd, btn);
-    return;
-  }
-  const cmd = urls.length === 1
-    ? `curl -fsSL ${urls[0]} -o ${out}`
-    : `curl -fsSL ${urls.join(" ")} | sort -u > ${out}`;
+  const cmd = osMode === "win"
+    ? `curl.exe -fsSL "${targetUrl}" -o ${out}`
+    : `curl -fsSL "${targetUrl}" -o ${out}`;
   copyText(cmd, btn);
 }
 
