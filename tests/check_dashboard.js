@@ -222,6 +222,16 @@ assert(apiBundleExcl.url.includes("/v1/custom?"), "Expected /v1/custom URL");
 assert(apiBundleExcl.url.includes(`lists=${firstBundle.key}`), `Expected bundle collapse in URL, got: ${apiBundleExcl.url}`);
 assert(apiBundleExcl.url.includes("excl=country%3AUS%2Cvpn%3Aairvpn%2C1.2.3.4%2F32"), `Expected exclusions in URL, got: ${apiBundleExcl.url}`);
 
+// 11. Fast IPv4 interval math edge cases (including 0.0.0.0/0, 255.255.255.255, overlap & subtraction)
+assert.strictEqual(JSON.stringify(sandbox.parseCidrV4Fast("0.0.0.0/0")), "[0,4294967295]");
+assert.strictEqual(JSON.stringify(sandbox.parseCidrV4Fast("255.255.255.255")), "[4294967295,4294967295]");
+assert.strictEqual(sandbox.parseCidrV4Fast("01.2.3.4"), null);
+assert.strictEqual(JSON.stringify(sandbox.summarizeStatsV4Fast([[0, 4294967295]])), JSON.stringify({ cidrs: 1, ips: 4294967296, broadestPrefix: "/0" }));
+const collapsed = sandbox.collapseV4Fast([[10, 20], [15, 25], [26, 30]]);
+assert.strictEqual(JSON.stringify(collapsed), "[[10,30]]");
+const carved = sandbox.subtractV4Fast(collapsed, [[15, 19]]);
+assert.strictEqual(JSON.stringify(carved), "[[10,14],[20,30]]");
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

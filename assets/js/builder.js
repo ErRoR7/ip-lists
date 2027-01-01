@@ -1,4 +1,232 @@
 let VPN_PROVIDERS_INDEX_DOC = null;
+const BUILDER_INTERVAL_CACHE = new Map();
+let BUILDER_STATS_SEQ = 0;
+let BUILDER_STATS_TIMER = 0;
+const BUILDER_AUTO_CALC_MAX_ENTRIES = 300000;
+const POW2_V4 = Array.from({ length: 33 }, (_, i) => 2 ** i);
+
+function parseCidrV4Fast(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s.charCodeAt(0) === 35) return null;
+  const sl = s.indexOf("/");
+  const ipStr = sl >= 0 ? s.slice(0, sl) : s;
+  let plen = 32;
+  if (sl >= 0) {
+    const plenStr = s.slice(sl + 1);
+    if (!/^(?:0|[1-9]\d?)$/.test(plenStr)) return null;
+    plen = Number(plenStr);
+    if (plen < 0 || plen > 32) return null;
+  }
+  const d1 = ipStr.indexOf(".");
+  if (d1 < 1) return null;
+  const d2 = ipStr.indexOf(".", d1 + 1);
+  if (d2 < 0) return null;
+  const d3 = ipStr.indexOf(".", d2 + 1);
+  if (d3 < 0 || ipStr.indexOf(".", d3 + 1) >= 0) return null;
+  const o0 = ipStr.slice(0, d1);
+  const o1 = ipStr.slice(d1 + 1, d2);
+  const o2 = ipStr.slice(d2 + 1, d3);
+  const o3 = ipStr.slice(d3 + 1);
+  if ((o0.length > 1 && o0.charCodeAt(0) === 48) || (o1.length > 1 && o1.charCodeAt(0) === 48) ||
+      (o2.length > 1 && o2.charCodeAt(0) === 48) || (o3.length > 1 && o3.charCodeAt(0) === 48)) return null;
+  const a = Number(o0), b = Number(o1), c = Number(o2), d = Number(o3);
+  if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(c) || !Number.isInteger(d)) return null;
+  if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) return null;
+  const ip = ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+  const mask = plen === 0 ? 0 : (0xffffffff << (32 - plen)) >>> 0;
+  const start = (ip & mask) >>> 0;
+  const end = (start + POW2_V4[32 - plen] - 1) >>> 0;
+  return [start, end];
+}
+
+function collapseV4Fast(intervals) {
+  if (!intervals.length) return [];
+  const sorted = intervals.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const out = [[sorted[0][0], sorted[0][1]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const s = sorted[i][0], e = sorted[i][1];
+    const last = out[out.length - 1];
+    if (s <= last[1] + 1) {
+      if (e > last[1]) last[1] = e;
+    } else {
+      out.push([s, e]);
+    }
+  }
+  return out;
+}
+
+function subtractV4Fast(src, excl) {
+  if (!excl.length || !src.length) return src;
+  const out = [];
+  let j = 0;
+  for (let i = 0; i < src.length; i++) {
+    let cur = src[i][0];
+    const e0 = src[i][1];
+    while (j < excl.length && excl[j][1] < cur) j++;
+    let k = j;
+    while (k < excl.length && excl[k][0] <= e0) {
+      const es = excl[k][0], ee = excl[k][1];
+      if (es > cur) out.push([cur, es - 1]);
+      cur = ee + 1;
+      if (cur > e0) break;
+      k++;
+    }
+    if (cur <= e0) out.push([cur, e0]);
+  }
+  return out;
+}
+
+function summarizeStatsV4Fast(merged) {
+  let cidrs = 0;
+  let ips = 0;
+  let minPlen = 32;
+  for (let i = 0; i < merged.length; i++) {
+    let cur = merged[i][0];
+    const end = merged[i][1];
+    ips += (end - cur + 1);
+    while (cur <= end) {
+      let shift = 0;
+      while (shift < 32 && (cur % POW2_V4[shift + 1]) === 0 && (cur + POW2_V4[shift + 1] - 1) <= end) {
+        shift++;
+      }
+      cidrs++;
+      const plen = 32 - shift;
+      if (plen < minPlen) minPlen = plen;
+      cur += POW2_V4[shift];
+    }
+  }
+  return { cidrs, ips, broadestPrefix: cidrs > 0 ? `/${minPlen}` : "n/a" };
+}
+
+function summarizeRangeV4Fast(start, end, bareSingle, out) {
+  let cur = start;
+  while (cur <= end) {
+    let shift = 0;
+    while (shift < 32 && (cur % POW2_V4[shift + 1]) === 0 && (cur + POW2_V4[shift + 1] - 1) <= end) {
+      shift++;
+    }
+    const plen = 32 - shift;
+    const ipTxt = `${(cur >>> 24) & 255}.${(cur >>> 16) & 255}.${(cur >>> 8) & 255}.${cur & 255}`;
+    out.push(bareSingle && plen === 32 ? ipTxt : `${ipTxt}/${plen}`);
+    cur += POW2_V4[shift];
+  }
+}
+
+function collapseBigIntIntervals(intervals) {
+  if (!intervals.length) return [];
+  const sorted = intervals.slice().sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
+  const out = [[sorted[0][0], sorted[0][1]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const s = sorted[i][0], e = sorted[i][1];
+    const last = out[out.length - 1];
+    if (s <= last[1] + 1n) {
+      if (e > last[1]) last[1] = e;
+    } else {
+      out.push([s, e]);
+    }
+  }
+  return out;
+}
+
+function summarizeStatsV6(merged) {
+  let cidrs = 0;
+  let totalIps = 0n;
+  let minPlen = 128;
+  for (let i = 0; i < merged.length; i++) {
+    let cur = merged[i][0];
+    const end = merged[i][1];
+    totalIps += (end - cur + 1n);
+    while (cur <= end) {
+      let maxShift = 0n;
+      while (maxShift < 128n && ((cur & (1n << maxShift)) === 0n) && (cur + (1n << (maxShift + 1n)) - 1n <= end)) {
+        maxShift++;
+      }
+      cidrs++;
+      const plen = 128 - Number(maxShift);
+      if (plen < minPlen) minPlen = plen;
+      cur += (1n << maxShift);
+    }
+  }
+  return { cidrs, totalIps, slash64s: totalIps >> 64n, broadestPrefix: cidrs > 0 ? `/${minPlen}` : "n/a" };
+}
+
+function builderCacheKey(file, fam) {
+  const stamp = MANIFEST?.updated_utc || "";
+  return `${stamp}|${fam}|${file}`;
+}
+
+async function fetchBuilderIntervals(file, fam) {
+  const key = builderCacheKey(file, fam);
+  const hit = BUILDER_INTERVAL_CACHE.get(key);
+  if (hit) return hit;
+  const isV6 = fam === "ipv6";
+  const url = `./lists/${file}`;
+  const resp = await fetch(url, { cache: "no-cache" });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} (${url})`);
+  const txt = await resp.text();
+  const intervals = [];
+  let rawCount = 0;
+  let rawIps = isV6 ? 0n : 0;
+  const lines = txt.split(/\r?\n/);
+  if (isV6) {
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (!s || s.charCodeAt(0) === 35) continue;
+      const p = validateAndParseQuery(s);
+      if (!p || !p.isV6) continue;
+      rawCount++;
+      rawIps += (p.end - p.start + 1n);
+      intervals.push([p.start, p.end]);
+    }
+  } else {
+    for (let i = 0; i < lines.length; i++) {
+      const pair = parseCidrV4Fast(lines[i]);
+      if (!pair) continue;
+      rawCount++;
+      rawIps += (pair[1] - pair[0] + 1);
+      intervals.push(pair);
+    }
+  }
+  const entry = { isV6, intervals, rawCount, rawIps };
+  BUILDER_INTERVAL_CACHE.set(key, entry);
+  return entry;
+}
+
+function parseBuilderExclusions(exclRaw, fam) {
+  const isV6 = fam === "ipv6";
+  const literalIntervals = [];
+  const namedMeta = [];
+  const seenFiles = new Set();
+  const ignored = [];
+  let literalCount = 0;
+  if (!exclRaw) return { literalIntervals, namedMeta, ignored, literalCount };
+  for (const line of String(exclRaw).split(/\r?\n/)) {
+    const cleanLine = line.replace(/#.*$/, "").trim();
+    if (!cleanLine) continue;
+    for (const tok of cleanLine.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)) {
+      if (isV6) {
+        const p = validateAndParseQuery(tok);
+        if (p && p.isV6) { literalIntervals.push([p.start, p.end]); literalCount++; continue; }
+      } else {
+        const pair = parseCidrV4Fast(tok);
+        if (pair) { literalIntervals.push(pair); literalCount++; continue; }
+        const p = validateAndParseQuery(tok);
+        if (p && !p.isV6) { literalIntervals.push([Number(p.start), Number(p.end)]); literalCount++; continue; }
+      }
+      const normExtra = normalizeExtraBuilderKey(tok) || tok;
+      const meta = resolveBuilderKeyMeta(normExtra, fam);
+      if (meta && meta.file) {
+        if (!seenFiles.has(meta.file)) {
+          seenFiles.add(meta.file);
+          namedMeta.push(meta);
+        }
+      } else {
+        ignored.push(tok);
+      }
+    }
+  }
+  return { literalIntervals, namedMeta, ignored, literalCount };
+}
 
 function isExtraBuilderKey(k) {
   return typeof k === "string" && (k.startsWith("country:") || k.startsWith("vpn:"));
@@ -403,6 +631,8 @@ function updateOutputPanel() {
 
   const match = findMatchingLiveFile();
   if (!hasSelection) {
+    BUILDER_STATS_SEQ++;
+    clearTimeout(BUILDER_STATS_TIMER);
     badge.className = "tag tag-neutral";
     badge.textContent = "0 selected";
     metricsEl.style.display = "none";
@@ -436,28 +666,173 @@ function updateOutputPanel() {
     sourcesWrap.style.display = "none";
   }
 
-  if (match) {
+  const cidrsSubEl = document.getElementById("out-cidrs-sub");
+  const ipsSubEl = document.getElementById("out-ips-sub");
+  const exclClean = cleanExclForUrl(document.getElementById("custom-exclude-input")?.value || "");
+  if (match && !exclClean) {
+    BUILDER_STATS_SEQ++;
+    clearTimeout(BUILDER_STATS_TIMER);
     cidrsEl.textContent = match.meta.entries.toLocaleString();
+    if (cidrsSubEl) cidrsSubEl.textContent = "exact · published";
     if (isV4) {
       ipsLbl.textContent = "Total Unique IPv4s";
       ipsEl.textContent = match.meta.unique_ipv4.toLocaleString();
+      if (ipsSubEl) ipsSubEl.textContent = "";
     } else {
       ipsLbl.textContent = "Broadest Prefix";
       ipsEl.textContent = match.meta.broadest_cidr || "n/a";
+      if (ipsSubEl) ipsSubEl.textContent = "";
     }
   } else {
     const estCidrs = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.entries || 0), 0);
     cidrsEl.textContent = `~${estCidrs.toLocaleString()}`;
+    if (cidrsSubEl) cidrsSubEl.textContent = "pre-merge estimate…";
     if (isV4) {
       const estIps = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.unique_ipv4 || 0), 0);
-      ipsLbl.textContent = "Est. IPv4s (pre-merge)";
+      ipsLbl.textContent = "Total Unique IPv4s";
       ipsEl.textContent = `≤ ${estIps.toLocaleString()}`;
+      if (ipsSubEl) ipsSubEl.textContent = "";
     } else {
-      ipsLbl.textContent = "Lists Combined";
-      ipsEl.textContent = `${selectedKeys.size} IPv6 feeds`;
+      ipsLbl.textContent = "Broadest Prefix";
+      ipsEl.textContent = "…";
+      if (ipsSubEl) ipsSubEl.textContent = `${selectedKeys.size} IPv6 ${selectedKeys.size === 1 ? "feed" : "feeds"}`;
     }
+    scheduleExactBuilderStats(false);
   }
   syncLiveUrlBox();
+}
+
+function scheduleExactBuilderStats(force = false, delayMs = 60) {
+  const cidrsEl = document.getElementById("out-cidrs");
+  const cidrsSubEl = document.getElementById("out-cidrs-sub");
+  const ipsEl = document.getElementById("out-ips");
+  const ipsLbl = document.getElementById("out-ips-label");
+  const ipsSubEl = document.getElementById("out-ips-sub");
+  if (!cidrsEl || !ipsEl) return;
+
+  if (selectedKeys.size === 0) {
+    BUILDER_STATS_SEQ++;
+    clearTimeout(BUILDER_STATS_TIMER);
+    return;
+  }
+
+  const fam = builderFamily === "ipv6" ? "ipv6" : "ipv4";
+  const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
+  const match = findMatchingLiveFile();
+  if (match && !cleanExclForUrl(exclRaw)) {
+    BUILDER_STATS_SEQ++;
+    clearTimeout(BUILDER_STATS_TIMER);
+    cidrsEl.textContent = match.meta.entries.toLocaleString();
+    if (cidrsSubEl) cidrsSubEl.textContent = "exact · published";
+    if (fam === "ipv4") {
+      if (ipsLbl) ipsLbl.textContent = "Total Unique IPv4s";
+      ipsEl.textContent = match.meta.unique_ipv4.toLocaleString();
+      if (ipsSubEl) ipsSubEl.textContent = "";
+    } else {
+      if (ipsLbl) ipsLbl.textContent = "Broadest Prefix";
+      ipsEl.textContent = match.meta.broadest_cidr || "n/a";
+      if (ipsSubEl) ipsSubEl.textContent = "";
+    }
+    return;
+  }
+
+  const seq = ++BUILDER_STATS_SEQ;
+  clearTimeout(BUILDER_STATS_TIMER);
+  BUILDER_STATS_TIMER = setTimeout(async () => {
+    if (seq !== BUILDER_STATS_SEQ) return;
+    const isV6 = fam === "ipv6";
+    const incMetas = [...selectedKeys].map(k => resolveBuilderKeyMeta(k, fam)).filter(m => m && m.file);
+    const { literalIntervals, namedMeta, literalCount } = parseBuilderExclusions(exclRaw, fam);
+    const allFiles = [...incMetas.map(m => m.file), ...namedMeta.map(m => m.file)];
+    const allCached = allFiles.every(f => BUILDER_INTERVAL_CACHE.has(builderCacheKey(f, fam)));
+    const estTotal = incMetas.reduce((a, m) => a + (m.entries || 0), 0) + namedMeta.reduce((a, m) => a + (m.entries || 0), 0);
+
+    if (!force && !allCached && estTotal > BUILDER_AUTO_CALC_MAX_ENTRIES) {
+      if (cidrsSubEl) {
+        cidrsSubEl.innerHTML = `est. · <button type="button" class="t-sub-link" data-action="builder-calc-exact" title="Fetch &amp; compute exact collapsed CIDR and IP counts">Calculate exact</button>`;
+      }
+      if (ipsSubEl) ipsSubEl.textContent = `>${(BUILDER_AUTO_CALC_MAX_ENTRIES / 1000).toFixed(0)}k entries`;
+      return;
+    }
+
+    if (cidrsSubEl) cidrsSubEl.textContent = "calculating exact…";
+    if (ipsSubEl) ipsSubEl.textContent = "";
+
+    try {
+      const [incData, exclData] = await Promise.all([
+        Promise.all(incMetas.map(m => fetchBuilderIntervals(m.file, fam))),
+        Promise.all(namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
+      ]);
+      if (seq !== BUILDER_STATS_SEQ) return;
+
+      const rawCidrs = incData.reduce((a, d) => a + d.rawCount, 0);
+      const rawIps = incData.reduce((a, d) => a + d.rawIps, isV6 ? 0n : 0);
+      const allInc = [];
+      for (const d of incData) {
+        for (let i = 0; i < d.intervals.length; i++) allInc.push(d.intervals[i]);
+      }
+      const allExcl = literalIntervals.slice();
+      for (const d of exclData) {
+        for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
+      }
+      const hasExcl = allExcl.length > 0;
+
+      if (isV6) {
+        const merged = collapseBigIntIntervals(allInc);
+        const exclMerged = hasExcl ? collapseBigIntIntervals(allExcl) : [];
+        const finalMerged = exclMerged.length ? subtractIntervalsBigInt(merged, exclMerged) : merged;
+        const stats = summarizeStatsV6(finalMerged);
+        const deltaCidrs = stats.cidrs - rawCidrs;
+        const cSubParts = ["exact"];
+        if (rawCidrs > 0 && deltaCidrs !== 0) cSubParts.push(`${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`);
+        else if (hasExcl) cSubParts.push("after excl");
+        if (cidrsEl) cidrsEl.textContent = stats.cidrs.toLocaleString();
+        if (cidrsSubEl) cidrsSubEl.textContent = cSubParts.join(" · ");
+        if (ipsLbl) ipsLbl.textContent = stats.slash64s > 0n ? "Merged IPv6 Space" : "Broadest Prefix";
+        if (ipsEl) ipsEl.textContent = stats.cidrs === 0 ? "0" : (stats.slash64s > 0n ? `${stats.slash64s.toLocaleString()} /64s` : stats.broadestPrefix);
+        if (ipsSubEl) {
+          const iParts = [];
+          if (stats.cidrs > 0 && stats.slash64s > 0n) iParts.push(`broadest ${stats.broadestPrefix}`);
+          if (namedMeta.length > 0 || literalCount > 0) {
+            const parts = [];
+            if (namedMeta.length > 0) parts.push(`${namedMeta.length} list${namedMeta.length === 1 ? "" : "s"}`);
+            if (literalCount > 0) parts.push(`${literalCount} CIDR${literalCount === 1 ? "" : "s"}`);
+            iParts.push(`−${parts.join(" + ")}`);
+          }
+          ipsSubEl.textContent = iParts.join(" · ");
+        }
+      } else {
+        const merged = collapseV4Fast(allInc);
+        const preStats = hasExcl ? summarizeStatsV4Fast(merged) : null;
+        const exclMerged = hasExcl ? collapseV4Fast(allExcl) : [];
+        const finalMerged = exclMerged.length ? subtractV4Fast(merged, exclMerged) : merged;
+        const stats = summarizeStatsV4Fast(finalMerged);
+        const deltaCidrs = stats.cidrs - rawCidrs;
+        const cSubParts = ["exact"];
+        if (rawCidrs > 0 && deltaCidrs !== 0) cSubParts.push(`${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`);
+        else if (hasExcl && deltaCidrs === 0) cSubParts.push("unchanged");
+        if (cidrsEl) cidrsEl.textContent = stats.cidrs.toLocaleString();
+        if (cidrsSubEl) cidrsSubEl.textContent = cSubParts.join(" · ");
+        if (ipsLbl) ipsLbl.textContent = "Total Unique IPv4s";
+        if (ipsEl) ipsEl.textContent = stats.ips.toLocaleString();
+        if (ipsSubEl) {
+          const iParts = [];
+          if (preStats) {
+            const carved = preStats.ips - stats.ips;
+            iParts.push(carved > 0 ? `−${carved.toLocaleString()} carved out` : "0 carved out");
+          } else {
+            const dupIps = rawIps - stats.ips;
+            if (dupIps > 0) iParts.push(`−${dupIps.toLocaleString()} overlap`);
+          }
+          ipsSubEl.textContent = iParts.join(" · ");
+        }
+      }
+    } catch (err) {
+      if (seq !== BUILDER_STATS_SEQ) return;
+      if (cidrsSubEl) cidrsSubEl.textContent = "exact calc unavailable";
+      if (ipsSubEl) ipsSubEl.textContent = "";
+    }
+  }, delayMs);
 }
 
 // --- Exact BigInt CIDR Merger & Collapser (IPv4 & IPv6) ---
@@ -739,7 +1114,7 @@ function syncBareIpControl() {
 
 function onCustomExcludeInput() {
   clearTimeout(BUILDER_LINK_TIMER);
-  BUILDER_LINK_TIMER = setTimeout(() => { renderBuilderExtraPickers(); syncLiveUrlBox(); syncBuilderDeepLink(); }, 250);
+  BUILDER_LINK_TIMER = setTimeout(() => { renderBuilderExtraPickers(); syncLiveUrlBox(); syncBuilderDeepLink(); scheduleExactBuilderStats(false, 0); }, 250);
   if (!lastMergedCidrs.length && !lastMergedText) return;
   lastMergedCidrs = [];
   lastMergedText = "";
@@ -771,101 +1146,66 @@ function refreshMergedFormat() {
 
 async function runBrowserMerge() {
   if (selectedKeys.size === 0) return;
+  BUILDER_STATS_SEQ++;
+  clearTimeout(BUILDER_STATS_TIMER);
   const stats = document.getElementById("merge-stats");
   const btn = document.getElementById("btn-merge-now");
   const dlBtn = document.getElementById("btn-download");
   const cpBtn = document.getElementById("btn-copy-merged");
+  const cidrsSubEl = document.getElementById("out-cidrs-sub");
+  const ipsSubEl = document.getElementById("out-ips-sub");
   btn.disabled = true;
   stats.textContent = "Fetching & collapsing CIDRs…";
 
   try {
-    const isV6 = builderFamily === "ipv6";
-    const urls = [...selectedKeys]
-      .map(k => resolveBuilderKeyMeta(k, builderFamily))
-      .filter(m => m && m.file)
-      .map(m => `./lists/${m.file}`);
-    const texts = await Promise.all(urls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })));
-
-    const intervals = [];
-    let rawCount = 0;
-    for (const t of texts) {
-      for (const raw of t.split(/\r?\n/)) {
-        const s = raw.trim();
-        if (!s || s.startsWith("#")) continue;
-        const p = validateAndParseQuery(s);
-        if (!p || p.isV6 !== isV6) continue;
-        rawCount++;
-        intervals.push([p.start, p.end]);
-      }
-    }
-    intervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
-
-    const merged = [];
-    for (const [s, e] of intervals) {
-      if (!merged.length || s > merged[merged.length - 1][1] + 1n) merged.push([s, e]);
-      else if (e > merged[merged.length - 1][1]) merged[merged.length - 1][1] = e;
-    }
-
-    // Parse optional custom exclusions (IPs/CIDRs AND named country:/vpn:/list tokens) & subtract
+    const fam = builderFamily === "ipv6" ? "ipv6" : "ipv4";
+    const isV6 = fam === "ipv6";
+    const incMetas = [...selectedKeys].map(k => resolveBuilderKeyMeta(k, fam)).filter(m => m && m.file);
     const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
-    let exclCount = 0;
-    let exclNamedCount = 0;
-    const ignoredExcl = [];
-    let finalMerged = merged;
-    if (exclRaw) {
-      const exclIntervals = [];
-      const exclFileUrls = [];
-      const seenExclFiles = new Set();
-      for (const line of exclRaw.split(/\r?\n/)) {
-        const cleanLine = line.replace(/#.*$/, "").trim();
-        if (!cleanLine) continue;
-        for (const tok of cleanLine.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)) {
-          const p = validateAndParseQuery(tok);
-          if (p && p.isV6 === isV6) {
-            exclIntervals.push([p.start, p.end]);
-            exclCount++;
-            continue;
-          }
-          const normExtra = normalizeExtraBuilderKey(tok) || tok;
-          const meta = resolveBuilderKeyMeta(normExtra, builderFamily);
-          if (meta && meta.file) {
-            if (!seenExclFiles.has(meta.file)) {
-              seenExclFiles.add(meta.file);
-              exclFileUrls.push(`./lists/${meta.file}`);
-              exclNamedCount++;
-            }
-          } else {
-            ignoredExcl.push(tok);
-          }
-        }
-      }
-      if (exclFileUrls.length) {
-        const exclTexts = await Promise.all(exclFileUrls.map(u => fetch(u, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status} (${u})`); return r.text(); })));
-        for (const t of exclTexts) {
-          for (const raw of t.split(/\r?\n/)) {
-            const s = raw.trim();
-            if (!s || s.startsWith("#")) continue;
-            const p = validateAndParseQuery(s);
-            if (p && p.isV6 === isV6) exclIntervals.push([p.start, p.end]);
-          }
-        }
-      }
-      if (exclIntervals.length) {
-        exclIntervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
-        const exclMerged = [];
-        for (const [s, e] of exclIntervals) {
-          if (!exclMerged.length || s > exclMerged[exclMerged.length - 1][1] + 1n) exclMerged.push([s, e]);
-          else if (e > exclMerged[exclMerged.length - 1][1]) exclMerged[exclMerged.length - 1][1] = e;
-        }
-        finalMerged = subtractIntervalsBigInt(merged, exclMerged);
-      }
+    const { literalIntervals, namedMeta, ignored: ignoredExcl, literalCount: exclCount } = parseBuilderExclusions(exclRaw, fam);
+    const exclNamedCount = namedMeta.length;
+
+    const [incData, exclData] = await Promise.all([
+      Promise.all(incMetas.map(m => fetchBuilderIntervals(m.file, fam))),
+      Promise.all(namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
+    ]);
+
+    const rawCount = incData.reduce((a, d) => a + d.rawCount, 0);
+    const rawIps = incData.reduce((a, d) => a + d.rawIps, isV6 ? 0n : 0);
+    const allInc = [];
+    for (const d of incData) {
+      for (let i = 0; i < d.intervals.length; i++) allInc.push(d.intervals[i]);
     }
+    const allExcl = literalIntervals.slice();
+    for (const d of exclData) {
+      for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
+    }
+    const hasExcl = allExcl.length > 0;
 
     const cidrs = [];
-    let totalIps = 0n;
-    for (const [s, e] of finalMerged) {
-      totalIps += (e - s + 1n);
-      cidrs.push(...summarizeRange(s, e, isV6, false));
+    let totalIps = isV6 ? 0n : 0;
+    let carvedIps = 0;
+    let overlapIps = 0;
+    if (isV6) {
+      const merged = collapseBigIntIntervals(allInc);
+      const exclMerged = hasExcl ? collapseBigIntIntervals(allExcl) : [];
+      const finalMerged = exclMerged.length ? subtractIntervalsBigInt(merged, exclMerged) : merged;
+      for (const [s, e] of finalMerged) {
+        totalIps += (e - s + 1n);
+        cidrs.push(...summarizeRange(s, e, true, false));
+      }
+    } else {
+      const merged = collapseV4Fast(allInc);
+      let preIps = 0;
+      for (let i = 0; i < merged.length; i++) preIps += (merged[i][1] - merged[i][0] + 1);
+      const exclMerged = hasExcl ? collapseV4Fast(allExcl) : [];
+      const finalMerged = exclMerged.length ? subtractV4Fast(merged, exclMerged) : merged;
+      for (let i = 0; i < finalMerged.length; i++) {
+        totalIps += (finalMerged[i][1] - finalMerged[i][0] + 1);
+        summarizeRangeV4Fast(finalMerged[i][0], finalMerged[i][1], false, cidrs);
+      }
+      if (hasExcl) carvedIps = preIps - totalIps;
+      else overlapIps = rawIps - totalIps;
     }
 
     lastMergedIsV6 = isV6;
@@ -878,8 +1218,10 @@ async function runBrowserMerge() {
       lastMergedCidrs = [];
       lastMergedText = "";
       document.getElementById("out-cidrs").textContent = "0";
+      if (cidrsSubEl) cidrsSubEl.textContent = "exact · all excluded";
       document.getElementById("out-ips-label").textContent = isV6 ? "Merged IPv6 Space" : "Total Unique IPv4s";
       document.getElementById("out-ips").textContent = "0";
+      if (ipsSubEl) ipsSubEl.textContent = "";
       stats.textContent = `0 CIDRs remaining (all entries excluded)${ignoredNote}`;
       if (dlBtn) dlBtn.style.display = "none";
       if (cpBtn) cpBtn.style.display = "none";
@@ -894,15 +1236,27 @@ async function runBrowserMerge() {
     if (exclNamedCount > 0) exclParts.push(`${exclNamedCount} subtracted list${exclNamedCount === 1 ? "" : "s"}`);
     if (exclCount > 0) exclParts.push(`${exclCount} custom CIDR${exclCount === 1 ? "" : "s"}`);
     const exclNote = exclParts.length ? ` · ${exclParts.join(" + ")} carved out` : "";
+    const deltaCidrs = cidrs.length - rawCount;
     document.getElementById("out-cidrs").textContent = cidrs.length.toLocaleString();
+    if (cidrsSubEl) {
+      cidrsSubEl.textContent = deltaCidrs !== 0
+        ? `exact · ${deltaCidrs > 0 ? "+" : "−"}${Math.abs(deltaCidrs).toLocaleString()} vs raw`
+        : "exact";
+    }
     if (!isV6) {
       document.getElementById("out-ips-label").textContent = "Total Unique IPv4s";
-      document.getElementById("out-ips").textContent = Number(totalIps).toLocaleString();
-      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${Number(totalIps).toLocaleString()} unique IPs, ${saved}% reduction${exclNote})${ignoredNote}`;
+      document.getElementById("out-ips").textContent = totalIps.toLocaleString();
+      if (ipsSubEl) {
+        ipsSubEl.textContent = hasExcl
+          ? (carvedIps > 0 ? `−${carvedIps.toLocaleString()} carved out` : "0 carved out")
+          : (overlapIps > 0 ? `−${overlapIps.toLocaleString()} overlap` : "");
+      }
+      stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} CIDRs (${totalIps.toLocaleString()} unique IPs, ${saved}% reduction${exclNote})${ignoredNote}`;
     } else {
       const slash64s = totalIps >> 64n;
       document.getElementById("out-ips-label").textContent = "Merged IPv6 Space";
       document.getElementById("out-ips").textContent = slash64s > 0n ? `${slash64s.toLocaleString()} /64s` : `${totalIps.toLocaleString()} IPs`;
+      if (ipsSubEl) ipsSubEl.textContent = exclParts.length ? `−${exclParts.join(" + ")}` : "";
       stats.textContent = `${rawCount.toLocaleString()} raw → ${cidrs.length.toLocaleString()} collapsed IPv6 CIDRs (${saved}% reduction${exclNote})${ignoredNote}`;
     }
     if (dlBtn) dlBtn.style.display = "inline-flex";

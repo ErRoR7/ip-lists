@@ -1692,6 +1692,9 @@ document.addEventListener("click", e => {
     const k = el.getAttribute("data-key") || "";
     if (k) { setExcludedExtraKey(k, false); renderBuilder(); syncBuilderDeepLink(); }
   }
+  else if (a === "builder-calc-exact") {
+    scheduleExactBuilderStats(true, 0);
+  }
   else if (a === "lookup-modal") lookupFromModal(el.getAttribute("data-ip"));
   else if (a === "quick-lookup") quickLookup(el.getAttribute("data-ip"));
   else if (a === "vpn-provider") showVpnProviderModal(el.getAttribute("data-prov"), el.getAttribute("data-list") || "ultimate_vpn_ipv4");
