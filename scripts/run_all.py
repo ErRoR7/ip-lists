@@ -407,10 +407,25 @@ def main() -> None:
             allow_fail=True,
         )
 
-        # 9e. Refresh SHA256SUMS.txt so newly written vpn_intel/*.txt files are included
-        #     before the workflow attests build provenance.
+        # 9d-2. Per-country GeoIP CIDR lists (DB-IP Lite CC BY 4.0); monthly-only
+        #       rebuild via --only-if-changed so 3-hour runs skip in milliseconds.
+        if not args.vpn_only:
+            run_step(
+                "Build per-country GeoIP CIDR lists (DB-IP Lite)",
+                [
+                    py,
+                    os.path.join(scripts_dir, "build_country_lists.py"),
+                    "--out-dir",
+                    os.path.join(args.target, "countries"),
+                    "--only-if-changed",
+                ],
+                allow_fail=True,
+            )
+
+        # 9e. Refresh SHA256SUMS.txt so newly written vpn_intel/*.txt & countries/*.txt
+        #     files are included before the workflow attests build provenance.
         run_step(
-            "Refresh SHA256SUMS.txt with vpn_intel exports",
+            "Refresh SHA256SUMS.txt with vpn_intel & country exports",
             [
                 py,
                 os.path.join(scripts_dir, "validate_and_score.py"),

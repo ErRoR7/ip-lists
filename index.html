@@ -1063,6 +1063,7 @@
         <a href="#builder">List Builder</a>
         <a href="#catalog">Feed Catalog</a>
         <a href="#scorecard">Scorecard</a>
+        <a href="#countries">Countries</a>
         <a href="#integrations">Integrations</a>
         <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         <button type="button" class="btn btn-xs" id="shortcuts-btn" onclick="showShortcutsModal()" title="Keyboard shortcuts &amp; deep links (?)" aria-label="Keyboard shortcuts and deep links">?</button>
@@ -1513,6 +1514,49 @@
             <div id="sources-ip-footnote" class="muted-xs" style="margin-top:6px;"></div>
           </details>
           <a href="?modal=excluded-sources" class="excluded-sources-link" id="excluded-sources-link" onclick="event.preventDefault();showExcludedSourcesModal();" title="Notable feeds not included in these lists (license-gated, account-required, policy-excluded, or retired)">Sources not included</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PER-COUNTRY GEOIP LISTS -->
+    <section class="panel" id="countries">
+      <div class="panel-head">
+        <div>
+          <h2>Country GeoIP Lists</h2>
+          <div class="muted">Collapsed IPv4 &amp; IPv6 CIDR lists for every ISO-2 country code from DB-IP Lite (updated monthly when the vintage rolls). IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</div>
+        </div>
+        <div class="panel-head-actions">
+          <span class="mono muted-xs" id="countries-meta"></span>
+          <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" download="countries-index.json">Index JSON</a>
+          <button type="button" class="btn btn-xs" id="countries-copy-index-curl">Copy curl Index</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="vpn-host-controls" style="margin-top:0;">
+          <input type="search" id="country-search" placeholder="Search country name or ISO code (e.g. US, Germany, JP)…" aria-label="Search countries by name or ISO-2 code" autocomplete="off">
+          <select id="country-sort" aria-label="Sort country lists" style="flex:0 1 190px;">
+            <option value="ipv4_ips">Sort: IPv4 IPs (high–low)</option>
+            <option value="ipv4_entries">Sort: IPv4 CIDRs (high–low)</option>
+            <option value="ipv6_entries">Sort: IPv6 CIDRs (high–low)</option>
+            <option value="name">Sort: Country (A–Z)</option>
+          </select>
+          <button type="button" class="btn btn-xs" id="country-toggle-all" aria-pressed="false" style="display:none;">Show all</button>
+        </div>
+        <div id="countries-status" class="muted-sm" style="margin-bottom:8px;">Loading country GeoIP manifest (<code>lists/countries/index.json</code>)…</div>
+        <div tabindex="0" role="region" aria-label="Per-country GeoIP CIDR lists" class="table-wrap keep-scroll vpn-host-table-wrap" id="countries-table-wrap" style="border:1px solid var(--border);border-radius:6px;display:none;">
+          <table>
+            <thead>
+              <tr>
+                <th>Country</th>
+                <th>Code</th>
+                <th>IPv4 CIDRs</th>
+                <th>IPv4 IPs</th>
+                <th>IPv6 CIDRs</th>
+                <th style="text-align:right;">Downloads</th>
+              </tr>
+            </thead>
+            <tbody id="countries-tbody"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -13561,6 +13605,136 @@ async function prefillVisitorIp() {
   }
 }
 
+let COUNTRY_LISTS_DOC = null;
+let COUNTRY_SHOW_ALL = false;
+const COUNTRY_NAMES_FMT = (typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function")
+  ? (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch (_) { return null; } })()
+  : null;
+
+function countryDisplayName(code) {
+  const cc = String(code || "").toUpperCase();
+  if (COUNTRY_NAMES_FMT && /^[A-Z]{2}$/.test(cc)) {
+    try { return COUNTRY_NAMES_FMT.of(cc) || cc; } catch (_) { return cc; }
+  }
+  return cc;
+}
+
+function renderCountrySection() {
+  const metaEl = document.getElementById("countries-meta");
+  const statusEl = document.getElementById("countries-status");
+  const wrapEl = document.getElementById("countries-table-wrap");
+  const tbody = document.getElementById("countries-tbody");
+  const toggleBtn = document.getElementById("country-toggle-all");
+  const searchEl = document.getElementById("country-search");
+  const sortEl = document.getElementById("country-sort");
+  if (!statusEl || !wrapEl || !tbody) return;
+  if (!COUNTRY_LISTS_DOC || !Array.isArray(COUNTRY_LISTS_DOC.countries) || !COUNTRY_LISTS_DOC.countries.length) {
+    wrapEl.style.display = "none";
+    if (toggleBtn) toggleBtn.style.display = "none";
+    return;
+  }
+
+  const t = COUNTRY_LISTS_DOC.totals || {};
+  if (metaEl) {
+    metaEl.textContent = `${t.countries || COUNTRY_LISTS_DOC.countries.length} countries${COUNTRY_LISTS_DOC.dbip_vintage ? ` · DB-IP ${COUNTRY_LISTS_DOC.dbip_vintage}` : ""}`;
+  }
+  const q = String(searchEl?.value || "").trim().toLowerCase();
+  const sortBy = String(sortEl?.value || "ipv4_ips");
+  const all = COUNTRY_LISTS_DOC.countries.map(c => ({
+    ...c,
+    _name: countryDisplayName(c.code),
+  }));
+  const filtered = all.filter(c => {
+    if (!q) return true;
+    return c.code.toLowerCase().includes(q) || c._name.toLowerCase().includes(q);
+  });
+  filtered.sort((a, b) => {
+    if (sortBy === "name") return a._name.localeCompare(b._name);
+    return (Number(b[sortBy]) || 0) - (Number(a[sortBy]) || 0) || a._name.localeCompare(b._name);
+  });
+
+  const limit = (COUNTRY_SHOW_ALL || q) ? filtered.length : 30;
+  const shown = filtered.slice(0, limit);
+  wrapEl.style.display = "block";
+  if (!shown.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:16px;">No countries match &ldquo;${escHtml(searchEl?.value || "")}&rdquo;.</td></tr>`;
+  } else {
+    tbody.innerHTML = shown.map(c => {
+      const slug = c.slug || c.code.toLowerCase();
+      const v4Href = `./${c.ipv4_file || `lists/countries/${slug}_ipv4.txt`}`;
+      const v6Href = `./${c.ipv6_file || `lists/countries/${slug}_ipv6.txt`}`;
+      const curlV4 = `curl -fsSL ${PAGES_BASE}/${c.ipv4_file || `lists/countries/${slug}_ipv4.txt`} -o ${slug}_ipv4.txt`;
+      return `<tr>
+        <td class="wrap-sub"><b>${escHtml(c._name)}</b></td>
+        <td class="mono">${escHtml(c.code)}</td>
+        <td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td>
+        <td class="mono">${(Number(c.ipv4_ips) || 0).toLocaleString()}</td>
+        <td class="mono">${(Number(c.ipv6_entries) || 0).toLocaleString()}</td>
+        <td class="cell-actions" style="white-space:nowrap;">
+          <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Href)}" download="${escHtml(slug)}_ipv4.txt">IPv4 .txt</a>
+          <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Href)}" download="${escHtml(slug)}_ipv6.txt">IPv6 .txt</a>
+          <button type="button" class="btn btn-xs" data-copy="${escHtml(curlV4)}" title="Copy curl command for ${escHtml(c.code)} IPv4 list">Copy curl</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+  statusEl.innerHTML = `Showing <b>${shown.length.toLocaleString()}</b> of <b>${filtered.length.toLocaleString()}</b> matching countries (<b>${(t.ipv4_entries || 0).toLocaleString()}</b> IPv4 CIDRs, <b>${(t.ipv6_entries || 0).toLocaleString()}</b> IPv6 CIDRs total).`;
+  if (toggleBtn) {
+    if (!q && filtered.length > 30) {
+      toggleBtn.style.display = "inline-flex";
+      toggleBtn.setAttribute("aria-pressed", COUNTRY_SHOW_ALL ? "true" : "false");
+      toggleBtn.textContent = COUNTRY_SHOW_ALL ? "Show top 30" : `Show all (${filtered.length})`;
+    } else {
+      toggleBtn.style.display = "none";
+    }
+  }
+}
+
+function loadCountryLists() {
+  const statusEl = document.getElementById("countries-status");
+  const copyIdxBtn = document.getElementById("countries-copy-index-curl");
+  if (copyIdxBtn && !copyIdxBtn.dataset.bound) {
+    copyIdxBtn.dataset.bound = "1";
+    copyIdxBtn.setAttribute("data-copy", `curl -fsSL ${PAGES_BASE}/lists/countries/index.json -o countries-index.json`);
+  }
+  const searchEl = document.getElementById("country-search");
+  if (searchEl && !searchEl.dataset.bound) {
+    searchEl.dataset.bound = "1";
+    let t = 0;
+    searchEl.addEventListener("input", () => {
+      clearTimeout(t);
+      t = setTimeout(renderCountrySection, 100);
+    });
+  }
+  const sortEl = document.getElementById("country-sort");
+  if (sortEl && !sortEl.dataset.bound) {
+    sortEl.dataset.bound = "1";
+    sortEl.addEventListener("change", renderCountrySection);
+  }
+  const toggleBtn = document.getElementById("country-toggle-all");
+  if (toggleBtn && !toggleBtn.dataset.bound) {
+    toggleBtn.dataset.bound = "1";
+    toggleBtn.addEventListener("click", () => {
+      COUNTRY_SHOW_ALL = !COUNTRY_SHOW_ALL;
+      renderCountrySection();
+    });
+  }
+  fetch("./lists/countries/index.json", { cache: "no-cache" })
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then(doc => {
+      COUNTRY_LISTS_DOC = doc;
+      renderCountrySection();
+    })
+    .catch(() => {
+      if (statusEl) {
+        statusEl.textContent = "Per-country GeoIP lists will appear automatically after the next scheduled or manual full refresh completes.";
+      }
+    });
+}
+
 function initDashboard() {
   const errBox = document.getElementById("fatal-error");
   if (errBox) errBox.classList.remove("show");
@@ -13580,6 +13754,7 @@ function initDashboard() {
       renderSavedProfiles();
       renderCatalog();
       renderScorecard();
+      loadCountryLists();
       renderSetup(activeSetupTab);
       loadRandomExamples();
 
@@ -13609,7 +13784,7 @@ function hydrateSectionHash(hash) {
     document.getElementById("integrations")?.scrollIntoView({ behavior: scrollBehavior() });
     return true;
   }
-  if (["lookup", "builder", "catalog", "scorecard", "integrations"].includes(h)) {
+  if (["lookup", "builder", "catalog", "scorecard", "countries", "integrations"].includes(h)) {
     document.getElementById(h)?.scrollIntoView({ behavior: scrollBehavior() });
     return true;
   }
