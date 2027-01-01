@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-01T13:05:30Z",
+ "generated_utc": "2027-01-01T16:05:20Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2840,
+   "unique_ipv4": 2849,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 527,
+   "unique_ipv4": 516,
    "unique_ipv6": 0
   },
   {
@@ -546,9 +546,9 @@
    "source": "nym_api",
    "url": "",
    "notes": "",
-   "hosts": 584,
-   "hosts_resolved": 584,
-   "unique_ipv4": 584,
+   "hosts": 583,
+   "hosts_resolved": 583,
+   "unique_ipv4": 583,
    "unique_ipv6": 409
   },
   {
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3979,
+   "unique_ipv4": 3982,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 551,
+   "unique_ipv4": 542,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 843,
+   "unique_ipv4": 855,
    "unique_ipv6": 0
   },
   {
