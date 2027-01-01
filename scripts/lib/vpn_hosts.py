@@ -642,10 +642,11 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
 # Resolution
 # ---------------------------------------------------------------------------
 
-def resolve_hosts(hosts: list[str], *, workers: int = 48, timeout: int = 4,
+def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
                   doh_endpoints: int = 2, resolver=None,
                   retry_failed: bool = True) -> dict[str, dict[str, list[str]]]:
-    """Resolve A+AAAA for every host concurrently via multi-resolver DoH.
+    """Resolve A+AAAA for every host concurrently via multi-resolver DoH
+    using thread-local persistent HTTPS keep-alive connections (stdlib only).
 
     Primary pass: one DoH endpoint per query, rotating across the first
     `doh_endpoints` resolvers (Cloudflare, Google by default) so no single
@@ -655,43 +656,100 @@ def resolve_hosts(hosts: list[str], *, workers: int = 48, timeout: int = 4,
     DoH and can return synthetic answers behind intercepting resolvers.
     Partial failure is normal: a host that resolves nothing maps to empty
     lists, never an exception."""
+    import http.client
+    import threading
+
     from lib import iputils
 
     endpoints = iputils.DOH_ENDPOINTS[: max(1, doh_endpoints)]
     retry_endpoints = iputils.DOH_ENDPOINTS[max(1, doh_endpoints):] or endpoints
 
-    def doh_query(host: str, rtype: str, endpoint) -> set[str]:
-        import urllib.request
+    tls_local = threading.local()
+    conn_lock = threading.Lock()
+    all_conns: list[http.client.HTTPSConnection] = []
 
+    def _get_conn(netloc: str, port: int) -> http.client.HTTPSConnection:
+        pool = getattr(tls_local, "conns", None)
+        if pool is None:
+            pool = {}
+            tls_local.conns = pool
+        key = (netloc, port)
+        conn = pool.get(key)
+        if conn is None:
+            conn = http.client.HTTPSConnection(netloc, port, timeout=timeout)
+            pool[key] = conn
+            with conn_lock:
+                all_conns.append(conn)
+        return conn
+
+    def _drop_conn(netloc: str, port: int) -> None:
+        pool = getattr(tls_local, "conns", None)
+        if not pool:
+            return
+        conn = pool.pop((netloc, port), None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def _parse_endpoint(base: str) -> tuple[str, int, str]:
+        p = urllib.parse.urlsplit(base)
+        if p.scheme != "https" or not p.hostname:
+            raise ValueError(f"Unsupported DoH endpoint: {base}")
+        path = p.path or "/dns-query"
+        return p.hostname, int(p.port or 443), path
+
+    def doh_query(host: str, rtype: str, endpoint) -> set[str]:
         _label, base = endpoint
         code = 28 if rtype == "AAAA" else 1
         q = urllib.parse.quote(host, safe="")
-        req = urllib.request.Request(
-            f"{base}?name={q}&type={rtype}",
-            headers={"accept": "application/dns-json", "User-Agent": iputils.UA},
-        )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            # Validate answer ownership: accept A/AAAA only for the queried
-            # name or a CNAME target chained from it. Some resolvers return
-            # unrelated records; those must never enter the inventory.
-            answers = data.get("Answer") or [] if isinstance(data, dict) else []
-            allowed = {host.rstrip(".").lower()}
-            for ans in answers:
-                if isinstance(ans, dict) and ans.get("type") == 5:
-                    name = str(ans.get("name") or "").rstrip(".").lower()
-                    if name in allowed:
-                        allowed.add(str(ans.get("data") or "").rstrip(".").lower())
-            return {
-                str(ans["data"]).strip()
-                for ans in answers
-                if isinstance(ans, dict) and ans.get("type") == code
-                and str(ans.get("name") or "").rstrip(".").lower() in allowed
-                and isinstance(ans.get("data"), str)
-            }
+            netloc, port, path = _parse_endpoint(base)
         except Exception:
             return set()
+        req_path = f"{path}?name={q}&type={rtype}"
+        headers = {
+            "Accept": "application/dns-json",
+            "User-Agent": iputils.UA,
+            "Connection": "keep-alive",
+        }
+        data = None
+        for attempt in range(2):
+            try:
+                conn = _get_conn(netloc, port)
+                conn.request("GET", req_path, headers=headers)
+                resp = conn.getresponse()
+                body = resp.read()
+                if resp.status != 200:
+                    return set()
+                data = json.loads(body.decode("utf-8", errors="replace"))
+                break
+            except (http.client.HTTPException, OSError):
+                _drop_conn(netloc, port)
+                if attempt == 1:
+                    return set()
+            except Exception:
+                return set()
+        if not isinstance(data, dict):
+            return set()
+        # Validate answer ownership: accept A/AAAA only for the queried
+        # name or a CNAME target chained from it. Some resolvers return
+        # unrelated records; those must never enter the inventory.
+        answers = data.get("Answer") or []
+        allowed = {host.rstrip(".").lower()}
+        for ans in answers:
+            if isinstance(ans, dict) and ans.get("type") == 5:
+                name = str(ans.get("name") or "").rstrip(".").lower()
+                if name in allowed:
+                    allowed.add(str(ans.get("data") or "").rstrip(".").lower())
+        return {
+            str(ans["data"]).strip()
+            for ans in answers
+            if isinstance(ans, dict) and ans.get("type") == code
+            and str(ans.get("name") or "").rstrip(".").lower() in allowed
+            and isinstance(ans.get("data"), str)
+        }
 
     def clean(raw, cls) -> list[str]:
         good = set()
@@ -730,10 +788,19 @@ def resolve_hosts(hosts: list[str], *, workers: int = 48, timeout: int = 4,
                                     key=lambda s: int(ipaddress.ip_address(s)))
                     results[host][key] = merged
 
-    run_pass([(i, h, t) for i, h in enumerate(unique) for t in ("A", "AAAA")], endpoints)
-    if retry_failed:
-        failed = [h for h in unique if not results[h]["ipv4"] and not results[h]["ipv6"]]
-        if failed:
-            run_pass([(i, h, t) for i, h in enumerate(failed) for t in ("A", "AAAA")],
-                     retry_endpoints)
+    try:
+        run_pass([(i, h, t) for i, h in enumerate(unique) for t in ("A", "AAAA")], endpoints)
+        if retry_failed:
+            failed = [h for h in unique if not results[h]["ipv4"] and not results[h]["ipv6"]]
+            if failed:
+                run_pass([(i, h, t) for i, h in enumerate(failed) for t in ("A", "AAAA")],
+                         retry_endpoints)
+    finally:
+        with conn_lock:
+            for conn in all_conns:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            all_conns.clear()
     return results

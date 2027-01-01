@@ -1449,7 +1449,7 @@
         <div id="vpn-bulk-bar" class="vpn-bulk-bar" style="display:none;">
           <span class="vpn-bulk-label">VPN Host &amp; IP Data</span>
           <button type="button" class="btn btn-primary btn-xs" data-action="vpn-hosts-browser">Browse All Hosts &amp; IPs</button>
-          <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="csv">Download All CSV</button>
+          <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="vpn-all-hosts-ips.csv">All Hosts CSV</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">All JSON</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">All IPv4 .txt</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">All IPv6 .txt</a>
@@ -3232,6 +3232,7 @@ document.addEventListener("click", e => {
   else if (a === "vpn-hosts-browser") showVpnAllHostsModal(el.getAttribute("data-prov") || "", el.getAttribute("data-query") || "");
   else if (a === "vpn-dl-all") downloadAllVpnData(el.getAttribute("data-fmt") || "csv", el);
   else if (a === "vpn-dl-prov") downloadVpnProviderData(el.getAttribute("data-prov") || "", el.getAttribute("data-fmt") || "csv", el);
+  else if (a === "vpn-copy-ips") copyVpnProviderIps(el.getAttribute("data-prov") || "", el.getAttribute("data-fam") || "ipv4", el);
   else if (a === "vpn-host-filter") {
     const prov = el.getAttribute("data-prov") || "";
     const wrap = document.getElementById("vpn-all-hosts-browser");
@@ -7631,9 +7632,77 @@ function _renderScorecardDetail(kind) {
 
 let VPN_HOST_INV_PROMISE = null;
 let VPN_HOST_INV_CACHE = null;
+let VPN_IP_INDEX = null;
 
 function vpnSlug(name, fallbackSlug = "") {
   return fallbackSlug || String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "vpn";
+}
+
+function getVpnIpIndex(inv) {
+  if (VPN_IP_INDEX) return VPN_IP_INDEX;
+  const idx = new Map();
+  const provMap = inv?.providers || {};
+  for (const prov of Object.keys(provMap)) {
+    const entry = provMap[prov] || {};
+    const slug = vpnSlug(prov, entry.slug);
+    const hosts = entry.hosts || {};
+    for (const host of Object.keys(hosts)) {
+      const rec = hosts[host] || {};
+      const addIp = (ip) => {
+        const key = String(ip || "").trim().toLowerCase();
+        if (!key) return;
+        let byProv = idx.get(key);
+        if (!byProv) { byProv = new Map(); idx.set(key, byProv); }
+        let recP = byProv.get(prov);
+        if (!recP) { recP = { prov, slug, hosts: new Set() }; byProv.set(prov, recP); }
+        recP.hosts.add(host);
+      };
+      for (const ip of (rec.ipv4 || [])) addIp(ip);
+      for (const ip of (rec.ipv6 || [])) addIp(ip);
+    }
+  }
+  VPN_IP_INDEX = idx;
+  return idx;
+}
+
+function findVpnIpMatches(inv, ip) {
+  const key = String(ip || "").trim().toLowerCase();
+  const byProv = getVpnIpIndex(inv).get(key);
+  if (!byProv) return [];
+  return [...byProv.values()]
+    .map(v => ({ prov: v.prov, slug: v.slug, hosts: [...v.hosts].sort((a, b) => a.localeCompare(b)) }))
+    .sort((a, b) => a.prov.localeCompare(b.prov));
+}
+
+async function copyVpnProviderIps(prov, fam = "ipv4", btn = null) {
+  if (!prov) return;
+  const orig = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Copying…"; }
+  try {
+    const inv = await loadVpnHostInventory();
+    const entry = hasOwn(inv.providers, prov) ? inv.providers[prov] : null;
+    if (!entry) throw new Error(`Provider not found: ${prov}`);
+    const ips = new Set();
+    for (const rec of Object.values(entry.hosts || {})) {
+      const arr = fam === "ipv6" ? (rec.ipv6 || []) : (rec.ipv4 || []);
+      for (const ip of arr) ips.add(ip);
+    }
+    const text = [...ips].sort().join("\n");
+    if (!text) {
+      if (btn) btn.textContent = `No ${fam.toUpperCase()} IPs`;
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      if (btn) btn.textContent = `Copied ${ips.size.toLocaleString()}`;
+    } else {
+      downloadBlob([text + "\n"], `vpn-${vpnSlug(prov, entry.slug)}-${fam}.txt`, "text/plain;charset=utf-8");
+      if (btn) btn.textContent = "Downloaded";
+    }
+  } catch (err) {
+    if (btn) btn.textContent = "Copy failed";
+    console.error("Failed to copy VPN provider IPs:", err);
+  } finally {
+    if (btn) setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 1400);
+  }
 }
 
 function loadVpnHostInventory() {
@@ -7899,13 +7968,15 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
 }
 
 function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
+  const curlCsvCmd = `curl -fsSL ${PAGES_BASE}/lists/vpn_intel/all_hosts.csv -o vpn-all-hosts-ips.csv`;
   const body = `<div class="modal-explain">Browse and download every VPN provider's server hostnames and the exact IPv4/IPv6 addresses they resolved to. Download all providers at once below, or grab any individual provider one by one.</div>
   <div class="vpn-dl-bar">
-    <button type="button" class="btn btn-primary btn-xs" data-action="vpn-dl-all" data-fmt="csv">Download All Hosts &amp; IPs (CSV)</button>
-    <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="json">Download All JSON</button>
+    <a class="btn btn-primary btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="vpn-all-hosts-ips.csv">All Hosts CSV</a>
+    <button type="button" class="btn btn-xs" data-action="vpn-dl-all" data-fmt="json">All JSON</button>
     <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">All IPv4 .txt</a>
     <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">All IPv6 .txt</a>
     <a class="btn btn-xs btn-link-xs" href="./lists/vpn_intel/coverage_matrix.json" download="vpn-coverage-matrix.json">Coverage JSON</a>
+    <button type="button" class="btn btn-xs" data-copy="${escHtml(curlCsvCmd)}" title="Copy curl command to download all VPN host-to-IP mappings">Copy curl CSV</button>
   </div>
   <div id="vpn-all-hosts-status" class="muted-sm" style="margin-bottom:8px;">Loading full host inventory (<code>host_inventory.json</code>)…</div>
   <div id="vpn-all-hosts-browser"></div>
@@ -7931,37 +8002,52 @@ function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
       ariaLabel: "All VPN hostnames and resolved IP addresses",
     });
 
-    const provRows = Object.keys(inv.providers || {}).sort((a, b) => a.localeCompare(b)).map(prov => {
-      const entry = inv.providers[prov] || {};
-      const st = entry.stats || {};
-      const slug = vpnSlug(prov, entry.slug);
-      const v4Url = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv4.txt`;
-      const v6Url = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv6.txt`;
-      return `<tr>
-        <td class="wrap-sub"><b>${escHtml(prov)}</b></td>
-        <td class="mono">${(st.hosts_resolved || 0).toLocaleString()}/${(st.hosts_attempted || 0).toLocaleString()}</td>
-        <td class="mono">${(st.unique_ipv4 || 0).toLocaleString()}</td>
-        <td class="mono">${(st.unique_ipv6 || 0).toLocaleString()}</td>
-        <td class="cell-actions" style="white-space:nowrap;">
-          <button type="button" class="btn btn-xs" data-action="${hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, prov) ? "vpn-provider" : "vpn-host-filter"}" data-prov="${escHtml(prov)}" data-list="ultimate_vpn_ipv4">${hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, prov) ? "View" : "Filter"}</button>
-          <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">CSV</button>
-          <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">JSON</button>
-          <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" download="${escHtml(slug)}_ipv4.txt">v4 .txt</a>
-          <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" download="${escHtml(slug)}_ipv6.txt">v6 .txt</a>
-        </td>
-      </tr>`;
-    }).join("");
-    dlWrap.innerHTML = `<div class="group-label" style="margin-bottom:6px;">Download Per Provider (One by One)</div>
+    const provNames = Object.keys(inv.providers || {}).sort((a, b) => a.localeCompare(b));
+    const renderProvRows = (q = "") => {
+      const needle = String(q || "").trim().toLowerCase();
+      const filtered = needle ? provNames.filter(p => p.toLowerCase().includes(needle)) : provNames;
+      if (!filtered.length) return `<tr><td colspan="5" class="muted" style="text-align:center;padding:12px;">No providers match "${escHtml(q)}".</td></tr>`;
+      return filtered.map(prov => {
+        const entry = inv.providers[prov] || {};
+        const st = entry.stats || {};
+        const slug = vpnSlug(prov, entry.slug);
+        const v4Url = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv4.txt`;
+        const v6Url = `./lists/vpn_intel/providers/${encodeURIComponent(slug)}_ipv6.txt`;
+        const hasProbe = hasOwn((MANIFEST.scorecard?.live_dns_probes || {}).ultimate_vpn_ipv4, prov);
+        return `<tr>
+          <td class="wrap-sub"><b>${escHtml(prov)}</b></td>
+          <td class="mono">${(st.hosts_resolved || 0).toLocaleString()}/${(st.hosts_attempted || 0).toLocaleString()}</td>
+          <td class="mono">${(st.unique_ipv4 || 0).toLocaleString()}</td>
+          <td class="mono">${(st.unique_ipv6 || 0).toLocaleString()}</td>
+          <td class="cell-actions" style="white-space:nowrap;">
+            <button type="button" class="btn btn-xs" data-action="${hasProbe ? "vpn-provider" : "vpn-host-filter"}" data-prov="${escHtml(prov)}" data-list="ultimate_vpn_ipv4">${hasProbe ? "View" : "Filter"}</button>
+            <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">CSV</button>
+            <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">JSON</button>
+            <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" download="${escHtml(slug)}_ipv4.txt">v4 .txt</a>
+            <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" download="${escHtml(slug)}_ipv6.txt">v6 .txt</a>
+          </td>
+        </tr>`;
+      }).join("");
+    };
+    dlWrap.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <div class="group-label" style="margin:0;">Download Per Provider (${provNames.length} Providers)</div>
+        <input type="search" id="vpn-prov-dl-filter" placeholder="Filter providers…" aria-label="Filter VPN providers for download" autocomplete="off" style="padding:4px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);min-width:170px;">
+      </div>
       <div tabindex="0" role="region" aria-label="Per-provider VPN host and IP downloads" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
           <thead><tr><th>Provider</th><th>Hosts Resolved</th><th>IPv4</th><th>IPv6</th><th>Downloads</th></tr></thead>
-          <tbody>${provRows}</tbody>
+          <tbody id="vpn-prov-dl-tbody">${renderProvRows("")}</tbody>
         </table>
       </div>`;
+    const pFilter = document.getElementById("vpn-prov-dl-filter");
+    const pTbody = document.getElementById("vpn-prov-dl-tbody");
+    if (pFilter && pTbody) {
+      pFilter.addEventListener("input", () => { pTbody.innerHTML = renderProvRows(pFilter.value); });
+    }
   }).catch(err => {
     const statusEl = document.getElementById("vpn-all-hosts-status");
     if (statusEl) {
-      statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). You can still download directly: <a href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">host_inventory.json</a> · <a href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">all_providers_ipv4.txt</a> · <a href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">all_providers_ipv6.txt</a>.`;
+      statusEl.innerHTML = `Could not load <code>host_inventory.json</code> (${escHtml(err.message)}). You can still download directly: <a href="./lists/vpn_intel/all_hosts.csv" download="vpn-all-hosts-ips.csv">all_hosts.csv</a> · <a href="./lists/vpn_intel/host_inventory.json" download="vpn-host-inventory.json">host_inventory.json</a> · <a href="./lists/vpn_intel/all_providers_ipv4.txt" download="vpn-all-providers-ipv4.txt">all_providers_ipv4.txt</a> · <a href="./lists/vpn_intel/all_providers_ipv6.txt" download="vpn-all-providers-ipv6.txt">all_providers_ipv6.txt</a>.`;
     }
   });
 }
@@ -8032,6 +8118,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
     body += `<div class="vpn-dl-bar">
       <button type="button" class="btn btn-primary btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">Download ${escHtml(prov)} CSV</button>
       <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">Download JSON</button>
+      <button type="button" class="btn btn-xs" data-action="vpn-copy-ips" data-prov="${escHtml(prov)}" data-fam="${isV6 ? "ipv6" : "ipv4"}">Copy ${isV6 ? "IPv6" : "IPv4"} IPs</button>
       <a class="btn btn-xs btn-link-xs" href="${escHtml(provV4File)}" download="${escHtml(slug)}_ipv4.txt">IPv4 .txt</a>
       <a class="btn btn-xs btn-link-xs" href="${escHtml(provV6File)}" download="${escHtml(slug)}_ipv6.txt">IPv6 .txt</a>
       <button type="button" class="btn btn-xs" data-action="vpn-hosts-browser" data-prov="${escHtml(prov)}">Browse All VPNs</button>
@@ -10628,6 +10715,11 @@ async function runIpLookup() {
         </tr>`;
       }).join("");
 
+      const hasVpnHit = !parsed.isCidr && matches.some(m => m.key === "ultimate_vpn_ipv4" || m.key === "ultimate_vpn_ipv6");
+      const vpnAttrSlot = hasVpnHit
+        ? `<div id="vpn-attr-card" style="padding:9px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);margin-bottom:10px;font-size:12.5px;">Checking exact VPN provider &amp; server hostname in <code>host_inventory.json</code>…</div>`
+        : "";
+
       resEl.innerHTML = `<div style="padding:10px 14px;border-radius:6px;border:1px solid ${v.border};background:${v.bg};margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
         <div>
           <span class="tag ${v.cls}"><i class="dot ${v.dot}"></i>${v.text}</span>
@@ -10635,13 +10727,47 @@ async function runIpLookup() {
           <span class="muted" style="margin-left:8px;">matched <b>${matches.length}</b> ${fam.toUpperCase()} list${matches.length === 1 ? "" : "s"}</span>
         </div>
         <button type="button" class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button>
-      </div>
+      </div>${vpnAttrSlot}
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table>
           <thead><tr><th>Posture</th><th>List</th><th>Matched CIDR &amp; IP Range</th><th>Recommended Action</th><th style="text-align:right;white-space:nowrap;">Source</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>${extShell}${renderDeepLinkTip(deepLink)}`;
+      if (hasVpnHit) {
+        const vpnListKey = parsed.isV6 ? "ultimate_vpn_ipv6" : "ultimate_vpn_ipv4";
+        loadVpnHostInventory().then(inv => {
+          if (mySeq !== LOOKUP_SEQ) return;
+          const card = document.getElementById("vpn-attr-card");
+          if (!card) return;
+          const hits = findVpnIpMatches(inv, baseIp);
+          if (!hits.length) {
+            card.innerHTML = `<b>VPN Provider Attribution:</b> Not directly bound to a current hostname in <code>host_inventory.json</code> (likely matched via a provider CIDR block or API-only exit). <button type="button" class="btn btn-xs" style="margin-left:6px;" data-action="vpn-hosts-browser">Browse All VPN Hosts</button>`;
+            return;
+          }
+          const lines = hits.map(h => {
+            const shown = h.hosts.slice(0, 6).map(hn => `<code>${escHtml(hn)}</code>`).join(", ");
+            const extra = h.hosts.length > 6 ? ` <span class="muted-xs">+${h.hosts.length - 6} more</span>` : "";
+            const hasProbe = hasOwn((MANIFEST.scorecard?.live_dns_probes || {})[vpnListKey], h.prov);
+            const v4Url = `./lists/vpn_intel/providers/${encodeURIComponent(h.slug)}_ipv4.txt`;
+            const v6Url = `./lists/vpn_intel/providers/${encodeURIComponent(h.slug)}_ipv6.txt`;
+            return `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;">
+              <div><span class="tag tag-warn">VPN</span> <b style="margin-left:4px;">${escHtml(h.prov)}</b> <span class="muted">· ${shown}${extra}</span></div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                ${hasProbe ? `<button type="button" class="btn btn-xs" data-action="vpn-provider" data-prov="${escHtml(h.prov)}" data-list="${vpnListKey}">View Provider</button>` : ""}
+                <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(h.prov)}" data-fmt="csv">CSV</button>
+                <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" download="${escHtml(h.slug)}_ipv4.txt">v4 .txt</a>
+                <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" download="${escHtml(h.slug)}_ipv6.txt">v6 .txt</a>
+              </div>
+            </div>`;
+          }).join("");
+          card.innerHTML = `<div class="muted-xs" style="font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:3px;">Matched VPN Provider &amp; Server Hostname${hits.length > 1 ? "s" : ""}</div>${lines}`;
+        }).catch(() => {
+          if (mySeq !== LOOKUP_SEQ) return;
+          const card = document.getElementById("vpn-attr-card");
+          if (card) card.style.display = "none";
+        });
+      }
     }
     if (baseIsBogon) {
       const ctxBody = document.getElementById("ext-context-body");

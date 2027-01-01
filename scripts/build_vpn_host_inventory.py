@@ -101,8 +101,8 @@ def main() -> int:
                     help="Directory holding ultimate_vpn lists + exclusion lists "
                          "(staging in run_all; outputs go to <lists-dir>/vpn_intel)")
     ap.add_argument("--report-dir", default="", help="Write host_inventory_summary.json here")
-    ap.add_argument("--workers", type=int, default=24)
-    ap.add_argument("--timeout", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=64)
+    ap.add_argument("--timeout", type=int, default=3)
     ap.add_argument("--doh-endpoints", type=int, default=2,
                     help="DoH resolvers per query (1-4; default 2 = Cloudflare+Google)")
     ap.add_argument("--no-resolve", action="store_true",

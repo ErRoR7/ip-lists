@@ -19,6 +19,54 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+
+_PRINT_LOCK = threading.Lock()
+_FAIL_LOCK = threading.Lock()
+
+
+def run_steps_parallel(
+    steps: list[tuple[str, list[str], bool, int]],
+    failures: list[dict] | None = None,
+) -> dict[str, bool]:
+    """Run strictly independent builder/analyzer subprocesses concurrently,
+    buffering each step's stdout/stderr so logs stay readable."""
+    results: dict[str, bool] = {}
+
+    def _run_one(spec: tuple[str, list[str], bool, int]) -> tuple[str, int, str, str, bool]:
+        label, cmd, allow_fail, timeout = spec
+        try:
+            res = subprocess.run(cmd, timeout=timeout, capture_output=True, text=True)
+            return label, res.returncode, res.stdout or "", res.stderr or "", allow_fail
+        except subprocess.TimeoutExpired as exc:
+            out = (exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))
+            err = (exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or ""))
+            return label, 124, out, err + f"\n[{'WARN' if allow_fail else 'ERROR'}] Step timed out after {timeout}s: {label}\n", allow_fail
+
+    fatal_rc = 0
+    with ThreadPoolExecutor(max_workers=len(steps)) as ex:
+        for label, rc, out, err, allow_fail in ex.map(_run_one, steps):
+            with _PRINT_LOCK:
+                print(f"\n{'=' * 60}\n>>> {label} (parallel)\n{'=' * 60}", flush=True)
+                if out:
+                    print(out, end="" if out.endswith("\n") else "\n", flush=True)
+                if err:
+                    print(err, end="" if err.endswith("\n") else "\n", file=sys.stderr, flush=True)
+                if rc != 0:
+                    print(f"[{'WARN' if allow_fail else 'ERROR'}] Step failed ({rc}): {label}", file=sys.stderr, flush=True)
+            if rc != 0 and failures is not None:
+                cmd = next(c for l, c, _af, _t in steps if l == label)
+                script_name = os.path.basename(cmd[1]) if len(cmd) > 1 else os.path.basename(cmd[0])
+                with _FAIL_LOCK:
+                    failures.append({"step": label, "script": script_name, "exit_code": rc})
+            if rc != 0 and not allow_fail and fatal_rc == 0:
+                fatal_rc = rc
+            results[label] = rc == 0
+    if fatal_rc:
+        sys.exit(fatal_rc)
+    return results
 
 
 def run_step(
@@ -96,19 +144,22 @@ def main() -> None:
 
         if args.vpn_only:
             print("Running in --vpn-only mode (reusing seeded non-VPN lists, skipping enrichment & SIEM CSVs).", flush=True)
-            # 1. IPv4 VPN list
-            run_step(
-                "Build VPN list",
-                [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
-                allow_fail=True,
-                failures=failed_builders,
-            )
-
-            # 2. IPv6 VPN list & VPN-dependent IPv6 presets
-            run_step(
-                "Build IPv6 VPN list (--vpn-only)",
-                [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports, "--vpn-only", "--skip-siem"],
-                allow_fail=True,
+            # 1+2. IPv4 VPN list & IPv6 VPN list are independent (distinct outputs/caches).
+            run_steps_parallel(
+                [
+                    (
+                        "Build VPN list",
+                        [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
+                        True,
+                        900,
+                    ),
+                    (
+                        "Build IPv6 VPN list (--vpn-only)",
+                        [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports, "--vpn-only", "--skip-siem"],
+                        True,
+                        900,
+                    ),
+                ],
                 failures=failed_builders,
             )
 
@@ -153,32 +204,35 @@ def main() -> None:
                 failures=failed_builders,
             )
 
-            # 4. VPNs (depends on Tier 1, Tor, Good/AI Bots)
-            run_step(
-                "Build VPN list",
-                [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
-                allow_fail=True,
-                failures=failed_builders,
-            )
-
-            # 5. Specialized Lists (iCloud Private Relay, Internet Scanners)
-            run_step(
-                "Build iCloud Private Relay & Internet Scanners lists",
-                [py, os.path.join(scripts_dir, "build_special_lists.py"), staging, "--report-dir", reports],
-                allow_fail=True,
-                failures=failed_builders,
-            )
-
-            # 6. High-Value IPv6 Lists (standalone; runs before unannounced split)
+            # 4+5+6. VPN IPv4, Special Lists, and IPv6 Lists are mutually independent
+            #        (distinct output files and report JSONs).
             v6_cmd = [py, os.path.join(scripts_dir, "build_ipv6_lists.py"), staging, "--report-dir", reports]
             if effective_skip_siem:
                 v6_cmd.append("--skip-siem")
-            v6_ok = run_step(
-                "Build high-value IPv6 lists",
-                v6_cmd,
-                allow_fail=True,
+            par_res = run_steps_parallel(
+                [
+                    (
+                        "Build VPN list",
+                        [py, os.path.join(scripts_dir, "build_ultimate_vpn_list.py"), os.path.join(staging, "ultimate_vpn_ipv4.txt"), "--report-dir", reports],
+                        True,
+                        900,
+                    ),
+                    (
+                        "Build iCloud Private Relay & Internet Scanners lists",
+                        [py, os.path.join(scripts_dir, "build_special_lists.py"), staging, "--report-dir", reports],
+                        True,
+                        900,
+                    ),
+                    (
+                        "Build high-value IPv6 lists",
+                        v6_cmd,
+                        True,
+                        900,
+                    ),
+                ],
                 failures=failed_builders,
             )
+            v6_ok = par_res.get("Build high-value IPv6 lists", False)
 
             # 6b. Separate unannounced ranges (no origin AS in DB-IP Lite) from Tier 3
             split_cmd = [
@@ -289,32 +343,34 @@ def main() -> None:
         run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
 
         if not args.vpn_only:
-            # 9b. Residential proxy deep analytics (runs AFTER promote so it reads
-            # the freshly promoted lists, diffs, and manifest.json).
-            run_step(
-                "Analyze residential proxy IPs",
-                [
-                    py,
-                    os.path.join(scripts_dir, "analyze_residential_proxies.py"),
-                    "--lists-dir",
-                    args.target,
-                    "--report-dir",
-                    reports,
-                ],
-                allow_fail=True,
-            )
-
-            # 9c. Deep analytics for every published IPv4 and IPv6 list.
-            run_step(
-                "Analyze all published IPv4 & IPv6 lists",
-                [
-                    py,
-                    os.path.join(scripts_dir, "analyze_all_lists.py"),
-                    "--lists-dir",
-                    args.target,
-                ],
-                allow_fail=True,
-            )
+            # 9b+9c. Read-only deep analytics run concurrently after promote
+            #        (distinct output JSONs).
+            run_steps_parallel([
+                (
+                    "Analyze residential proxy IPs",
+                    [
+                        py,
+                        os.path.join(scripts_dir, "analyze_residential_proxies.py"),
+                        "--lists-dir",
+                        args.target,
+                        "--report-dir",
+                        reports,
+                    ],
+                    True,
+                    900,
+                ),
+                (
+                    "Analyze all published IPv4 & IPv6 lists",
+                    [
+                        py,
+                        os.path.join(scripts_dir, "analyze_all_lists.py"),
+                        "--lists-dir",
+                        args.target,
+                    ],
+                    True,
+                    900,
+                ),
+            ])
 
         # 9d. Merge sticky rotating-DNS VPN caches & build VPN intelligence summary.
         # Drop rejected VPN report artifacts first so a tripped circuit breaker
