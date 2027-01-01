@@ -1542,6 +1542,7 @@
         </div>
         <div class="panel-head-actions">
           <span class="mono muted-xs" id="countries-meta"></span>
+          <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" target="_blank" rel="noopener noreferrer" title="View live country manifest JSON in browser">View Index ↗</a>
           <a class="btn btn-xs btn-link-xs" href="./lists/countries/index.json" download="countries-index.json">Index JSON</a>
           <button type="button" class="btn btn-xs" id="countries-copy-index-curl">Copy curl Index</button>
         </div>
@@ -2231,7 +2232,7 @@ const LIST_DESCRIPTIONS = {
   good_bots_ipv6: "Official IPv6 ranges for Googlebot, Bingbot, Applebot, Ahrefs, and UptimeRobot.",
 };
 
-const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "vpn_history", "vpn_intel", "res_analysis", "analysis", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "modal"];
+const MODAL_LINK_KEYS = ["list", "mtab", "mq", "history", "vpn_history", "vpn_intel", "res_analysis", "analysis", "scorecard", "vpn", "vlist", "dc", "provider", "enrich", "asn", "country", "modal"];
 const VALID_SCORECARD_KINDS = new Set(["overblock", "recall", "bloat", "bogons", "exclusivity", "breakers", "tier1_guard", "critical_domains", "source_anomalies", "missing", "overlaps", "overrides", "dead_probes", "degraded_probes", "vpn_test_suite"]);
 const VALID_CATALOG_TABS = new Set(["ipv4", "ipv6", "siem", "changes"]);
 const VALID_CATALOG_FILTERS = new Set(["all", "bad", "warn", "good", "changed", "edl50k", "edl100k"]);
@@ -13608,6 +13609,7 @@ async function prefillVisitorIp() {
 }
 
 let COUNTRY_LISTS_DOC = null;
+let PENDING_COUNTRY_LINK = null;
 const COUNTRY_NAMES_FMT = (typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function")
   ? (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch (_) { return null; } })()
   : null;
@@ -13667,7 +13669,9 @@ function showCountryModal(code) {
 
   const body = `<div class="modal-explain">Collapsed, bogon-stripped GeoIP CIDR lists for <b>${escHtml(name)}</b> (<code>${escHtml(cc)}</code>) from DB-IP Lite${COUNTRY_LISTS_DOC.dbip_vintage ? ` (<code>${escHtml(COUNTRY_LISTS_DOC.dbip_vintage)}</code>)` : ""}. IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</div>
   <div class="vpn-dl-bar">
-    <a class="btn btn-primary btn-xs btn-link-xs" href="./${escHtml(v4File)}" download="${escHtml(slug)}_ipv4.txt">Download IPv4 .txt</a>
+    <a class="btn btn-primary btn-xs btn-link-xs" href="./${escHtml(v4File)}" target="_blank" rel="noopener noreferrer">View IPv4 ↗</a>
+    <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" target="_blank" rel="noopener noreferrer">View IPv6 ↗</a>
+    <a class="btn btn-xs btn-link-xs" href="./${escHtml(v4File)}" download="${escHtml(slug)}_ipv4.txt">Download IPv4 .txt</a>
     <a class="btn btn-xs btn-link-xs" href="./${escHtml(v6File)}" download="${escHtml(slug)}_ipv6.txt">Download IPv6 .txt</a>
     <button type="button" class="btn btn-xs" data-copy="${escHtml(curlV4)}">Copy curl IPv4</button>
     <button type="button" class="btn btn-xs" data-copy="${escHtml(curlV6)}">Copy curl IPv6</button>
@@ -13675,10 +13679,10 @@ function showCountryModal(code) {
   </div>
   <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
     <table>
-      <thead><tr><th>Family</th><th>CIDR Entries</th><th>Address Space</th><th>File</th></tr></thead>
+      <thead><tr><th>Family</th><th>CIDR Entries</th><th>Address Space</th><th>Live List</th></tr></thead>
       <tbody>
-        <tr><td><b>IPv4</b></td><td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td><td class="mono">${(Number(c.ipv4_ips) || 0).toLocaleString()} IPs</td><td class="mono muted-xs">${escHtml(v4File)}</td></tr>
-        <tr><td><b>IPv6</b></td><td class="mono">${(Number(c.ipv6_entries) || 0).toLocaleString()}</td><td class="muted">Collapsed prefixes</td><td class="mono muted-xs">${escHtml(v6File)}</td></tr>
+        <tr><td><b>IPv4</b></td><td class="mono">${(Number(c.ipv4_entries) || 0).toLocaleString()}</td><td class="mono">${(Number(c.ipv4_ips) || 0).toLocaleString()} IPs</td><td class="mono muted-xs"><a href="./${escHtml(v4File)}" target="_blank" rel="noopener noreferrer">${escHtml(v4File)} ↗</a></td></tr>
+        <tr><td><b>IPv6</b></td><td class="mono">${(Number(c.ipv6_entries) || 0).toLocaleString()}</td><td class="muted">Collapsed prefixes</td><td class="mono muted-xs"><a href="./${escHtml(v6File)}" target="_blank" rel="noopener noreferrer">${escHtml(v6File)} ↗</a></td></tr>
       </tbody>
     </table>
   </div>`;
@@ -13689,6 +13693,7 @@ function showCountryModal(code) {
     `<span class="tag tag-neutral">${escHtml(cc)}</span>`,
     body
   );
+  setModalDeepLink({ country: cc });
 }
 
 function showCountriesMoreModal(offset = 23) {
@@ -13719,6 +13724,7 @@ function showCountriesMoreModal(offset = 23) {
     `<span class="tag tag-neutral">${total} COUNTRIES</span>`,
     body
   );
+  setModalDeepLink({ modal: "countries" });
 
   const grid = document.getElementById("countries-more-grid");
   const empty = document.getElementById("countries-more-empty");
@@ -13817,6 +13823,12 @@ function loadCountryLists() {
     .then(doc => {
       COUNTRY_LISTS_DOC = doc;
       renderCountrySection();
+      if (PENDING_COUNTRY_LINK) {
+        const pending = PENDING_COUNTRY_LINK;
+        PENDING_COUNTRY_LINK = null;
+        if (pending.type === "country") showCountryModal(pending.code);
+        else if (pending.type === "more") showCountriesMoreModal(23);
+      }
     })
     .catch(() => {
       if (statusEl) {
@@ -13915,6 +13927,7 @@ function hydrateDeepLinks() {
   const hasEnrich = params.has("enrich");
   const mEnrich = params.get("enrich") || "";
   const mAsn = params.get("asn") || "";
+  const mCountry = (params.get("country") || "").trim().toUpperCase();
   const mModal = (params.get("modal") || "").toLowerCase();
 
   let scrolled = false;
@@ -14188,6 +14201,12 @@ function hydrateDeepLinks() {
       openEnrichSearchModal(mEnrich);
     } else if (mAsn && parseAsnQuery(mAsn)) {
       openAsnModal(parseAsnQuery(mAsn));
+    } else if (mCountry && /^[A-Z]{2}$/.test(mCountry)) {
+      if (COUNTRY_LISTS_DOC) showCountryModal(mCountry);
+      else PENDING_COUNTRY_LINK = { type: "country", code: mCountry };
+    } else if (mModal === "countries") {
+      if (COUNTRY_LISTS_DOC) showCountriesMoreModal(23);
+      else PENDING_COUNTRY_LINK = { type: "more" };
     } else if (mModal === "shortcuts") {
       showShortcutsModal();
     } else if (mModal === "excluded-sources") {
