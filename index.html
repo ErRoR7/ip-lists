@@ -8072,6 +8072,8 @@ function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
             <button type="button" class="btn btn-xs" data-action="${hasProbe ? "vpn-provider" : "vpn-host-filter"}" data-prov="${escHtml(prov)}" data-list="ultimate_vpn_ipv4">${hasProbe ? "View" : "Filter"}</button>
             <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">CSV</button>
             <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">JSON</button>
+            <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(prov)} IPv4 list in browser">v4 ↗</a>
+            <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(prov)} IPv6 list in browser">v6 ↗</a>
             <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" download="${escHtml(slug)}_ipv4.txt">v4 .txt</a>
             <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" download="${escHtml(slug)}_ipv6.txt">v6 .txt</a>
           </td>
@@ -8168,6 +8170,8 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
       <button type="button" class="btn btn-primary btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="csv">Download ${escHtml(prov)} CSV</button>
       <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(prov)}" data-fmt="json">Download JSON</button>
       <button type="button" class="btn btn-xs" data-action="vpn-copy-ips" data-prov="${escHtml(prov)}" data-fam="${isV6 ? "ipv6" : "ipv4"}">Copy ${isV6 ? "IPv6" : "IPv4"} IPs</button>
+      <a class="btn btn-xs btn-link-xs" href="${escHtml(provV4File)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(prov)} IPv4 list in browser">View IPv4 ↗</a>
+      <a class="btn btn-xs btn-link-xs" href="${escHtml(provV6File)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(prov)} IPv6 list in browser">View IPv6 ↗</a>
       <a class="btn btn-xs btn-link-xs" href="${escHtml(provV4File)}" download="${escHtml(slug)}_ipv4.txt">IPv4 .txt</a>
       <a class="btn btn-xs btn-link-xs" href="${escHtml(provV6File)}" download="${escHtml(slug)}_ipv6.txt">IPv6 .txt</a>
       <button type="button" class="btn btn-xs" data-action="vpn-hosts-browser" data-prov="${escHtml(prov)}">Browse All VPNs</button>
@@ -10805,6 +10809,8 @@ async function runIpLookup() {
               <div style="display:flex;flex-wrap:wrap;gap:4px;">
                 ${hasProbe ? `<button type="button" class="btn btn-xs" data-action="vpn-provider" data-prov="${escHtml(h.prov)}" data-list="${vpnListKey}">View Provider</button>` : ""}
                 <button type="button" class="btn btn-xs" data-action="vpn-dl-prov" data-prov="${escHtml(h.prov)}" data-fmt="csv">CSV</button>
+                <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(h.prov)} IPv4 list in browser">v4 ↗</a>
+                <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" target="_blank" rel="noopener noreferrer" title="View ${escHtml(h.prov)} IPv6 list in browser">v6 ↗</a>
                 <a class="btn btn-xs btn-link-xs" href="${escHtml(v4Url)}" download="${escHtml(h.slug)}_ipv4.txt">v4 .txt</a>
                 <a class="btn btn-xs btn-link-xs" href="${escHtml(v6Url)}" download="${escHtml(h.slug)}_ipv6.txt">v6 .txt</a>
               </div>
