@@ -56,6 +56,12 @@ def run_e2e() -> int:
                 re.compile(r"^https://"),
                 lambda r: r.fulfill(status=200, content_type="application/json", body="{}"),
             )
+            # Optional rolling history artifact may not exist yet on disk; fulfill empty JSON to avoid spurious 404 console.error
+            if not os.path.exists(os.path.join(ROOT, "lists", "vpn_intel", "ip_history.json")):
+                page.route(
+                    re.compile(r"/lists/vpn_intel/ip_history\.json"),
+                    lambda r: r.fulfill(status=200, content_type="application/json", body="{}"),
+                )
 
             base_url = f"http://127.0.0.1:{port}/index.html"
             page.goto(base_url, wait_until="networkidle")
