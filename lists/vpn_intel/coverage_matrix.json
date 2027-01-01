@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-01T10:05:33Z",
+ "generated_utc": "2027-01-01T13:05:30Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2851,
+   "unique_ipv4": 2840,
    "unique_ipv6": 0
   },
   {
@@ -339,8 +339,8 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 100,
-   "unique_ipv6": 100
+   "unique_ipv4": 97,
+   "unique_ipv6": 96
   },
   {
    "provider": "HideMyAss",
@@ -546,10 +546,10 @@
    "source": "nym_api",
    "url": "",
    "notes": "",
-   "hosts": 598,
-   "hosts_resolved": 598,
-   "unique_ipv4": 598,
-   "unique_ipv6": 425
+   "hosts": 584,
+   "hosts_resolved": 584,
+   "unique_ipv4": 584,
+   "unique_ipv6": 409
   },
   {
    "provider": "OctaneVPN",
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3980,
+   "unique_ipv4": 3979,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 559,
+   "unique_ipv4": 551,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 842,
+   "unique_ipv4": 843,
    "unique_ipv6": 0
   },
   {
