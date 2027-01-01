@@ -45,10 +45,16 @@
     },
     {
       "provider": "VPN.AC",
-      "status": "partial",
-      "source": "vpnac_status_page (403 bot-wall)",
-      "url": "",
-      "notes": "Status page and /api/servers return HTTP 403 from automated/CI fetches. Cleared URL so harvests do not spam failed fetches."
+      "status": "covered",
+      "source": "haugene_vpnac_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/vpnac/",
+      "domain_suffixes": [
+        "vpn.ac"
+      ],
+      "timeout": 45,
+      "notes": "Direct status page returns HTTP 403 from CI; harvested via haugene/vpn-configs-contrib OpenVPN remotes (85 *.vpn.ac hosts, 6/6 sample live at Dec 31, 2026 audit)."
     },
     {
       "provider": "StrongVPN",
@@ -71,15 +77,65 @@
     },
     {
       "provider": "TunnelBear",
-      "status": "partial",
-      "source": "verified examples only",
-      "url": "",
+      "status": "covered",
+      "source": "tunnelbear_s3_ovpn_zip",
+      "url": "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip",
+      "kind": "zip_ovpn",
+      "domain_suffixes": [
+        "lazerpenguin.com"
+      ],
+      "timeout": 30,
       "static_hosts": [
         "au.lazerpenguin.com",
         "us.lazerpenguin.com",
         "fr.lazerpenguin.com"
       ],
-      "notes": "No official public list (manual configs withdrawn); <cc>.lazerpenguin.com examples verified resolving. Country enumeration would be guessing."
+      "notes": "Official TunnelBear Linux OpenVPN S3 zip bundle; 23 *.lazerpenguin.com remotes (5/5 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "CactusVPN",
+      "status": "covered",
+      "source": "cactusvpn_ovpn_zip",
+      "url": "https://billing.cactusvpn.com/downloads/openvpn-configs/CactusVPN-OpenVPN-Config.zip",
+      "kind": "zip_ovpn",
+      "domain_suffixes": [
+        "cactussstp.com"
+      ],
+      "timeout": 30,
+      "notes": "Official CactusVPN OpenVPN config bundle; 38 *.cactussstp.com remotes (5/5 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "TorGuard",
+      "status": "covered",
+      "source": "torguard_ovpn_zip",
+      "url": "https://torguard.net/downloads/OpenVPN-TCP-Linux.zip",
+      "kind": "zip_ovpn",
+      "domain_suffixes": [
+        "torguard.com"
+      ],
+      "timeout": 30,
+      "notes": "Official TorGuard TCP OpenVPN bundle supplementing Gluetun; 52 *.torguard.com remotes (5/5 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "IPVanish",
+      "status": "covered",
+      "source": "ipvanish_ovpn_zip",
+      "url": "https://configs.ipvanish.com/configs/configs.zip",
+      "kind": "zip_ovpn",
+      "domain_suffixes": [
+        "ipvanish.com"
+      ],
+      "timeout": 45,
+      "notes": "Official IPVanish OpenVPN config bundle supplementing Gluetun; 2,000+ *.ipvanish.com remotes (5/5 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "Proton VPN",
+      "status": "covered",
+      "source": "proton_tn3w_mirror",
+      "url": "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_logicals.json",
+      "kind": "proton_logicals",
+      "timeout": 35,
+      "notes": "Daily-updated tn3w/ProtonVPN-IPs logicals mirror supplementing Gluetun (+249 domains, +177 entry/exit IPs at Dec 31, 2026 audit)."
     },
     {
       "provider": "F-Secure Freedome",
@@ -94,15 +150,101 @@
     },
     {
       "provider": "ZoogVPN",
-      "status": "partial",
-      "source": "verified examples only",
-      "url": "",
+      "status": "covered",
+      "source": "haugene_zoogvpn_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/zoogvpn/",
+      "domain_suffixes": [
+        "zoogvpn.com",
+        "webunlim.com",
+        "zgfree.info"
+      ],
+      "timeout": 45,
       "static_hosts": [
         "nl.zgfree.info",
         "de1.webunlim.com",
         "nl7.webunlim.com"
       ],
-      "notes": "Server list account-gated; setup-guide examples verified resolving."
+      "notes": "Harvested via haugene/vpn-configs-contrib OpenVPN remotes (93 hosts, 6/6 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "BulletVPN",
+      "status": "covered",
+      "source": "haugene_bulletvpn_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/bulletvpn/",
+      "domain_suffixes": [
+        "bulletvpn.com"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (158 *.bulletvpn.com hosts, 5/6 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "GhostPath",
+      "status": "covered",
+      "source": "haugene_ghostpath_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/ghostpath/",
+      "domain_suffixes": [
+        "gpvpn.com"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (142 *.gpvpn.com hosts, 6/6 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "OctaneVPN",
+      "status": "covered",
+      "source": "haugene_octanevpn_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/octanevpn/",
+      "domain_suffixes": [
+        "octanevpn.com"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (125 *.octanevpn.com hosts, 6/6 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "GooseVPN",
+      "status": "covered",
+      "source": "haugene_goosevpn_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/goosevpn/",
+      "domain_suffixes": [
+        "goosevpn.com"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (54 *.goosevpn.com hosts, 6/6 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "VPNFacile",
+      "status": "covered",
+      "source": "haugene_vpnfacile_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/vpnfacile/",
+      "domain_suffixes": [
+        "vpnfacile.net"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (54 *.vpnfacile.net hosts, 6/6 sample live at Dec 31, 2026 audit)."
+    },
+    {
+      "provider": "Anonine",
+      "status": "partial",
+      "source": "haugene_anonine_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/anonine/",
+      "domain_suffixes": [
+        "anonine.net"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (53 *.anonine.net hosts, 4/6 sample live at Dec 31, 2026 audit)."
     },
     {
       "provider": "Mozilla VPN",
@@ -156,9 +298,15 @@
     {
       "provider": "Ivacy",
       "status": "partial",
-      "source": "support server list (stale)",
-      "url": "",
-      "notes": "Listed *-ovpn-udp.ivacy.net hosts NXDOMAIN at audit; current fleet unverified."
+      "source": "haugene_ivacy_ovpn",
+      "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
+      "kind": "zip_ovpn",
+      "zip_prefix": "/openvpn/ivacy/",
+      "domain_suffixes": [
+        "dns2use.com"
+      ],
+      "timeout": 45,
+      "notes": "Community OpenVPN mirror (146 *.dns2use.com hosts, 3/6 sample live at Dec 31, 2026 audit; some legacy nodes retired)."
     },
     {
       "provider": "BolehVPN",

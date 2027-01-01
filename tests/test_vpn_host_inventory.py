@@ -27,6 +27,7 @@ from lib.vpn_hosts import (  # noqa: E402
     extract_nym,
     extract_ovpn,
     extract_pia,
+    extract_proton_logicals,
     extract_riseup,
     extract_windscribe,
     harvest_all,
@@ -127,6 +128,16 @@ class TestExtractors(unittest.TestCase):
             "nodes": [{"hostname": "dfw-86-01.whiskergalaxy.com", "ip": "93.184.10.1", "ip2": "93.184.10.2"}],
         }]}]}, hv, "windscribe_api"), 3)
         self.assertIn("93.184.10.2", hv.hosts["dfw-86-01.whiskergalaxy.com"].listed_ipv4)
+
+        hv = self.hv("Proton VPN")
+        self.assertEqual(extract_proton_logicals({"LogicalServers": [
+            {"Domain": "nl-01.protonvpn.net", "Servers": [
+                {"EntryIP": "185.107.56.1", "ExitIP": "185.107.56.2"},
+                {"EntryIP": "10.0.0.1", "ExitIP": "2001:db8::1"},
+            ]},
+        ]}, hv, "proton_tn3w_mirror"), 1)
+        self.assertEqual(sorted(hv.hosts["nl-01.protonvpn.net"].listed_ipv4), ["185.107.56.1", "185.107.56.2"])
+        self.assertEqual(hv.hosts["nl-01.protonvpn.net"].listed_ipv6, set())
 
     def test_generic_suffix_gate_blocks_poisoning(self):
         hv = self.hv("Example")

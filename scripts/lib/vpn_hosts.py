@@ -421,6 +421,42 @@ def extract_windscribe(data: object, harvest: ProviderHarvest, source: str) -> i
     return n
 
 
+def extract_proton_logicals(data: object, harvest: ProviderHarvest, source: str) -> int:
+    """ProtonVPN LogicalServers JSON (e.g. tn3w/ProtonVPN-IPs mirror):
+    extracts Domain + per-server EntryIP and ExitIP (global addresses only)."""
+    srvs = data.get("LogicalServers", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    if not isinstance(srvs, list):
+        return 0
+    n = 0
+    for srv in srvs:
+        if not isinstance(srv, dict):
+            continue
+        dom = clean_host(srv.get("Domain"))
+        if not dom:
+            continue
+        harvest.add(dom, source)
+        rec = harvest.hosts[dom]
+        for sv in srv.get("Servers") or []:
+            if not isinstance(sv, dict):
+                continue
+            for key in ("EntryIP", "ExitIP"):
+                raw_ip = str(sv.get(key) or "").strip()
+                if not raw_ip:
+                    continue
+                try:
+                    addr = ipaddress.ip_address(raw_ip)
+                    if not addr.is_global:
+                        continue
+                    if isinstance(addr, ipaddress.IPv6Address):
+                        rec.listed_ipv6.add(str(addr))
+                    else:
+                        rec.listed_ipv4.add(str(addr))
+                except ValueError:
+                    pass
+        n += 1
+    return n
+
+
 def extract_generic_hosts(data: object, harvest: ProviderHarvest, source: str,
                           *, domain_suffixes: tuple[str, ...] = ()) -> int:
     """Recursively harvest hostname-like string values from a JSON payload.
@@ -581,6 +617,8 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
     # 3. Additional providers with verifiable public sources (see
     #    config/vpn_provider_coverage.json; specs injected by caller so the
     #    registry stays data, not code).
+    zip_cache: dict[str, bytes] = {}
+    ovpn_remote_re = re.compile(r"(?m)^\s*remote\s+([a-z0-9][a-z0-9.-]*\.[a-z]{2,24})\b")
     for spec in extra_specs:
         provider = spec["provider"]
         hv = get(provider)
@@ -593,24 +631,45 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                                      "hosts": len(spec.get("static_hosts") or [])})
             continue
         try:
-            if spec.get("kind") == "zip_text":
-                # Public OpenVPN config bundle (e.g. FastVPN/Namecheap):
-                # harvest `remote <host>` lines, suffix-gated. Member count
-                # and size are capped; fetched content is data only.
+            kind = spec.get("kind")
+            if kind in ("zip_text", "zip_ovpn"):
+                # Public OpenVPN config bundle: harvest `remote <host>` lines
+                # (zip_ovpn) or suffix-gated hostnames (zip_text). URLs are cached
+                # in-run so multi-provider repo zips download only once.
                 import io
                 import zipfile
 
                 from lib.iputils import curl_get_bytes
 
-                blob = curl_get_bytes(spec["url"], timeout=int(spec.get("timeout", 60)))
+                url = spec["url"]
+                if url not in zip_cache:
+                    zip_cache[url] = curl_get_bytes(url, timeout=int(spec.get("timeout", 60)))
+                blob = zip_cache[url]
+                zip_prefix = str(spec.get("zip_prefix") or "").lower()
                 n = 0
                 with zipfile.ZipFile(io.BytesIO(blob)) as zf:
-                    for info in zf.infolist()[:2000]:
+                    for info in zf.infolist()[:10000]:
                         if info.is_dir() or info.file_size > 1_000_000:
                             continue
+                        fname_l = info.filename.lower()
+                        if zip_prefix and zip_prefix not in fname_l:
+                            continue
+                        if kind == "zip_ovpn" and not fname_l.endswith(".ovpn"):
+                            continue
                         text = zf.read(info).decode("utf-8", errors="ignore")
-                        n += extract_hosts_from_text(text, hv, label, domain_suffixes=suffixes)
-            elif spec.get("kind") == "vpntunnel":
+                        if kind == "zip_ovpn":
+                            for cand in ovpn_remote_re.findall(text.lower()):
+                                h = clean_host(cand)
+                                if h and (not suffixes or any(h == s or h.endswith("." + s) for s in suffixes)):
+                                    if h not in hv.hosts:
+                                        n += 1
+                                    hv.add(h, label)
+                        else:
+                            n += extract_hosts_from_text(text, hv, label, domain_suffixes=suffixes)
+            elif kind == "proton_logicals":
+                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 35)))
+                n = extract_proton_logicals(json.loads(raw), hv, label)
+            elif kind == "vpntunnel":
                 raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 30)))
                 n = 0
                 for row in json.loads(raw):
