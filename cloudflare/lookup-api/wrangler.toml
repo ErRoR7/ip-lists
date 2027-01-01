@@ -1,6 +1,12 @@
 name = "ip-lists-lookup-api"
 main = "worker.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-12-31"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
 
 [vars]
 UPSTREAM_BASE = "https://error7.github.io/ip-lists"

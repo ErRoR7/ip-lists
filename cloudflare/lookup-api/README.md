@@ -2,6 +2,8 @@
 
 Zero-cost serverless edge API backed by [ErRoR7/ip-lists](https://error7.github.io/ip-lists) GitHub Pages with 15-minute Cloudflare edge caching.
 
+**Live URL:** `https://ip-lists-lookup-api.error7.workers.dev`
+
 ## Endpoints
 
 | Route | Description |

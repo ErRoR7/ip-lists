@@ -248,6 +248,7 @@ export default {
       }
       return jsonResp({ error: "Not found" }, 404);
     } catch (err) {
+      console.error(JSON.stringify({ event: "worker_error", path, error: String(err && err.message || err) }));
       return jsonResp({ error: String(err && err.message || err) }, 502, 10);
     }
   },
