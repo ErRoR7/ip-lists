@@ -674,30 +674,53 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
             os.makedirs(os.path.join(tmp, "ipv6"))
             with open(os.path.join(tmp, "malware_threats_ipv4.txt"), "w") as f:
                 f.write("45.33.32.3\n")
+            with open(os.path.join(tmp, "dc_tier2_medium_questionable.txt"), "w") as f:
+                f.write("45.33.32.4\n")
+            with open(os.path.join(tmp, "dc_tier1_high_credibility.txt"), "w") as f:
+                f.write("45.33.32.5\n")
             with open(os.path.join(tmp, "ipv6", "malware_threats_ipv6.txt"), "w") as f:
                 f.write("2606:2800:220:1::3\n")
+            with open(os.path.join(tmp, "ipv6", "dc_tier2_medium_questionable_ipv6.txt"), "w") as f:
+                f.write("2606:2800:220:1::4\n")
+            with open(os.path.join(tmp, "ipv6", "dc_tier1_high_credibility_ipv6.txt"), "w") as f:
+                f.write("2606:2800:220:1::5\n")
             exports = _build_exclusive_exports(
                 tmp,
                 tmp,
                 {},
                 {},
                 {},
-                probe_learned_v4_nets=[ipaddress.IPv4Network("45.33.32.2/32"), ipaddress.IPv4Network("45.33.32.3/32")],
-                probe_learned_v6_nets=[ipaddress.IPv6Network("2606:2800:220:1::2/128"), ipaddress.IPv6Network("2606:2800:220:1::3/128")],
+                probe_learned_v4_nets=[
+                    ipaddress.IPv4Network("45.33.32.2/32"),
+                    ipaddress.IPv4Network("45.33.32.3/32"),
+                    ipaddress.IPv4Network("45.33.32.4/32"),
+                    ipaddress.IPv4Network("45.33.32.5/32"),
+                ],
+                probe_learned_v6_nets=[
+                    ipaddress.IPv6Network("2606:2800:220:1::2/128"),
+                    ipaddress.IPv6Network("2606:2800:220:1::3/128"),
+                    ipaddress.IPv6Network("2606:2800:220:1::4/128"),
+                    ipaddress.IPv6Network("2606:2800:220:1::5/128"),
+                ],
             )
             by_key = {e["key"]: e for e in exports}
+            # curated_live_new stays strictly absent from ALL lists (including malware & dc_tier2 & dc_tier1)
             self.assertEqual(by_key["curated_live_new_ipv4"]["entries"], 1)
-            self.assertEqual(by_key["probe_learned_ipv4"]["entries"], 1)
-            self.assertEqual(by_key["probe_learned_ipv6"]["entries"], 1)
+            self.assertEqual(by_key["curated_live_new_ipv6"]["entries"], 1)
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv4.txt")) as f:
                 self.assertEqual(f.read().strip(), "45.33.32.2")
-            with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv4.txt")) as f:
-                self.assertEqual(f.read().strip(), "45.33.32.2")
-            with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv6.txt")) as f:
-                self.assertEqual(f.read().strip(), "2606:2800:220:1::2")
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv6.txt")) as f:
                 self.assertEqual(f.read().strip(), "2606:2800:220:1::2")
-            self.assertEqual(by_key["curated_live_new_ipv6"]["entries"], 1)
+            # probe_learned reflects everything queued for ultimate_vpn: excludes dc_tier1 (hard excl),
+            # but keeps dc_tier2/non-hard-excl exits (e.g. VPS-hosted TunnelBear IPs).
+            # 45.33.32.2 + 45.33.32.3 collapse to 45.33.32.2/31 alongside 45.33.32.4 (2 CIDRs, 3 IPs).
+            self.assertEqual(by_key["probe_learned_ipv4"]["ips"], 3)
+            self.assertEqual(by_key["probe_learned_ipv4"]["entries"], 2)
+            self.assertEqual(by_key["probe_learned_ipv6"]["entries"], 2)
+            with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv4.txt")) as f:
+                self.assertEqual(f.read().strip().splitlines(), ["45.33.32.2/31", "45.33.32.4"])
+            with open(os.path.join(tmp, "vpn_intel", "probe_learned_ipv6.txt")) as f:
+                self.assertEqual(f.read().strip().splitlines(), ["2606:2800:220:1::2/127", "2606:2800:220:1::4"])
             self.assertEqual(by_key["curated_live_new_ipv6"]["basis"], "net_new_feeds_ultimate_vpn_v6")
 
         from lib.vpn_cache import SOURCE_CONFIDENCE_TIERS

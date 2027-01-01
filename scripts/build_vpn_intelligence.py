@@ -547,8 +547,15 @@ def _build_exclusive_exports(
     }
 
     # Build integer interval unions for IPv4 (fast even with 449k residential IPs)
+    probe_hard_names_v4 = {
+        "dc_tier1_high_credibility.txt",
+        "tor_exit_nodes_ipv4.txt",
+        "good_bots_ipv4.txt",
+        "ai_bots_ipv4.txt",
+    }
     other_iv_v4: list[tuple[int, int]] = []
     vpn_iv_v4: list[tuple[int, int]] = []
+    probe_hard_iv_v4: list[tuple[int, int]] = []
     for fname in sorted(os.listdir(lists_dir)):
         if not fname.endswith(".txt") or fname in skip_derived_v4:
             continue
@@ -561,21 +568,34 @@ def _build_exclusive_exports(
             vpn_iv_v4.extend(iv)
         else:
             other_iv_v4.extend(iv)
+            if fname in probe_hard_names_v4:
+                probe_hard_iv_v4.extend(iv)
 
     never_v4 = load_overrides("never_block.txt")
     never_v6 = load_overrides_v6("never_block.txt")
     base_excl_v4 = _nets_to_iv(list(BOGONS) + list(never_v4))
+    prov_iv_v4 = _provenance_intervals(lists_dir, prov_v4)
     other_excl_iv_v4 = _merge_iv(other_iv_v4 + base_excl_v4)
     # "Already covered anywhere" = every other list + ultimate_vpn_ipv4 +
     # per-provider/per-source provenance ranges (containing CIDRs count).
-    all_excl_iv_v4 = _merge_iv(
-        other_excl_iv_v4 + vpn_iv_v4 + _provenance_intervals(lists_dir, prov_v4)
-    )
+    all_excl_iv_v4 = _merge_iv(other_excl_iv_v4 + vpn_iv_v4 + prov_iv_v4)
+    # Probe-learned exports reflect every IP queued to feed ultimate_vpn_ipv4:
+    # exclude ultimate_vpn_ipv4, its provenance ranges, and its actual hard
+    # exclusions (bogons, never_block, Tier 1, Tor, Good/AI Bots) — NOT
+    # dc_tier2/dc_tier3 VPS ranges (e.g. TunnelBear exits on Zenlayer/DO/Linode).
+    probe_excl_iv_v4 = _merge_iv(base_excl_v4 + probe_hard_iv_v4 + vpn_iv_v4 + prov_iv_v4)
 
     # Build integer interval unions for IPv6 (including ultimate_vpn_ipv6)
+    probe_hard_names_v6 = {
+        "dc_tier1_high_credibility_ipv6.txt",
+        "tor_exit_nodes_ipv6.txt",
+        "good_bots_ipv6.txt",
+        "ai_bots_ipv6.txt",
+    }
     v6_dir = os.path.join(lists_dir, "ipv6")
     other_iv_v6: list[tuple[int, int]] = []
     vpn_iv_v6: list[tuple[int, int]] = []
+    probe_hard_iv_v6: list[tuple[int, int]] = []
     if os.path.isdir(v6_dir):
         for fname in sorted(os.listdir(v6_dir)):
             if not fname.endswith(".txt") or fname in skip_derived_v6:
@@ -588,10 +608,13 @@ def _build_exclusive_exports(
                 vpn_iv_v6.extend(iv6)
             else:
                 other_iv_v6.extend(iv6)
-    other_excl_iv_v6 = _merge_iv(other_iv_v6 + _nets_to_iv(list(BOGONS_V6) + list(never_v6)))
-    all_excl_iv_v6 = _merge_iv(
-        other_excl_iv_v6 + vpn_iv_v6 + _provenance_intervals(lists_dir, prov_v6, is_v6=True)
-    )
+                if fname in probe_hard_names_v6:
+                    probe_hard_iv_v6.extend(iv6)
+    base_excl_v6 = _nets_to_iv(list(BOGONS_V6) + list(never_v6))
+    prov_iv_v6 = _provenance_intervals(lists_dir, prov_v6, is_v6=True)
+    other_excl_iv_v6 = _merge_iv(other_iv_v6 + base_excl_v6)
+    all_excl_iv_v6 = _merge_iv(other_excl_iv_v6 + vpn_iv_v6 + prov_iv_v6)
+    probe_excl_iv_v6 = _merge_iv(base_excl_v6 + probe_hard_iv_v6 + vpn_iv_v6 + prov_iv_v6)
 
     # Tier A & B IPv4 novel (strictly NOT in ultimate_vpn_ipv4 or ANY other list)
     cand_v4 = os.path.join(report_dir, "vpn_tier_exclusive_v4.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v4.json")
@@ -725,15 +748,17 @@ def _build_exclusive_exports(
             continue
     tc_v6_final = _subtract_nets_by_iv(tc_v6_nets, all_excl_iv_v6, is_v6=True) if tc_v6_nets else []
 
-    # Probe-learned exports obey the same containing-range rule: an IP
-    # already covered by ultimate_vpn_* or any provenance range is not new.
+    # Probe-learned exports reflect every IP queued to feed ultimate_vpn_* on
+    # the next build: exclude ultimate_vpn_*, its provenance ranges, and its
+    # actual hard exclusions (bogons, never_block, Tier 1, Tor, Good/AI Bots),
+    # while keeping VPS-hosted exits that overlap dc_tier2/dc_tier3.
     probe_learned_v4_final = (
-        _subtract_nets_by_iv(list(probe_learned_v4_nets), all_excl_iv_v4)
+        _subtract_nets_by_iv(list(probe_learned_v4_nets), probe_excl_iv_v4)
         if probe_learned_v4_nets
         else []
     )
     probe_learned_v6_final = (
-        _subtract_nets_by_iv(list(probe_learned_v6_nets), all_excl_iv_v6, is_v6=True)
+        _subtract_nets_by_iv(list(probe_learned_v6_nets), probe_excl_iv_v6, is_v6=True)
         if probe_learned_v6_nets
         else []
     )
