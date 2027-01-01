@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-01T01:05:57Z",
+ "generated_utc": "2027-01-01T01:51:51Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2860,
+   "unique_ipv4": 2875,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 519,
+   "unique_ipv4": 524,
    "unique_ipv6": 0
   },
   {
@@ -339,8 +339,8 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 99,
-   "unique_ipv6": 98
+   "unique_ipv4": 97,
+   "unique_ipv6": 97
   },
   {
    "provider": "HideMyAss",
@@ -389,9 +389,9 @@
   {
    "provider": "IPVanish",
    "status": "covered",
-   "source": "ipvanish_ovpn_zip",
-   "url": "https://configs.ipvanish.com/configs/configs.zip",
-   "notes": "Official IPVanish OpenVPN config bundle supplementing Gluetun; 2,000+ *.ipvanish.com remotes (5/5 sample live at Dec 31, 2026 audit).",
+   "source": "gluetun:ipvanish.json",
+   "url": "",
+   "notes": "Gluetun already covers 2,099/2,099 IPVanish hosts at 100% recall; configs.ipvanish.com/configs/configs.zip returns curl exit 22 from CI IPs.",
    "hosts": 2099,
    "hosts_resolved": 2099,
    "unique_ipv4": 2123,
@@ -416,7 +416,7 @@
    "notes": "Community OpenVPN mirror (146 *.dns2use.com hosts, 3/6 sample live at Dec 31, 2026 audit; some legacy nodes retired).",
    "hosts": 146,
    "hosts_resolved": 75,
-   "unique_ipv4": 81,
+   "unique_ipv4": 80,
    "unique_ipv6": 0
   },
   {
@@ -553,14 +553,14 @@
   },
   {
    "provider": "OctaneVPN",
-   "status": "covered",
-   "source": "haugene_octanevpn_ovpn",
-   "url": "https://codeload.github.com/haugene/vpn-configs-contrib/zip/refs/heads/main",
-   "notes": "Community OpenVPN mirror (125 *.octanevpn.com hosts, 6/6 sample live at Dec 31, 2026 audit).",
-   "hosts": 125,
-   "hosts_resolved": 125,
-   "unique_ipv4": 2,
-   "unique_ipv6": 2
+   "status": "defunct",
+   "source": "wildcard AWS parking verified Dec 31, 2026",
+   "url": "",
+   "notes": "All 125 *.octanevpn.com hostnames in haugene resolve identically to the same 2 AWS IPv4 + 2 AWS IPv6 parking/redirector addresses (AS14618, US). Excluded from active harvest.",
+   "hosts": 0,
+   "hosts_resolved": 0,
+   "unique_ipv4": 0,
+   "unique_ipv6": 0
   },
   {
    "provider": "Outline",
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3985,
+   "unique_ipv4": 3986,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 853,
+   "unique_ipv4": 851,
    "unique_ipv6": 0
   },
   {
