@@ -100,6 +100,10 @@ def run_e2e() -> int:
             page.fill("#opt-ruleset-name", "edge_custom")
             page.fill("#opt-min-prefix", "16")
             page.fill("#opt-limit", "5000")
+            # onRulesetNameInput / onCustomExcludeInput debounce syncLiveUrlBox by 200-250ms
+            page.wait_for_function(
+                "() => { const v = document.getElementById('live-url-input')?.value || ''; return v.includes('name=edge_custom') && v.includes('min_prefix=16') && v.includes('limit=5000'); }"
+            )
             live_url_full = page.input_value("#live-url-input")
             assert "intersect=country%3ADE" in live_url_full, live_url_full
             assert "asn%3A13335" in live_url_full, live_url_full
