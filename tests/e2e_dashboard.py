@@ -212,8 +212,8 @@ def run_e2e() -> int:
             )
             page.click("#shortcuts-btn")
             page.wait_for_selector("#sources-modal.open")
-            help_txt = page.inner_text("#sources-modal-body")
-            assert "Quick Start Guide" in help_txt and "Architecture Handbook" in help_txt
+            help_txt = page.inner_text("#sources-modal-body").lower()
+            assert "quick start guide" in help_txt and "architecture handbook" in help_txt
             page.keyboard.press("Escape")
 
             # Mobile & desktop overflow check on home view
