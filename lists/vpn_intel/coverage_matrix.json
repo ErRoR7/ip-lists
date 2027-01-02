@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-02T04:05:22Z",
+ "generated_utc": "2027-01-02T07:04:49Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2839,
+   "unique_ipv4": 2846,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 518,
+   "unique_ipv4": 511,
    "unique_ipv6": 0
   },
   {
@@ -339,7 +339,7 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 98,
+   "unique_ipv4": 100,
    "unique_ipv6": 98
   },
   {
@@ -416,7 +416,7 @@
    "notes": "Community OpenVPN mirror (146 *.dns2use.com hosts, 3/6 sample live at Dec 31, 2026 audit; some legacy nodes retired).",
    "hosts": 146,
    "hosts_resolved": 75,
-   "unique_ipv4": 81,
+   "unique_ipv4": 80,
    "unique_ipv6": 0
   },
   {
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3981,
+   "unique_ipv4": 3986,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 547,
+   "unique_ipv4": 553,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 846,
+   "unique_ipv4": 855,
    "unique_ipv6": 0
   },
   {
@@ -834,7 +834,7 @@
    "notes": "Public server page lists *.trust.zone hostnames (69 at audit).",
    "hosts": 70,
    "hosts_resolved": 70,
-   "unique_ipv4": 76,
+   "unique_ipv4": 78,
    "unique_ipv6": 0
   },
   {
@@ -975,9 +975,9 @@
    "source": "gluetun:windscribe.json, windscribe_api",
    "url": "",
    "notes": "",
-   "hosts": 775,
-   "hosts_resolved": 775,
-   "unique_ipv4": 1116,
+   "hosts": 782,
+   "hosts_resolved": 782,
+   "unique_ipv4": 1124,
    "unique_ipv6": 0
   },
   {
