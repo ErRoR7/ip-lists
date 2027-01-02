@@ -14,17 +14,28 @@ concurrency:
   group: release-enrichment
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   build-sidecar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Only this job publishes the release; nothing else needs write access.
     permissions:
-      contents: write
-      id-token: write
+      contents: read
+    outputs:
+      build_sha: ${{ steps.meta.outputs.sha }}
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record exact commit SHA and release tag
+        id: meta
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tag=enrichment-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -43,7 +54,7 @@ jobs:
           restore-keys: |
             dbip-lite-${{ runner.os }}-
 
-      - name: Build enrichment sidecar
+      - name: Build enrichment sidecar & MMDB
         run: |
           mkdir -p dist/enriched enrichment-report
           python3 scripts/build_enrichment.py \
@@ -52,15 +63,35 @@ jobs:
             --report-dir enrichment-report \
             --sidecar-gz-out dist/ip-enrichment.csv.gz \
             --per-list-dir dist/enriched
-          ls -la dist/
-          ls -la dist/enriched/ | sed -n '1,20p'
-
-      - name: Build MaxMind DB (.mmdb) binary release asset
-        run: |
           python3 scripts/build_mmdb.py \
             --lists-dir lists \
             --out dist/ip-lists.mmdb
-          ls -lh dist/ip-lists.mmdb dist/ip-lists.mmdb.sha256
+          (cd dist && sha256sum ip-enrichment.csv.gz > ip-enrichment.csv.gz.sha256)
+          ls -lh dist/ip-enrichment.csv.gz dist/ip-enrichment.csv.gz.sha256 dist/ip-lists.mmdb dist/ip-lists.mmdb.sha256
+
+      - name: Upload built release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: enrichment-dist
+          path: |
+            dist/
+            enrichment-report/enrichment.json
+          retention-days: 2
+
+  publish-sidecar:
+    needs: build-sidecar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download built release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: enrichment-dist
+          path: .
 
       - name: Install Cosign for keyless OIDC release signing
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -70,12 +101,20 @@ jobs:
           cosign sign-blob --yes --bundle dist/ip-enrichment.csv.gz.sigstore.json dist/ip-enrichment.csv.gz
           cosign sign-blob --yes --bundle dist/ip-lists.mmdb.sigstore.json dist/ip-lists.mmdb
 
+      - name: Attest release artifact build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/ip-enrichment.csv.gz
+            dist/ip-lists.mmdb
+
       - name: Create or update the weekly enrichment release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build-sidecar.outputs.tag }}
+          BUILD_SHA: ${{ needs.build-sidecar.outputs.build_sha }}
         run: |
-          TAG="enrichment-$(date -u +%G-W%V)"
-          echo "Release tag: $TAG"
+          echo "Release tag: $TAG (target $BUILD_SHA)"
           python3 - <<'PYEOF'
           import json
           rep = json.load(open("enrichment-report/enrichment.json"))
@@ -107,6 +146,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               dist/ip-enrichment.csv.gz \
+              dist/ip-enrichment.csv.gz.sha256 \
               dist/ip-enrichment.csv.gz.sigstore.json \
               dist/ip-lists.mmdb \
               dist/ip-lists.mmdb.sha256 \
@@ -116,10 +156,12 @@ jobs:
           else
             gh release create "$TAG" \
               dist/ip-enrichment.csv.gz \
+              dist/ip-enrichment.csv.gz.sha256 \
               dist/ip-enrichment.csv.gz.sigstore.json \
               dist/ip-lists.mmdb \
               dist/ip-lists.mmdb.sha256 \
               dist/ip-lists.mmdb.sigstore.json \
+              --target "$BUILD_SHA" \
               --title "IP Enrichment & MMDB Release $TAG" \
               --notes-file release-notes.md
           fi
@@ -127,9 +169,10 @@ jobs:
       - name: Publish per-list enriched CSVs to enrichment-data branch
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build-sidecar.outputs.tag }}
         run: |
-          TAG="enrichment-$(date -u +%G-W%V)"
           STAGE=$(mktemp -d)
+          trap 'rm -rf "$STAGE"' EXIT
           mkdir -p "$STAGE/enriched"
           cp -r dist/enriched/* "$STAGE/enriched/"
           cat > "$STAGE/README.md" <<'EOF'
@@ -146,9 +189,9 @@ jobs:
           git -C "$STAGE" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C "$STAGE" add -A
           git -C "$STAGE" commit -m "Enriched per-list CSV snapshot ($TAG)"
-          git -C "$STAGE" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git -C "$STAGE" push --force origin enrichment-data
-          rm -rf "$STAGE"
+          BASIC_AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -C "$STAGE" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$STAGE" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${BASIC_AUTH}" push --force origin enrichment-data
 
       - name: Prune old enrichment releases (keep latest 12)
         env:

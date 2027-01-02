@@ -684,6 +684,10 @@ function goHome() {
   clearTimeout(ENRICH_LINK_TIMER);
   clearTimeout(MODAL_CIDR_TIMER);
   clearTimeout(ASN_MODAL_TIMER);
+  if (typeof BULK_LINK_TIMER !== "undefined") clearTimeout(BULK_LINK_TIMER);
+  if (typeof CIDR_LINK_TIMER !== "undefined") clearTimeout(CIDR_LINK_TIMER);
+  if (typeof DIFF_LINK_TIMER !== "undefined") clearTimeout(DIFF_LINK_TIMER);
+  if (typeof PENDING_COUNTRY_LINK !== "undefined") PENDING_COUNTRY_LINK = null;
   ASN_MODAL_SEQ++;
   ASN_MODAL_STATE = null;
   window.__INIT_DIFF_TAB = null;
@@ -939,8 +943,8 @@ function _unpackIpTokensBinary(bytes) {
 async function _deflateRaw(bytes) {
   const cs = new CompressionStream("deflate-raw");
   const w = cs.writable.getWriter();
-  w.write(bytes);
-  w.close();
+  w.write(bytes).catch(() => {});
+  w.close().catch(() => {});
   const buf = await new Response(cs.readable).arrayBuffer();
   return new Uint8Array(buf);
 }
@@ -948,8 +952,8 @@ async function _deflateRaw(bytes) {
 async function _inflateRaw(bytes) {
   const ds = new DecompressionStream("deflate-raw");
   const w = ds.writable.getWriter();
-  w.write(bytes);
-  w.close();
+  w.write(bytes).catch(() => {});
+  w.close().catch(() => {});
   const reader = ds.readable.getReader();
   const chunks = [];
   let total = 0;
@@ -1083,23 +1087,30 @@ function extractUrlTokenPayload(raw, maxItems = URL_LIST_MAX_ITEMS, maxChars = U
 function showLinkLimitNote(noteElId, btnEl, skippedReason, label, infoNote = "") {
   const note = document.getElementById(noteElId);
   if (skippedReason) {
-    const origTitle = btnEl?.getAttribute("title") || "";
     if (btnEl) {
+      if (btnEl.dataset.origTitle === undefined) btnEl.dataset.origTitle = btnEl.getAttribute("title") || "";
+      clearTimeout(btnEl._titleTimer);
       btnEl.setAttribute("title", `Copied URL without ${label} (${skippedReason}).`);
-      setTimeout(() => btnEl.setAttribute("title", origTitle), 4000);
+      btnEl._titleTimer = setTimeout(() => {
+        btnEl.setAttribute("title", btnEl.dataset.origTitle || "");
+        delete btnEl.dataset.origTitle;
+      }, 4000);
     }
     if (note) {
+      clearTimeout(note._hideTimer);
       note.style.color = "var(--warn)";
       note.textContent = `Link copied without ${label} (${skippedReason}).`;
       note.style.display = "block";
-      setTimeout(() => { note.style.display = "none"; }, 7000);
+      note._hideTimer = setTimeout(() => { note.style.display = "none"; }, 7000);
     }
   } else if (infoNote && note) {
+    clearTimeout(note._hideTimer);
     note.style.color = "var(--muted)";
     note.textContent = infoNote;
     note.style.display = "block";
-    setTimeout(() => { note.style.display = "none"; }, 6000);
+    note._hideTimer = setTimeout(() => { note.style.display = "none"; }, 6000);
   } else if (note) {
+    clearTimeout(note._hideTimer);
     note.style.display = "none";
     note.textContent = "";
   }
@@ -1158,6 +1169,7 @@ function buildBulkShareUrl(metaOut, preEncoded) {
       url.hash = `z=${enc.z}`;
     } else {
       url.searchParams.set("mode", "bulk");
+      if (incRes) url.searchParams.set("res", "1");
       url.hash = "";
     }
     return url.toString();
@@ -1360,6 +1372,16 @@ function jumpToSources() {
   }
 }
 
+function _setBgInert(on) {
+  for (const sel of [".topbar", "#main-content", ".skip-link"]) {
+    const el = document.querySelector(sel);
+    if (el) {
+      if (on) el.setAttribute("inert", "");
+      else el.removeAttribute("inert");
+    }
+  }
+}
+
 let lastModalInvoker = null;
 function showModal() {
   const m = document.getElementById("sources-modal");
@@ -1367,6 +1389,7 @@ function showModal() {
     lastModalInvoker = document.activeElement;
   }
   m.classList.add("open");
+  _setBgInert(true);
   document.body.style.overflow = "hidden";
   const card = m.querySelector(".modal-card");
   if (card) card.focus({ preventScroll: true });
@@ -1378,10 +1401,12 @@ let MODAL_RENDER_SEQ = 0;
 function hideModal() {
   MODAL_RENDER_SEQ++;
   document.getElementById("sources-modal").classList.remove("open");
+  _setBgInert(false);
   document.body.style.overflow = "";
   MODAL_CIDR_STATE = null;
   ASN_MODAL_STATE = null;
   ASN_MODAL_SEQ++;
+  if (typeof PENDING_COUNTRY_LINK !== "undefined") PENDING_COUNTRY_LINK = null;
   clearTimeout(MODAL_CIDR_TIMER);
   clearTimeout(ENRICH_LINK_TIMER);
   clearTimeout(ASN_MODAL_TIMER);
@@ -1537,29 +1562,47 @@ function showApiExplorerModal() {
   setModalDeepLink({ modal: "api" });
 }
 
+function _normalizeApiExplorerPath(rawPath, fallback) {
+  let s = String(rawPath || fallback || "/").trim();
+  if (s.startsWith(API_BASE)) s = s.slice(API_BASE.length);
+  else if (/^https?:\/\//i.test(s)) {
+    try { const u = new URL(s); s = u.pathname + u.search; } catch (_) {}
+  }
+  return s.startsWith("/") ? s : `/${s}`;
+}
+
 async function runApiExplorerTest(idx, btn) {
   const ep = API_EXPLORER_ENDPOINTS[idx];
   if (!ep) return;
-  const pathVal = String(document.getElementById(`api-path-${idx}`)?.value || ep.defaultPath).trim();
-  const safePath = pathVal.startsWith("/") ? pathVal : `/${pathVal}`;
+  const seq = MODAL_RENDER_SEQ;
+  const safePath = _normalizeApiExplorerPath(document.getElementById(`api-path-${idx}`)?.value, ep.defaultPath);
   const fullUrl = `${API_BASE}${safePath}`;
   const outWrap = document.getElementById(`api-out-${idx}`);
   const metaEl = document.getElementById(`api-meta-${idx}`);
   const preEl = document.getElementById(`api-pre-${idx}`);
   if (outWrap) outWrap.style.display = "block";
-  if (metaEl) metaEl.textContent = `Fetching ${fullUrl}…`;
+  if (metaEl) { metaEl.style.color = "var(--muted)"; metaEl.textContent = `Fetching ${fullUrl}…`; }
   if (preEl) preEl.textContent = "";
+  const opts = { method: ep.method, headers: {} };
+  if (ep.method === "POST") {
+    const rawBody = document.getElementById(`api-body-${idx}`)?.value || ep.defaultBody || "{}";
+    try { JSON.parse(rawBody); } catch (jErr) {
+      if (metaEl) { metaEl.style.color = "var(--bad)"; metaEl.textContent = `Invalid JSON body: ${jErr.message}`; }
+      return;
+    }
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = rawBody;
+  }
   if (btn) btn.disabled = true;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  opts.signal = ctrl.signal;
   const t0 = performance.now();
   try {
-    const opts = { method: ep.method, headers: {} };
-    if (ep.method === "POST") {
-      opts.headers["Content-Type"] = "application/json";
-      opts.body = document.getElementById(`api-body-${idx}`)?.value || ep.defaultBody || "{}";
-    }
     const resp = await fetch(fullUrl, opts);
     const ms = Math.round(performance.now() - t0);
     const txt = await resp.text();
+    if (seq !== MODAL_RENDER_SEQ) return;
     const hdrParts = [`HTTP ${resp.status}`, `${ms} ms`];
     for (const h of ["X-IP-Lists-Count", "X-IP-Lists-Unique-IPs", "X-IP-Lists-Broadest-Prefix", "X-Cache"]) {
       const v = resp.headers.get(h);
@@ -1570,11 +1613,22 @@ async function runApiExplorerTest(idx, btn) {
       metaEl.style.color = resp.ok ? "var(--good)" : "var(--bad)";
     }
     const lines = txt.split("\n");
-    const preview = lines.slice(0, 60).join("\n") + (lines.length > 60 ? `\n… (+${(lines.length - 60).toLocaleString()} more lines)` : "");
-    if (preEl) preEl.textContent = preview.slice(0, 12000);
+    let preview = lines.slice(0, 60).join("\n");
+    const lineTrunc = lines.length > 60;
+    const byteTrunc = preview.length > 12000;
+    if (byteTrunc) preview = preview.slice(0, 12000);
+    if (byteTrunc || lineTrunc) {
+      preview += `\n… (truncated${lineTrunc ? `; +${(lines.length - 60).toLocaleString()} more lines` : ""}${byteTrunc ? "; >12 KB preview cap" : ""})`;
+    }
+    if (preEl) preEl.textContent = preview;
   } catch (err) {
-    if (metaEl) { metaEl.textContent = `Request failed: ${err.message}`; metaEl.style.color = "var(--bad)"; }
+    if (seq !== MODAL_RENDER_SEQ) return;
+    if (metaEl) {
+      metaEl.textContent = err?.name === "AbortError" ? "Request timed out after 15s." : `Request failed: ${err.message}`;
+      metaEl.style.color = "var(--bad)";
+    }
   } finally {
+    clearTimeout(timer);
     if (btn) btn.disabled = false;
   }
 }
@@ -1582,15 +1636,15 @@ async function runApiExplorerTest(idx, btn) {
 function copyApiExplorerCurl(idx, btn) {
   const ep = API_EXPLORER_ENDPOINTS[idx];
   if (!ep) return;
-  const pathVal = String(document.getElementById(`api-path-${idx}`)?.value || ep.defaultPath).trim();
-  const safePath = pathVal.startsWith("/") ? pathVal : `/${pathVal}`;
+  const safePath = _normalizeApiExplorerPath(document.getElementById(`api-path-${idx}`)?.value, ep.defaultPath);
   const fullUrl = `${API_BASE}${safePath}`;
+  const sq = s => `'${String(s).replace(/'/g, "'\\''")}'`;
   let cmd;
   if (ep.method === "POST") {
     const rawBody = (document.getElementById(`api-body-${idx}`)?.value || ep.defaultBody || "{}").replace(/\s+/g, " ").trim();
-    cmd = `curl -s -X POST "${fullUrl}" -H "Content-Type: application/json" -d '${rawBody.replace(/'/g, "'\\''")}'`;
+    cmd = `curl -s -X POST ${sq(fullUrl)} -H "Content-Type: application/json" -d ${sq(rawBody)}`;
   } else {
-    cmd = `curl -fsSL "${fullUrl}"`;
+    cmd = `curl -fsSL ${sq(fullUrl)}`;
   }
   copyText(cmd, btn);
 }
@@ -1692,7 +1746,10 @@ function jumpToRecentChanges() {
 }
 
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") closeSourcesModal();
+  if (e.key === "Escape") {
+    const m = document.getElementById("sources-modal");
+    if (m && m.classList.contains("open")) closeSourcesModal();
+  }
 });
 
 // Global keyboard shortcuts (ignored while typing or while a modal is open).
@@ -1741,21 +1798,33 @@ document.addEventListener("keydown", e => {
   }
 });
 
-// Pressing Enter inside the ASN builder input triggers + Add.
+// Pressing Enter inside ASN builder input, API Explorer paths, or Profile Name triggers action.
 document.addEventListener("keydown", e => {
-  if (e.key === "Enter" && e.target instanceof Element && e.target.id === "builder-asn-input") {
+  if (e.key !== "Enter" || !(e.target instanceof Element)) return;
+  if (e.target.id === "builder-asn-input") {
     e.preventDefault();
     document.querySelector('[data-action="builder-add-asn"]')?.click();
+  } else if (e.target.id === "profile-name-input") {
+    e.preventDefault();
+    saveBuilderProfile();
+  } else if (/^api-path-(\d+)$/.test(e.target.id)) {
+    e.preventDefault();
+    const idx = Number(RegExp.$1);
+    const runBtn = document.querySelector(`[data-action="api-run-test"][data-idx="${idx}"]`);
+    runApiExplorerTest(idx, runBtn);
+  } else if (e.target.id === "cidr-collapse-check-input") {
+    onCidrCollapseCheckKeydown(e, e.target);
   }
 });
 
-// Focus trap: keep Tab cycling cleanly inside the open modal dialog.
+// Focus trap: keep Tab cycling cleanly inside visible enabled controls in the open modal dialog.
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
   const m = document.getElementById("sources-modal");
   if (!m || !m.classList.contains("open")) return;
   const card = m.querySelector(".modal-card");
-  const focusables = m.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  const focusables = [...m.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.disabled && el.getAttribute("aria-hidden") !== "true" && el.offsetParent !== null);
   if (!focusables.length) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
@@ -1923,9 +1992,7 @@ document.addEventListener("click", e => {
       }
       renderBuilder();
       syncBuilderDeepLink();
-      const orig = el.textContent;
-      el.textContent = op === "sub" ? "− Sub ✓" : (op === "int" ? "∩ Int ✓" : "+ Added ✓");
-      setTimeout(() => { el.textContent = orig; }, 1400);
+      flashButtonLabel(el, op === "sub" ? "− Sub ✓" : (op === "int" ? "∩ Int ✓" : "+ Added ✓"));
     }
   }
   else if (a === "builder-calc-exact") {
@@ -2026,6 +2093,67 @@ document.addEventListener("click", e => {
       showLinkLimitNote("diff-link-limit-note", el, meta.skippedReason, "custom Set A", meta.infoNote);
     });
   }
+  else if (a === "retry-init") initDashboard();
+  else if (a === "retry-changes") { RECENT_CHANGES_ERROR = ""; renderCatalog(); }
+  else if (a === "go-home") {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      goHome();
+    }
+  }
+  else if (a === "open-api-modal") { e.preventDefault(); showApiExplorerModal(); }
+  else if (a === "open-shortcuts-modal") showShortcutsModal();
+  else if (a === "open-excluded-sources") { e.preventDefault(); showExcludedSourcesModal(); }
+  else if (a === "toggle-theme") toggleTheme();
+  else if (a === "close-modal") closeSourcesModal();
+  else if (a === "clear-single-lookup") clearSingleLookup();
+  else if (a === "run-bulk-lookup") runBulkLookup();
+  else if (a === "load-bulk-sample") loadBulkSample();
+  else if (a === "clear-bulk-lookup") clearBulkLookup();
+  else if (a === "run-cidr-collapse") runCidrCollapse();
+  else if (a === "trigger-cidr-file") document.getElementById("cidr-collapse-file")?.click();
+  else if (a === "load-cidr-sample") loadCidrCollapseSample();
+  else if (a === "clear-cidr-collapse") clearCidrCollapse();
+  else if (a === "load-diff-history") loadDiffCommitHistory();
+  else if (a === "run-diff-tool") runDiffTool();
+  else if (a === "load-diff-sample") loadDiffSample();
+  else if (a === "clear-diff-tool") clearDiffTool();
+  else if (a === "copy-builder-share") copyBuilderShareLink(el);
+  else if (a === "copy-live-url") copyText(document.getElementById("live-url-input")?.value || "", el);
+  else if (a === "clear-custom-excl") clearCustomExclusions();
+  else if (a === "clear-custom-filters") clearCustomFilters();
+  else if (a === "save-builder-profile") saveBuilderProfile();
+  else if (a === "export-profiles-json") exportProfilesJson();
+  else if (a === "trigger-profile-import") document.getElementById("profile-import-file")?.click();
+  else if (a === "run-browser-merge") runBrowserMerge();
+  else if (a === "download-merged") downloadMerged();
+  else if (a === "copy-merged") copyMerged(el);
+  else if (a === "open-merged-diff") openMergedInDiff();
+  else if (a === "copy-curl-unix") copyCurlCmd(el, "unix");
+  else if (a === "copy-curl-win") copyCurlCmd(el, "win");
+  else if (a === "clear-selection") clearSelection();
+  else if (a === "open-enrich-search") openEnrichSearchModal();
+  else if (a === "export-catalog") exportCatalogReport(el.getAttribute("data-fmt") || "csv");
+  else if (a === "download-all-lists") downloadAllLists(el);
+  else if (a === "export-scorecard") exportScorecardReport(el.getAttribute("data-fmt") || "csv");
+  else if (a === "copy-inline-asn") copyInlineAsnCidrs(el.getAttribute("data-fam") || "all", el);
+  else if (a === "export-asn-csv") exportAsnCsv();
+  else if (a === "lookup-with-res") lookupWithResidential();
+  else if (a === "enrich-bulk") enrichBulkResults();
+  else if (a === "bulk-filter") setBulkFilter(el.getAttribute("data-filter") || "all");
+  else if (a === "copy-bulk-share") copyBulkShareLink(el);
+  else if (a === "export-bulk-csv") exportBulkCsv();
+  else if (a === "copy-bulk-csv") copyBulkCsv(el);
+  else if (a === "undo-cidr-collapse") undoCidrCollapse();
+  else if (a === "copy-cidr-collapse") copyCidrCollapse(el);
+  else if (a === "dl-cidr-collapse") downloadCidrCollapse();
+  else if (a === "send-collapsed-bulk") sendCollapsedToBulk();
+  else if (a === "run-cidr-check") runCidrCollapseCheck();
+  else if (a === "add-checked-collapse") addCheckedToCidrCollapse();
+  else if (a === "remove-checked-collapse") removeCheckedFromCidrCollapse();
+  else if (a === "diff-tab") switchDiffResultTab(el.getAttribute("data-tab") || "overlap");
+  else if (a === "copy-diff-bucket") copyDiffBucket(DIFF_ACTIVE_TAB, el);
+  else if (a === "dl-diff-bucket") downloadDiffBucket(DIFF_ACTIVE_TAB);
 });
 
 // Builder checkboxes carry their list key in data-toggle-key; this
@@ -2042,10 +2170,50 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Enter" && e.key !== " ") return;
   if (!(e.target instanceof Element)) return;
   const el = e.target.closest("[data-action]");
-  if (el && el.getAttribute("role") === "button" && el.tagName !== "BUTTON" && el.tagName !== "A") {
+  if (!el) return;
+  const inner = e.target.closest("button, a, input, select, textarea, summary");
+  if (inner && inner !== el) return;
+  if (el.getAttribute("role") === "button" && el.tagName !== "BUTTON" && el.tagName !== "A") {
     e.preventDefault();
     el.click();
   }
+});
+
+// Delegated submit/change/input bindings for static controls (zero inline handlers / strict CSP).
+document.addEventListener("submit", e => {
+  if (!(e.target instanceof Element)) return;
+  if (e.target.id === "lookup-form") { e.preventDefault(); runIpLookup(); }
+  else if (e.target.id === "cidr-calc-form") { e.preventDefault(); runCidrCalc(); }
+  else if (e.target.id === "cidr-ov-form") { e.preventDefault(); runCidrOverlap(); }
+});
+document.addEventListener("change", e => {
+  if (!(e.target instanceof Element)) return;
+  const id = e.target.id;
+  if (id === "cidr-calc-v6") runCidrCalc();
+  else if (id === "cidr-collapse-file") loadCidrCollapseFile(e.target);
+  else if (id === "cidr-collapse-force-mask") {
+    if (CIDR_COLLAPSE_FILE_TEXT || document.getElementById("cidr-collapse-input")?.value.trim()) runCidrCollapse();
+    scheduleCidrDeepLinkSync();
+  }
+  else if (id === "opt-limit-sort") onCustomExcludeInput();
+  else if (id === "profile-import-file") importProfilesJson(e.target);
+  else if (id === "out-format" || id === "opt-bare-host") refreshMergedFormat();
+});
+document.addEventListener("input", e => {
+  if (!(e.target instanceof Element)) return;
+  const id = e.target.id;
+  if (id === "cidr-calc-input" || id === "cidr-ov-a" || id === "cidr-ov-b") scheduleCidrDeepLinkSync({ paramsOnly: true });
+  else if (id === "cidr-collapse-input") onCidrCollapseInput();
+  else if (id === "opt-custom-excl" || id === "opt-custom-int" || id === "opt-min-prefix" || id === "opt-max-prefix" || id === "opt-limit") onCustomExcludeInput();
+  else if (id === "opt-ruleset-name") onRulesetNameInput();
+  else if (id === "catalog-search") renderCatalog();
+  else if (id === "cidr-collapse-check-input") onCidrCollapseCheckInput(e.target);
+});
+document.addEventListener("paste", e => {
+  if (e.target instanceof Element && e.target.id === "cidr-collapse-input") onCidrCollapsePaste(e);
+});
+document.addEventListener("click", e => {
+  if (e.target instanceof Element && e.target.id === "sources-modal") closeSourcesModal();
 });
 
 // Debounced search inside the list-modal CIDR browser and ASN modal.
@@ -2267,7 +2435,10 @@ let ENRICH_TABLES = {};
 let ENRICH_SORT = {};
 
 function enrichRowHtml(id, r) {
-  if (id === "asn") return `<tr><td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="AS${r.asn}" title="Run ASN lookup for AS${r.asn}">AS${r.asn}</button></td><td class="wrap-cell">${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  if (id === "asn") {
+    const asnStr = escHtml(String(r.asn ?? ""));
+    return `<tr><td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="AS${asnStr}" title="Run ASN lookup for AS${asnStr}">AS${asnStr}</button></td><td class="wrap-cell">${escHtml(r.org || "")}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
+  }
   if (id === "cc") return `<tr><td class="mono">${escHtml(r.country)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
   return `<tr><td class="wrap-cell">${escHtml(r.provider)}</td><td class="mono">${r.entries.toLocaleString()}</td><td class="mono">${fmtAddrCount(r.addresses)}</td><td class="mono">${fmtSharePct(r.addresses_share)}</td></tr>`;
 }
@@ -2305,7 +2476,7 @@ function enrichBodyHtml(id) {
 // states are updated on the existing <th> elements so the clicked
 // button keeps focus.
 function sortEnrichTable(id, colKey) {
-  if (!ENRICH_TABLES[id]) return;
+  if (!Object.prototype.hasOwnProperty.call(ENRICH_TABLES, id) || !Object.prototype.hasOwnProperty.call(ENRICH_COLS, id)) return;
   const col = ENRICH_COLS[id].find(c => c.key === colKey);
   if (!col) return;
   const cur = ENRICH_SORT[id];
@@ -2528,6 +2699,11 @@ function showSelectedSourcesModal() {
   }
   const sources = getSourcesForKeys(keys);
   const memberTags = keys.map(mk => {
+    if (isExtraBuilderKey(mk)) {
+      const m = resolveBuilderKeyMeta(mk, builderFamily);
+      const act = mk.startsWith("country:") ? `data-action="country-detail" data-cc="${escHtml(mk.slice(8).toUpperCase())}"` : (mk.startsWith("vpn:") ? `data-action="vpn-hosts-browser" data-prov="${escHtml(m?.label || mk.slice(4))}"` : `data-action="lookup-asn" data-asn="${escHtml(mk.slice(4).toUpperCase())}"`);
+      return `<button type="button" class="tag tag-neutral" style="cursor:pointer;margin-right:4px;margin-top:4px;" ${act}>${escHtml(m?.label || mk)}</button>`;
+    }
     const mi = META_INFO[mk] || { label: mk, posture: "warn" };
     return `<button type="button" class="tag tag-${mi.posture}" style="cursor:pointer;margin-right:4px;margin-top:4px;" data-action="show-list" data-key="${escHtml(mk)}">${escHtml(mi.label)}</button>`;
   }).join("");
@@ -2833,6 +3009,7 @@ async function pinAndCopyCommitShaUrl(relFile, btn, statusEl) {
   try {
     const sha = await fetchLatestCommitSha();
     const pinnedUrl = `https://raw.githubusercontent.com/ErRoR7/ip-lists/${sha}/lists/${relFile}`;
+    if (btn) btn.textContent = orig;
     await copyText(pinnedUrl, btn);
     if (statusEl) {
       statusEl.style.color = "var(--good)";
@@ -2859,7 +3036,11 @@ function csvCell(v) {
 function syncThemeButton() {
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   const btn = document.getElementById("theme-toggle");
-  if (btn) btn.textContent = isDark ? "Light mode" : "Dark mode";
+  if (btn) {
+    btn.textContent = isDark ? "Light mode" : "Dark mode";
+    btn.setAttribute("aria-pressed", String(!isDark));
+    btn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+  }
   const tc = document.getElementById("meta-theme-color");
   if (tc) tc.setAttribute("content", isDark ? "#0d1117" : "#f6f8fa");
 }
@@ -2876,7 +3057,7 @@ function fmtSize(b) {
 }
 function postureTag(k) {
   const info = META_INFO[k] || { posture: "warn", tag: "LIST" };
-  return `<span class="tag tag-${info.posture}"><i class="dot dot-${info.posture}"></i>${escHtml(info.tag)}</span>`;
+  return `<span class="tag tag-${info.posture}"><i class="dot dot-${info.posture}" aria-hidden="true"></i>${escHtml(info.tag)}</span>`;
 }
 function edlTag(cap) {
   if (cap === "<=50k") return `<span class="tag tag-good">≤50k</span>`;
@@ -2905,16 +3086,34 @@ function fallbackCopyText(text) {
   ta.remove();
   return ok;
 }
+function announceSr(msg) {
+  let live = document.getElementById("sr-live-region");
+  if (!live) {
+    live = document.createElement("div");
+    live.id = "sr-live-region";
+    live.className = "sr-only";
+    live.setAttribute("role", "status");
+    live.setAttribute("aria-live", "polite");
+    document.body.appendChild(live);
+  }
+  live.textContent = "";
+  setTimeout(() => { live.textContent = String(msg || ""); }, 20);
+}
 function copyText(text, btn) {
   const payload = String(text ?? "");
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     navigator.clipboard.writeText(payload).then(() => {
       flashButtonLabel(btn, "Copied");
+      announceSr("Copied to clipboard");
     }).catch(() => {
-      flashButtonLabel(btn, fallbackCopyText(payload) ? "Copied" : "Copy failed");
+      const ok = fallbackCopyText(payload);
+      flashButtonLabel(btn, ok ? "Copied" : "Copy failed");
+      announceSr(ok ? "Copied to clipboard" : "Copy failed");
     });
   } else {
-    flashButtonLabel(btn, fallbackCopyText(payload) ? "Copied" : "Copy failed");
+    const ok = fallbackCopyText(payload);
+    flashButtonLabel(btn, ok ? "Copied" : "Copy failed");
+    announceSr(ok ? "Copied to clipboard" : "Copy failed");
   }
 }
 function downloadBlob(parts, filename, mimeType = "text/plain;charset=utf-8") {
@@ -2929,7 +3128,7 @@ function downloadBlob(parts, filename, mimeType = "text/plain;charset=utf-8") {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 function getFamilyMap(fam) {
-  return fam === "ipv4" ? (MANIFEST.lists || {}) : (MANIFEST.ipv6_lists || {});
+  return fam === "ipv4" ? (MANIFEST?.lists || {}) : (MANIFEST?.ipv6_lists || {});
 }
 
 function renderKPIs() {
@@ -2944,6 +3143,8 @@ function renderKPIs() {
   const srcs = MANIFEST.sources || [];
   const srcOk = srcs.filter(s => s.ok).length;
   const clean = (MANIFEST.circuit_breakers_tripped || []).length === 0
+    && (MANIFEST.tier1_broad_overlaps || []).length === 0
+    && (sc.critical_domains?.fps ?? 0) === 0
     && (sc.overblock_fps ?? 0) === 0
     && bloat === 0
     && bogons === 0

@@ -53,6 +53,7 @@ CLASS_ORDER = [
     ("mobile", "Mobile / Cellular Carrier (CGNAT Risk)"),
     ("hosting", "Hosting / Cloud / VPS"),
     ("edu_gov_enterprise", "Education / Gov / Enterprise"),
+    ("other", "Other / Unclassified ASN"),
     ("unmatched", "Unannounced / Unmatched"),
 ]
 

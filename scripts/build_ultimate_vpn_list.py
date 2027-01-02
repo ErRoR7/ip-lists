@@ -27,7 +27,6 @@ import ipaddress
 import json
 import os
 import re
-import socket
 import sys
 import time
 import urllib.parse
@@ -40,6 +39,7 @@ from lib.iputils import (
     TOTAL_IPV4,
     SourceStatus,
     annotate_source_overlap,
+    atomic_write_json,
     atomic_write_list,
     collapse_nets,
     curl_get,
@@ -51,6 +51,7 @@ from lib.iputils import (
     multi_resolve_host,
     overlap_count,
     parse_v4,
+    read_zip_member_bounded,
     repo_root,
     save_source_provenance,
     save_source_report,
@@ -191,13 +192,17 @@ def extract_tunnelbear_hosts(zip_bytes: bytes) -> list[str]:
     """Extract *.lazerpenguin.com hostnames from TunnelBear's official OpenVPN zip."""
     remote_re = re.compile(r"^\s*remote\s+([a-z0-9][a-z0-9.-]*\.lazerpenguin\.com)\b", re.I | re.M)
     hosts: set[str] = {"au.lazerpenguin.com", "us.lazerpenguin.com", "fr.lazerpenguin.com"}
+    budget = 64 * 1024 * 1024
+    used = 0
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
         for info in zf.infolist()[:500]:
-            if info.is_dir() or info.file_size > 1_000_000:
+            if info.is_dir():
                 continue
             if not info.filename.lower().endswith(".ovpn"):
                 continue
-            text = zf.read(info).decode("utf-8", errors="ignore")
+            raw = read_zip_member_bounded(zf, info, per_file_cap=1_000_000, remaining_budget=max(0, budget - used))
+            used += len(raw)
+            text = raw.decode("utf-8", errors="ignore")
             for m in remote_re.findall(text):
                 hosts.add(m.lower().rstrip("."))
     return sorted(hosts)
@@ -774,7 +779,11 @@ def main() -> None:
     # ProtonVPN (daily-refreshed exit+entry IPv4 list from tn3w/ProtonVPN-IPs)
     pv_url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_ips.txt"
     try:
-        pv_nets = [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global and n.prefixlen >= 8]
+        pv_nets, _ = filter_max_prefix(
+            [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global],
+            min_prefixlen=18,
+            label="Live_ProtonVPN",
+        )
         if not pv_nets:
             raise RuntimeError("0 IPv4 entries parsed from ProtonVPN feed")
         live_feeds["Live_ProtonVPN"] = pv_nets
@@ -842,16 +851,17 @@ def main() -> None:
     cache_out_dir = args.report_dir or list_dir
     os.makedirs(cache_out_dir, exist_ok=True)
     cache_v4_path = os.path.join(cache_out_dir, "vpn_observed_cache_v4.json")
-    cache_v4_tmp = f"{cache_v4_path}.tmp.{os.getpid()}"
-    with open(cache_v4_tmp, "w", encoding="utf-8") as cf:
-        json.dump({"ipv4": updated_v4_cache, "stats": cache_stats}, cf, indent=2, sort_keys=True)
-    os.replace(cache_v4_tmp, cache_v4_path)
+    atomic_write_json(cache_v4_path, {"ipv4": updated_v4_cache, "stats": cache_stats}, indent=2, sort_keys=True)
 
     # --- Layer 4: Strict Cloud / CDN / DNS / Tor / Good-Bot Guardrails ---
     hard_exclusions, hyperscalers = build_exclusions(list_dir)
 
     raw_cidr_merged = collapse_nets(n for nets in cidr_feeds.values() for n in nets)
     safe_cidr = subtract_intervals(raw_cidr_merged, hard_exclusions + hyperscalers)
+
+    # Apply hyperscaler guard to Live_ProtonVPN (third-party aggregate feed)
+    if "Live_ProtonVPN" in live_feeds:
+        live_feeds["Live_ProtonVPN"] = subtract_intervals(live_feeds["Live_ProtonVPN"], hyperscalers)
 
     all_live_nets = [n for nets in live_feeds.values() for n in nets]
     final_nets = subtract_intervals(safe_cidr + all_live_nets, hard_exclusions)
@@ -892,10 +902,7 @@ def main() -> None:
     prov_dir = os.path.join(list_dir, "provenance")
     os.makedirs(prov_dir, exist_ok=True)
     prov_path = os.path.join(prov_dir, "ultimate_vpn_ipv4_providers.json")
-    prov_tmp = f"{prov_path}.tmp.{os.getpid()}"
-    with open(prov_tmp, "w", encoding="utf-8") as pf:
-        json.dump({"list": "ultimate_vpn_ipv4", "providers": provenance}, pf, indent=2, sort_keys=True)
-    os.replace(prov_tmp, prov_path)
+    atomic_write_json(prov_path, {"list": "ultimate_vpn_ipv4", "providers": provenance}, indent=2, sort_keys=True)
     print(f"  Provider provenance:    {len(provenance)} providers -> {prov_path}")
 
     final_ips = sum(n.num_addresses for n in final_nets)
@@ -927,19 +934,16 @@ def main() -> None:
     tier_a_excl = subtract_intervals(tier_a_clean, agg_v4 + tier_b_clean)
     tier_b_excl = subtract_intervals(tier_b_clean, agg_v4 + tier_a_clean)
     tier_excl_path = os.path.join(cache_out_dir, "vpn_tier_exclusive_v4.json")
-    tier_excl_tmp = f"{tier_excl_path}.tmp.{os.getpid()}"
-    with open(tier_excl_tmp, "w", encoding="utf-8") as tf:
-        json.dump(
-            {
-                "basis": "vs_aggregates_and_other_lists",
-                "tier_a": [str(n) for n in tier_a_excl],
-                "tier_b": [str(n) for n in tier_b_excl],
-                "curated_live_new": [str(n) for n in tier_b_excl],
-            },
-            tf,
-            indent=2,
-        )
-    os.replace(tier_excl_tmp, tier_excl_path)
+    atomic_write_json(
+        tier_excl_path,
+        {
+            "basis": "vs_aggregates_and_other_lists",
+            "tier_a": [str(n) for n in tier_a_excl],
+            "tier_b": [str(n) for n in tier_b_excl],
+            "curated_live_new": [str(n) for n in tier_b_excl],
+        },
+        indent=2,
+    )
     print(f"  Exclusive vs aggs (v4): Tier A={len(tier_a_excl):,}, Tier B={len(tier_b_excl):,}")
 
     annotate_source_overlap(statuses, vpn_per_source)

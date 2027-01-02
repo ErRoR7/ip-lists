@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 build_special_lists.py
-Builds two specialized, pre-collapsed, pure-IPv4 firewall/SIEM lists:
+Builds three specialized, pre-collapsed, pure-IPv4 firewall/SIEM lists:
 
   1. icloud_private_relay_ipv4.txt:
      Apple's official iCloud Private Relay egress IPv4 ranges
@@ -57,10 +57,10 @@ def carve_cloudflare_warp_v4(
     private_relay_nets: list[ipaddress.IPv4Network],
     never_block: list[ipaddress.IPv4Network],
 ) -> list[ipaddress.IPv4Network]:
-    """Return geofeed minus Cloudflare CDN, Apple Private Relay, bogons, and never_block."""
+    """Return geofeed minus Cloudflare CDN, Apple Private Relay, bogons, static never-block, and never_block."""
     return subtract_intervals(
         geofeed_nets,
-        BOGONS + cf_cdn_nets + private_relay_nets + never_block,
+        BOGONS + list(NEVER_BLOCK_STATIC) + cf_cdn_nets + private_relay_nets + never_block,
     )
 
 
@@ -77,7 +77,7 @@ def build_icloud_private_relay(
             raise RuntimeError("0 IPv4 prefixes parsed from Apple iCloud Private Relay")
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay", url=url, ok=True, raw_entries=len(nets)))
         annotate_source_overlap(statuses, {"Apple_iCloud_Private_Relay": nets})
-        return subtract_intervals(nets, BOGONS + never_block)
+        return subtract_intervals(nets, BOGONS + list(NEVER_BLOCK_STATIC) + never_block)
     except Exception as e:
         statuses.append(SourceStatus(name="Apple_iCloud_Private_Relay", url=url, ok=False, error=str(e)))
         raise RuntimeError(f"Apple_iCloud_Private_Relay fetch failed: {e}") from e
@@ -113,7 +113,6 @@ def build_cloudflare_warp_egress(
 
 def build_internet_scanners(
     good_bots: list[ipaddress.IPv4Network],
-    tier1: list[ipaddress.IPv4Network],
     never_block: list[ipaddress.IPv4Network],
     statuses: list[SourceStatus],
 ) -> list[ipaddress.IPv4Network]:
@@ -144,7 +143,6 @@ def main() -> None:
 
     never_block = load_overrides("never_block.txt")
     good_bots = load_list_file(os.path.join(args.out_dir, "good_bots_ipv4.txt"))
-    tier1 = load_list_file(os.path.join(args.out_dir, "dc_tier1_high_credibility.txt"))
     statuses: list[SourceStatus] = []
 
     outputs = []
@@ -162,7 +160,7 @@ def main() -> None:
         print(f"[WARN] {e}", file=sys.stderr)
 
     try:
-        sc_nets = build_internet_scanners(good_bots, tier1, never_block, statuses)
+        sc_nets = build_internet_scanners(good_bots, never_block, statuses)
         outputs.append(("Internet-Wide Scanners (Log Noise / Block)", os.path.join(args.out_dir, "internet_scanners_ipv4.txt"), sc_nets))
     except Exception as e:
         print(f"[WARN] {e}", file=sys.stderr)

@@ -20,7 +20,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
-    CORE_DNS_AND_APPLE,
     IntervalIndex,
     SourceStatus,
     annotate_int_source_overlap,

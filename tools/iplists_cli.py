@@ -13,12 +13,13 @@ Examples:
   python3 tools/iplists_cli.py vpn list
   python3 tools/iplists_cli.py vpn mullvad --family ipv4
   python3 tools/iplists_cli.py country US --family ipv4
-  python3 tools/iplists_cli.py verify --lists-dir lists
+  python3 tools/iplists_cli.py verify --root .
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import hashlib
 import ipaddress
@@ -40,28 +41,78 @@ VALID_CUSTOM_FORMATS = (
 )
 
 
+MAX_FETCH_BYTES = 64 * 1024 * 1024
+SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def _safe_local_join(root: str, rel: str) -> str:
+    real_root = os.path.realpath(root)
+    rel_clean = rel.replace("\\", "/").lstrip("/")
+    if not rel_clean or "\x00" in rel_clean:
+        raise ValueError(f"Invalid relative path: {rel!r}")
+    candidate = os.path.realpath(os.path.join(real_root, rel_clean.replace("/", os.sep)))
+    if os.path.commonpath([real_root, candidate]) != real_root:
+        raise ValueError(f"Path traversal blocked: {rel!r}")
+    return candidate
+
+
+def _validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Unsupported URL scheme in {url!r}; only https:// and http:// are allowed")
+    return url
+
+
 def _fetch_text(base_url: str, rel: str, local_root: str | None) -> str:
     if local_root:
-        p = os.path.join(local_root, rel.replace("/", os.sep))
-        if os.path.exists(p):
-            return open(p, encoding="utf-8", errors="replace").read()
-    url = f"{base_url.rstrip('/')}/{rel.lstrip('/')}"
-    req = urllib.request.Request(url, headers={"User-Agent": "iplists-cli/1.0"})
+        p = _safe_local_join(local_root, rel)
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                return fh.read(MAX_FETCH_BYTES)
+    url = _validate_http_url(f"{base_url.rstrip('/')}/{rel.lstrip('/')}")
+    req = urllib.request.Request(url, headers={"User-Agent": "iplists-cli/1.1"})
     with urllib.request.urlopen(req, timeout=20) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+        data = resp.read(MAX_FETCH_BYTES + 1)
+        if len(data) > MAX_FETCH_BYTES:
+            raise ValueError(f"Response from {url} exceeded {MAX_FETCH_BYTES} bytes")
+        return data.decode("utf-8", errors="replace")
 
 
 def _mmdb_lookup(mmdb_path: str, ip_str: str) -> dict | None:
-    blob = open(mmdb_path, "rb").read()
+    with open(mmdb_path, "rb") as mf:
+        blob = mf.read()
     m_idx = blob.rfind(METADATA_MARKER)
     if m_idx < 0:
         raise ValueError("Invalid MMDB file: missing metadata marker")
 
-    def decode(pos: int) -> tuple[object, int]:
+    def decode(pos: int, depth: int = 0) -> tuple[object, int]:
+        if depth > 16:
+            raise ValueError("MMDB nesting depth exceeded")
+        if pos < 0 or pos >= len(blob):
+            raise ValueError("MMDB decode offset out of bounds")
         ctrl = blob[pos]
         pos += 1
         t = ctrl >> 5
         size = ctrl & 0x1F
+        if t == 1:
+            # Pointer type (RFC/MaxMind DB spec v2.0)
+            p_size = (ctrl >> 3) & 0x03
+            val_bits = ctrl & 0x07
+            if p_size == 0:
+                ptr = (val_bits << 8) + blob[pos]
+                pos += 1
+            elif p_size == 1:
+                ptr = ((val_bits << 16) + struct.unpack(">H", blob[pos : pos + 2])[0]) + 2048
+                pos += 2
+            elif p_size == 2:
+                ptr = ((val_bits << 24) + struct.unpack(">I", b"\x00" + blob[pos : pos + 3])[0]) + 526336
+                pos += 3
+            else:
+                ptr = struct.unpack(">I", blob[pos : pos + 4])[0]
+                pos += 4
+            target = data_start + ptr
+            val, _ = decode(target, depth + 1)
+            return val, pos
         if t == 0:
             t = blob[pos] + 7
             pos += 1
@@ -77,24 +128,29 @@ def _mmdb_lookup(mmdb_path: str, ip_str: str) -> dict | None:
             size = 65821 + struct.unpack(">I", b"\x00" + blob[pos : pos + 3])[0]
             pos += 3
         if t == 2:
+            if pos + size > len(blob):
+                raise ValueError("MMDB string truncated")
             return blob[pos : pos + size].decode("utf-8"), pos + size
         if t in (5, 6, 9):
+            if pos + size > len(blob):
+                raise ValueError("MMDB int truncated")
             return int.from_bytes(blob[pos : pos + size], "big") if size else 0, pos + size
         if t == 7:
             out = {}
             for _ in range(size):
-                k, pos = decode(pos)
-                v, pos = decode(pos)
+                k, pos = decode(pos, depth + 1)
+                v, pos = decode(pos, depth + 1)
                 out[k] = v
             return out, pos
         if t == 11:
             arr = []
             for _ in range(size):
-                v, pos = decode(pos)
+                v, pos = decode(pos, depth + 1)
                 arr.append(v)
             return arr, pos
         raise ValueError(f"Unsupported MMDB data type {t}")
 
+    data_start = 0
     meta, _ = decode(m_idx + len(METADATA_MARKER))
     node_count = int(meta["node_count"])  # type: ignore[index]
     rec_size = int(meta["record_size"])   # type: ignore[index]
@@ -105,7 +161,10 @@ def _mmdb_lookup(mmdb_path: str, ip_str: str) -> dict | None:
     node = 0
     for bit_pos in range(127, -1, -1):
         bit = (addr_int >> bit_pos) & 1
-        left, right = struct.unpack_from(">II", blob, node * 8)
+        off = node * 8
+        if off + 8 > len(blob):
+            return None
+        left, right = struct.unpack_from(">II", blob, off)
         val = right if bit else left
         if val == node_count:
             return None
@@ -117,7 +176,11 @@ def _mmdb_lookup(mmdb_path: str, ip_str: str) -> dict | None:
 
 
 def cmd_lookup(args: argparse.Namespace) -> int:
-    ip_obj = ipaddress.ip_address(args.ip.strip())
+    try:
+        ip_obj = ipaddress.ip_address(args.ip.strip())
+    except ValueError:
+        print(f"Error: invalid IPv4/IPv6 address: {args.ip}", file=sys.stderr)
+        return 2
     is_v6 = isinstance(ip_obj, ipaddress.IPv6Address)
 
     if args.mmdb:
@@ -236,14 +299,27 @@ def cmd_verify(args: argparse.Namespace) -> int:
         return 1
     ok = crlf_ok = bad = 0
     with open(sums_path, encoding="utf-8") as sf:
-        for line in sf:
+        for line_no, line in enumerate(sf, 1):
             s = line.strip()
-            if not s:
+            if not s or s.startswith("#"):
                 continue
-            expected, rel = s.split(None, 1)
-            rel = rel.lstrip("*")
-            fp = os.path.join(lists_dir, rel)
-            if not os.path.exists(fp):
+            parts = s.split(None, 1)
+            if len(parts) != 2:
+                print(f"MALFORMED line {line_no}: {s}", file=sys.stderr)
+                bad += 1
+                continue
+            expected, rel = parts[0].lower(), parts[1].lstrip("*")
+            if not SHA256_HEX_RE.match(expected):
+                print(f"MALFORMED SHA-256 on line {line_no}: {expected}", file=sys.stderr)
+                bad += 1
+                continue
+            try:
+                fp = _safe_local_join(lists_dir, rel)
+            except ValueError as exc:
+                print(f"REJECTED path on line {line_no}: {exc}", file=sys.stderr)
+                bad += 1
+                continue
+            if not os.path.isfile(fp):
                 print(f"MISSING: {rel}", file=sys.stderr)
                 bad += 1
                 continue
@@ -291,11 +367,15 @@ def cmd_custom(args: argparse.Namespace) -> int:
         params["stats"] = "1"
 
     qs = urllib.parse.urlencode(params)
-    url = f"{args.api_url.rstrip('/')}/v1/custom?{qs}"
+    url = _validate_http_url(f"{args.api_url.rstrip('/')}/v1/custom?{qs}")
     req = urllib.request.Request(url, headers={"User-Agent": "iplists-cli/1.1"})
     try:
         with urllib.request.urlopen(req, timeout=45) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
+            raw = resp.read(MAX_FETCH_BYTES + 1)
+            if len(raw) > MAX_FETCH_BYTES:
+                print(f"API response exceeded {MAX_FETCH_BYTES} bytes", file=sys.stderr)
+                return 1
+            body = raw.decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
         print(f"API error HTTP {exc.code}: {err_body}", file=sys.stderr)
@@ -315,7 +395,8 @@ def _collect_bulk_ips(args: argparse.Namespace) -> list[str]:
         if args.file == "-":
             raw_chunks.append(sys.stdin.read())
         else:
-            raw_chunks.append(open(args.file, encoding="utf-8", errors="replace").read())
+            with open(args.file, encoding="utf-8", errors="replace") as fh:
+                raw_chunks.append(fh.read())
     elif not raw_chunks and not sys.stdin.isatty():
         raw_chunks.append(sys.stdin.read())
     seen: set[str] = set()
@@ -342,13 +423,14 @@ def cmd_bulk(args: argparse.Namespace) -> int:
     all_results: list[dict] = []
     if args.local:
         manifest = json.loads(_fetch_text(args.base_url, "lists/manifest.json", args.root))
-        list_nets_cache: dict[str, list[ipaddress._BaseNetwork]] = {}
+        idx_cache: dict[str, tuple[list[int], list[int]]] = {}
         for ip_s in ips:
             try:
                 ip_obj = ipaddress.ip_address(ip_s)
             except ValueError:
                 all_results.append({"ip": ip_s, "error": "Invalid IPv4 or IPv6 address"})
                 continue
+            ip_int = int(ip_obj)
             is_v6 = isinstance(ip_obj, ipaddress.IPv6Address)
             fam_map = manifest.get("ipv6_lists" if is_v6 else "lists") or {}
             matched: list[str] = []
@@ -362,9 +444,9 @@ def cmd_bulk(args: argparse.Namespace) -> int:
                     continue
                 if not rel.startswith("lists/"):
                     rel = f"lists/{rel.lstrip('/')}"
-                nets = list_nets_cache.get(rel)
-                if nets is None:
-                    nets = []
+                pair = idx_cache.get(rel)
+                if pair is None:
+                    intervals: list[tuple[int, int]] = []
                     try:
                         txt = _fetch_text(args.base_url, rel, args.root)
                         for line in txt.splitlines():
@@ -372,13 +454,27 @@ def cmd_bulk(args: argparse.Namespace) -> int:
                             if not s or s.startswith("#"):
                                 continue
                             try:
-                                nets.append(ipaddress.ip_network(s, strict=False))
+                                net = ipaddress.ip_network(s, strict=False)
+                                intervals.append((int(net.network_address), int(net.broadcast_address)))
                             except ValueError:
                                 continue
                     except Exception:
                         pass
-                    list_nets_cache[rel] = nets
-                if any(ip_obj in n for n in nets):
+                    intervals.sort()
+                    merged_s: list[int] = []
+                    merged_e: list[int] = []
+                    for s_i, e_i in intervals:
+                        if merged_e and s_i <= merged_e[-1] + 1:
+                            if e_i > merged_e[-1]:
+                                merged_e[-1] = e_i
+                        else:
+                            merged_s.append(s_i)
+                            merged_e.append(e_i)
+                    pair = (merged_s, merged_e)
+                    idx_cache[rel] = pair
+                starts, ends = pair
+                pos = bisect.bisect_right(starts, ip_int) - 1
+                if pos >= 0 and ip_int <= ends[pos]:
                     matched.append(lkey)
             all_results.append({
                 "ip": str(ip_obj),
@@ -409,7 +505,7 @@ def cmd_bulk(args: argparse.Namespace) -> int:
             except Exception:
                 pass
     else:
-        url = f"{args.api_url.rstrip('/')}/v1/lookup/bulk"
+        url = _validate_http_url(f"{args.api_url.rstrip('/')}/v1/lookup/bulk")
         for i in range(0, len(ips), 100):
             batch = ips[i : i + 100]
             payload = json.dumps({"ips": batch, "vpn": bool(args.vpn), "res": bool(args.res)}).encode("utf-8")

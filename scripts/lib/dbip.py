@@ -84,7 +84,12 @@ def ensure_dataset(dataset_dir: str, offline: bool = False) -> dict:
             # cache hit so a cached file is only reused while it still verifies
             # against the publisher's record.
             expected_raw = curl_get(f"{pin['checksum_base']}/{fname}.sha256", timeout=60, retries=3)
-            publisher_sha = expected_raw.split()[0].strip().lower()
+            parts = expected_raw.split()
+            if not parts:
+                raise RuntimeError(f"{fname}: empty publisher checksum response")
+            publisher_sha = parts[0].strip().lower()
+            if len(publisher_sha) != 64 or not all(ch in "0123456789abcdef" for ch in publisher_sha):
+                raise RuntimeError(f"{fname}: invalid publisher checksum format: {publisher_sha!r}")
             if have and have == publisher_sha:
                 actual[fname] = have
                 continue
@@ -181,6 +186,8 @@ def _load_table(path: str, version: int, kind: str) -> RangeTable:
                 e_int = int(addr(row[1].strip()))
             except ValueError:
                 continue
+            if e_int < s_int:
+                continue
             starts.append(s_int)
             ends.append(e_int)
             if kind == "asn":
@@ -253,7 +260,7 @@ def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) 
     entries whose covering range has an origin ASN, as a percentage
     rounded to 2 decimals.
     """
-    asn_stats: dict[tuple[int, str], list[int]] = {}
+    asn_stats: dict[int, list] = {}
     country_stats: dict[str, list[int]] = {}
     matched = 0
     total = 0
@@ -266,10 +273,16 @@ def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) 
         hit = tables.lookup_asn(version, ip_int)
         if hit is not None:
             matched += 1
-            key = (hit[0], hit[1])
-            st = asn_stats.setdefault(key, [0, 0])
-            st[0] += 1
-            st[1] += size
+            asn_num, org_name = hit
+            st = asn_stats.get(asn_num)
+            if st is None:
+                asn_stats[asn_num] = [0, 0, org_name]
+            else:
+                st[0] += 0
+                if not st[2] and org_name:
+                    st[2] = org_name
+            asn_stats[asn_num][0] += 1
+            asn_stats[asn_num][1] += size
         cc = tables.lookup_country(version, ip_int)
         if cc:
             stc = country_stats.setdefault(cc, [0, 0])
@@ -279,13 +292,13 @@ def aggregate_networks(nets, version: int, tables: DbipTables, top_n: int = 10) 
     top_asns = [
         {
             "asn": asn,
-            "org": org,
+            "org": st[2],
             "entries": st[0],
             "addresses": st[1],
             **compute_shares(st[0], st[1], total, total_addresses),
         }
-        for (asn, org), st in sorted(
-            asn_stats.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0][0])
+        for asn, st in sorted(
+            asn_stats.items(), key=lambda kv: (-kv[1][0], -kv[1][1], kv[0])
         )[:top_n]
     ]
     top_countries = [

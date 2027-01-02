@@ -30,7 +30,7 @@ jobs:
           python3 -m pip install --quiet "playwright==1.65.2"
           python3 -m playwright install chromium --with-deps
 
-      - name: Verify live GitHub Pages dashboard
+      - name: Verify live GitHub Pages dashboard & Cloudflare Worker API
         run: |
           python3 - <<'PY'
           import json, re, urllib.request
@@ -39,8 +39,9 @@ jobs:
 
           url = "https://error7.github.io/ip-lists/"
           manifest_url = "https://error7.github.io/ip-lists/lists/manifest.json"
+          api_base = "https://ip-lists-lookup-api.error7.workers.dev"
 
-          # 1. Verify live manifest is reachable and not severely stale (>24h)
+          # 1. Verify live manifest is reachable and fresh (<=8.0h for 3h schedule)
           with urllib.request.urlopen(manifest_url, timeout=30) as resp:
               assert resp.status == 200, f"manifest HTTP {resp.status}"
               manifest = json.loads(resp.read().decode("utf-8"))
@@ -48,9 +49,18 @@ jobs:
           dt = datetime.strptime(upd, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
           age_h = (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0
           print(f"Live manifest updated_utc={upd} (age={age_h:.1f}h)")
-          assert age_h <= 24.0, f"Live manifest is stale ({age_h:.1f}h old, last updated {upd})"
+          assert age_h <= 8.0, f"Live manifest is stale ({age_h:.1f}h old, last updated {upd})"
 
-          # 2. Load live dashboard in headless Chromium
+          # 2. Verify live Cloudflare Worker lookup & custom-list API endpoints
+          for path in ("/", "/v1/lookup/1.1.1.1", "/v1/custom?lists=malware_consensus_ipv4&stats=1"):
+              req = urllib.request.Request(api_base + path, headers={"User-Agent": "ip-lists-smoke/1.0"})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  assert resp.status == 200, f"Worker {path} HTTP {resp.status}"
+                  data = json.loads(resp.read().decode("utf-8"))
+                  assert isinstance(data, dict), f"Worker {path} non-object JSON"
+          print("OK: live Cloudflare Worker API responding")
+
+          # 3. Load live dashboard in headless Chromium
           errors = []
           with sync_playwright() as p:
               b = p.chromium.launch()
@@ -70,5 +80,5 @@ jobs:
                   assert ov <= 1, f"Horizontal overflow {ov}px at {w}px on live site"
               b.close()
           assert not errors, f"Live browser errors: {errors}"
-          print("OK: live GitHub Pages dashboard healthy (fresh manifest, 0 errors, 0 overflow)")
+          print("OK: live GitHub Pages dashboard & Worker API healthy (fresh manifest, 0 errors, 0 overflow)")
           PY

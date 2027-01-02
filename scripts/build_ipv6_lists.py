@@ -31,7 +31,6 @@ import io
 import ipaddress
 import json
 import os
-import socket
 import sys
 import time
 import zipfile
@@ -44,6 +43,7 @@ from lib.iputils import (
     CORE_DNS_V6,
     SourceStatus,
     annotate_source_overlap,
+    atomic_write_json,
     atomic_write_list,
     collapse_nets_v6,
     curl_get,
@@ -55,6 +55,7 @@ from lib.iputils import (
     multi_resolve_host,
     nets_content_sha256,
     parse_v6,
+    read_zip_member_bounded,
     repo_root,
     save_source_cache,
     save_source_provenance,
@@ -464,6 +465,7 @@ def build_cloudflare_warp_egress_v6(
     private_relay_v6: list[ipaddress.IPv6Network],
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
+    cf_cdn_v6: list[ipaddress.IPv6Network] | None = None,
 ) -> list[ipaddress.IPv6Network]:
     geofeed_url = "https://api.cloudflare.com/local-ip-ranges.csv"
     cdn_url = "https://www.cloudflare.com/ips-v6"
@@ -482,7 +484,7 @@ def build_cloudflare_warp_egress_v6(
         geofeed_nets, _ = filter_max_prefix_v6(geofeed_nets, min_prefixlen=24, label="Cloudflare_Geofeed_WARP_v6")
         if not geofeed_nets:
             raise RuntimeError("0 IPv6 prefixes parsed from Cloudflare geofeed")
-        cf_cdn_nets = parse_v6(curl_get(cdn_url, timeout=30))
+        cf_cdn_nets = cf_cdn_v6 if cf_cdn_v6 else parse_v6(curl_get(cdn_url, timeout=30))
         if not cf_cdn_nets:
             raise RuntimeError("0 IPv6 prefixes parsed from Cloudflare ips-v6")
         statuses.append(SourceStatus(name="Cloudflare_Geofeed_WARP_v6", url=geofeed_url, ok=True, raw_entries=len(geofeed_nets)))
@@ -616,10 +618,11 @@ def build_bad_bots_v6(
     try:
         raw = curl_get_bytes(url, timeout=45)
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            member = next((n for n in zf.namelist() if n.endswith(".txt")), None)
-            if member is None:
+            info = next((i for i in zf.infolist() if not i.is_dir() and i.filename.endswith(".txt")), None)
+            if info is None:
                 raise ValueError("no .txt member in StopForumSpam IPv6 zip")
-            text = zf.read(member).decode("utf-8", errors="replace")
+            member_bytes = read_zip_member_bounded(zf, info, per_file_cap=32 * 1024 * 1024, remaining_budget=64 * 1024 * 1024)
+            text = member_bytes.decode("utf-8", errors="replace")
         s_nets = parse_v6(text)
         s_nets, _ = filter_max_prefix_v6(s_nets, min_prefixlen=64, label="StopForumSpam_7d_v6")
         if not s_nets:
@@ -744,13 +747,14 @@ def build_vpn_v6(
     never_block_v6: list[ipaddress.IPv6Network],
     statuses: list[SourceStatus],
     *,
+    private_relay_v6: list[ipaddress.IPv6Network] | None = None,
     cache_out_dir: str | None = None,
     out_per_source: dict[str, list[ipaddress.IPv6Network]] | None = None,
 ) -> tuple[list[ipaddress.IPv6Network], dict[str, list[ipaddress.IPv6Network]]]:
     """Returns (final VPN v6 nets, per-provider provenance nets).
 
     The X4BNet feed is an aggregate, not a provider, and is not attributed;
-    the live per-provider sources (Mullvad, AirVPN, ProtonVPN, Hide.me,
+    the live per-provider sources (Mullvad, AirVPN, Proton VPN, Hide.me,
     FrootVPN, AzireVPN, Xeovo, CryptoStorm, VPNTunnel, Surfshark, NordVPN,
     PureVPN) are tracked separately so main() can persist provider provenance
     before the merge discards the labels (same pattern as
@@ -759,6 +763,7 @@ def build_vpn_v6(
     nets: list[ipaddress.IPv6Network] = []
     per_source: dict[str, list[ipaddress.IPv6Network]] = {}
     per_provider: dict[str, list[ipaddress.IPv6Network]] = {}
+    statuses_start = len(statuses)
 
     url = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt"
     try:
@@ -821,7 +826,7 @@ def build_vpn_v6(
         if not s_nets:
             raise RuntimeError("0 valid IPv6 entries parsed from Live_ProtonVPN_v6")
         nets.extend(s_nets)
-        per_provider["ProtonVPN"] = s_nets
+        per_provider["Proton VPN"] = s_nets
         if s_nets:
             per_source["Live_ProtonVPN_v6"] = s_nets
         statuses.append(SourceStatus(name="Live_ProtonVPN_v6", url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 entries"))
@@ -964,8 +969,11 @@ def build_vpn_v6(
     ]
     for src_name, prov_name, asn in asn_v6_specs:
         url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
+        cache_name = f"ripestat_announced_{asn.lower()}.json"
         try:
-            data = json.loads(curl_get(url, timeout=20))
+            raw_json = curl_get(url, timeout=20)
+            save_source_cache(cache_name, raw_json)
+            data = json.loads(raw_json)
             raw_v6 = []
             for p in (data.get("data") or {}).get("prefixes") or []:
                 pref = str(p.get("prefix") or "").strip()
@@ -984,6 +992,29 @@ def build_vpn_v6(
                 per_source[src_name] = s_nets
             statuses.append(SourceStatus(name=src_name, url=url, ok=len(s_nets) > 0, raw_entries=len(s_nets), error="" if s_nets else "0 IPv6 prefixes"))
         except Exception as e:
+            cached = load_source_cache(cache_name, ttl_sec=72 * 3600)
+            if cached:
+                try:
+                    data = json.loads(cached)
+                    raw_v6 = []
+                    for p in (data.get("data") or {}).get("prefixes") or []:
+                        pref = str(p.get("prefix") or "").strip()
+                        if ":" in pref:
+                            try:
+                                n = ipaddress.IPv6Network(pref, strict=False)
+                                if n.is_global:
+                                    raw_v6.append(n)
+                            except ValueError:
+                                continue
+                    s_nets, _ = filter_max_prefix_v6(collapse_nets_v6(raw_v6), min_prefixlen=29, label=src_name)
+                    if s_nets:
+                        nets.extend(s_nets)
+                        per_provider[prov_name] = list(collapse_nets_v6(per_provider.get(prov_name, []) + s_nets))
+                        per_source[src_name] = s_nets
+                        statuses.append(SourceStatus(name=src_name, url=url, ok=True, raw_entries=len(s_nets), error=f"used cache after: {e}"))
+                        continue
+                except Exception:
+                    pass
             statuses.append(SourceStatus(name=src_name, url=url, ok=False, error=str(e)))
 
     # Sticky Seen-IP Cache (TTL decay for rotating-DNS IPv6 VPN providers).
@@ -996,7 +1027,7 @@ def build_vpn_v6(
         "Live_Xeovo_v6": "Xeovo",
         "Live_CryptoStorm_v6": "CryptoStorm",
         "Live_VPNTunnel_v6": "VPNTunnel",
-        "Live_ProtonVPN_DNS_v6": "ProtonVPN",
+        "Live_ProtonVPN_DNS_v6": "Proton VPN",
     }
     base_cache_path = os.path.join(repo_root(), "lists", "vpn_observed_cache.json")
     prior_cache = load_vpn_cache(base_cache_path)
@@ -1028,16 +1059,23 @@ def build_vpn_v6(
     if cache_out_dir:
         os.makedirs(cache_out_dir, exist_ok=True)
         cache_v6_path = os.path.join(cache_out_dir, "vpn_observed_cache_v6.json")
-        cache_v6_tmp = f"{cache_v6_path}.tmp.{os.getpid()}"
-        with open(cache_v6_tmp, "w", encoding="utf-8") as cf:
-            json.dump({"ipv6": updated_v6_cache, "stats": cache_stats_v6}, cf, indent=2, sort_keys=True)
-        os.replace(cache_v6_tmp, cache_v6_path)
+        atomic_write_json(cache_v6_path, {"ipv6": updated_v6_cache, "stats": cache_stats_v6}, indent=2, sort_keys=True)
 
     annotate_source_overlap(statuses, per_source, is_v6=True)
     if out_per_source is not None:
         out_per_source.update(per_source)
 
-    hard_excl = BOGONS_V6 + tier1_v6 + tor_v6 + good_bots_v6 + ai_bots_v6 + never_block_v6
+    fresh_vpn_ok = sum(1 for s in statuses[statuses_start:] if s.ok and s.name != "Probe_Learned_v6")
+    if fresh_vpn_ok < 2:
+        print(
+            f"[WARN] Ultimate VPN IPv6 quorum not met ({fresh_vpn_ok} fresh upstream source(s) succeeded); refusing cache-only build",
+            file=sys.stderr,
+        )
+        return [], {}
+
+    hard_excl = list(BOGONS_V6) + list(CORE_DNS_V6) + list(tier1_v6) + list(tor_v6) + list(good_bots_v6) + list(ai_bots_v6) + list(never_block_v6)
+    if private_relay_v6:
+        hard_excl.extend(private_relay_v6)
     final = subtract_intervals_v6(nets, hard_excl)
     # Provenance: each provider's ranges that survived into the final list
     # (a ∩ b via double subtraction, as in the IPv4 builder).
@@ -1068,19 +1106,16 @@ def build_vpn_v6(
         tier_a_v6_excl = subtract_intervals_v6(ta_c, agg_v6 + tb_c)
         tier_b_v6_excl = subtract_intervals_v6(tb_c, agg_v6 + ta_c)
         tier_excl_v6_path = os.path.join(cache_out_dir, "vpn_tier_exclusive_v6.json")
-        tier_excl_v6_tmp = f"{tier_excl_v6_path}.tmp.{os.getpid()}"
-        with open(tier_excl_v6_tmp, "w", encoding="utf-8") as tf:
-            json.dump(
-                {
-                    "basis": "vs_aggregates_and_other_lists",
-                    "tier_a": [str(n) for n in tier_a_v6_excl],
-                    "tier_b": [str(n) for n in tier_b_v6_excl],
-                    "curated_live_new": [str(n) for n in tier_b_v6_excl],
-                },
-                tf,
-                indent=2,
-            )
-        os.replace(tier_excl_v6_tmp, tier_excl_v6_path)
+        atomic_write_json(
+            tier_excl_v6_path,
+            {
+                "basis": "vs_aggregates_and_other_lists",
+                "tier_a": [str(n) for n in tier_a_v6_excl],
+                "tier_b": [str(n) for n in tier_b_v6_excl],
+                "curated_live_new": [str(n) for n in tier_b_v6_excl],
+            },
+            indent=2,
+        )
         print(f"  Exclusive vs aggs (v6): Tier A={len(tier_a_v6_excl):,}, Tier B={len(tier_b_v6_excl):,}")
 
     return final, provenance
@@ -1189,10 +1224,40 @@ def main() -> None:
         eff_tor_v6 = _load_seeded_v6("tor_exit_nodes_ipv6.txt")
         eff_malware_v6 = _load_seeded_v6("malware_threats_ipv6.txt")
         eff_tier3_v6 = _load_seeded_v6("dc_tier3_low_reputability_ipv6.txt")
+        eff_unann_v6 = _load_seeded_v6("unannounced_ranges_ipv6.txt")
         eff_bad_bots_v6 = _load_seeded_v6("bad_bots_ipv6.txt")
         eff_scanners_v6 = _load_seeded_v6("internet_scanners_ipv6.txt")
         seeded_tier2_v6 = _load_seeded_v6("dc_tier2_medium_questionable_ipv6.txt")
-        cdn_guard_v6 = tier1_v6
+        # Build narrow cdn_guard_v6 from core DNS + Cloudflare/Fastly/GitHub caches (not full tier1_v6)
+        cdn_guard_parts: list[ipaddress.IPv6Network] = list(CORE_DNS_V6)
+        cf_cached = load_source_cache("cloudflare_ips_v6.txt", ttl_sec=720 * 3600)
+        if cf_cached:
+            cdn_guard_parts.extend(parse_v6(cf_cached))
+        fastly_cached = load_source_cache("fastly_public_ip_list.json", ttl_sec=720 * 3600)
+        if fastly_cached:
+            try:
+                cdn_guard_parts.extend(
+                    ipaddress.IPv6Network(c, strict=False)
+                    for c in json.loads(fastly_cached).get("ipv6_addresses", [])
+                    if ":" in c
+                )
+            except Exception:
+                pass
+        gh_cached = load_source_cache("github_meta.json", ttl_sec=720 * 3600)
+        if gh_cached:
+            try:
+                ghj = json.loads(gh_cached)
+                for val in ghj.values():
+                    if isinstance(val, list):
+                        for item in val:
+                            if isinstance(item, str) and ":" in item:
+                                try:
+                                    cdn_guard_parts.append(ipaddress.IPv6Network(item, strict=False))
+                                except ValueError:
+                                    pass
+            except Exception:
+                pass
+        cdn_guard_v6 = collapse_nets_v6(cdn_guard_parts)
         vpn_v6, vpn_v6_provenance = build_vpn_v6(
             tier1_v6,
             eff_tor_v6,
@@ -1200,24 +1265,18 @@ def main() -> None:
             eff_ai_bots_v6,
             never_block_v6,
             statuses,
+            private_relay_v6=eff_private_relay_v6,
             cache_out_dir=args.report_dir or args.out_dir,
             out_per_source=vpn_v6_src,
         )
-        if vpn_v6 and eff_private_relay_v6:
-            vpn_v6 = subtract_intervals_v6(vpn_v6, eff_private_relay_v6)
-            vpn_v6_provenance = {
-                prov: kept
-                for prov, pnets in vpn_v6_provenance.items()
-                if (kept := subtract_intervals_v6(pnets, eff_private_relay_v6))
-            }
         eff_vpn_v6 = vpn_v6 or _load_seeded_v6("ultimate_vpn_ipv6.txt")
         tier2_v6 = subtract_intervals_v6(
             seeded_tier2_v6,
-            BOGONS_V6 + tier1_v6 + eff_tier3_v6 + eff_vpn_v6 + eff_good_bots_v6 + eff_ai_bots_v6 + eff_private_relay_v6 + never_block_v6,
+            BOGONS_V6 + tier1_v6 + eff_tier3_v6 + eff_unann_v6 + eff_vpn_v6 + eff_good_bots_v6 + eff_ai_bots_v6 + eff_private_relay_v6 + never_block_v6,
         )
         block_guard_v6 = BOGONS_V6 + cdn_guard_v6 + eff_good_bots_v6 + never_block_v6
         perim_vpn_v6 = subtract_intervals_v6(
-            collapse_nets_v6(eff_tier3_v6 + eff_malware_v6 + eff_tor_v6 + eff_bad_bots_v6 + eff_vpn_v6 + force_block_v6),
+            collapse_nets_v6(eff_tier3_v6 + eff_unann_v6 + eff_malware_v6 + eff_tor_v6 + eff_bad_bots_v6 + eff_vpn_v6 + force_block_v6),
             block_guard_v6,
         )
         challenge_tag_v6 = subtract_intervals_v6(
@@ -1272,7 +1331,12 @@ def main() -> None:
     eff_ai_bots_v6 = ai_bots_v6 or _load_seeded_v6("ai_bots_ipv6.txt")
     private_relay_v6 = build_private_relay_v6(never_block_v6, statuses)
     eff_private_relay_v6 = private_relay_v6 or _load_seeded_v6("icloud_private_relay_ipv6.txt")
-    warp_v6 = build_cloudflare_warp_egress_v6(eff_private_relay_v6, never_block_v6, statuses)
+    warp_v6 = build_cloudflare_warp_egress_v6(
+        eff_private_relay_v6,
+        never_block_v6,
+        statuses,
+        cf_cdn_v6=tier1_v6_src.get("Cloudflare_CDN_v6"),
+    )
     tor_v6 = build_tor_v6(
         never_block_v6,
         statuses,
@@ -1292,16 +1356,10 @@ def main() -> None:
         eff_ai_bots_v6,
         never_block_v6,
         statuses,
+        private_relay_v6=eff_private_relay_v6,
         cache_out_dir=args.report_dir or args.out_dir,
         out_per_source=vpn_v6_src,
     )
-    if vpn_v6 and eff_private_relay_v6:
-        vpn_v6 = subtract_intervals_v6(vpn_v6, eff_private_relay_v6)
-        vpn_v6_provenance = {
-            prov: kept
-            for prov, pnets in vpn_v6_provenance.items()
-            if (kept := subtract_intervals_v6(pnets, eff_private_relay_v6))
-        }
     eff_vpn_v6 = vpn_v6 or _load_seeded_v6("ultimate_vpn_ipv6.txt")
     eff_tier3_v6 = tier3_v6 or _load_seeded_v6("dc_tier3_low_reputability_ipv6.txt")
     tier2_v6 = build_tier2_v6(

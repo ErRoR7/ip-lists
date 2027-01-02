@@ -45,7 +45,7 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
     const inlineRuns = Array.isArray(MANIFEST?.recent_changes) ? MANIFEST.recent_changes : null;
     if (!RECENT_CHANGES_CACHE && !inlineRuns) {
       if (RECENT_CHANGES_ERROR) {
-        c.innerHTML = `<div class="changes-hdr"><div class="muted-sm">Refresh history unavailable</div></div><div class="muted" style="text-align:center;padding:24px;">Could not load <code>lists/recent_changes.json</code> (${escHtml(RECENT_CHANGES_ERROR)}). <button type="button" class="btn btn-xs" style="margin-left:6px;" onclick="RECENT_CHANGES_ERROR='';renderCatalog();">Retry</button></div>`;
+        c.innerHTML = `<div class="changes-hdr"><div class="muted-sm">Refresh history unavailable</div></div><div class="muted" style="text-align:center;padding:24px;">Could not load <code>lists/recent_changes.json</code> (${escHtml(RECENT_CHANGES_ERROR)}). <button type="button" class="btn btn-xs" style="margin-left:6px;" data-action="retry-changes">Retry</button></div>`;
         return;
       }
       if (!RECENT_CHANGES_PROMISE) {
@@ -166,9 +166,9 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
       const srcCount = getSourcesForKeys([k]).length;
       const age = m.updated_utc ? fmtAge(m.updated_utc) : "";
       const bundleBadge = info.kind === "bundle" ? ` <span class="tag tag-neutral" style="font-size:10.5px;padding:1px 5px;vertical-align:middle;">BUNDLE</span>` : "";
-      return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" tabindex="0" role="button" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
+      return `<tr class="click-row" data-action="show-list" data-key="${escHtml(k)}" title="Click to inspect details &amp; ${srcCount} upstream source${srcCount === 1 ? "" : "s"}">
         <td>${postureTag(k)}</td>
-        <td class="wrap-sub"><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span><div class="mono muted-xs wrap-sub"><span class="cat-fname">${escHtml(m.file)}</span> <span class="nowrap-frag">· ${srcCount} src</span>${age ? ` <span class="nowrap-frag">· ${escHtml(age)}</span>` : ""}</div></td>
+        <td class="wrap-sub"><button type="button" class="row-title-btn" data-action="show-list" data-key="${escHtml(k)}"><b>${escHtml(info.label)}</b>${bundleBadge} <span class="muted-xs">↗</span></button><div class="mono muted-xs wrap-sub"><span class="cat-fname">${escHtml(m.file)}</span> <span class="nowrap-frag">· ${srcCount} src</span>${age ? ` <span class="nowrap-frag">· ${escHtml(age)}</span>` : ""}</div></td>
         <td class="mono">${m.entries.toLocaleString()}</td>
         <td>${renderDeltaSparkline(m, k)}</td>
         <td class="mono">${isV4 ? m.unique_ipv4.toLocaleString() : escHtml(m.broadest_cidr)}</td>
@@ -264,16 +264,22 @@ function fmtShortLocalAxisTime(utcStr) {
 }
 
 let HISTORY_DATA_CACHE = null;
+let HISTORY_DATA_PROMISE = null;
 async function loadHistoryData() {
   if (HISTORY_DATA_CACHE) return HISTORY_DATA_CACHE;
-  try {
-    const resp = await fetch("./lists/history.json", { cache: "no-cache" });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    HISTORY_DATA_CACHE = await resp.json();
-  } catch {
-    HISTORY_DATA_CACHE = { lists: {}, ipv6_lists: {} };
-  }
-  return HISTORY_DATA_CACHE;
+  if (HISTORY_DATA_PROMISE) return HISTORY_DATA_PROMISE;
+  HISTORY_DATA_PROMISE = fetch("./lists/history.json", { cache: "no-cache" })
+    .then(resp => {
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp.json();
+    })
+    .then(doc => {
+      HISTORY_DATA_CACHE = doc;
+      return doc;
+    })
+    .catch(() => ({ lists: {}, ipv6_lists: {} }))
+    .finally(() => { HISTORY_DATA_PROMISE = null; });
+  return HISTORY_DATA_PROMISE;
 }
 
 function summarizeVpnProbeMap(providerMap) {
@@ -353,12 +359,14 @@ async function renderVpnMiniSparklines(sc) {
 }
 
 async function showVpnRecallHistoryModal(family) {
+  const seq = ++MODAL_RENDER_SEQ;
   const fam = family === "ipv6" ? "ipv6" : "ipv4";
   const famLabel = fam === "ipv6" ? "IPv6" : "IPv4";
   const listKey = fam === "ipv6" ? "ultimate_vpn_ipv6" : "ultimate_vpn_ipv4";
   const colorVar = fam === "ipv6" ? "var(--warn)" : "var(--link)";
   const sc = MANIFEST?.scorecard || {};
   const histDoc = await loadHistoryData();
+  if (seq !== MODAL_RENDER_SEQ) return;
   const runs = buildVpnRecallRuns(sc, histDoc)
     .filter(r => r[fam] && typeof r[fam].recall_pct === "number")
     .map(r => ({ run_utc: String(r.run_utc || ""), ...r[fam] }));
@@ -685,10 +693,12 @@ function renderExternalRecallSection(sc) {
 }
 
 async function showExternalRecallModal(feedId) {
+  const seq = ++MODAL_RENDER_SEQ;
   const sc = MANIFEST?.scorecard || {};
-  const fd = (sc.external_recall || {})[feedId];
+  const fd = (Object.prototype.hasOwnProperty.call(sc.external_recall || {}, feedId)) ? sc.external_recall[feedId] : null;
   if (!fd || !fd.ok) return;
   const histDoc = await loadHistoryData().catch(() => ({}));
+  if (seq !== MODAL_RENDER_SEQ) return;
   let runs = (Array.isArray(histDoc?.external_recall) ? histDoc.external_recall : [])
     .filter(r => r?.feeds?.[feedId] && typeof r.feeds[feedId].blockable_core_pct === "number")
     .map(r => ({ run_utc: String(r.run_utc || ""), ...r.feeds[feedId] }));
@@ -730,13 +740,13 @@ async function showExternalRecallModal(feedId) {
   const lastLbl = runs[runs.length - 1].run_utc ? fmtShortLocalAxisTime(runs[runs.length - 1].run_utc) : "Latest";
 
   const topRows = (fd.top_lists || []).map(tl =>
-    `<tr><td class="mono"><button type="button" class="link-btn" data-action="show-list" data-key="${escHtml(tl.list)}">${escHtml(tl.list)}</button></td><td class="mono">${(tl.hits || 0).toLocaleString()}</td><td class="mono">${Number(tl.pct || 0).toFixed(1)}%</td></tr>`
+    `<tr><td class="mono"><button type="button" class="asn-link" data-action="show-list" data-key="${escHtml(tl.list)}">${escHtml(tl.list)}</button></td><td class="mono">${(tl.hits || 0).toLocaleString()}</td><td class="mono">${Number(tl.pct || 0).toFixed(1)}%</td></tr>`
   ).join("") || `<tr><td colspan="3" class="muted-sm">No matching lists recorded.</td></tr>`;
 
   const missedHtml = (Array.isArray(fd.sample_unlisted) && fd.sample_unlisted.length)
     ? `<div style="margin-top:12px;"><div class="group-label" style="margin-bottom:4px;">Sample Completely Unlisted IPs</div><div class="mono muted-sm" style="word-break:break-all;">${fd.sample_unlisted.map(escHtml).join(", ")}</div></div>`
     : "";
-  const safePage = /^https:\/\//.test(String(fd.source_page || "")) ? fd.source_page : "";
+  const safePage = safeUrl(String(fd.source_page || ""));
   const srcLink = safePage ? ` · <a href="${escHtml(safePage)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : "";
 
   const body = `<div class="muted-sm" style="margin-bottom:10px;">${escHtml(fd.note || "")}${fd.updated_hint ? ` · <span class="mono">${escHtml(fd.updated_hint)}</span>` : ""}${srcLink}</div>
@@ -1057,14 +1067,17 @@ async function showListAnalysisModal(listKey) {
     : `<div class="muted-sm" style="margin-bottom:14px;padding:8px 10px;border:1px solid var(--good-border);background:var(--good-soft);border-radius:6px;">0 overlaps with every other ${isV4 ? "IPv4" : "IPv6"} list.</div>`;
 
   // 4. ASN Classification
-  const catColors = { broadband_isp: "var(--link)", mobile: "var(--warn)", hosting: "var(--bad)", edu_gov_enterprise: "var(--good)", unmatched: "var(--muted)" };
+  const catColors = { broadband_isp: "var(--link)", mobile: "var(--warn)", hosting: "var(--bad)", edu_gov_enterprise: "var(--good)", other: "var(--accent, var(--link))", unmatched: "var(--muted)" };
   const cats = Array.isArray(cls.categories) ? cls.categories : [];
-  const barSegs = cats.filter(c => c.share_pct > 0).map(c =>
-    `<div style="width:${c.share_pct}%;background:${catColors[c.key] || "var(--muted)"};height:10px;" title="${escHtml(c.label)}: ${c.share_pct}%"></div>`
-  ).join("");
+  const barSegs = cats.filter(c => Number(c.share_pct) > 0).map(c => {
+    const col = Object.prototype.hasOwnProperty.call(catColors, c.key) ? catColors[c.key] : "var(--muted)";
+    const w = Math.max(0, Math.min(100, Number(c.share_pct) || 0));
+    return `<div style="width:${w}%;background:${col};height:10px;" title="${escHtml(c.label)}: ${w}%"></div>`;
+  }).join("");
   const catRows = cats.map(c => {
+    const col = Object.prototype.hasOwnProperty.call(catColors, c.key) ? catColors[c.key] : "var(--muted)";
     const ex = (c.top_asns || []).slice(0, 3).map(a => `AS${a.asn} ${a.org.split(/\s+/)[0]}`).join(", ") || "—";
-    return `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${catColors[c.key] || "var(--muted)"};margin-right:6px;"></i><b>${escHtml(c.label)}</b></td><td class="mono">${Number(c.count || 0).toLocaleString()}</td><td class="mono">${Number(c.share_pct).toFixed(2)}%</td><td class="wrap-cell muted-sm">${escHtml(ex)}</td></tr>`;
+    return `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${col};margin-right:6px;"></i><b>${escHtml(c.label)}</b></td><td class="mono">${Number(c.count || 0).toLocaleString()}</td><td class="mono">${Number(c.share_pct).toFixed(2)}%</td><td class="wrap-cell muted-sm">${escHtml(ex)}</td></tr>`;
   }).join("");
 
   // 5. Feed-by-feed unique contribution (live from MANIFEST.sources)
@@ -1267,11 +1280,13 @@ async function showResidentialAnalysisModal(sourceKey) {
 }
 
 async function showHistoryModal(listKey) {
+  const seq = ++MODAL_RENDER_SEQ;
   const meta = (MANIFEST?.lists || {})[listKey] || (MANIFEST?.ipv6_lists || {})[listKey];
   if (!meta) return;
   const info = META_INFO[listKey] || { label: listKey, posture: "warn" };
   const isV4 = Boolean((MANIFEST?.lists || {})[listKey]);
   const histDoc = await loadHistoryData();
+  if (seq !== MODAL_RENDER_SEQ) return;
   const extRuns = (isV4 ? histDoc?.lists : histDoc?.ipv6_lists)?.[listKey];
 
   // Prefer lists/history.json, fall back to embedded meta.history_runs or legacy history ints.
@@ -2282,7 +2297,8 @@ function loadVpnIpHistory() {
       if (doc && typeof doc === "object" && doc.ips) VPN_IP_HISTORY_CACHE = doc;
       return VPN_IP_HISTORY_CACHE;
     })
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => { VPN_IP_HISTORY_PROMISE = null; });
   return VPN_IP_HISTORY_PROMISE;
 }
 
@@ -2393,10 +2409,10 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
       ${showProviderCol ? `<select id="${uid}-prov" aria-label="Filter by VPN provider">${provOptions}</select>` : ""}
       <input type="search" id="${uid}-q" value="${escHtml(opts.initialQuery || "")}" placeholder="Search hostname, IP, or source…" aria-label="Search VPN hostnames and resolved IPs" autocomplete="off">
       <div class="seg" role="group" aria-label="Filter host status">
-        <button type="button" data-hstat="all" class="active">All</button>
-        <button type="button" data-hstat="in_list">In List</button>
-        <button type="button" data-hstat="missed">Missed</button>
-        <button type="button" data-hstat="unresolved">Unresolved</button>
+        <button type="button" data-hstat="all" class="active" aria-pressed="true">All</button>
+        <button type="button" data-hstat="in_list" aria-pressed="false">In List</button>
+        <button type="button" data-hstat="missed" aria-pressed="false">Missed</button>
+        <button type="button" data-hstat="unresolved" aria-pressed="false">Unresolved</button>
       </div>
     </div>
     <div tabindex="0" role="region" aria-label="${escHtml(opts.ariaLabel || "VPN hostnames and resolved IP addresses")}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
@@ -2463,7 +2479,11 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
     btn.addEventListener("click", () => {
       curStatus = btn.getAttribute("data-hstat") || "all";
       curPage = 0;
-      hostEl.querySelectorAll("[data-hstat]").forEach(b => b.classList.toggle("active", b === btn));
+      hostEl.querySelectorAll("[data-hstat]").forEach(b => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
       render();
     });
   });
@@ -2493,7 +2513,7 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
 }
 
 function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
-  const curlCsvCmd = `curl -fsSL ${PAGES_BASE}/lists/vpn_intel/all_hosts.csv -o all_hosts.csv`;
+  const curlCsvCmd = `curl -fsSL ${PAGES_BASE}/vpn_intel/all_hosts.csv -o all_hosts.csv`;
   const body = `<div class="vpn-dl-bar">
     <a class="btn btn-primary btn-xs btn-link-xs" href="./lists/vpn_intel/all_hosts.csv" download="all_hosts.csv">All Hosts CSV</a>
     <button type="button" class="btn btn-xs" data-action="vpn-analysis">Analysis</button>

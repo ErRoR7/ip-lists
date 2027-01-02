@@ -396,14 +396,18 @@ async function traceLookupSource(listKey, triggerEl) {
   const cell = drawer.querySelector("td");
   if (cell && !drawer.getAttribute("data-loaded")) {
     cell.innerHTML = `<span class="muted-xs">Tracing upstream source…</span>`;
-    const html = await buildLookupTraceHtml(listKey, LAST_LOOKUP_CTX);
-    if (LAST_LOOKUP_CTX && drawer.isConnected) {
-      cell.innerHTML = html;
-      drawer.setAttribute("data-loaded", "1");
+    try {
+      const html = await buildLookupTraceHtml(listKey, LAST_LOOKUP_CTX);
+      if (LAST_LOOKUP_CTX && drawer.isConnected) {
+        cell.innerHTML = html;
+        drawer.setAttribute("data-loaded", "1");
+      }
+    } catch (err) {
+      if (drawer.isConnected) cell.innerHTML = `<span class="muted-xs" style="color:var(--bad);">Trace failed: ${escHtml(err?.message || err)}</span>`;
     }
   }
   if (openedFromBundle) {
-    drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    drawer.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
   }
 }
 
@@ -1694,7 +1698,7 @@ function renderAsnModalBreakdown() {
 
   const asnVpnSlot = `<div id="asn-vpn-providers-wrap" style="margin-top:14px;"></div>`;
   pane.innerHTML = dbipHtml + liveHtml + asnVpnSlot;
-  const asnCode = `AS${b.asn}`;
+  const asnCode = String(b.asn || "").toUpperCase().startsWith("AS") ? String(b.asn).toUpperCase() : `AS${b.asn}`;
   const asnSeq = ASN_MODAL_SEQ;
   loadVpnHostsAnalytics().then(anl => {
     if (asnSeq !== ASN_MODAL_SEQ) return;
@@ -1852,10 +1856,10 @@ async function runAsnLookup(asn) {
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
           <button type="button" class="btn btn-xs btn-primary" data-action="asn-open-modal" data-asn="${escHtml(asn)}">Open in Window ↗</button>
-          <button type="button" class="btn btn-xs" onclick="copyInlineAsnCidrs('all', this)">Copy All</button>
-          <button type="button" class="btn btn-xs" onclick="copyInlineAsnCidrs('ipv4', this)" ${bundle.announcedV4.length ? "" : "disabled"}>Copy IPv4</button>
-          <button type="button" class="btn btn-xs" onclick="copyInlineAsnCidrs('ipv6', this)" ${bundle.announcedV6.length ? "" : "disabled"}>Copy IPv6</button>
-          <button type="button" class="btn btn-xs" onclick="exportAsnCsv()">Export CSV</button>
+          <button type="button" class="btn btn-xs" data-action="copy-inline-asn" data-fam="all">Copy All</button>
+          <button type="button" class="btn btn-xs" data-action="copy-inline-asn" data-fam="ipv4" ${bundle.announcedV4.length ? "" : "disabled"}>Copy IPv4</button>
+          <button type="button" class="btn btn-xs" data-action="copy-inline-asn" data-fam="ipv6" ${bundle.announcedV6.length ? "" : "disabled"}>Copy IPv6</button>
+          <button type="button" class="btn btn-xs" data-action="export-asn-csv">Export CSV</button>
           <button type="button" class="btn btn-xs" data-copy="${escHtml(deepLink)}">Copy Link</button>
         </div>
       </div>
@@ -1972,7 +1976,7 @@ async function runIpLookup() {
     if (matches.length === 0) {
       LAST_LOOKUP_CTX = null;
       const resHint = (!parsed.isV6 && !includeFullRes)
-        ? `<button type="button" class="btn btn-xs" onclick="lookupWithResidential()">Also check full 24h Residential Proxies</button>`
+        ? `<button type="button" class="btn btn-xs" data-action="lookup-with-res">Also check full 24h Residential Proxies</button>`
         : "";
       resEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;border:1px solid var(--good-border);background:var(--good-soft);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
         <div>
@@ -2001,7 +2005,7 @@ async function runIpLookup() {
           <td class="wrap-cell muted">${escHtml(m.info.action)}</td>
           <td style="text-align:right;white-space:nowrap;"><button type="button" class="btn btn-xs" data-action="trace-lookup-source" data-key="${escHtml(m.key)}" data-stop aria-expanded="false" title="Dig into the exact member list, VPN provider, or upstream feed that matched ${escHtml(parsed.query)}">Trace ▾</button></td>
         </tr>
-        <tr class="trace-row" data-trace-key="${escHtml(m.key)}" style="display:none;background:var(--bg-subtle, var(--bg));">
+        <tr class="trace-row" data-trace-key="${escHtml(m.key)}" style="display:none;background:var(--surface-2);">
           <td colspan="5" style="padding:10px 14px;border-top:none;"></td>
         </tr>`;
       }).join("");
@@ -2322,6 +2326,12 @@ function applyUpdatedManifest(data) {
   if (typeof ENRICHED_INDEX_CACHE !== "undefined") ENRICHED_INDEX_CACHE = null;
   if (typeof DIFF_COMMITS_CACHE !== "undefined") DIFF_COMMITS_CACHE = null;
   if (typeof LATEST_COMMIT_SHA !== "undefined") LATEST_COMMIT_SHA = null;
+  if (typeof COUNTRY_LISTS_DOC !== "undefined") COUNTRY_LISTS_DOC = null;
+  if (typeof COUNTRY_PRECOMP_ANL_CACHE !== "undefined") COUNTRY_PRECOMP_ANL_CACHE = null;
+  if (typeof VPN_PROVIDERS_INDEX_DOC !== "undefined") VPN_PROVIDERS_INDEX_DOC = null;
+  if (typeof VPN_IP_HISTORY_CACHE !== "undefined") VPN_IP_HISTORY_CACHE = null;
+  if (typeof VPN_HOSTS_INVENTORY_CACHE !== "undefined") VPN_HOSTS_INVENTORY_CACHE = null;
+  if (typeof BUILDER_INTERVAL_CACHE !== "undefined" && BUILDER_INTERVAL_CACHE) BUILDER_INTERVAL_CACHE.clear();
   _deployWaitUntilMs = 0;
   _lastCountdownTooltipKey = "";
 
@@ -2422,7 +2432,7 @@ function checkLiveUpdateRun() {
         checkForManifestUpdate();
       }
       renderNextUpdateCountdown();
-      if (nowActive && run.status === "in_progress" && run.jobs_url && Date.now() >= _runPollBackoffUntilMs) {
+      if (nowActive && run.status === "in_progress" && run.jobs_url && /^https:\/\/api\.github\.com\/repos\/ErRoR7\/ip-lists\//.test(String(run.jobs_url)) && Date.now() >= _runPollBackoffUntilMs) {
         const targetId = run.id;
         fetch(run.jobs_url, { headers: { Accept: "application/vnd.github+json" } })
           .then(r => {
@@ -2706,7 +2716,7 @@ async function loadExternalContext(ipStr, ipInt, isV6) {
 function renderDeepLinkTip(deepLink) {
   const base = `${window.location.origin}${window.location.pathname}`;
   return `<div style="margin-top:10px;padding:9px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:12px;color:var(--muted);line-height:1.5;">
-    <b>Deep Link:</b> The page URL updated automatically to <code style="color:var(--text);">${escHtml(deepLink)}</code>.
+    <b>Deep Link:</b> The page URL updated automatically to <code style="color:var(--text);word-break:break-all;">${escHtml(deepLink)}</code>.
     To pivot directly from a SIEM (Exabeam, Sentinel, Splunk), ticket, or bookmark, link to
     <code>${escHtml(base)}?ip=&lt;IP_OR_CIDR&gt;</code> (add <code>&amp;res=1</code> to include full 24h Residential Proxies).
   </div>`;
@@ -2832,6 +2842,8 @@ function setLookupMode(mode, keepResults = false) {
   } else if (mode === "single" && !IS_HYDRATING_LINK && !MODAL_DEEP_LINK) {
     replaceUrlState(url => {
       url.searchParams.delete("mode");
+      url.searchParams.delete("ips");
+      url.searchParams.delete("res");
       url.searchParams.delete("cidr_p");
       url.searchParams.delete("cidr_split");
       url.searchParams.delete("cidr_a");
@@ -3232,9 +3244,12 @@ async function runBulkLookup() {
   }
 }
 
+let BULK_ENRICHING = false;
 async function enrichBulkResults() {
+  if (BULK_ENRICHING) return;
   const candidates = LAST_BULK_ROWS.filter(r => r.baseIp && r.verdict !== "bogon" && r.verdict !== "invalid");
   if (!candidates.length) return;
+  BULK_ENRICHING = true;
   const mySeq = ++LOOKUP_SEQ;
   const targets = candidates.slice(0, BULK_ENRICH_CAP);
   const statusEl = document.getElementById("lookup-status");
@@ -3244,7 +3259,7 @@ async function enrichBulkResults() {
   let done = 0;
   statusEl.style.display = "block";
   statusEl.textContent = `Enriching ${targets.length} IPs (ASN / Org / Country)…`;
-
+  try {
   const batchSize = 5;
   for (let i = 0; i < targets.length; i += batchSize) {
     const batch = targets.slice(i, i + batchSize);
@@ -3276,6 +3291,11 @@ async function enrichBulkResults() {
   const extraNote = candidates.length > BULK_ENRICH_CAP ? ` (capped at first ${BULK_ENRICH_CAP} of ${candidates.length} valid IPs)` : "";
   statusEl.textContent = `Enriched ${targets.length} IPs with ASN / Org / Country${extraNote}. CSV export now includes enrichment columns.`;
   renderBulkResults();
+  } finally {
+    BULK_ENRICHING = false;
+    const b2 = document.getElementById("bulk-enrich-btn");
+    if (b2) b2.disabled = false;
+  }
 }
 
 function setBulkFilter(f) {
@@ -3328,26 +3348,26 @@ function renderBulkResults() {
   }).join("");
 
   const enrichBtn = enrichable > 0
-    ? `<button type="button" class="btn btn-xs" id="bulk-enrich-btn" onclick="enrichBulkResults()">${BULK_ENRICHED ? "Re-Enrich" : `Enrich ASN/Country (${Math.min(enrichable, BULK_ENRICH_CAP)})`}</button>`
+    ? `<button type="button" class="btn btn-xs" id="bulk-enrich-btn" data-action="enrich-bulk">${BULK_ENRICHED ? "Re-Enrich" : `Enrich ASN/Country (${Math.min(enrichable, BULK_ENRICH_CAP)})`}</button>`
     : "";
-  const extraFilters = (counts.bogon > 0 ? `<button type="button" class="btn btn-xs ${BULK_FILTER === "bogon" ? "btn-primary" : ""}" onclick="setBulkFilter('bogon')">Bogon (${counts.bogon})</button>` : "")
-    + (counts.invalid > 0 ? `<button type="button" class="btn btn-xs ${BULK_FILTER === "invalid" ? "btn-primary" : ""}" onclick="setBulkFilter('invalid')">Invalid (${counts.invalid})</button>` : "");
+  const extraFilters = (counts.bogon > 0 ? `<button type="button" class="filter-pill ${BULK_FILTER === "bogon" ? "active" : ""}" aria-pressed="${BULK_FILTER === "bogon"}" data-action="bulk-filter" data-filter="bogon">Bogon (${counts.bogon})</button>` : "")
+    + (counts.invalid > 0 ? `<button type="button" class="filter-pill ${BULK_FILTER === "invalid" ? "active" : ""}" aria-pressed="${BULK_FILTER === "invalid"}" data-action="bulk-filter" data-filter="invalid">Invalid (${counts.invalid})</button>` : "");
   const colSpan = BULK_ENRICHED ? 7 : 5;
 
   resEl.innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-      <button type="button" class="btn btn-xs ${BULK_FILTER === "all" ? "btn-primary" : ""}" onclick="setBulkFilter('all')">All (${counts.all})</button>
-      <button type="button" class="btn btn-xs ${BULK_FILTER === "bad" ? "btn-primary" : ""}" onclick="setBulkFilter('bad')"><i class="dot dot-bad"></i>Block (${counts.bad})</button>
-      <button type="button" class="btn btn-xs ${BULK_FILTER === "warn" ? "btn-primary" : ""}" onclick="setBulkFilter('warn')"><i class="dot dot-warn"></i>Challenge (${counts.warn})</button>
-      <button type="button" class="btn btn-xs ${BULK_FILTER === "good" ? "btn-primary" : ""}" onclick="setBulkFilter('good')"><i class="dot dot-good"></i>Allow (${counts.good})</button>
-      <button type="button" class="btn btn-xs ${BULK_FILTER === "clean" ? "btn-primary" : ""}" onclick="setBulkFilter('clean')">Not Listed (${counts.clean})</button>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;" role="group" aria-label="Filter bulk results">
+      <button type="button" class="filter-pill ${BULK_FILTER === "all" ? "active" : ""}" aria-pressed="${BULK_FILTER === "all"}" data-action="bulk-filter" data-filter="all">All (${counts.all})</button>
+      <button type="button" class="filter-pill ${BULK_FILTER === "bad" ? "active" : ""}" aria-pressed="${BULK_FILTER === "bad"}" data-action="bulk-filter" data-filter="bad"><i class="dot dot-bad" aria-hidden="true"></i>Block (${counts.bad})</button>
+      <button type="button" class="filter-pill ${BULK_FILTER === "warn" ? "active" : ""}" aria-pressed="${BULK_FILTER === "warn"}" data-action="bulk-filter" data-filter="warn"><i class="dot dot-warn" aria-hidden="true"></i>Challenge (${counts.warn})</button>
+      <button type="button" class="filter-pill ${BULK_FILTER === "good" ? "active" : ""}" aria-pressed="${BULK_FILTER === "good"}" data-action="bulk-filter" data-filter="good"><i class="dot dot-good" aria-hidden="true"></i>Allow (${counts.good})</button>
+      <button type="button" class="filter-pill ${BULK_FILTER === "clean" ? "active" : ""}" aria-pressed="${BULK_FILTER === "clean"}" data-action="bulk-filter" data-filter="clean">Not Listed (${counts.clean})</button>
       ${extraFilters}
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;">
       ${enrichBtn}
-      <button type="button" class="btn btn-xs" id="btn-share-bulk" onclick="copyBulkShareLink(this)">Copy Share Link</button>
-      <button type="button" class="btn btn-xs" onclick="exportBulkCsv()">Export CSV</button>
-      <button type="button" class="btn btn-xs" onclick="copyBulkCsv(this)">Copy CSV</button>
+      <button type="button" class="btn btn-xs" id="btn-share-bulk" data-action="copy-bulk-share">Copy Link</button>
+      <button type="button" class="btn btn-xs" data-action="export-bulk-csv">Export CSV</button>
+      <button type="button" class="btn btn-xs" data-action="copy-bulk-csv">Copy CSV</button>
     </div>
   </div>
   <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:420px;overflow-y:auto;">
@@ -3359,13 +3379,7 @@ function renderBulkResults() {
 }
 
 function buildBulkCsvText() {
-  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on untrusted
-  // external strings (e.g. ASN org names or pasted tokens).
-  const esc = v => {
-    let s = String(v ?? "");
-    if (/^[\s]*[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
+  const esc = v => csvCell(v);
   const header = BULK_ENRICHED
     ? "query,domain,verdict,matched_count,lists,cidrs,asn,org,location"
     : "query,domain,verdict,matched_count,lists,cidrs";
@@ -3528,7 +3542,7 @@ function undoButtonHtml() {
   if (!CIDR_COLLAPSE_UNDO.length) return "";
   const top = CIDR_COLLAPSE_UNDO[CIDR_COLLAPSE_UNDO.length - 1];
   const lbl = CIDR_COLLAPSE_UNDO.length > 1 ? `Undo (${CIDR_COLLAPSE_UNDO.length})` : "Undo";
-  return `<button type="button" class="btn btn-xs" id="cidr-collapse-undo-btn" onclick="undoCidrCollapse()" title="${escHtml(`Undo: ${top.label}`)}">↩ ${escHtml(lbl)}</button>`;
+  return `<button type="button" class="btn btn-xs" id="cidr-collapse-undo-btn" data-action="undo-cidr-collapse" title="${escHtml(`Undo: ${top.label}`)}">↩ ${escHtml(lbl)}</button>`;
 }
 
 function syncCidrCollapseInputText(tokens) {
@@ -3667,16 +3681,16 @@ function renderCollapsedOutput(state, out, opts = {}) {
     </div>
     ${previewHtml}
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-      <button type="button" class="btn btn-xs" onclick="copyCidrCollapse(this)" ${hasEntries ? "" : "disabled"}>Copy CIDRs</button>
-      <button type="button" class="btn btn-xs" onclick="downloadCidrCollapse()" ${hasEntries ? "" : "disabled"}>Download .txt</button>
-      <button type="button" class="btn btn-xs" onclick="sendCollapsedToBulk()" ${!hasEntries || overBulkCap ? "disabled" : ""} title="${escHtml(bulkBtnTitle)}">Check in Bulk Lookup ↗</button>
+      <button type="button" class="btn btn-xs" data-action="copy-cidr-collapse" ${hasEntries ? "" : "disabled"}>Copy CIDRs</button>
+      <button type="button" class="btn btn-xs" data-action="dl-cidr-collapse" ${hasEntries ? "" : "disabled"}>Download .txt</button>
+      <button type="button" class="btn btn-xs" data-action="send-collapsed-bulk" ${!hasEntries || overBulkCap ? "disabled" : ""} title="${escHtml(bulkBtnTitle)}">Check in Bulk Lookup ↗</button>
       ${undoButtonHtml()}
     </div>
     <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
       <label for="cidr-collapse-check-input" class="muted-xs" style="display:block;margin-bottom:4px;">Check, add, or remove one or more IPs / CIDRs in this collapsed list</label>
       <div style="display:flex;gap:6px;align-items:flex-start;">
-        <textarea id="cidr-collapse-check-input" class="url-field mono" rows="2" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" style="flex:1;min-width:0;resize:vertical;line-height:1.4;font-size:12px;" placeholder="One or more IPv4/IPv6 IPs or CIDRs (comma, space, or newline separated; # comments &amp; defanged ok; Ctrl/⌘ + Enter to check)" aria-label="IP addresses or CIDRs to check, add, or remove against collapsed list" onkeydown="onCidrCollapseCheckKeydown(event, this)" oninput="onCidrCollapseCheckInput(this)">${escHtml(LAST_COLLAPSE_CHECK_QUERY)}</textarea>
-        <button type="button" class="btn btn-xs" style="flex-shrink:0;" onclick="runCidrCollapseCheck()">Check</button>
+        <textarea id="cidr-collapse-check-input" class="url-field mono" rows="2" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" style="flex:1;min-width:0;resize:vertical;line-height:1.4;font-size:12px;" placeholder="One or more IPv4/IPv6 IPs or CIDRs (comma, space, or newline separated; # comments &amp; defanged ok; Ctrl/⌘ + Enter to check)" aria-label="IP addresses or CIDRs to check, add, or remove against collapsed list">${escHtml(LAST_COLLAPSE_CHECK_QUERY)}</textarea>
+        <button type="button" class="btn btn-xs" style="flex-shrink:0;" data-action="run-cidr-check">Check</button>
       </div>
       <div id="cidr-collapse-check-out" style="margin-top:6px;">${opts.checkHtml || ""}</div>
     </div>
@@ -3938,7 +3952,7 @@ function runCidrCollapseCheck() {
         <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
         <div class="muted" style="margin-top:4px;">${emptyMsg}</div>
         <div style="margin-top:8px;">
-          <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
+          <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" data-action="add-checked-collapse" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
         </div>
       </div>`;
       return;
@@ -3950,7 +3964,7 @@ function runCidrCollapseCheck() {
         <span class="tag tag-neutral">NOT IN LIST</span>${refangNote}
         <div class="muted" style="margin-top:4px;"><code class="mono">${escHtml(q.query)}</code> is not covered by any entry in this collapsed list.</div>
         <div style="margin-top:8px;">
-          <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
+          <button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" data-action="add-checked-collapse" title="Add this IP or CIDR to the list above (auto-merges with adjacent prefixes)">Add ${escHtml(q.query)} to list above</button>
         </div>
       </div>`;
       return;
@@ -3967,10 +3981,10 @@ function runCidrCollapseCheck() {
       : "Remove only the matching IP range from the list above (splits any enclosing CIDRs into minimal exact prefixes)";
     const missing = total - covered;
     const addActionHtml = missing > 0n
-      ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add the missing IP range to the list above (auto-merges with adjacent prefixes)">Add missing IPs (${fmtCount(missing)}) to list above</button>`
+      ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" data-action="add-checked-collapse" title="Add the missing IP range to the list above (auto-merges with adjacent prefixes)">Add missing IPs (${fmtCount(missing)}) to list above</button>`
       : "";
     const actionRowHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-      <button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" onclick="removeCheckedFromCidrCollapse()" title="${escHtml(removeTitle)}">${escHtml(removeLabel)}</button>
+      <button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" data-action="remove-checked-collapse" title="${escHtml(removeTitle)}">${escHtml(removeLabel)}</button>
       ${addActionHtml}
     </div>`;
 
@@ -4068,10 +4082,10 @@ function runCidrCollapseCheck() {
   if (hasMissing) statLineParts.push(`<b>${escHtml(missText)}</b> missing`);
 
   const removeBtn = hasCovered
-    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" onclick="removeCheckedFromCidrCollapse()" title="Remove all matching IPv4/IPv6 ranges from the list above (splits enclosing CIDRs into minimal exact prefixes)">Remove matching (${escHtml(covText)}) from list above</button>`
+    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-remove-btn" data-action="remove-checked-collapse" title="Remove all matching IPv4/IPv6 ranges from the list above (splits enclosing CIDRs into minimal exact prefixes)">Remove matching (${escHtml(covText)}) from list above</button>`
     : "";
   const addBtn = hasMissing
-    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" onclick="addCheckedToCidrCollapse()" title="Add all missing IPv4/IPv6 ranges to the list above (auto-merges with adjacent prefixes)">Add missing (${escHtml(missText)}) to list above</button>`
+    ? `<button type="button" class="btn btn-xs" id="cidr-collapse-add-btn" data-action="add-checked-collapse" title="Add all missing IPv4/IPv6 ranges to the list above (auto-merges with adjacent prefixes)">Add missing (${escHtml(missText)}) to list above</button>`
     : "";
 
   out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;${borderStyle}font-size:12px;">
@@ -4346,7 +4360,10 @@ function runCidrCollapse() {
     if (btn) btn.disabled = true;
     out.innerHTML = `<div class="muted-sm mono" style="padding:10px 0;">Collapsing large input (${(raw.length / 1024).toLocaleString(undefined, { maximumFractionDigits: 0 })} KB)${sourceLabel ? ` from ${escHtml(sourceLabel)}` : ""}…</div>`;
     setTimeout(() => {
-      if (mySeq !== CIDR_COLLAPSE_SEQ) return;
+      if (mySeq !== CIDR_COLLAPSE_SEQ) {
+        if (btn) btn.disabled = false;
+        return;
+      }
       executeCidrCollapse(raw, forceMask, sourceLabel, out, btn);
     }, 16);
     return;
@@ -4503,7 +4520,8 @@ function resolveDiffSelection(val) {
   const prefix = s.slice(0, colon);
   const rest = s.slice(colon + 1);
   if (prefix === "ipv4" || prefix === "ipv6") {
-    const meta = getFamilyMap(prefix)[rest];
+    const famMap = getFamilyMap(prefix);
+    const meta = hasOwn(famMap, rest) ? famMap[rest] : null;
     if (!meta) return null;
     return { fam: prefix, isV6: prefix === "ipv6", file: meta.file, label: META_INFO[rest]?.label || rest };
   }
@@ -4690,21 +4708,24 @@ function renderDiffOutput() {
     <div style="border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--surface);">
       <div style="padding:8px 10px;border-bottom:1px solid var(--border);background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
         <div class="seg" role="group" aria-label="Diff result bucket">
-          <button type="button" class="${DIFF_ACTIVE_TAB === "overlap" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "overlap"}" onclick="switchDiffResultTab('overlap')">Overlap (${d.overlap.length.toLocaleString()})</button>
-          <button type="button" class="${DIFF_ACTIVE_TAB === "onlyA" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "onlyA"}" onclick="switchDiffResultTab('onlyA')">Only in A (${d.onlyA.length.toLocaleString()})</button>
-          <button type="button" class="${DIFF_ACTIVE_TAB === "onlyB" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "onlyB"}" onclick="switchDiffResultTab('onlyB')">Only in B (${d.onlyB.length.toLocaleString()})</button>
+          <button type="button" class="${DIFF_ACTIVE_TAB === "overlap" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "overlap"}" data-action="diff-tab" data-tab="overlap">Overlap (${d.overlap.length.toLocaleString()})</button>
+          <button type="button" class="${DIFF_ACTIVE_TAB === "onlyA" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "onlyA"}" data-action="diff-tab" data-tab="onlyA">Only in A (${d.onlyA.length.toLocaleString()})</button>
+          <button type="button" class="${DIFF_ACTIVE_TAB === "onlyB" ? "active" : ""}" aria-pressed="${DIFF_ACTIVE_TAB === "onlyB"}" data-action="diff-tab" data-tab="onlyB">Only in B (${d.onlyB.length.toLocaleString()})</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-xs" onclick="copyDiffBucket('${DIFF_ACTIVE_TAB}', this)">Copy CIDRs</button>
-          <button type="button" class="btn btn-xs" onclick="downloadDiffBucket('${DIFF_ACTIVE_TAB}')">Download .txt</button>
+          <button type="button" class="btn btn-xs" data-action="copy-diff-bucket">Copy CIDRs</button>
+          <button type="button" class="btn btn-xs" data-action="dl-diff-bucket">Download .txt</button>
         </div>
       </div>
       ${listHtml}
     </div>`;
 }
 
+let DIFF_SEQ = 0;
+
 async function runDiffTool() {
   if (!MANIFEST) return;
+  const myDiffSeq = ++DIFF_SEQ;
   populateDiffSelectors();
   const selAVal = document.getElementById("diff-preset-a")?.value || "";
   const selBVal = document.getElementById("diff-select-b")?.value || "";
@@ -4784,6 +4805,7 @@ async function runDiffTool() {
     const intervalsB = collapseBigIntIntervals(loadedB.map(r => [r[0], r[1]]));
 
     const ovIntervals = intersectBigIntIntervals(intervalsA, intervalsB);
+    if (myDiffSeq !== DIFF_SEQ) return;
     const onlyAIntervals = subtractIntervalsBigInt(intervalsA, intervalsB);
     const onlyBIntervals = subtractIntervalsBigInt(intervalsB, intervalsA);
 
@@ -4822,11 +4844,15 @@ document.getElementById("diff-preset-a")?.addEventListener("change", e => {
     ta.style.opacity = val ? "0.55" : "1";
   }
   if (val) {
-    const famA = val.split(":")[0];
+    const resolvedA = resolveDiffSelection(val);
+    const famA = resolvedA ? resolvedA.fam : "";
     const selB = document.getElementById("diff-select-b");
-    if (selB && selB.value && !selB.value.startsWith(famA + ":")) {
-      const matchOpt = [...selB.options].find(o => o.value.startsWith(famA + ":"));
-      if (matchOpt) selB.value = matchOpt.value;
+    if (famA && selB) {
+      const resolvedB = resolveDiffSelection(selB.value);
+      if (resolvedB && resolvedB.fam !== famA) {
+        const matchOpt = [...selB.options].find(o => resolveDiffSelection(o.value)?.fam === famA);
+        if (matchOpt) selB.value = matchOpt.value;
+      }
     }
   }
   syncDiffDeepLink();
@@ -4926,8 +4952,10 @@ async function prefillVisitorIp() {
   const input = document.getElementById("lookup-input");
   if (!input || visitorPrefillCancelled || input.value.trim()) return;
   for (const url of ["https://api64.ipify.org?format=json", "https://api.ipify.org?format=json"]) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3500);
     try {
-      const resp = await fetch(url, { cache: "no-store" });
+      const resp = await fetch(url, { cache: "no-store", signal: ctrl.signal });
       if (!resp.ok) continue;
       const data = await resp.json();
       if (visitorPrefillCancelled || input.value.trim()) return;
@@ -4936,7 +4964,9 @@ async function prefillVisitorIp() {
         input.placeholder = `Your IP (${data.ip}) or any IPv4 / IPv6 / CIDR`;
         return;
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      clearTimeout(timer);
+    }
   }
 }
 

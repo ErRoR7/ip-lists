@@ -12,8 +12,8 @@ Generates compact, auditable analytics for lists/residential_proxies_ipv4.txt:
   4. ISP vs. mobile vs. hosting vs. edu/gov/enterprise classification via
      DB-IP Lite ASN organization names.
   5. Feed-by-feed unique contribution, pairwise overlap, threat-corroboration
-     rate, and hosting-noise precision proxy across Avastel, Monosans, and
-     IPLocate.
+     rate, and hosting-noise precision proxy across Avastel, Monosans,
+     IPLocate, and Proxifly.
 
 Writes lists/residential_analysis.json (and updates lists/residential_cohort.json).
 """
@@ -55,6 +55,7 @@ HOSTING_RE = re.compile(
     r"tencent|huawei\s*cloud|scaleway|upcloud|kamatera|zenlayer|psychz|quadranet|"
     r"rackspace|softlayer|ibm|hostroyale|limestone|performive|frantech|buyvm|cdn77|"
     r"packethub|hostwinds|namecheap|ionos|strato|aruba|gcore|netcup|serverius|"
+    r"clouvider|serv\.host|3xk|tzulo|mullvad|stark|"
     r"stark\s*industries|aeza|hosting\s*solutions|web\s*services)\b",
     re.IGNORECASE,
 )
@@ -98,7 +99,8 @@ CROSS_LIST_TARGETS = [
 
 def classify_asn_org(org: str) -> str:
     """Classify an ASN organization string into broadband_isp, mobile, hosting,
-    edu_gov_enterprise, or broadband_isp (default for unmatched ISP strings)."""
+    edu_gov_enterprise, other (recognized ASN not matching any heuristic), or
+    unmatched (empty/missing ASN org)."""
     if not org:
         return "unmatched"
     if HOSTING_RE.search(org):
@@ -109,7 +111,7 @@ def classify_asn_org(org: str) -> str:
         return "edu_gov_enterprise"
     if BROADBAND_RE.search(org):
         return "broadband_isp"
-    return "broadband_isp"
+    return "other"
 
 
 def _in_cohort(ip_int: int) -> bool:
@@ -381,6 +383,7 @@ def compute_asn_classification(
         ("mobile", "Mobile / Cellular Carrier (CGNAT Risk)"),
         ("hosting", "Hosting / Cloud / VPS (Noise Risk)"),
         ("edu_gov_enterprise", "Education / Gov / Enterprise"),
+        ("other", "Other / Unclassified ASN"),
         ("unmatched", "Unannounced / Unmatched"),
     ]
     categories = []

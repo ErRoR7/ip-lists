@@ -921,19 +921,18 @@ class TestSecurityAndFailClosed(unittest.TestCase):
             def __exit__(self, *args):
                 return False
 
-        def _fake_urlopen(req, timeout=10):
-            u = req.full_url if hasattr(req, "full_url") else str(req)
+        def _fake_curl_get(u, timeout=10, retries=2):
             seen_urls.append(u)
             if "nordvpn" in u:
-                return _FakeResp(json.dumps([{"station": "93.184.10.1"}, {"station": "93.184.10.2"}]))
+                return json.dumps([{"station": "93.184.10.1"}, {"station": "93.184.10.2"}])
             if "piaservers" in u:
-                return _FakeResp(json.dumps({"regions": [{"servers": {"ovpnudp": [{"ip": "93.184.10.1"}]}}]}) + "\nSIG")
+                return json.dumps({"regions": [{"servers": {"ovpnudp": [{"ip": "93.184.10.1"}]}}]}) + "\nSIG"
             if "ovpn.com" in u:
-                return _FakeResp(json.dumps({"data": [{"ip": "93.184.10.2"}]}))
+                return json.dumps({"data": [{"ip": "93.184.10.2"}]})
             raise RuntimeError("skip")
 
         idx4 = IntervalIndex([ipaddress.IPv4Network("93.184.10.0/30")])
-        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+        with mock.patch.object(sc, "curl_get", side_effect=_fake_curl_get):
             res = sc.run_dynamic_api_probes(idx4, None)
         self.assertTrue(any("limit=10000" in u for u in seen_urls))
         self.assertEqual(res["ultimate_vpn_ipv4"]["NordVPN"]["fleet_size"], 2)

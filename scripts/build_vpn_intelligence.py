@@ -25,6 +25,8 @@ from lib.dbip import DbipTables, ensure_dataset
 from lib.iputils import (
     BOGONS,
     BOGONS_V6,
+    CORE_DNS_V6,
+    NEVER_BLOCK_STATIC,
     atomic_write_list,
     collapse_nets,
     collapse_nets_v6,
@@ -34,8 +36,6 @@ from lib.iputils import (
     parse_v6,
     repo_root,
     sha256_file,
-    subtract_intervals,
-    subtract_intervals_v6,
 )
 from lib.vpn_cache import (
     DEFAULT_TTL_DAYS,
@@ -52,27 +52,13 @@ MAX_ASN_ROWS = 15
 MAX_CLUSTER_ROWS = 15
 MIN_CLUSTER_HITS = 4
 
-# Lists that intentionally embed ultimate_vpn_* (must be excluded when checking
-# whether a Tier A / Tier B VPN IP appears on any *non-VPN* list).
-VPN_SUPERSET_V4 = frozenset(
-    {
-        "ultimate_vpn_ipv4.txt",
-        "block_perimeter_plus_vpn_ipv4.txt",
-        "challenge_tag_all_ipv4.txt",
-        "SHA256SUMS.txt",
-    }
-)
-VPN_SUPERSET_V6 = frozenset(
-    {
-        "ultimate_vpn_ipv6.txt",
-        "block_perimeter_plus_vpn_ipv6.txt",
-        "challenge_tag_all_ipv6.txt",
-    }
-)
 # Fallback-only provider classification when vpn_tier_exclusive_*.json is absent.
 # Deterministic IPv6 ASN sources (Surfshark, NordVPN, PureVPN) are tier_a_verified;
-# ProtonVPN has both Tier A (API) and Tier B (Gluetun AAAA DNS) feeds separated upstream.
-TIER_B_PROVIDERS_V4 = frozenset({"Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo", "CyberGhost", "PureVPN", "ExpressVPN"})
+# Proton VPN has both Tier A (API) and Tier B (Gluetun AAAA DNS) feeds separated upstream.
+TIER_B_PROVIDERS_V4 = frozenset({
+    "Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo", "CyberGhost",
+    "PureVPN", "ExpressVPN", "CryptoStorm", "VPNTunnel", "TunnelBear",
+})
 TIER_B_PROVIDERS_V6 = frozenset({"Hide.me", "AzireVPN", "FrootVPN", "Xeovo", "CryptoStorm", "VPNTunnel"})
 
 
@@ -356,6 +342,8 @@ def _build_provider_gap_matrix(manifest: dict) -> list[dict]:
                 for p in (lp.get("probes") or [])
                 if isinstance(p, dict) and any(not ip.get("hit") for ip in (p.get("ips") or []))
             ]
+            if not missed_hosts:
+                missed_hosts = list(lp.get("missed_ips") or lp.get("dead_hosts") or [])
             # Check if this provider maps to a rotating DNS source
             norm = prov.lower().replace(".", "").replace(" ", "")
             uses_sticky = any(
@@ -940,27 +928,29 @@ def apply_probe_learned_to_cache(
             pass
 
     if to_update_v4:
-        excl_v4 = list(BOGONS) + list(load_overrides("never_block.txt"))
+        excl_v4 = list(BOGONS) + list(NEVER_BLOCK_STATIC) + list(load_overrides("never_block.txt"))
+        existing_pl_v4 = (merged_cache.get("ipv4") or {}).get("Probe_Learned") or {}
         upd_v4, _m_v4, _s_v4 = update_rotating_source_cache(
-            merged_cache.get("ipv4") or {},
+            {"Probe_Learned": existing_pl_v4},
             {"Probe_Learned": to_update_v4},
             family="ipv4",
             today=today,
             ttl_days=ttl_days,
             exclude_nets=excl_v4,
         )
-        merged_cache["ipv4"] = upd_v4
+        merged_cache.setdefault("ipv4", {})["Probe_Learned"] = upd_v4["Probe_Learned"]
     if to_update_v6:
-        excl_v6 = list(BOGONS_V6) + list(load_overrides_v6("never_block.txt"))
+        excl_v6 = list(BOGONS_V6) + list(CORE_DNS_V6) + list(load_overrides_v6("never_block.txt"))
+        existing_pl_v6 = (merged_cache.get("ipv6") or {}).get("Probe_Learned_v6") or {}
         upd_v6, _m_v6, _s_v6 = update_rotating_source_cache(
-            merged_cache.get("ipv6") or {},
+            {"Probe_Learned_v6": existing_pl_v6},
             {"Probe_Learned_v6": to_update_v6},
             family="ipv6",
             today=today,
             ttl_days=ttl_days,
             exclude_nets=excl_v6,
         )
-        merged_cache["ipv6"] = upd_v6
+        merged_cache.setdefault("ipv6", {})["Probe_Learned_v6"] = upd_v6["Probe_Learned_v6"]
 
     return {
         "new_v4_this_run": len(learned_v4_strs),

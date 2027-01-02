@@ -47,7 +47,7 @@ jobs:
               with urllib.request.urlopen(url, timeout=30) as resp:
                   raw = resp.read().decode("utf-8").strip()
               sha = raw.split()[0].lower()
-              if len(sha) != 64:
+              if not __import__("re").fullmatch(r"[0-9a-f]{64}", sha):
                   raise RuntimeError(f"Unexpected sha256 response for {fname}: {raw!r}")
               new_files[fname] = sha
               if sha != old_sha.lower():
@@ -77,10 +77,11 @@ jobs:
       - name: Run full validation checks (GITHUB_TOKEN PRs skip on:pull_request CI)
         if: steps.check.outputs.changed == 'true'
         run: |
-          python3 -m py_compile scripts/*.py scripts/lib/*.py tests/*.py
-          ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
+          python3 -m py_compile scripts/*.py scripts/lib/*.py tools/*.py tests/*.py
+          ruby -ryaml -e 'Dir[".github/**/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
           python3 -m unittest discover -s tests -v
           python3 scripts/validate_and_score.py --target lists --no-delta --strict-ci
+          node tests/test_worker.js
           node tests/check_dashboard.js
 
       - name: Open PR with updated pin

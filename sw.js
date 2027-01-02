@@ -1,31 +1,45 @@
 // sw.js — Offline-friendly Service Worker for ErRoR7/ip-lists dashboard
 // Strategy:
-//   - Network-first for HTML documents, lists/, and manifest.json so index.html
-//     stays in sync with manifest data when online and falls back to cache offline.
-//   - Stale-while-revalidate for static shell assets (icons, webmanifest).
-const CACHE_NAME = "ip-lists-shell-v11";
-const DATA_CACHE = "ip-lists-data-v11";
+//   - Network-first for index.html, CSS/JS shell assets, lists/, and manifest.json
+//     so HTML/JS/CSS stay strictly in sync when online and fall back cleanly offline.
+//   - Stale-while-revalidate for static icons and webmanifest.
+const CACHE_NAME = "ip-lists-shell-v12";
+const DATA_CACHE = "ip-lists-data-v12";
 const MAX_DATA_CACHE_ENTRIES = 24;
+const MAX_DATA_CACHE_BYTES = 2_000_000;
+const SKIP_LARGE_LISTS = new Set([
+  "residential_proxies_ipv4.txt",
+  "dc_tier2_medium_questionable_ipv6.txt",
+]);
 
-async function trimDataCache(cache) {
-  const keys = await cache.keys();
-  const evictable = keys.filter(req => {
+let trimInFlight = null;
+function trimDataCache(cache) {
+  if (trimInFlight) return trimInFlight;
+  trimInFlight = (async () => {
     try {
-      return !new URL(req.url).pathname.endsWith("/manifest.json");
-    } catch {
-      return true;
+      const keys = await cache.keys();
+      const evictable = keys.filter(req => {
+        try {
+          return !new URL(req.url).pathname.endsWith("/manifest.json");
+        } catch {
+          return true;
+        }
+      });
+      const extra = evictable.length - MAX_DATA_CACHE_ENTRIES;
+      for (let i = 0; i < extra; i++) {
+        await cache.delete(evictable[i]);
+      }
+    } finally {
+      trimInFlight = null;
     }
-  });
-  const extra = evictable.length - MAX_DATA_CACHE_ENTRIES;
-  for (let i = 0; i < extra; i++) {
-    await cache.delete(evictable[i]);
-  }
+  })();
+  return trimInFlight;
 }
 
 const SHELL_ASSETS = [
-  "./",
   "./index.html",
   "./assets/css/styles.css",
+  "./assets/js/theme-init.js",
   "./assets/js/core.js",
   "./assets/js/builder.js",
   "./assets/js/catalog.js",
@@ -33,12 +47,17 @@ const SHELL_ASSETS = [
   "./assets/js/analysis_geo.js",
   "./site.webmanifest",
   "./favicon.ico",
+  "./favicon-16x16.png",
+  "./favicon-32x32.png",
+  "./apple-touch-icon.png",
+  "./android-chrome-192x192.png",
+  "./android-chrome-512x512.png",
   "./mask-icon.svg",
 ];
 const CRITICAL_SHELL_ASSETS = [
-  "./",
   "./index.html",
   "./assets/css/styles.css",
+  "./assets/js/theme-init.js",
   "./assets/js/core.js",
   "./assets/js/builder.js",
   "./assets/js/catalog.js",
@@ -46,6 +65,18 @@ const CRITICAL_SHELL_ASSETS = [
   "./assets/js/analysis_geo.js",
 ];
 const OPTIONAL_SHELL_ASSETS = SHELL_ASSETS.filter(a => !CRITICAL_SHELL_ASSETS.includes(a));
+
+function offlineResponse() {
+  return new Response("Offline", {
+    status: 503,
+    statusText: "Service Unavailable",
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
+function isCacheable(resp) {
+  return Boolean(resp && resp.status === 200 && resp.type === "basic");
+}
 
 self.addEventListener("install", event => {
   event.waitUntil(
@@ -76,53 +107,75 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith("/sw.js")) return;
 
-  const isData = url.pathname.includes("/lists/") || url.pathname.endsWith("manifest.json");
+  const scopePath = new URL("./", self.location.href).pathname;
+  const isData = url.pathname.includes("/lists/") || url.pathname.endsWith("/manifest.json");
   const isProvenance = url.pathname.includes("/lists/provenance/");
   const isLargeCsv = url.pathname.endsWith(".csv");
-  const isHtml = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
-  if (isData && (url.searchParams.has("_") || isProvenance || isLargeCsv)) return;
-  if (isData || isHtml) {
+  const baseName = url.pathname.split("/").pop() || "";
+  const isSkippedLarge = SKIP_LARGE_LISTS.has(baseName);
+  const isAppShellNav = !isData && (
+    url.pathname === scopePath ||
+    url.pathname === `${scopePath}index.html` ||
+    (req.mode === "navigate" && !url.pathname.slice(scopePath.length).includes("/"))
+  );
+  const isCodeAsset = !isData && (
+    url.pathname.includes("/assets/js/") ||
+    url.pathname.includes("/assets/css/")
+  );
+
+  // Never cache huge CSVs, provenance JSONs, cache-busted requests, or huge flat lists
+  if (isData && (url.searchParams.has("_") || isProvenance || isLargeCsv || isSkippedLarge)) return;
+
+  if (isData || isAppShellNav || isCodeAsset) {
     const cacheName = isData ? DATA_CACHE : CACHE_NAME;
-    // Normalize HTML requests (including deep links like ?ip=... or ?asn=...) to one shell key
-    const cacheKey = isHtml ? "./index.html" : req;
+    // Normalize dashboard entry navigations (including deep links like ?ip=... or ?asn=...) to one shell key
+    const cacheKey = isAppShellNav ? "./index.html" : req;
     event.respondWith(
       fetch(req)
         .then(resp => {
-          if (resp.ok) {
-            const copy = resp.clone();
-            event.waitUntil(
-              caches.open(cacheName)
-                .then(c => c.put(cacheKey, copy).then(() => (isData ? trimDataCache(c) : undefined)))
-                .catch(() => {})
-            );
+          if (isCacheable(resp)) {
+            const cl = Number(resp.headers.get("Content-Length") || 0);
+            if (!isData || cl <= MAX_DATA_CACHE_BYTES) {
+              const copy = resp.clone();
+              event.waitUntil(
+                caches.open(cacheName)
+                  .then(c => c.put(cacheKey, copy).then(() => (isData ? trimDataCache(c) : undefined)))
+                  .catch(() => {})
+              );
+            }
           }
           return resp;
         })
         .catch(async () => {
-          const hit = await caches.match(cacheKey);
-          return hit || new Response("Offline", { status: 503, statusText: "Service Unavailable" });
+          const cache = await caches.open(cacheName);
+          const hit = await cache.match(cacheKey);
+          return hit || offlineResponse();
         })
     );
     return;
   }
 
+  // Static icons and webmanifest: stale-while-revalidate
   event.respondWith(
-    caches.match(req).then(cached => {
-      const fetchPromise = fetch(req)
-        .then(resp => {
-          if (resp.ok) {
-            const copy = resp.clone();
-            event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {}));
-          }
-          return resp;
-        })
-        .catch(() => cached || new Response("Offline", { status: 503, statusText: "Service Unavailable" }));
-      if (cached) {
-        event.waitUntil(fetchPromise);
-        return cached;
-      }
-      return fetchPromise;
-    })
+    caches.open(CACHE_NAME).then(cache =>
+      cache.match(req).then(cached => {
+        const fetchPromise = fetch(req)
+          .then(resp => {
+            if (isCacheable(resp)) {
+              const copy = resp.clone();
+              event.waitUntil(cache.put(req, copy).catch(() => {}));
+            }
+            return resp;
+          })
+          .catch(() => cached || offlineResponse());
+        if (cached) {
+          event.waitUntil(fetchPromise);
+          return cached;
+        }
+        return fetchPromise;
+      })
+    )
   );
 });

@@ -295,7 +295,7 @@ class TestPerListEnrichedCsv(unittest.TestCase):
 class TestSplitUnannounced(unittest.TestCase):
     def test_split_by_announced_asn_and_fallback(self) -> None:
         from lib.dbip import split_by_announced_asn
-        from split_unannounced import _split_family
+        from split_unannounced import _compute_split_family
 
         with tempfile.TemporaryDirectory() as tmp:
             with open(os.path.join(tmp, "dbip-asn-ipv4.csv"), "w", encoding="utf-8") as f:
@@ -326,14 +326,14 @@ class TestSplitUnannounced(unittest.TestCase):
                 f.write("1.0.0.0/24\n1.0.1.0/24\n")
             with open(prev_un_path, "w", encoding="utf-8") as f:
                 f.write("1.0.1.0/24\n2.2.2.0/24\n")  # 2.2.2.0/24 was removed upstream
-            ann_fb, unann_fb = _split_family(
+            ann_fb, unann_fb, should_write = _compute_split_family(
                 label="IPv4",
                 version=4,
                 tier3_path=t3_path,
-                unann_path=un_path,
                 prev_unann_path=prev_un_path,
                 tables=None,
             )
+            self.assertTrue(should_write)
             self.assertEqual(ann_fb, [ipaddress.IPv4Network("1.0.0.0/24")])
             self.assertEqual(unann_fb, [ipaddress.IPv4Network("1.0.1.0/24")])
 

@@ -201,8 +201,8 @@ def main() -> None:
     args = ap.parse_args()
     text = build_report(os.path.abspath(args.lists_dir))
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as f:
-            f.write(text)
+        from lib.iputils import atomic_write_text
+        atomic_write_text(args.out, text)
     else:
         print(text, end="")
 

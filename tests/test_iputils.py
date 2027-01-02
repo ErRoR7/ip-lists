@@ -622,7 +622,8 @@ class TestNewCoverageAndAudits(unittest.TestCase):
                 (2, 1, 6, "", ("127.0.0.1", 0)),
             ]
 
-        with patch.object(vpn4.socket, "getaddrinfo", side_effect=fake_getaddrinfo):
+        import socket
+        with patch.object(socket, "getaddrinfo", side_effect=fake_getaddrinfo):
             nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1, use_doh=False)
         self.assertEqual(nets, [])
 
@@ -632,7 +633,7 @@ class TestNewCoverageAndAudits(unittest.TestCase):
                 (2, 1, 6, "", ("10.0.0.5", 0)),
             ]
 
-        with patch.object(vpn4.socket, "getaddrinfo", side_effect=fake_global):
+        with patch.object(socket, "getaddrinfo", side_effect=fake_global):
             nets = vpn4.resolve_ipv4_nets(["gw.example.com"], passes=1, workers=1, use_doh=False)
         self.assertEqual(nets, [ipaddress.IPv4Network("1.1.1.1/32")])
 

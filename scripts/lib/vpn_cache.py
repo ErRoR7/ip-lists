@@ -181,31 +181,31 @@ def save_vpn_cache(path: str, cache: dict) -> None:
         "ipv4": {k: dict(sorted(v.items())) for k, v in sorted((cache.get("ipv4") or {}).items()) if v},
         "ipv6": {k: dict(sorted(v.items())) for k, v in sorted((cache.get("ipv6") or {}).items()) if v},
     }
-    tmp = f"{abs_path}.tmp.{os.getpid()}"
-    with open(tmp, "w", encoding="utf-8") as f:
-        # One compact IP entry per line cuts file size ~35% and git diff churn ~5x
-        # compared to indent=2 while keeping per-IP diffs readable.
-        f.write("{\n")
-        for fam in ("ipv4", "ipv6"):
-            f.write(f'  "{fam}": {{\n')
-            sources = list(cache_out[fam].items())
-            for si, (src, entries) in enumerate(sources):
-                f.write(f'    {json.dumps(src)}: {{\n')
-                items = list(entries.items())
-                for ei, (ip_s, meta) in enumerate(items):
-                    comma = "," if ei < len(items) - 1 else ""
-                    f.write(
-                        f'      {json.dumps(ip_s)}: '
-                        f'{json.dumps(meta, separators=(",", ":"), sort_keys=True)}{comma}\n'
-                    )
-                scomma = "," if si < len(sources) - 1 else ""
-                f.write(f"    }}{scomma}\n")
-            f.write("  },\n")
-        f.write(f'  "schema_version": {cache_out["schema_version"]},\n')
-        f.write(f'  "ttl_days": {cache_out["ttl_days"]},\n')
-        f.write(f'  "updated_utc": {json.dumps(cache_out["updated_utc"])}\n')
-        f.write("}\n")
-    os.replace(tmp, abs_path)
+    lines = ["{"]
+    for fam in ("ipv4", "ipv6"):
+        lines.append(f'  "{fam}": {{')
+        sources = list(cache_out[fam].items())
+        for si, (src, entries) in enumerate(sources):
+            lines.append(f"    {json.dumps(src)}: {{")
+            items = list(entries.items())
+            for ei, (ip_s, meta) in enumerate(items):
+                comma = "," if ei < len(items) - 1 else ""
+                lines.append(
+                    f"      {json.dumps(ip_s)}: "
+                    f'{json.dumps(meta, separators=(",", ":"), sort_keys=True)}{comma}'
+                )
+            scomma = "," if si < len(sources) - 1 else ""
+            lines.append(f"    }}{scomma}")
+        lines.append("  },")
+    lines.append(f'  "schema_version": {cache_out["schema_version"]},')
+    lines.append(f'  "ttl_days": {cache_out["ttl_days"]},')
+    lines.append(f'  "updated_utc": {json.dumps(cache_out["updated_utc"])}')
+    lines.append("}\n")
+    from lib.iputils import atomic_write_text
+
+    # One compact IP entry per line cuts file size ~35% and git diff churn ~5x
+    # compared to indent=2 while keeping per-IP diffs readable.
+    atomic_write_text(abs_path, "\n".join(lines))
 
 
 def update_rotating_source_cache(
@@ -232,10 +232,19 @@ def update_rotating_source_cache(
     addr_cls = ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address
     plen = 128 if is_v6 else 32
     allowed_sources = ROTATING_DNS_SOURCES_V6 if is_v6 else ROTATING_DNS_SOURCES_V4
+    from lib.iputils import IntervalIndex, IntervalIndexV6
+
     excl_list = [n for n in (exclude_nets or ()) if (n.version == 6) == is_v6]
+    excl_idx = (IntervalIndexV6(excl_list) if is_v6 else IntervalIndex(excl_list)) if excl_list else None
 
     def _is_excluded(addr) -> bool:
-        return bool(excl_list and any(addr in n for n in excl_list))
+        return bool(excl_idx is not None and excl_idx.contains(str(addr)))
+
+    def _safe_int(val: object, default: int = 0) -> int:
+        try:
+            return int(val)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return default
 
     updated: dict[str, dict[str, dict]] = {}
     merged_nets: dict[str, list] = {}
@@ -277,7 +286,13 @@ def update_rotating_source_cache(
                 continue
             if not isinstance(meta, dict):
                 meta = {}
-            raw_last = _parse_iso_day(meta.get("last_seen"), day)
+            raw_last_s = meta.get("last_seen")
+            try:
+                raw_last = date.fromisoformat(str(raw_last_s).strip()[:10])
+            except (TypeError, ValueError):
+                # Malformed/missing last_seen expires immediately instead of refreshing TTL forever
+                expired += 1
+                continue
             if (raw_last - day).days > 1:
                 # Reject poisoned future-dated entries instead of refreshing TTL to today.
                 expired += 1
@@ -286,7 +301,7 @@ def update_rotating_source_cache(
             age_days = (day - last_seen).days
             if ip_s in fresh_ips:
                 first_seen = min(_parse_iso_day(meta.get("first_seen"), day), day).isoformat()
-                prev_hits = int(meta.get("hits") or 0)
+                prev_hits = max(0, _safe_int(meta.get("hits"), 0))
                 src_out[ip_s] = {
                     "first_seen": first_seen,
                     "last_seen": day_s,
@@ -296,7 +311,7 @@ def update_rotating_source_cache(
                 src_out[ip_s] = {
                     "first_seen": min(_parse_iso_day(meta.get("first_seen"), last_seen), last_seen).isoformat(),
                     "last_seen": last_seen.isoformat(),
-                    "hits": max(1, int(meta.get("hits") or 1)),
+                    "hits": max(1, _safe_int(meta.get("hits"), 1)),
                 }
                 retained += 1
             else:
@@ -318,6 +333,9 @@ def update_rotating_source_cache(
                 key=lambda kv: (kv[1]["last_seen"], kv[1]["hits"], kv[0]),
                 reverse=True,
             )[:max_per_source]
+            kept_ips = {k for k, _ in keep}
+            dropped_ret = sum(1 for k in src_out if k not in kept_ips and k not in fresh_ips)
+            retained = max(0, retained - dropped_ret)
             src_out = dict(sorted(keep))
 
         updated[src] = src_out
@@ -349,8 +367,10 @@ def merge_vpn_cache_files(
                 with open(path, encoding="utf-8") as f:
                     part = json.load(f)
                 section = part.get(fam) if isinstance(part, dict) else None
-                if isinstance(section, dict) and section:
+                if isinstance(section, dict):
                     merged[fam] = section
-            except Exception:
-                pass
+            except Exception as e:
+                import sys
+
+                print(f"[VPN-CACHE] [WARN] Ignoring unreadable staging cache {path}: {e}", file=sys.stderr)
     return merged

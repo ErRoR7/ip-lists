@@ -59,11 +59,9 @@ def _rewrite_siem_v6_categories(
     def _emit_split_rows(dst) -> None:
         if announced_v6 is not None:
             for n in announced_v6:
-                cidr = str(n.network_address) if n.prefixlen == 128 else str(n)
-                dst.write(f"{cidr},bulletproof_hosting,critical,block,dc_tier3_low_reputability_ipv6\n")
+                dst.write(f"{n},bulletproof_hosting,critical,block,dc_tier3_low_reputability_ipv6\n")
         for n in unannounced_v6:
-            cidr = str(n.network_address) if n.prefixlen == 128 else str(n)
-            dst.write(f"{cidr},unannounced_space,critical,block,unannounced_ranges_ipv6\n")
+            dst.write(f"{n},unannounced_space,critical,block,unannounced_ranges_ipv6\n")
 
     try:
         with open(siem_path, encoding="utf-8") as src, open(tmp_path, "w", encoding="utf-8", newline="\n") as dst:
@@ -133,32 +131,6 @@ def _compute_split_family(
         raise RuntimeError(f"{label}: split produced empty unannounced list; refusing to write")
 
     return announced, unannounced, True
-
-
-def _split_family(
-    *,
-    label: str,
-    version: int,
-    tier3_path: str,
-    unann_path: str,
-    prev_unann_path: str,
-    tables: DbipTables | None,
-) -> tuple[list, list]:
-    announced, unannounced, should_write = _compute_split_family(
-        label=label,
-        version=version,
-        tier3_path=tier3_path,
-        prev_unann_path=prev_unann_path,
-        tables=tables,
-    )
-    if should_write:
-        atomic_write_list(tier3_path, announced)
-        atomic_write_list(unann_path, unannounced)
-        print(
-            f"  {label:6}: {len(announced):,} announced (Tier 3) + {len(unannounced):,} unannounced "
-            f"= {len(announced) + len(unannounced):,} total"
-        )
-    return announced, unannounced
 
 
 def main() -> None:

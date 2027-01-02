@@ -701,12 +701,22 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
             raw = fetcher(url, timeout=timeout)
             api_hv = ProviderHarvest(provider=provider)
             n = extract_pia(raw, api_hv, label) if kind == "pia" else _EXTRACTORS[kind](json.loads(raw), api_hv, label)
-            # Merge into provider harvest.
+            # Merge into provider harvest (preserving API metadata).
             for host, rec in api_hv.hosts.items():
                 dst = hv.hosts.setdefault(host, HostRecord(host=host))
                 dst.sources.update(rec.sources)
                 dst.listed_ipv4.update(rec.listed_ipv4)
                 dst.listed_ipv6.update(rec.listed_ipv6)
+                if rec.city and not dst.city:
+                    dst.city = rec.city
+                if rec.country_hint and not dst.country_hint:
+                    dst.country_hint = rec.country_hint
+                if rec.protocols:
+                    dst.protocols.update(rec.protocols)
+                if rec.owned is not None and dst.owned is None:
+                    dst.owned = rec.owned
+                if rec.multihop:
+                    dst.multihop = True
             if api_ips_out is not None and n > 0:
                 sc_name = _api_scorecard_name.get(provider, provider)
                 v4_ips = sorted({ip for r in api_hv.hosts.values() for ip in r.listed_ipv4})
@@ -748,7 +758,7 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                 import io
                 import zipfile
 
-                from lib.iputils import curl_get_bytes
+                from lib.iputils import curl_get_bytes, read_zip_member_bounded
 
                 url = spec["url"]
                 if url not in zip_cache:
@@ -756,16 +766,24 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                 blob = zip_cache[url]
                 zip_prefix = str(spec.get("zip_prefix") or "").lower()
                 n = 0
+                remaining_budget = 64 * 1024 * 1024
                 with zipfile.ZipFile(io.BytesIO(blob)) as zf:
                     for info in zf.infolist()[:10000]:
-                        if info.is_dir() or info.file_size > 1_000_000:
+                        if info.is_dir():
                             continue
                         fname_l = info.filename.lower()
                         if zip_prefix and zip_prefix not in fname_l:
                             continue
                         if kind == "zip_ovpn" and not fname_l.endswith(".ovpn"):
                             continue
-                        text = zf.read(info).decode("utf-8", errors="ignore")
+                        if remaining_budget <= 0:
+                            break
+                        try:
+                            raw_member = read_zip_member_bounded(zf, info, per_file_cap=1_000_000, remaining_budget=remaining_budget)
+                        except ValueError:
+                            continue
+                        remaining_budget -= len(raw_member)
+                        text = raw_member.decode("utf-8", errors="ignore")
                         if kind == "zip_ovpn":
                             for cand in ovpn_remote_re.findall(text.lower()):
                                 h = clean_host(cand)
@@ -912,8 +930,8 @@ def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
                 conn = _get_conn(netloc, port)
                 conn.request("GET", req_path, headers=headers)
                 resp = conn.getresponse()
-                body = resp.read()
-                if resp.status != 200:
+                body = resp.read(65537)
+                if len(body) > 65536 or resp.status != 200:
                     return set()
                 data = json.loads(body.decode("utf-8", errors="replace"))
                 break
@@ -926,15 +944,20 @@ def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
         if not isinstance(data, dict):
             return set()
         # Validate answer ownership: accept A/AAAA only for the queried
-        # name or a CNAME target chained from it. Some resolvers return
-        # unrelated records; those must never enter the inventory.
+        # name or a CNAME target chained from it (fixed-point loop handles
+        # out-of-order multi-hop CNAME answers).
         answers = data.get("Answer") or []
         allowed = {host.rstrip(".").lower()}
-        for ans in answers:
-            if isinstance(ans, dict) and ans.get("type") == 5:
-                name = str(ans.get("name") or "").rstrip(".").lower()
-                if name in allowed:
-                    allowed.add(str(ans.get("data") or "").rstrip(".").lower())
+        changed = True
+        while changed:
+            changed = False
+            for ans in answers:
+                if isinstance(ans, dict) and ans.get("type") == 5:
+                    name = str(ans.get("name") or "").rstrip(".").lower()
+                    target = str(ans.get("data") or "").rstrip(".").lower()
+                    if name in allowed and target and target not in allowed:
+                        allowed.add(target)
+                        changed = True
         return {
             str(ans["data"]).strip()
             for ans in answers

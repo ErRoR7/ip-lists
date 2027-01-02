@@ -21,6 +21,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -28,6 +32,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -37,16 +43,22 @@ jobs:
       - name: Compile-check Python scripts
         run: python3 -m py_compile scripts/*.py scripts/lib/*.py tools/*.py tests/*.py
 
+      - name: Syntax-check Worker JS and sync_verified.sh
+        run: |
+          node --check cloudflare/lookup-api/worker.js
+          node --check cloudflare/cron-trigger/worker.js
+          bash -n scripts/sync_verified.sh
+
       - name: Validate workflow YAML syntax
         run: |
-          ruby -ryaml -e 'Dir[".github/workflows/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
+          ruby -ryaml -e 'Dir[".github/**/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts "OK #{f}" }'
 
       - name: Check Markdown for unescaped Jekyll/Liquid {{ syntax
         run: |
           python3 - <<'PY'
           import glob, re, sys
           bad = []
-          for path in sorted(glob.glob("*.md") + glob.glob("docs/*.md")):
+          for path in sorted(glob.glob("*.md") + glob.glob("docs/*.md") + glob.glob("lists/**/*.md", recursive=True) + glob.glob("cloudflare/**/*.md", recursive=True)):
               text = open(path, encoding="utf-8").read()
               # Strip {% raw %}...{% endraw %} blocks before scanning
               cleaned = re.sub(r"\{%\s*raw\s*%\}.*?\{%\s*endraw\s*%\}", "", text, flags=re.S)
@@ -67,6 +79,9 @@ jobs:
       - name: Validate committed IP lists and run static scorecard
         run: python3 scripts/validate_and_score.py --target lists --no-delta --strict-ci
 
+      - name: Run Worker unit tests
+        run: node tests/test_worker.js
+
       - name: Run dashboard JS and source-map checks
         run: node tests/check_dashboard.js
 
@@ -76,11 +91,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.65.2
 
       - name: Install Playwright & Chromium
         run: |

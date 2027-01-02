@@ -42,12 +42,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.iputils import (
     BOGONS,
     BOGONS_V6,
+    CORE_DNS_V6,
+    NEVER_BLOCK_STATIC,
     IntervalIndex,
     IntervalIndexV6,
+    atomic_write_json,
     atomic_write_list,
     collapse_nets,
     collapse_nets_v6,
     config_path,
+    csv_safe,
     load_list_file,
     load_overrides,
     load_overrides_v6,
@@ -76,13 +80,15 @@ def _load_v6_list(path: str) -> list[ipaddress.IPv6Network]:
 
 def build_exclusion_indices(lists_dir: str) -> tuple[IntervalIndex, IntervalIndexV6]:
     """Same hard exclusions as validate_and_score.run_scorecard."""
-    hard_v4 = list(BOGONS) + list(load_overrides("never_block.txt"))
+    hard_v4 = list(BOGONS) + list(NEVER_BLOCK_STATIC) + list(load_overrides("never_block.txt"))
     for fname in ("allow_trusted_all_ipv4.txt", "dc_tier1_high_credibility.txt",
-                  "tor_exit_nodes_ipv4.txt", "good_bots_ipv4.txt", "ai_bots_ipv4.txt"):
+                  "tor_exit_nodes_ipv4.txt", "good_bots_ipv4.txt", "ai_bots_ipv4.txt",
+                  "icloud_private_relay_ipv4.txt"):
         hard_v4.extend(load_list_file(os.path.join(lists_dir, fname)))
-    hard_v6 = list(BOGONS_V6) + list(load_overrides_v6("never_block.txt"))
-    for fname in ("dc_tier1_high_credibility_ipv6.txt", "tor_exit_nodes_ipv6.txt",
-                  "good_bots_ipv6.txt", "ai_bots_ipv6.txt"):
+    hard_v6 = list(BOGONS_V6) + list(CORE_DNS_V6) + list(load_overrides_v6("never_block.txt"))
+    for fname in ("allow_trusted_all_ipv6.txt", "dc_tier1_high_credibility_ipv6.txt",
+                  "tor_exit_nodes_ipv6.txt", "good_bots_ipv6.txt", "ai_bots_ipv6.txt",
+                  "icloud_private_relay_ipv6.txt"):
         hard_v6.extend(_load_v6_list(os.path.join(lists_dir, "ipv6", fname)))
     return IntervalIndex(hard_v4), IntervalIndexV6(hard_v6)
 
@@ -382,12 +388,6 @@ def main() -> int:
     # Flat CSV export of every provider's hostname -> resolved IP mappings
     # (one row per resolved IP, plus unresolved hosts with empty ip/family),
     # enriched with DB-IP Lite ASN / org / registered country when available.
-    def _csv_safe(val: object) -> str:
-        s = str(val if val is not None else "")
-        if s and s.lstrip()[:1] in ("=", "+", "-", "@", "\t", "\r"):
-            return "'" + s
-        return s
-
     csv_path = os.path.join(out_dir, "all_hosts.csv")
     csv_tmp = f"{csv_path}.tmp.{os.getpid()}"
     with open(csv_tmp, "w", encoding="utf-8", newline="") as cf:
@@ -405,14 +405,14 @@ def main() -> int:
                 emitted = False
                 for ip_s, hit in zip(rec.get("ipv4") or [], rec.get("in_ultimate_v4") or []):
                     asn_s, org_s, cc_s = _lookup_geo(4, ip_s)
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs), _csv_safe(city_s), _csv_safe(protos_s), owned_s])
+                    w.writerow([csv_safe(provider), csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, csv_safe(org_s), csv_safe(cc_s), csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s])
                     emitted = True
                 for ip_s, hit in zip(rec.get("ipv6") or [], rec.get("in_ultimate_v6") or []):
                     asn_s, org_s, cc_s = _lookup_geo(6, ip_s)
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, _csv_safe(org_s), cc_s, _csv_safe(srcs), _csv_safe(city_s), _csv_safe(protos_s), owned_s])
+                    w.writerow([csv_safe(provider), csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, csv_safe(org_s), csv_safe(cc_s), csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s])
                     emitted = True
                 if not emitted:
-                    w.writerow([_csv_safe(provider), _csv_safe(host), "", "", "", "", "", "", _csv_safe(srcs), _csv_safe(city_s), _csv_safe(protos_s), owned_s])
+                    w.writerow([csv_safe(provider), csv_safe(host), "", "", "", "", "", "", csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s])
     os.replace(csv_tmp, csv_path)
 
     # Rolling IP first-seen / last-seen history & per-provider churn delta
@@ -463,9 +463,18 @@ def main() -> int:
         if not isinstance(old, dict):
             continue
         last_d = str(old.get("l") or "")
-        if last_d >= cutoff_ymd:
+        try:
+            datetime.strptime(last_d, "%Y-%m-%d")
+        except ValueError:
+            continue
+        if last_d >= cutoff_ymd and last_d <= today_ymd:
+            first_d = str(old.get("f") or last_d)
+            try:
+                datetime.strptime(first_d, "%Y-%m-%d")
+            except ValueError:
+                first_d = last_d
             merged_ips[ip_k] = {
-                "f": str(old.get("f") or last_d),
+                "f": first_d,
                 "l": last_d,
                 "p": list(old.get("p") or []),
             }
@@ -504,10 +513,7 @@ def main() -> int:
         "ips": merged_ips,
     }
     hist_path = os.path.join(out_dir, "ip_history.json")
-    hist_tmp = f"{hist_path}.tmp.{os.getpid()}"
-    with open(hist_tmp, "w", encoding="utf-8") as hf:
-        json.dump(hist_doc, hf, separators=(",", ":"), sort_keys=True)
-    os.replace(hist_tmp, hist_path)
+    atomic_write_json(hist_path, hist_doc, indent=None, sort_keys=True)
 
     # Compact per-provider discovery manifest so external tools can list every
     # provider's .txt URLs and counts without fetching the full host_inventory.json.

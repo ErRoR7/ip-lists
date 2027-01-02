@@ -188,18 +188,19 @@ def main() -> None:
                 failures=failed_builders,
             )
 
-            # 2. Tor Exit Nodes
+            # 2. Good Bots, AI Bots, Malware Threats, Bad Bots (must run before
+            #    Tor exit builder so Tor excludes the fresh good_bots_ipv4.txt)
             run_step(
-                "Build Tor exit node list",
-                [py, os.path.join(scripts_dir, "build_tor_exit_list.py"), os.path.join(staging, "tor_exit_nodes_ipv4.txt"), "--report-dir", reports],
+                "Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists",
+                [py, os.path.join(scripts_dir, "build_threat_and_bot_lists.py"), staging, "--report-dir", reports],
                 allow_fail=True,
                 failures=failed_builders,
             )
 
-            # 3. Good Bots, AI Bots, Malware Threats, Bad Bots
+            # 3. Tor Exit Nodes
             run_step(
-                "Build Good Bots, AI Bots, Malware Threats, and Bad Bots lists",
-                [py, os.path.join(scripts_dir, "build_threat_and_bot_lists.py"), staging, "--report-dir", reports],
+                "Build Tor exit node list",
+                [py, os.path.join(scripts_dir, "build_tor_exit_list.py"), os.path.join(staging, "tor_exit_nodes_ipv4.txt"), "--report-dir", reports],
                 allow_fail=True,
                 failures=failed_builders,
             )

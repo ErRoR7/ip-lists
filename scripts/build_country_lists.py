@@ -35,6 +35,7 @@ from lib.iputils import (
     collapse_nets,
     collapse_nets_v6,
     repo_root,
+    sha256_file,
     subtract_intervals,
     subtract_intervals_v6,
 )
@@ -132,10 +133,16 @@ def build_country_lists(
                 pass
 
     generated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    dbip_hashes: dict[str, str] = {}
+    for fname in ("dbip-country-ipv4.csv", "dbip-country-ipv6.csv"):
+        fp = os.path.join(dbip_dir, fname)
+        if os.path.exists(fp):
+            dbip_hashes[fname] = sha256_file(fp)
     index_doc = {
         "schema_version": 1,
         "generated_utc": generated_utc,
         "dbip_vintage": vintage,
+        "dbip_files_sha256": dbip_hashes,
         "attribution": ATTRIBUTION,
         "source_url": "https://db-ip.com/db/download/ip-to-country-lite",
         "totals": {
@@ -155,18 +162,27 @@ def build_country_lists(
     return index_doc
 
 
-def _existing_vintage(out_dir: str) -> str | None:
+def _existing_dbip_hashes(out_dir: str) -> dict[str, str] | None:
     idx_path = os.path.join(out_dir, "index.json")
     if not os.path.exists(idx_path):
         return None
     try:
         with open(idx_path, encoding="utf-8") as f:
             doc = json.load(f)
-        if isinstance(doc, dict) and doc.get("countries"):
-            return str(doc.get("dbip_vintage") or "")
+        if isinstance(doc, dict) and doc.get("countries") and isinstance(doc.get("dbip_files_sha256"), dict):
+            return {str(k): str(v) for k, v in doc["dbip_files_sha256"].items()}
     except Exception:
         return None
     return None
+
+
+def _current_dbip_hashes(dbip_dir: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for fname in ("dbip-country-ipv4.csv", "dbip-country-ipv6.csv"):
+        fp = os.path.join(dbip_dir, fname)
+        if os.path.exists(fp):
+            out[fname] = sha256_file(fp)
+    return out
 
 
 def main() -> int:
@@ -186,10 +202,11 @@ def main() -> int:
     out_dir = os.path.abspath(args.out_dir)
     ds = ensure_dataset(args.dbip_dir, offline=args.offline)
     vintage = str(ds.get("vintage") or "")
-    if args.only_if_changed and vintage:
-        prev = _existing_vintage(out_dir)
-        if prev == vintage:
-            print(f"[COUNTRIES] DB-IP Lite vintage {vintage} unchanged; skipping rebuild.", flush=True)
+    if args.only_if_changed:
+        prev_hashes = _existing_dbip_hashes(out_dir)
+        cur_hashes = _current_dbip_hashes(args.dbip_dir)
+        if prev_hashes and cur_hashes and prev_hashes == cur_hashes:
+            print(f"[COUNTRIES] DB-IP Lite CSV SHA-256 hashes unchanged ({vintage or 'cached'}); skipping rebuild.", flush=True)
             return 0
 
     print(f"[COUNTRIES] Building per-country GeoIP CIDR lists from DB-IP Lite ({vintage or 'cached'})…", flush=True)

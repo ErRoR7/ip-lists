@@ -111,9 +111,87 @@ def config_path(filename: str) -> str:
 MAX_FETCH_BYTES = 64 * 1024 * 1024
 
 
+def csv_safe(val: object) -> str:
+    """Neutralize CSV formula injection (leading =, +, -, @, tab, or CR)."""
+    s = str(val if val is not None else "")
+    if s and (s[0] in ("=", "+", "-", "@", "\t", "\r") or s.lstrip()[:1] in ("=", "+", "-", "@")):
+        return "'" + s
+    return s
+
+
+def atomic_write_text(path: str, text: str, *, encoding: str = "utf-8", newline: str = "\n") -> None:
+    """Write text atomically to path using a same-dir temp file with cleanup."""
+    import tempfile
+
+    abs_path = os.path.abspath(path)
+    parent = os.path.dirname(abs_path)
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp_", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding, newline=newline) as f:
+            f.write(text)
+        os.replace(tmp, abs_path)
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_write_json(path: str, obj: object, *, indent: int | None = 2, sort_keys: bool = False, separators: tuple[str, str] | None = None) -> None:
+    """Write JSON atomically via atomic_write_text."""
+    text = json.dumps(obj, indent=indent, sort_keys=sort_keys, separators=separators)
+    atomic_write_text(path, text)
+
+
+def atomic_copy(src: str, dst: str) -> None:
+    """Copy a file atomically into dst via a same-dir temp file."""
+    import shutil
+    import tempfile
+
+    abs_dst = os.path.abspath(dst)
+    parent = os.path.dirname(abs_dst)
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp_", dir=parent)
+    os.close(fd)
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, abs_dst)
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def read_zip_member_bounded(zf, info, per_file_cap: int = 1_000_000, remaining_budget: int = 64 * 1024 * 1024) -> bytes:
+    """Stream-read a ZIP member with hard per-file and cumulative caps
+    (never trusts spoofable ZipInfo.file_size headers)."""
+    limit = min(per_file_cap, max(0, remaining_budget))
+    if limit <= 0:
+        raise ValueError("ZIP extraction cumulative byte budget exceeded")
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info) as fh:
+        while True:
+            chunk = fh.read(min(65536, limit + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise ValueError(f"ZIP member {info.filename!r} exceeds size cap ({limit} bytes)")
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _curl_cmd(url: str, timeout: int, retries: int) -> list[str]:
     from urllib.parse import urlparse
 
+    max_total = max(timeout, timeout * max(1, retries))
     cmd = [
         "curl",
         "-fsSL",
@@ -125,6 +203,8 @@ def _curl_cmd(url: str, timeout: int, retries: int) -> list[str]:
         str(retries),
         "--retry-delay",
         "2",
+        "--retry-max-time",
+        str(max_total),
         "--connect-timeout",
         "15",
         "--max-time",
@@ -139,23 +219,59 @@ def _curl_cmd(url: str, timeout: int, retries: int) -> list[str]:
     if gh_token and parsed.scheme == "https" and (parsed.hostname or "").lower() == "api.github.com":
         cmd.extend(["-H", f"Authorization: Bearer {gh_token}"])
         cmd.extend(["-H", "Accept: application/vnd.github+json"])
-    cmd.append(url)
+    cmd.extend(["--", url])
     return cmd
+
+
+def curl_get_bytes(url: str, timeout: int = 60, retries: int = 3, max_bytes: int = MAX_FETCH_BYTES) -> bytes:
+    """Fetch a URL via curl with streaming hard byte-cap enforcement (safe
+    against chunked transfer encoding where curl ignores --max-filesize)."""
+    import threading
+
+    cmd = _curl_cmd(url, timeout, retries)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stderr_chunks: list[bytes] = []
+
+    def _drain_stderr() -> None:
+        if proc.stderr is not None:
+            while True:
+                b = proc.stderr.read(8192)
+                if not b:
+                    break
+                if len(stderr_chunks) < 8:
+                    stderr_chunks.append(b)
+
+    t = threading.Thread(target=_drain_stderr, daemon=True)
+    t.start()
+    chunks: list[bytes] = []
+    total = 0
+    wall_timeout = max(timeout * max(1, retries) + 15, timeout + 20)
+    timer = threading.Timer(wall_timeout, proc.kill)
+    timer.start()
+    try:
+        assert proc.stdout is not None
+        while True:
+            b = proc.stdout.read(65536)
+            if not b:
+                break
+            total += len(b)
+            if total > max_bytes:
+                proc.kill()
+                proc.wait()
+                raise RuntimeError(f"Response from {url} exceeded {max_bytes} bytes")
+            chunks.append(b)
+        rc = proc.wait()
+    finally:
+        timer.cancel()
+        t.join(timeout=2)
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, cmd, output=b"".join(chunks), stderr=b"".join(stderr_chunks))
+    return b"".join(chunks)
 
 
 def curl_get(url: str, timeout: int = 35, retries: int = 3) -> str:
     """Fetch a URL via curl, automatically authenticating api.github.com when GITHUB_TOKEN is set."""
-    return subprocess.check_output(
-        _curl_cmd(url, timeout, retries), timeout=timeout + 15, stderr=subprocess.PIPE
-    ).decode("utf-8", errors="replace")
-
-
-def curl_get_bytes(url: str, timeout: int = 60, retries: int = 3) -> bytes:
-    """Fetch a URL via curl and return raw bytes (for binary payloads such as
-    .zip source archives, which curl_get's text decoding would corrupt)."""
-    return subprocess.check_output(
-        _curl_cmd(url, timeout, retries), timeout=timeout + 15, stderr=subprocess.PIPE
-    )
+    return curl_get_bytes(url, timeout=timeout, retries=retries).decode("utf-8", errors="replace")
 
 
 def parse_v4(text: str, sep: str | None = None) -> list[ipaddress.IPv4Network]:
@@ -573,15 +689,19 @@ def fetch_cdn_and_infra_guard() -> list[ipaddress.IPv4Network]:
         ],
         "Fastly",
     ))
+    def _parse_gh_meta(raw: str) -> list[ipaddress.IPv4Network]:
+        doc = json.loads(raw)
+        return [
+            ipaddress.IPv4Network(c, strict=False)
+            for k in ("hooks", "web", "api", "git", "packages", "pages", "actions")
+            for c in doc.get(k, [])
+            if ":" not in c
+        ]
+
     nets.extend(_fetch_with_fallback(
         "https://api.github.com/meta",
         "github_meta.json",
-        lambda raw: [
-            ipaddress.IPv4Network(c, strict=False)
-            for k in ("hooks", "web", "api", "git", "packages", "pages", "actions")
-            for c in json.loads(raw).get(k, [])
-            if ":" not in c
-        ],
+        _parse_gh_meta,
         "GitHub meta",
     ))
     return collapse_nets(nets)
@@ -698,8 +818,7 @@ def save_source_report(report_dir: str, script_name: str, statuses: list[SourceS
     """Persist per-script source health JSON for aggregation into manifest.json & README."""
     os.makedirs(report_dir, exist_ok=True)
     out = os.path.join(report_dir, f"{script_name}.json")
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump([s.to_dict() for s in statuses], f, indent=2)
+    atomic_write_json(out, [s.to_dict() for s in statuses], indent=2)
 
 
 def save_source_provenance(
@@ -740,7 +859,6 @@ def save_source_provenance(
             return list(nets)
         if not allowed_iv:
             return []
-        import bisect
 
         out_nets = []
         addr_cls = ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address
@@ -761,7 +879,11 @@ def save_source_provenance(
         if not vals:
             continue
         if isinstance(vals, set):
-            nets = collapse_int_ips(vals) if not is_v6 else []
+            sample = next(iter(vals))
+            if isinstance(sample, int):
+                nets = collapse_int_ips(vals) if not is_v6 else []
+            else:
+                nets = list(collapse_fn(vals))
         else:
             nets = list(collapse_fn(vals))
         if allowed_iv is not None:
@@ -770,10 +892,7 @@ def save_source_provenance(
             sources_out[src_name] = [_fmt_net(n) for n in nets]
 
     out_path = os.path.join(prov_dir, f"{list_name}_sources.json")
-    tmp = f"{out_path}.tmp.{os.getpid()}"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"list": list_name, "sources": sources_out}, f, separators=(",", ":"), sort_keys=True)
-    os.replace(tmp, out_path)
+    atomic_write_json(out_path, {"list": list_name, "sources": sources_out}, indent=None, separators=(",", ":"), sort_keys=True)
     return out_path
 
 

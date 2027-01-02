@@ -96,11 +96,11 @@ def main() -> None:
                                 pass
                         kept = subtract_intervals(pnets, private_relay)
                         if kept:
-                            new_map[k] = [str(n.network_address) if n.prefixlen == 32 else str(n) for n in kept]
+                            new_map[k] = [str(n) for n in kept]
                     p_doc[p_key] = new_map
                     p_tmp = f"{p_path}.tmp.{os.getpid()}"
                     with open(p_tmp, "w", encoding="utf-8") as pf:
-                        json.dump(p_doc, pf, separators=(",", ":"), sort_keys=True)
+                        json.dump(p_doc, pf, indent=2, sort_keys=True)
                     os.replace(p_tmp, p_path)
                 except Exception as e:
                     print(f"[WARN] Could not prune Private Relay from {p_fname}: {e}", file=sys.stderr)
@@ -182,7 +182,7 @@ def main() -> None:
         ("dc_tier3_low_reputability.txt", "bulletproof_hosting", "critical", "block", "dc_tier3_low_reputability"),
         ("unannounced_ranges_ipv4.txt", "unannounced_space", "critical", "block", "unannounced_ranges_ipv4"),
         ("tor_exit_nodes_ipv4.txt", "tor_exit", "high", "block_or_challenge", "tor_exit_nodes_ipv4"),
-        ("bad_bots_ipv4.txt", "bad_bot", "high", "block_or_challenge", "bad_bots_ipv4"),
+        ("bad_bots_ipv4.txt", "bad_bot", "high", "block", "bad_bots_ipv4"),
         ("ultimate_vpn_ipv4.txt", "vpn", "medium", "step_up_or_block", "ultimate_vpn_ipv4"),
         ("internet_scanners_ipv4.txt", "internet_scanner", "low", "tag_or_suppress", "internet_scanners_ipv4"),
         ("dc_tier2_medium_questionable.txt", "datacenter_tier2", "medium", "challenge_or_tag", "dc_tier2_medium_questionable"),

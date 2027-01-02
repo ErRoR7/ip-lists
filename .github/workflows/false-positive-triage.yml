@@ -8,6 +8,10 @@ permissions:
   contents: read
   issues: write
 
+concurrency:
+  group: fp-triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
   triage:
     if: >-
@@ -18,6 +22,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -48,10 +54,16 @@ jobs:
           )
           target_net = None
           for tok in ([m.group(1)] if m else []) + candidates:
-              if "." not in tok and ":" not in tok:
+              cand = tok.strip()
+              if "." not in cand and ":" not in cand:
+                  continue
+              if cand == "::" or cand.endswith("/") or ":::" in cand:
                   continue
               try:
-                  target_net = ipaddress.ip_network(tok.strip(), strict=False)
+                  net = ipaddress.ip_network(cand, strict=False)
+                  if (isinstance(net, ipaddress.IPv4Network) and net.prefixlen < 8) or (isinstance(net, ipaddress.IPv6Network) and net.prefixlen < 16):
+                      continue
+                  target_net = net
                   break
               except ValueError:
                   continue
@@ -128,14 +140,50 @@ jobs:
               except Exception:
                   pass
 
+          # Check vpn_intel/all_hosts.csv and countries/ when present.
+          inv_hits = []
+          csv_path = "lists/vpn_intel/all_hosts.csv"
+          if target_net.num_addresses <= 256 and os.path.exists(csv_path):
+              import csv
+              with open(csv_path, encoding="utf-8", errors="replace") as cf:
+                  for row in csv.DictReader(cf):
+                      rip = (row.get("ip") or "").strip()
+                      if not rip:
+                          continue
+                      try:
+                          if ipaddress.ip_address(rip) in target_net:
+                              inv_hits.append(f"**{row.get('provider', '?')}** (`{row.get('hostname', '?')}` -> `{rip}`)")
+                              if len(inv_hits) >= 10:
+                                  break
+                      except ValueError:
+                          continue
+
+          country_hits = []
+          c_pat = "lists/countries/*_ipv6.txt" if is_v6 else "lists/countries/*_ipv4.txt"
+          for cpath in sorted(glob.glob(c_pat)):
+              cname = os.path.basename(cpath)
+              with open(cpath, encoding="utf-8") as cf:
+                  cnets = parse_v6(cf.read()) if is_v6 else parse_v4(cf.read())
+              if any(n.overlaps(target_net) for n in cnets):
+                  country_hits.append(cname.split("_")[0].upper())
+                  if len(country_hits) >= 8:
+                      break
+
           print(f"### Automated Lookup for `{target_net}`\n")
-          if not hits:
+          if not hits and not inv_hits:
               print("No matches found across published lists.")
           else:
-              print("| List | Matching CIDR(s) |")
-              print("| :--- | :--- |")
-              for name, sample in hits:
-                  print(f"| `{name}` | {sample} |")
+              if hits:
+                  print("| List | Matching CIDR(s) |")
+                  print("| :--- | :--- |")
+                  for name, sample in hits:
+                      print(f"| `{name}` | {sample} |")
+              if inv_hits:
+                  print("\n#### VPN Host Inventory (`all_hosts.csv`)")
+                  for h in inv_hits:
+                      print(f"- {h}")
+              if country_hits:
+                  print(f"\n#### Country GeoIP Lists: {', '.join(f'`{c}`' for c in country_hits)}")
               if src_prov_hits:
                   print("\n#### Upstream Source Provenance")
                   for stem, srcs in src_prov_hits:
@@ -146,4 +194,10 @@ jobs:
                       print(f"- **{prov}** (`{cidr}`)")
               print("\n_If this is confirmed legitimate infrastructure, add it to `config/never_block.txt` or report upstream._")
           PY
+          # Deduplicate comment when both opened and labeled events fire for the same issue
+          EXISTING=$(gh issue view "$ISSUE_NUMBER" --repo "$REPO" --json comments --jq '[.comments[] | select(.body | contains("### Automated Lookup for"))] | length' 2>/dev/null || echo "0")
+          if [ "${EXISTING:-0}" -gt 0 ]; then
+            echo "Automated triage comment already posted on #${ISSUE_NUMBER}; skipping duplicate."
+            exit 0
+          fi
           gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body-file triage_comment.md

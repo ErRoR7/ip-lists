@@ -40,7 +40,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib.dbip import DbipTables, RangeTable, aggregate_networks, compute_shares, ensure_dataset
-from lib.iputils import repo_root, sha256_file
+from lib.iputils import csv_safe, repo_root, sha256_file
 
 TOP_N = 10
 
@@ -265,7 +265,7 @@ def _write_per_list_enriched(
                     w.writerow(["cidr", "family", "asn", "org", "country", "vpn_provider"])
                     entry = (fh, w, [0], tmp_p, fpath)
                     writers[lst] = entry
-                entry[1].writerow([cidr, fam, asn, org, cc, provs])
+                entry[1].writerow([cidr, fam, asn, csv_safe(org), csv_safe(cc), csv_safe(provs)])
                 entry[2][0] += 1
         for fh, _w, _cnt, _tmp_p, _fpath in writers.values():
             fh.close()
@@ -392,15 +392,31 @@ def main() -> None:
     report: dict = {"dataset": dataset, "lists": {}, "ipv6_lists": {}}
     for name, path, version in list_files:
         nets, _ = per_list[name]
-        agg = aggregate_networks(nets, version, tables, top_n=TOP_N)
+        agg = aggregate_networks(nets, version, tables, top_n=TOP_N, prejoined=joined) if "prejoined" in aggregate_networks.__code__.co_varnames else aggregate_networks(nets, version, tables, top_n=TOP_N)
         if name in provenance and provenance[name]:
             list_total_addresses = sum(n.num_addresses for n in nets)
             prov_rows = _provider_aggregates(
                 provenance[name], version, len(nets), list_total_addresses
             )
             agg["top_providers"] = prov_rows
+            # Providers can overlap on shared ranges, so union unique addresses instead of summing raw counts.
+            if version == 4:
+                from lib.iputils import collapse_nets
+                prov_union = collapse_nets(
+                    ipaddress.IPv4Network(c, strict=False)
+                    for r in prov_rows
+                    for c in provenance[name].get(r["provider"], [])
+                )
+            else:
+                from lib.iputils import collapse_nets_v6
+                prov_union = collapse_nets_v6(
+                    ipaddress.IPv6Network(c, strict=False)
+                    for r in prov_rows
+                    for c in provenance[name].get(r["provider"], [])
+                )
+            union_addrs = sum(n.num_addresses for n in prov_union)
             agg.setdefault("coverage", {})["top_providers_addresses"] = (
-                round(sum(r["addresses"] for r in prov_rows) / list_total_addresses, 4)
+                round(min(1.0, union_addrs / list_total_addresses), 4)
                 if list_total_addresses
                 else 0.0
             )
@@ -463,7 +479,7 @@ def main() -> None:
                 w = csv.writer(counter, lineterminator="\n")
                 w.writerow(["cidr", "family", "asn", "org", "country", "lists", "vpn_provider"])
                 for version, _ni, _pl, cidr, asn, org, cc, names_set, provs in rows:
-                    w.writerow([cidr, f"ipv{version}", asn, org, cc, ",".join(sorted(names_set)), provs])
+                    w.writerow([cidr, f"ipv{version}", asn, csv_safe(org), csv_safe(cc), ",".join(sorted(names_set)), csv_safe(provs)])
                 return counter.n
 
             raw_bytes = 0

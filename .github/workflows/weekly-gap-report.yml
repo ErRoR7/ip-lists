@@ -6,9 +6,7 @@ on:
     - cron: "0 16 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 concurrency:
   group: weekly-gap-report
@@ -18,9 +16,14 @@ jobs:
   report:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -36,13 +39,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh label create weekly-gap-report --color 0969da --description "Automated weekly gap & feed health triage brief" 2>/dev/null || true
+          gh label create weekly-gap-report --force --color 0969da --description "Automated weekly gap & feed health triage brief" 2>/dev/null || true
           EXISTING="$(gh issue list --label weekly-gap-report --state open --json number --jq '.[0].number // empty')"
           BODY_FILE="$(mktemp)"
           {
             cat weekly_gap_report.md
             printf '\n---\n_Generated automatically by `.github/workflows/weekly-gap-report.yml`._\n'
-            printf '_To review with AI: ask Antigravity to triage this issue on a feature branch (never edit published `lists/` directly)._\n'
+            printf '_To triage: open a feature branch to review any findings (never edit published `lists/` directly)._\n'
           } > "$BODY_FILE"
           if [ -n "$EXISTING" ]; then
             gh issue edit "$EXISTING" --body-file "$BODY_FILE" --title "Weekly Gap & Feed Health Report"

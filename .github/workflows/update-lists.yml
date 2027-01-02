@@ -32,6 +32,8 @@ concurrency:
   group: update-ip-lists
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   # Untrusted fetch/parse/validate job: strictly read-only permissions and
   # persist-credentials: false so compromised upstream feeds can never touch
@@ -64,8 +66,10 @@ jobs:
       # since the prior 22:00 UTC run would be ~3.5h old).
       - name: Check whether scheduled fallback run is needed
         id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
+          if [ "$EVENT_NAME" != "schedule" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -122,8 +126,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .source-cache
-          key: source-cache-${{ runner.os }}-${{ github.run_id }}
+          key: source-cache-${{ runner.os }}-${{ steps.dbip-week.outputs.week }}-${{ github.run_attempt }}
           restore-keys: |
+            source-cache-${{ runner.os }}-${{ steps.dbip-week.outputs.week }}-
             source-cache-${{ runner.os }}-
 
       - name: Run unit tests
@@ -135,12 +140,18 @@ jobs:
         id: pipeline
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INP_AUTO_RES: ${{ inputs.auto_residential }}
+          INP_SKIP_RES: ${{ inputs.skip_residential }}
+          INP_SKIP_SIEM: ${{ inputs.skip_siem }}
+          INP_VPN_ONLY: ${{ inputs.vpn_only }}
+          INP_NO_DELTA: ${{ inputs.no_delta }}
         run: |
           ARGS=""
           # On scheduled runs (or external cron dispatches with auto_residential=true),
           # refresh the large residential proxy list once every >=20h (instead of checking
           # HOUR == "00", which skips refreshes when cron runs late).
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.auto_residential }}" = "true" ]; then
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$INP_AUTO_RES" = "true" ]; then
             SHOULD_REFRESH=$(python3 - <<'PY'
           import json, sys, time
           from datetime import datetime, timezone
@@ -162,13 +173,13 @@ jobs:
             if [ "$SHOULD_REFRESH" != "yes" ]; then
               ARGS="$ARGS --skip-residential"
             fi
-          elif [ "${{ inputs.skip_residential }}" = "true" ]; then
+          elif [ "$INP_SKIP_RES" = "true" ]; then
             ARGS="$ARGS --skip-residential"
           fi
 
           # Throttle 38 MB SIEM CSV rewrites to ~twice daily (>=11h) on automated runs
           # to curb .git pack growth while keeping individual .txt feeds refreshing every 3h.
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.auto_residential }}" = "true" ]; then
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$INP_AUTO_RES" = "true" ]; then
             SHOULD_REFRESH_SIEM=$(python3 - <<'PY'
           import json, sys, time
           from datetime import datetime, timezone
@@ -190,21 +201,21 @@ jobs:
             if [ "$SHOULD_REFRESH_SIEM" != "yes" ]; then
               ARGS="$ARGS --skip-siem"
             fi
-          elif [ "${{ inputs.skip_siem }}" = "true" ]; then
+          elif [ "$INP_SKIP_SIEM" = "true" ]; then
             ARGS="$ARGS --skip-siem"
           fi
 
-          if [ "${{ inputs.vpn_only }}" = "true" ]; then
+          if [ "$INP_VPN_ONLY" = "true" ]; then
             ARGS="$ARGS --vpn-only"
           fi
-          if [ "${{ inputs.no_delta }}" = "true" ]; then
+          if [ "$INP_NO_DELTA" = "true" ]; then
             ARGS="$ARGS --no-delta"
           fi
 
           python3 scripts/run_all.py $ARGS
 
-      - name: Upload built outputs artifact for publish & alert jobs
-        if: always() && steps.gate.outputs.skip != 'true'
+      - name: Upload built outputs artifact for publish job
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built-lists
@@ -212,6 +223,15 @@ jobs:
             lists/
             README.md
             CHANGELOG.md
+          if-no-files-found: ignore
+          retention-days: 2
+
+      - name: Upload compact manifest report for alert job
+        if: always() && steps.gate.outputs.skip != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest-report
+          path: lists/manifest.json
           if-no-files-found: ignore
           retention-days: 2
 
@@ -298,10 +318,22 @@ jobs:
           print("Copied verified lists/, README.md, and CHANGELOG.md into checkout")
           PY
 
+      - name: Check whether lists/README/CHANGELOG changed
+        id: diffcheck
+        run: |
+          if [ -n "$(git status --porcelain -- lists/ README.md CHANGELOG.md)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changes to commit."
+          fi
+
       - name: Install Cosign for keyless OIDC checksum signing
+        if: steps.diffcheck.outputs.changed == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign SHA256SUMS.txt with Sigstore Cosign (keyless OIDC)
+        if: steps.diffcheck.outputs.changed == 'true'
         run: |
           if [ -f lists/SHA256SUMS.txt ]; then
             cosign sign-blob --yes \
@@ -310,33 +342,31 @@ jobs:
           fi
 
       - name: Commit and push updated lists and README
+        if: steps.diffcheck.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add lists/ README.md CHANGELOG.md
-          if [ -n "$(git status --porcelain -- lists/ README.md CHANGELOG.md)" ]; then
-            git commit -m "chore: automated IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))"
-            for attempt in 1 2 3; do
-              if ! git pull --rebase origin main; then
-                git rebase --abort 2>/dev/null || true
-                echo "::error::Rebase conflict against origin/main (concurrent edit to lists/, README.md, or CHANGELOG.md). Re-run the workflow."
-                exit 1
-              fi
-              if git push origin HEAD:main; then
-                break
-              fi
-              if [ "$attempt" -eq 3 ]; then
-                echo "::error::Failed to push updated lists after 3 attempts."
-                exit 1
-              fi
-              echo "Push attempt $attempt rejected; retrying rebase + push..."
-              sleep 2
-            done
-          else
-            echo "No changes to commit."
-          fi
+          git commit -m "chore: automated IP list refresh ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+          for attempt in 1 2 3; do
+            if ! git pull --rebase origin main; then
+              git rebase --abort 2>/dev/null || true
+              echo "::error::Rebase conflict against origin/main (concurrent edit to lists/, README.md, or CHANGELOG.md). Re-run the workflow."
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Failed to push updated lists after 3 attempts."
+              exit 1
+            fi
+            echo "Push attempt $attempt rejected; retrying rebase + push..."
+            sleep 2
+          done
 
       - name: Attest SHA256SUMS build provenance
+        if: steps.diffcheck.outputs.changed == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: lists/SHA256SUMS.txt
@@ -363,12 +393,12 @@ jobs:
       contents: read
       issues: write
     steps:
-      - name: Download built manifest artifact (best effort)
+      - name: Download built manifest report (best effort)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: built-lists
-          path: .
+          name: manifest-report
+          path: lists
 
       - name: Alert on workflow failure, circuit breaker, persistent source failure, or dead probe
         env:
@@ -462,6 +492,7 @@ jobs:
           )
           TITLE="IP list pipeline alert ($(date -u +'%Y-%m-%d %H:%M UTC'))"
           gh label create "pipeline-alert" \
+            --force \
             --color "D93F0B" \
             --description "Automated alerts from Update IP Lists workflow" \
             2>/dev/null || echo "::warning::Could not create/verify pipeline-alert label"

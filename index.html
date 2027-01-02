@@ -6,7 +6,8 @@
   <title>ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds</title>
   <meta name="description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://ip-lists-lookup-api.error7.workers.dev https://api.github.com https://raw.githubusercontent.com https://stat.ripe.net https://ipwho.is https://dns.google https://api64.ipify.org https://api.ipify.org https://rdap.org https://rdap.arin.net https://rdap.db.ripe.net https://rdap.apnic.net https://rdap.lacnic.net https://rdap.afrinic.net https://rdap.registro.br; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <link rel="canonical" href="https://error7.github.io/ip-lists/" />
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
@@ -24,21 +25,7 @@
   <meta name="twitter:title" content="ip-lists — IPv4 &amp; IPv6 Threat, Allow &amp; Policy Feeds" />
   <meta name="twitter:description" content="Automated, pre-collapsed, zero-bogon IPv4 &amp; IPv6 blocklists, allowlists, firewall bundles, and SIEM enrichment feeds." />
   <meta name="twitter:image" content="https://error7.github.io/ip-lists/android-chrome-512x512.png" />
-  <script>
-    // Apply the persisted theme before first paint (avoids a flash of the
-    // wrong theme); on a first visit, follow the OS color-scheme preference.
-    (function () {
-      try {
-        var t = localStorage.getItem("iplists-theme");
-        if (t !== "light" && t !== "dark") {
-          t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        }
-        document.documentElement.setAttribute("data-theme", t);
-        var tc = document.getElementById("meta-theme-color");
-        if (tc) tc.setAttribute("content", t === "light" ? "#f6f8fa" : "#0d1117");
-      } catch (e) { /* storage unavailable: keep the default dark theme */ }
-    })();
-  </script>
+  <script src="./assets/js/theme-init.js"></script>
   <link rel="stylesheet" href="./assets/css/styles.css" />
 </head>
 <body>
@@ -46,9 +33,9 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="repo-title">
-        <h1><a href="./" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return true;goHome();return false;" style="color:inherit;text-decoration:none;cursor:pointer;" title="Reset filters and go back home">ip-lists</a></h1>
+        <h1><a href="./" data-action="go-home" style="color:inherit;text-decoration:none;cursor:pointer;" title="Reset filters and go back home">ip-lists</a></h1>
         <button type="button" class="ver ver-link" id="hdr-updated" data-action="jump-changes" title="View recent 3h list changes">loading…</button>
-        <a class="ver hdr-countdown" id="hdr-next-update" href="https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml" target="_blank" rel="noopener noreferrer" title="Next scheduled 3-hour refresh (click to view workflow runs)"></a>
+        <a class="ver hdr-countdown" id="hdr-next-update" href="https://github.com/ErRoR7/ip-lists/actions/workflows/update-lists.yml" target="_blank" rel="noopener noreferrer" aria-label="Next scheduled 3-hour refresh workflow runs" title="Next scheduled 3-hour refresh (click to view workflow runs)"></a>
       </div>
       <nav class="top-nav" aria-label="Primary">
         <a href="#lookup">IP Lookup</a>
@@ -57,10 +44,10 @@
         <a href="#scorecard">Scorecard</a>
         <a href="#countries">Countries</a>
         <a href="#integrations">Integrations</a>
-        <a href="?modal=api" id="nav-api-link" onclick="event.preventDefault();showApiExplorerModal();" title="Interactive API Explorer &amp; live tester">API</a>
+        <a href="?modal=api" id="nav-api-link" data-action="open-api-modal" title="Interactive API Explorer &amp; live tester">API</a>
         <a href="https://github.com/ErRoR7/ip-lists" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        <button type="button" class="btn btn-xs" id="shortcuts-btn" onclick="showShortcutsModal()" title="Keyboard shortcuts &amp; deep links (?)" aria-label="Keyboard shortcuts and deep links">?</button>
-        <button type="button" class="btn btn-xs" id="theme-toggle" onclick="toggleTheme()">Light mode</button>
+        <button type="button" class="btn btn-xs" id="shortcuts-btn" data-action="open-shortcuts-modal" title="Keyboard shortcuts &amp; deep links (?)" aria-label="Keyboard shortcuts and deep links">?</button>
+        <button type="button" class="btn btn-xs" id="theme-toggle" data-action="toggle-theme">Light mode</button>
       </nav>
     </div>
   </header>
@@ -124,10 +111,10 @@
             <span>Examples:</span>
             <span class="mono" style="font-size:11.5px;">sampling…</span>
           </div>
-          <form onsubmit="event.preventDefault(); runIpLookup();" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <form id="lookup-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <input id="lookup-input" class="search-box mono" style="flex:1;min-width:min(260px,100%);padding:8px 12px;font-size:13.5px;" placeholder="Enter IPv4, IPv6, CIDR, domain, or ASN (e.g. 1.1.1.1, example.com, AS13335)" aria-label="IP address, CIDR, domain, or ASN to look up" autocomplete="off" spellcheck="false" />
             <button type="submit" class="btn btn-primary" id="lookup-btn" style="padding:8px 16px;">Check</button>
-            <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" onclick="clearSingleLookup()">Clear</button>
+            <button type="button" class="btn" id="lookup-clear-btn" style="padding:8px 12px;" data-action="clear-single-lookup">Clear</button>
             <button type="button" class="btn" id="single-copy-link-btn" style="padding:8px 12px;" data-action="copy-single-link" title="Copy shareable link to this IP/domain/ASN lookup">Copy Link</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
               <input type="checkbox" id="lookup-include-res" />
@@ -140,9 +127,9 @@
           <textarea id="bulk-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Bulk IP addresses, CIDRs, or domains to look up" placeholder="Paste IPv4/IPv6 addresses, CIDRs, or domains (one per line, or comma/space-separated)…"></textarea>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <button type="button" class="btn btn-primary" id="bulk-btn" onclick="runBulkLookup()">Check All</button>
-              <button type="button" class="btn" onclick="loadBulkSample()">Load Sample Batch</button>
-              <button type="button" class="btn" id="bulk-clear-btn" onclick="clearBulkLookup()">Clear</button>
+              <button type="button" class="btn btn-primary" id="bulk-btn" data-action="run-bulk-lookup">Check All</button>
+              <button type="button" class="btn" data-action="load-bulk-sample">Load Sample Batch</button>
+              <button type="button" class="btn" id="bulk-clear-btn" data-action="clear-bulk-lookup">Clear</button>
               <button type="button" class="btn" id="bulk-copy-link-btn" data-action="copy-bulk-link" title="Copy shareable link (plain ≤10 items; auto-compresses to #z= fragment for larger batches)">Copy Link</button>
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;">
                 <input type="checkbox" id="bulk-include-res" />
@@ -158,9 +145,9 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;" class="cidr-tool-cols">
             <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
               <h3 class="subhead" style="margin-bottom:8px;">CIDR Calculator &amp; Subnet Splitter</h3>
-              <form onsubmit="event.preventDefault(); runCidrCalc();" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
-                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 1.1.1.0/24 or 2606:4700:4700::/48" value="1.1.1.0/24" aria-label="CIDR to calculate or split" oninput="scheduleCidrDeepLinkSync({ paramsOnly: true })" />
-                <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" aria-label="Subnet split amount" onchange="runCidrCalc()">
+              <form id="cidr-calc-form" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+                <input id="cidr-calc-input" class="search-box mono" style="flex:1;min-width:160px;" placeholder="e.g. 1.1.1.0/24 or 2606:4700:4700::/48" value="1.1.1.0/24" aria-label="CIDR to calculate or split" />
+                <select id="cidr-split-select" class="search-box mono" style="min-width:110px;" aria-label="Subnet split amount">
                   <option value="0">No split</option>
                   <option value="1">Split +1 bit (2×)</option>
                   <option value="2">Split +2 bits (4×)</option>
@@ -173,10 +160,10 @@
             </div>
             <div style="border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--bg);">
               <h3 class="subhead" style="margin-bottom:8px;">Subnet Overlap &amp; Containment Checker</h3>
-              <form onsubmit="event.preventDefault(); runCidrOverlap();" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+              <form id="cidr-ov-form" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 1.1.0.0/22)" value="1.1.0.0/22" aria-label="First CIDR to compare" oninput="scheduleCidrDeepLinkSync({ paramsOnly: true })" />
-                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 1.1.1.0/24)" value="1.1.1.0/24" aria-label="Second CIDR to compare" oninput="scheduleCidrDeepLinkSync({ paramsOnly: true })" />
+                  <input id="cidr-ov-a" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR A (e.g. 1.1.0.0/22)" value="1.1.0.0/22" aria-label="First CIDR to compare" />
+                  <input id="cidr-ov-b" class="search-box mono" style="flex:1;min-width:140px;" placeholder="CIDR B (e.g. 1.1.1.0/24)" value="1.1.1.0/24" aria-label="Second CIDR to compare" />
                   <button type="submit" class="btn btn-primary btn-xs">Compare</button>
                 </div>
               </form>
@@ -190,15 +177,15 @@
             </div>
             <div class="diff-cols">
               <div>
-                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="IP addresses or CIDRs to collapse" oninput="onCidrCollapseInput()" onpaste="onCidrCollapsePaste(event)" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…"></textarea>
-                <input type="file" id="cidr-collapse-file" accept=".txt,.csv,.list,.log,text/plain" style="display:none;" onchange="loadCidrCollapseFile(this)" />
+                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="IP addresses or CIDRs to collapse" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…"></textarea>
+                <input type="file" id="cidr-collapse-file" accept=".txt,.csv,.list,.log,text/plain" style="display:none;" />
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-                  <button type="button" class="btn btn-primary btn-xs" id="cidr-collapse-btn" onclick="runCidrCollapse()">Collapse</button>
-                  <button type="button" class="btn btn-xs" onclick="document.getElementById('cidr-collapse-file').click()">Load File</button>
-                  <button type="button" class="btn btn-xs" onclick="loadCidrCollapseSample()">Load Sample</button>
-                  <button type="button" class="btn btn-xs" onclick="clearCidrCollapse()">Clear</button>
+                  <button type="button" class="btn btn-primary btn-xs" id="cidr-collapse-btn" data-action="run-cidr-collapse">Collapse</button>
+                  <button type="button" class="btn btn-xs" data-action="trigger-cidr-file">Load File</button>
+                  <button type="button" class="btn btn-xs" data-action="load-cidr-sample">Load Sample</button>
+                  <button type="button" class="btn btn-xs" data-action="clear-cidr-collapse">Clear</button>
                   <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);cursor:pointer;margin-left:4px;">
-                    <input type="checkbox" id="cidr-collapse-force-mask" onchange="if (CIDR_COLLAPSE_FILE_TEXT || document.getElementById('cidr-collapse-input').value.trim()) runCidrCollapse(); scheduleCidrDeepLinkSync();" />
+                    <input type="checkbox" id="cidr-collapse-force-mask" />
                     Keep /32 &amp; /128
                   </label>
                   <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" style="margin-left:auto;" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
@@ -230,19 +217,19 @@
               </div>
               <select id="diff-select-b" class="search-box mono" style="width:100%;margin-bottom:8px;" aria-label="Published list to compare against"></select>
               <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;min-width:0;">
-                <button type="button" class="btn btn-xs" id="diff-load-commits-btn" onclick="loadDiffCommitHistory()">Compare vs past refresh…</button>
+                <button type="button" class="btn btn-xs" id="diff-load-commits-btn" data-action="load-diff-history">Compare vs past refresh…</button>
                 <select id="diff-commit-select" class="search-box mono" style="display:none;flex:1 1 200px;max-width:100%;min-width:0;width:100%;font-size:11.5px;" aria-label="Historical commit snapshot for Set B">
                   <option value="">Latest published (main)</option>
                 </select>
               </div>
-              <div id="diff-commit-status" class="muted-xs mono" style="display:none;margin-bottom:8px;"></div>
+              <div id="diff-commit-status" class="muted-xs mono" role="status" aria-live="polite" style="display:none;margin-bottom:8px;"></div>
               <div class="muted-sm" style="line-height:1.45;margin-bottom:10px;">
                 Computes exact collapsed BigInt interval intersections and symmetric differences: <b>Overlap (A ∩ B)</b>, <b>Only in A (A \ B)</b>, and <b>Only in B (B \ A)</b>.
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                <button type="button" class="btn btn-primary" id="diff-run-btn" onclick="runDiffTool()">Compare</button>
-                <button type="button" class="btn" onclick="loadDiffSample()">Load Sample</button>
-                <button type="button" class="btn" onclick="clearDiffTool()">Clear</button>
+                <button type="button" class="btn btn-primary" id="diff-run-btn" data-action="run-diff-tool">Compare</button>
+                <button type="button" class="btn" data-action="load-diff-sample">Load Sample</button>
+                <button type="button" class="btn" data-action="clear-diff-tool">Clear</button>
                 <button type="button" class="btn" id="diff-copy-link-btn" data-action="copy-diff-link" title="Copy shareable link (auto-compresses large custom Set A lists to #z= fragment)">Copy Link</button>
               </div>
               <div id="diff-link-limit-note" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:6px;"></div>
@@ -251,8 +238,8 @@
           <div id="diff-out" style="margin-top:12px;"></div>
         </div>
 
-        <div id="lookup-status" class="muted mono" style="margin-top:10px;display:none;" aria-live="polite"></div>
-        <div id="lookup-results" style="margin-top:12px;display:none;" aria-live="polite" aria-label="Lookup results"></div>
+        <div id="lookup-status" class="muted mono" style="margin-top:10px;display:none;" role="status" aria-live="polite"></div>
+        <div id="lookup-results" style="margin-top:12px;display:none;" role="region" aria-label="Lookup results"></div>
       </div>
     </section>
 
@@ -263,7 +250,7 @@
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;">
             <h2>Firewall &amp; Policy List Builder</h2>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <button class="btn btn-xs" id="btn-copy-builder-link" type="button" onclick="copyBuilderShareLink(this)" title="Copy shareable link to the current List Builder selection and options">Copy Link</button>
+              <button class="btn btn-xs" id="btn-copy-builder-link" type="button" data-action="copy-builder-share" title="Copy shareable link to the current List Builder selection and options">Copy Link</button>
               <div class="seg" id="builder-family-tabs" role="group" aria-label="Address family">
                 <button type="button" class="active" data-family="ipv4" aria-pressed="true">IPv4</button>
                 <button type="button" data-family="ipv6" aria-pressed="false">IPv6</button>
@@ -271,9 +258,9 @@
             </div>
           </div>
           <div class="legend" style="margin-top:6px;">
-            <span><i class="dot dot-bad"></i> <b>Red = Block</b> (known bad / threats)</span>
-            <span><i class="dot dot-warn"></i> <b>Amber = Challenge / Tag</b> (VPN, proxies, scanners, VPS)</span>
-            <span><i class="dot dot-good"></i> <b>Green = Allow</b> (trusted cloud, CDNs, good bots)</span>
+            <span><i class="dot dot-bad" aria-hidden="true"></i> <b>Red = Block</b> (known bad / threats)</span>
+            <span><i class="dot dot-warn" aria-hidden="true"></i> <b>Amber = Challenge / Tag</b> (VPN, proxies, scanners, VPS)</span>
+            <span><i class="dot dot-good" aria-hidden="true"></i> <b>Green = Allow</b> (trusted cloud, CDNs, good bots)</span>
           </div>
         </div>
       </div>
@@ -317,12 +304,12 @@
               <div class="muted" style="margin-bottom:6px;" id="live-url-desc">Auto-updating HTTPS feed URL (paste directly into UniFi, Palo Alto EDL, OPNsense, FortiGate):</div>
               <input id="live-url-input" class="url-field" readonly aria-label="Auto-updating feed URL for the current selection" />
               <div class="btn-row">
-                <button type="button" class="btn btn-sm btn-primary" id="copy-live-url-btn" onclick="copyText(document.getElementById('live-url-input').value, this)" title="Copy auto-updating URL">Copy Pages</button>
+                <button type="button" class="btn btn-sm btn-primary" id="copy-live-url-btn" data-action="copy-live-url" title="Copy auto-updating URL">Copy Pages</button>
                 <button type="button" class="btn btn-sm" id="copy-raw-btn" title="Copy raw GitHub URL">Copy Raw</button>
                 <button type="button" class="btn btn-sm" id="copy-pinned-sha-btn" title="Fetch latest main commit SHA from GitHub and copy immutable pinned raw URL">Pinned SHA</button>
-                <a class="btn btn-sm" id="open-raw-link" target="_blank" rel="noopener noreferrer">Open ↗</a>
+                <a class="btn btn-sm" id="open-raw-link" href="#" target="_blank" rel="noopener noreferrer">Open ↗</a>
               </div>
-              <div id="live-url-pin-status" class="muted-xs mono" style="margin-top:6px;display:none;"></div>
+              <div id="live-url-pin-status" class="muted-xs mono" role="status" aria-live="polite" style="margin-top:6px;display:none;"></div>
               <div class="divider"></div>
             </div>
 
@@ -330,32 +317,32 @@
               <div class="muted" style="margin-bottom:8px;">Build a custom deduplicated, carved-out &amp; CIDR-collapsed file locally in your browser:</div>
               <details id="custom-exclude-details" style="margin-bottom:10px;">
                 <summary id="custom-exclude-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Exclude / Carve-Out Custom IPs, Countries, VPNs, or ASNs (optional)</summary>
-                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:4px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs, CIDRs, countries, VPN providers, or ASNs to exclude from the export" placeholder="Paste IPs/CIDRs, country:US, vpn:nordvpn, asn:13335, or any list key to subtract (# comments allowed)…" oninput="onCustomExcludeInput()"></textarea>
+                <textarea id="custom-exclude-input" class="url-field mono" rows="3" style="margin-top:6px;margin-bottom:4px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Custom IPs, CIDRs, countries, VPN providers, or ASNs to exclude from the export" placeholder="Paste IPs/CIDRs, country:US, vpn:nordvpn, asn:13335, or any list key to subtract (# comments allowed)…"></textarea>
                 <div style="display:flex;justify-content:flex-end;">
-                  <button type="button" class="btn btn-xs" id="btn-clear-excl" onclick="clearCustomExclusions()">Clear Exclusions</button>
+                  <button type="button" class="btn btn-xs" id="btn-clear-excl" data-action="clear-custom-excl">Clear Exclusions</button>
                 </div>
               </details>
               <details id="custom-intersect-details" style="margin-bottom:10px;">
                 <summary id="custom-intersect-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Intersect (∩) &amp; Prefix / Size Guardrails (optional)</summary>
                 <div style="margin-top:6px;">
                   <label for="custom-intersect-input" class="muted-xs" style="display:block;margin-bottom:3px;">Keep <b>only</b> IPs that also appear in (e.g. <code>country:US</code>, <code>vpn:airvpn</code>, <code>asn:13335</code>, or a list key):</label>
-                  <textarea id="custom-intersect-input" class="url-field mono" rows="2" style="margin-bottom:4px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Lists, countries, VPN providers, ASNs, or CIDRs to intersect with" placeholder="e.g. country:US (keeps only included IPs that are also in US)…" oninput="onCustomExcludeInput()"></textarea>
+                  <textarea id="custom-intersect-input" class="url-field mono" rows="2" style="margin-bottom:4px;resize:vertical;font-size:11.5px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Lists, countries, VPN providers, ASNs, or CIDRs to intersect with" placeholder="e.g. country:US (keeps only included IPs that are also in US)…"></textarea>
                   <div class="builder-adv-grid">
                     <div class="builder-adv-field">
                       <label for="opt-min-prefix">Min prefix (/N)</label>
-                      <input type="number" id="opt-min-prefix" class="search-box mono" min="0" max="128" placeholder="e.g. 16" aria-label="Minimum prefix length (skip broader blocks)" oninput="onCustomExcludeInput()" />
+                      <input type="number" id="opt-min-prefix" class="search-box mono" min="0" max="128" placeholder="e.g. 16" aria-label="Minimum prefix length (skip broader blocks)" />
                     </div>
                     <div class="builder-adv-field">
                       <label for="opt-max-prefix">Max prefix (/N)</label>
-                      <input type="number" id="opt-max-prefix" class="search-box mono" min="0" max="128" placeholder="e.g. 24" aria-label="Maximum prefix length (skip narrower blocks)" oninput="onCustomExcludeInput()" />
+                      <input type="number" id="opt-max-prefix" class="search-box mono" min="0" max="128" placeholder="e.g. 24" aria-label="Maximum prefix length (skip narrower blocks)" />
                     </div>
                     <div class="builder-adv-field">
                       <label for="opt-limit">Max CIDRs</label>
-                      <input type="number" id="opt-limit" class="search-box mono" min="1" max="500000" placeholder="e.g. 50000" aria-label="Maximum number of CIDRs to output" oninput="onCustomExcludeInput()" />
+                      <input type="number" id="opt-limit" class="search-box mono" min="1" max="500000" placeholder="e.g. 50000" aria-label="Maximum number of CIDRs to output" />
                     </div>
                     <div class="builder-adv-field">
                       <label for="opt-limit-sort">Cap order</label>
-                      <select id="opt-limit-sort" class="search-box mono" aria-label="Ordering when capping CIDRs" onchange="onCustomExcludeInput()">
+                      <select id="opt-limit-sort" class="search-box mono" aria-label="Ordering when capping CIDRs">
                         <option value="asc">Ascending</option>
                         <option value="broadest">Broadest first</option>
                       </select>
@@ -363,7 +350,7 @@
                   </div>
                   <div id="builder-guardrail-warn" class="muted-xs" role="alert" style="display:none;color:var(--bad);margin-top:6px;"></div>
                   <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-                    <button type="button" class="btn btn-xs" id="btn-clear-adv" onclick="clearCustomFilters()">Clear Filters</button>
+                    <button type="button" class="btn btn-xs" id="btn-clear-adv" data-action="clear-custom-filters">Clear Filters</button>
                   </div>
                 </div>
               </details>
@@ -372,20 +359,20 @@
                 <div style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">
                   <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                     <input id="profile-name-input" class="search-box" maxlength="60" style="flex:1;min-width:min(140px,100%);font-size:12px;" placeholder="Profile name (e.g. Office Edge)…" aria-label="Profile name" />
-                    <button type="button" class="btn btn-xs btn-primary" onclick="saveBuilderProfile()">Save Current</button>
+                    <button type="button" class="btn btn-xs btn-primary" data-action="save-builder-profile">Save Current</button>
                   </div>
                   <div id="saved-profiles-list" style="margin-top:8px;"></div>
                   <div class="btn-row" style="margin-top:8px;">
-                    <button type="button" class="btn btn-xs" onclick="exportProfilesJson()">Export JSON</button>
-                    <button type="button" class="btn btn-xs" onclick="document.getElementById('profile-import-file').click()">Import JSON</button>
-                    <input type="file" id="profile-import-file" accept=".json,application/json" style="display:none;" onchange="importProfilesJson(this)" />
+                    <button type="button" class="btn btn-xs" data-action="export-profiles-json">Export JSON</button>
+                    <button type="button" class="btn btn-xs" data-action="trigger-profile-import">Import JSON</button>
+                    <input type="file" id="profile-import-file" accept=".json,application/json" style="display:none;" />
                   </div>
-                  <div id="profile-status" class="muted-xs" style="margin-top:6px;"></div>
+                  <div id="profile-status" class="muted-xs" role="status" aria-live="polite" style="margin-top:6px;"></div>
                 </div>
               </details>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
                 <label for="opt-export-format" style="font-size:12px;color:var(--muted);">Export format:</label>
-                <select id="opt-export-format" class="search-box mono" style="flex:1;min-width:min(160px,100%);font-size:11.5px;padding:4px 8px;" onchange="refreshMergedFormat()">
+                <select id="opt-export-format" class="search-box mono" style="flex:1;min-width:min(160px,100%);font-size:11.5px;padding:4px 8px;">
                   <option value="txt">Plain CIDRs (.txt)</option>
                   <option value="mikrotik">MikroTik RouterOS (.rsc)</option>
                   <option value="nftables">nftables set (.nft)</option>
@@ -403,28 +390,28 @@
               </div>
               <div id="opt-ruleset-name-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
                 <label for="opt-ruleset-name" style="font-size:12px;color:var(--muted);">Ruleset name:</label>
-                <input id="opt-ruleset-name" class="search-box mono" maxlength="40" pattern="[a-zA-Z0-9_-]*" style="flex:1;min-width:min(140px,100%);font-size:11.5px;padding:4px 8px;" placeholder="ip_lists_v4 (optional, for firewall formats)" aria-label="Custom ruleset or alias name for firewall formats" oninput="onRulesetNameInput()" />
+                <input id="opt-ruleset-name" class="search-box mono" maxlength="40" pattern="[a-zA-Z0-9_-]*" style="flex:1;min-width:min(140px,100%);font-size:11.5px;padding:4px 8px;" placeholder="ip_lists_v4 (optional, for firewall formats)" aria-label="Custom ruleset or alias name for firewall formats" />
               </div>
               <label id="opt-bare-ip-label" style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;">
-                <input type="checkbox" id="opt-bare-ip" checked onchange="refreshMergedFormat()" />
+                <input type="checkbox" id="opt-bare-ip" checked />
                 Strip <code>/32</code> or <code>/128</code> on single host IPs (plain .txt — UniFi compatible)
               </label>
               <div class="btn-row">
-                <button type="button" class="btn btn-primary" id="btn-merge-now" onclick="runBrowserMerge()">Merge &amp; Export</button>
-                <button type="button" class="btn" id="btn-download" style="display:none;" onclick="downloadMerged()">Download</button>
-                <button type="button" class="btn" id="btn-copy-merged" style="display:none;" onclick="copyMerged(this)">Copy Output</button>
-                <button type="button" class="btn" id="btn-diff-merged" style="display:none;" onclick="openMergedInDiff()" title="Load merged CIDRs into Diff Tool Set A to compare against any published list or past snapshot">Open in Diff</button>
+                <button type="button" class="btn btn-primary" id="btn-merge-now" data-action="run-browser-merge">Merge &amp; Export</button>
+                <button type="button" class="btn" id="btn-download" style="display:none;" data-action="download-merged">Download</button>
+                <button type="button" class="btn" id="btn-copy-merged" style="display:none;" data-action="copy-merged">Copy Output</button>
+                <button type="button" class="btn" id="btn-diff-merged" style="display:none;" data-action="open-merged-diff" title="Load merged CIDRs into Diff Tool Set A to compare against any published list or past snapshot">Open in Diff</button>
               </div>
-              <div id="merge-stats" class="mono muted" style="margin-top:8px;"></div>
+              <div id="merge-stats" class="mono muted" role="status" aria-live="polite" style="margin-top:8px;"></div>
               <details id="merged-preview-details" style="display:none;margin-top:8px;">
                 <summary id="merged-preview-summary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--link);">Preview Output (first 50 lines)</summary>
                 <pre id="merged-preview-code" class="builder-preview-pre"></pre>
               </details>
               <div class="divider"></div>
               <div class="btn-row">
-                <button type="button" class="btn btn-xs" id="btn-curl-unix" onclick="copyCurlCmd(this, 'unix')" title="Copy curl command for Linux/macOS">Copy curl</button>
-                <button type="button" class="btn btn-xs" id="btn-curl-win" onclick="copyCurlCmd(this, 'win')" title="Copy PowerShell command for Windows">Copy PowerShell</button>
-                <button type="button" class="btn btn-xs" id="btn-clear-sel" onclick="clearSelection()">Clear Selection</button>
+                <button type="button" class="btn btn-xs" id="btn-curl-unix" data-action="copy-curl-unix" title="Copy curl command for Linux/macOS">Copy curl</button>
+                <button type="button" class="btn btn-xs" id="btn-curl-win" data-action="copy-curl-win" title="Copy PowerShell command for Windows">Copy PowerShell</button>
+                <button type="button" class="btn btn-xs" id="btn-clear-sel" data-action="clear-selection">Clear Selection</button>
               </div>
             </div>
           </div>
@@ -441,11 +428,11 @@
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <button class="btn btn-xs" id="btn-copy-catalog-link" type="button" data-action="copy-catalog-link" title="Copy shareable link to the current catalog tab, filter, search, and sort">Copy Link</button>
-          <button class="btn btn-xs" id="btn-enrich-search" type="button" onclick="openEnrichSearchModal()" title="Search which lists contain an ASN, org, country, or VPN provider">Search ASNs / Countries</button>
-          <button class="btn btn-xs" id="btn-export-catalog-csv" type="button" onclick="exportCatalogReport('csv')" title="Export current filtered Feed Catalog table as CSV">Export CSV</button>
-          <button class="btn btn-xs" id="btn-export-catalog-json" type="button" onclick="exportCatalogReport('json')" title="Export current filtered Feed Catalog metadata as JSON">Export JSON</button>
-          <button type="button" class="btn btn-xs" id="btn-download-all" onclick="downloadAllLists(this)" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
-          <input class="search-box" id="catalog-search" style="min-width:min(238px,100%);" placeholder="Filter lists (vpn, allow, mullvad)…" aria-label="Filter lists by name, posture, or source" oninput="renderCatalog()" />
+          <button class="btn btn-xs" id="btn-enrich-search" type="button" data-action="open-enrich-search" title="Search which lists contain an ASN, org, country, or VPN provider">Search ASNs / Countries</button>
+          <button class="btn btn-xs" id="btn-export-catalog-csv" type="button" data-action="export-catalog" data-fmt="csv" title="Export current filtered Feed Catalog table as CSV">Export CSV</button>
+          <button class="btn btn-xs" id="btn-export-catalog-json" type="button" data-action="export-catalog" data-fmt="json" title="Export current filtered Feed Catalog metadata as JSON">Export JSON</button>
+          <button type="button" class="btn btn-xs" id="btn-download-all" data-action="download-all-lists" title="Fetch every published list and concatenate them into a single .txt with section headers">Download All Lists (.txt)</button>
+          <input class="search-box" id="catalog-search" style="min-width:min(238px,100%);" placeholder="Filter lists (vpn, allow, mullvad)…" aria-label="Filter lists by name, posture, or source" />
           <div class="seg" id="catalog-tabs" role="group" aria-label="Catalog view">
             <button type="button" class="active" data-tab="ipv4" aria-pressed="true">IPv4</button>
             <button type="button" data-tab="ipv6" aria-pressed="false">IPv6</button>
@@ -475,8 +462,8 @@
           <div class="muted">Executed on every CI build against <code>config/reference_ips.json</code> before lists are promoted.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-          <button class="btn btn-xs" id="btn-export-scorecard-csv" type="button" onclick="exportScorecardReport('csv')" title="Export scorecard checks and probes as CSV">Export CSV</button>
-          <button class="btn btn-xs" id="btn-export-scorecard-json" type="button" onclick="exportScorecardReport('json')" title="Export full scorecard, exclusivity, and source health JSON">Export JSON</button>
+          <button class="btn btn-xs" id="btn-export-scorecard-csv" type="button" data-action="export-scorecard" data-fmt="csv" title="Export scorecard checks and probes as CSV">Export CSV</button>
+          <button class="btn btn-xs" id="btn-export-scorecard-json" type="button" data-action="export-scorecard" data-fmt="json" title="Export full scorecard, exclusivity, and source health JSON">Export JSON</button>
         </div>
       </div>
       <div class="panel-body">
@@ -553,7 +540,7 @@
             </div>
             <div id="sources-ip-footnote" class="muted-xs" style="margin-top:6px;"></div>
           </details>
-          <a href="?modal=excluded-sources" class="excluded-sources-link" id="excluded-sources-link" onclick="event.preventDefault();showExcludedSourcesModal();" title="Notable feeds not included in these lists (license-gated, account-required, policy-excluded, or retired)">Sources not included</a>
+          <a href="?modal=excluded-sources" class="excluded-sources-link" id="excluded-sources-link" data-action="open-excluded-sources" title="Notable feeds not included in these lists (license-gated, account-required, policy-excluded, or retired)">Sources not included</a>
         </div>
       </div>
     </section>
@@ -583,7 +570,7 @@
             <option value="name">Sort: Country (A–Z)</option>
           </select>
         </div>
-        <div id="countries-status" class="muted-sm" style="margin-bottom:10px;">Loading country GeoIP manifest (<code>lists/countries/index.json</code>)…</div>
+        <div id="countries-status" class="muted-sm" role="status" aria-live="polite" style="margin-bottom:10px;">Loading country GeoIP manifest (<code>lists/countries/index.json</code>)…</div>
         <div id="countries-grid" class="vpn-grid-2"></div>
       </div>
     </section>
@@ -638,32 +625,33 @@
         <a href="./lists/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
         <a href="./lists/manifest.json">manifest.json</a> ·
         <a href="./lists/feed.xml">Atom feed</a> ·
-        <a href="?modal=api" onclick="event.preventDefault();showApiExplorerModal();">API Explorer</a> ·
+        <a href="?modal=api" data-action="open-api-modal">API Explorer</a> ·
         <a href="https://ip-lists-lookup-api.error7.workers.dev" target="_blank" rel="noopener noreferrer">Worker Endpoint ↗</a>
       </div>
     </footer>
   </main>
 
   <!-- Upstream Sources Modal -->
-  <div class="modal-backdrop" id="sources-modal" onclick="if(event.target===this) closeSourcesModal()">
+  <div class="modal-backdrop" id="sources-modal">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sources-modal-title" tabindex="-1">
       <div class="modal-head">
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="sources-modal-tag"></span>
-            <h3 id="sources-modal-title">Upstream Sources</h3>
+            <h2 id="sources-modal-title">Upstream Sources</h2>
           </div>
           <div id="sources-modal-sub" class="muted" style="font-size:12px;margin-top:3px;"></div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <button type="button" class="btn btn-xs" id="sources-modal-share" style="display:none;" aria-label="Copy shareable link to this dialog" data-action="copy-modal-link">Copy Link</button>
-          <button type="button" class="btn btn-xs" aria-label="Close dialog" onclick="closeSourcesModal()">Close ✕</button>
+          <button type="button" class="btn btn-xs" aria-label="Close dialog" data-action="close-modal">Close ✕</button>
         </div>
       </div>
       <div class="modal-body" id="sources-modal-body"></div>
     </div>
   </div>
 
+  <div id="sr-live-region" class="sr-only" role="status" aria-live="polite"></div>
   <script defer src="./assets/js/core.js"></script>
   <script defer src="./assets/js/builder.js"></script>
   <script defer src="./assets/js/catalog.js"></script>

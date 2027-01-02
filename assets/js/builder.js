@@ -251,20 +251,6 @@ function summarizeStatsV4Fast(merged) {
   return { cidrs, ips, broadestPrefix: cidrs > 0 ? `/${minPlen}` : "n/a" };
 }
 
-function summarizeRangeV4Fast(start, end, bareSingle, out) {
-  let cur = start;
-  while (cur <= end) {
-    let shift = 0;
-    while (shift < 32 && (cur % POW2_V4[shift + 1]) === 0 && (cur + POW2_V4[shift + 1] - 1) <= end) {
-      shift++;
-    }
-    const plen = 32 - shift;
-    const ipTxt = `${(cur >>> 24) & 255}.${(cur >>> 16) & 255}.${(cur >>> 8) & 255}.${cur & 255}`;
-    out.push(bareSingle && plen === 32 ? ipTxt : `${ipTxt}/${plen}`);
-    cur += POW2_V4[shift];
-  }
-}
-
 function collapseBigIntIntervals(intervals) {
   if (!intervals.length) return [];
   const sorted = intervals.slice().sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
@@ -279,28 +265,6 @@ function collapseBigIntIntervals(intervals) {
     }
   }
   return out;
-}
-
-function summarizeStatsV6(merged) {
-  let cidrs = 0;
-  let totalIps = 0n;
-  let minPlen = 128;
-  for (let i = 0; i < merged.length; i++) {
-    let cur = merged[i][0];
-    const end = merged[i][1];
-    totalIps += (end - cur + 1n);
-    while (cur <= end) {
-      let maxShift = 0n;
-      while (maxShift < 128n && ((cur & (1n << maxShift)) === 0n) && (cur + (1n << (maxShift + 1n)) - 1n <= end)) {
-        maxShift++;
-      }
-      cidrs++;
-      const plen = 128 - Number(maxShift);
-      if (plen < minPlen) minPlen = plen;
-      cur += (1n << maxShift);
-    }
-  }
-  return { cidrs, totalIps, slash64s: totalIps >> 64n, broadestPrefix: cidrs > 0 ? `/${minPlen}` : "n/a" };
 }
 
 function builderCacheKey(file, fam) {
@@ -706,8 +670,8 @@ function renderBuilderExtraPickers() {
         <div class="builder-picker-row">
           <select id="builder-country-select" class="search-box" aria-label="Select country to add, intersect, or subtract" style="flex:1;min-width:0;font-size:12px;">${cOpts}</select>
           <button type="button" class="btn btn-xs" data-action="builder-add-country" title="Include selected country"${countries.length ? "" : " disabled"}>+ Add</button>
-          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-country" title="Intersect with selected country (keep only overlap)"${countries.length ? "" : " disabled"}>∩</button>
-          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-country" title="Subtract selected country"${countries.length ? "" : " disabled"}>−</button>
+          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-country" aria-label="Intersect with selected country" title="Intersect with selected country (keep only overlap)"${countries.length ? "" : " disabled"}>∩</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-country" aria-label="Subtract selected country" title="Subtract selected country"${countries.length ? "" : " disabled"}>−</button>
         </div>
       </div>
       <div class="builder-picker-card">
@@ -715,8 +679,8 @@ function renderBuilderExtraPickers() {
         <div class="builder-picker-row">
           <select id="builder-vpn-select" class="search-box" aria-label="Select VPN provider to add, intersect, or subtract" style="flex:1;min-width:0;font-size:12px;">${vOpts}</select>
           <button type="button" class="btn btn-xs" data-action="builder-add-vpn" title="Include selected VPN provider"${vpns.length ? "" : " disabled"}>+ Add</button>
-          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-vpn" title="Intersect with selected VPN provider"${vpns.length ? "" : " disabled"}>∩</button>
-          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-vpn" title="Subtract selected VPN provider"${vpns.length ? "" : " disabled"}>−</button>
+          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-vpn" aria-label="Intersect with selected VPN provider" title="Intersect with selected VPN provider"${vpns.length ? "" : " disabled"}>∩</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-vpn" aria-label="Subtract selected VPN provider" title="Subtract selected VPN provider"${vpns.length ? "" : " disabled"}>−</button>
         </div>
       </div>
       <div class="builder-picker-card">
@@ -724,8 +688,8 @@ function renderBuilderExtraPickers() {
         <div class="builder-picker-row">
           <input id="builder-asn-input" class="search-box mono" value="${escHtml(prevAsn)}" placeholder="e.g. AS13335 or 13335" aria-label="ASN number to add, intersect, or subtract" style="flex:1;min-width:0;font-size:12px;" />
           <button type="button" class="btn btn-xs" data-action="builder-add-asn" title="Include announced prefixes for this ASN">+ Add</button>
-          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-asn" title="Intersect with announced prefixes for this ASN">∩</button>
-          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-asn" title="Subtract announced prefixes for this ASN">−</button>
+          <button type="button" class="btn btn-xs btn-int" data-action="builder-int-asn" aria-label="Intersect with announced prefixes for this ASN" title="Intersect with announced prefixes for this ASN">∩</button>
+          <button type="button" class="btn btn-xs btn-sub" data-action="builder-sub-asn" aria-label="Subtract announced prefixes for this ASN" title="Subtract announced prefixes for this ASN">−</button>
         </div>
         <div id="builder-asn-hint" class="muted-xs" role="alert" style="display:none;color:var(--bad);margin-top:4px;"></div>
       </div>
@@ -776,10 +740,10 @@ function renderBuilder() {
         return `<div class="check-row posture-${info.posture} ${stateCls}">
           <label class="check-row-label">
             <input type="checkbox" ${checked ? "checked" : ""} data-toggle-key="${escHtml(k)}" />
-            <div class="check-row-main">
-              <div class="c-name">${escHtml(info.label)}</div>
-              <div class="c-meta">${m.entries.toLocaleString()} · ${fmtSize(m.size_bytes)} · ${srcCount} src</div>
-            </div>
+            <span class="check-row-main">
+              <span class="c-name">${escHtml(info.label)}</span>
+              <span class="c-meta">${m.entries.toLocaleString()} · ${fmtSize(m.size_bytes)} · ${srcCount} src</span>
+            </span>
           </label>
           <div class="row-op-btns">
             <button type="button" class="row-op-btn ${isInt ? "is-int" : ""}" data-action="builder-toggle-int" data-key="${escHtml(k)}" aria-pressed="${isInt}" aria-label="Intersect with ${escHtml(info.label)}" title="${isInt ? "Remove intersection" : "Intersect (∩) — keep only IPs also in this list"}">∩</button>
@@ -818,6 +782,7 @@ function clearSelection() {
   clearExcludedExtraKeys();
   for (const k of getTextareaTokens("custom-intersect-input", false)) setTokenInTextarea("custom-intersect-input", k, false);
   renderBuilder();
+  if (typeof syncExtraSummaryCounts === "function") syncExtraSummaryCounts();
   syncBuilderDeepLink();
 }
 
@@ -837,6 +802,8 @@ function findMatchingLiveFile() {
   }
   return null;
 }
+
+const BUILDER_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_-]{0,30}$/;
 
 function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
   const url = new URL(`${API_BASE}/v1/custom`);
@@ -858,10 +825,14 @@ function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
   if (fmt === "txt" && cfg.bare === false) url.searchParams.set("bare", "0");
   const allAllow = rawListArr.length > 0 && rawListArr.every(k => META_INFO[k]?.posture === "good");
   if (allAllow) url.searchParams.set("posture", "allow");
-  const rname = String(cfg.name || "").trim();
-  if (rname && /^[a-zA-Z0-9_-]{1,40}$/.test(rname)) url.searchParams.set("name", rname);
+  const rname = FORMATS_WITH_RULESET_NAME.has(fmt) ? String(cfg.name || "").trim() : "";
+  if (rname && BUILDER_NAME_RE.test(rname)) url.searchParams.set("name", rname);
   const intClean = cleanExclForUrl(cfg.intersect);
-  if (intClean && intClean.length <= 1200) url.searchParams.set("intersect", intClean);
+  let intTruncated = false;
+  if (intClean) {
+    if (intClean.length <= 1200) url.searchParams.set("intersect", intClean);
+    else intTruncated = true;
+  }
   const exclClean = cleanExclForUrl(cfg.excl);
   let exclTruncated = false;
   if (exclClean) {
@@ -874,7 +845,7 @@ function buildCustomApiUrl(cfg = getCurrentBuilderConfig()) {
     url.searchParams.set("limit", String(cfg.limit));
     if (cfg.limitSort === "broadest") url.searchParams.set("limit_sort", "broadest");
   }
-  return { url: url.toString(), exclTruncated };
+  return { url: url.toString(), exclTruncated, intTruncated };
 }
 
 function isConfigExactStatic(cfg = getCurrentBuilderConfig()) {
@@ -1332,7 +1303,8 @@ function subtractIntervalsBigInt(src, excl) {
 
 function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName = "") {
   const safeName = String(customName || "").trim();
-  const listName = (safeName && /^[a-zA-Z0-9_-]{1,40}$/.test(safeName)) ? safeName : `ip_lists_${isV6 ? "v6" : "v4"}`;
+  const baseName = (safeName && BUILDER_NAME_RE.test(safeName)) ? safeName : `ip_lists_${isV6 ? "v6" : "v4"}`;
+  const listName = fmt === "pfsense" ? baseName.replace(/-/g, "_") : baseName;
   const isAllow = postureMode === "allow";
   const fam = isV6 ? "v6" : "v4";
   if (fmt === "mikrotik") {
@@ -1346,20 +1318,32 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName 
   }
   if (fmt === "nftables") {
     const t = isV6 ? "ipv6_addr" : "ipv4_addr";
-    const body = cidrs.length ? `\n  ${cidrs.join(",\n  ")}\n` : "";
+    if (!cidrs.length) {
+      return {
+        ext: "nft",
+        mime: "text/plain;charset=utf-8",
+        text: `# Empty set (0 entries)\n# define ${listName} = { }\n# Usage: set ${listName} { type ${t}; flags interval; }\n`,
+      };
+    }
     return {
       ext: "nft",
       mime: "text/plain;charset=utf-8",
-      text: `define ${listName} = {${body}}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
+      text: `define ${listName} = {\n  ${cidrs.join(",\n  ")}\n}\n# Usage: set ${listName} { type ${t}; flags interval; elements = $${listName}; }\n`,
     };
   }
   if (fmt === "ipset") {
     const inetFam = isV6 ? "inet6" : "inet";
-    const lines = cidrs.map(c => `add ${listName} ${c} -exist`);
+    const expanded = [];
+    for (const c of cidrs) {
+      if (!isV6 && c === "0.0.0.0/0") expanded.push("0.0.0.0/1", "128.0.0.0/1");
+      else if (isV6 && c === "::/0") expanded.push("::/1", "8000::/1");
+      else expanded.push(c);
+    }
+    const lines = expanded.map(c => `add ${listName} ${c} -exist`);
     return {
       ext: "ipset",
       mime: "text/plain;charset=utf-8",
-      text: `create ${listName} hash:net family ${inetFam} maxelem ${Math.max(65536, cidrs.length + 1024)} -exist\n` +
+      text: `create ${listName} hash:net family ${inetFam} maxelem ${Math.max(65536, expanded.length + 1024)} -exist\n` +
         (lines.length ? lines.join("\n") + "\n" : ""),
     };
   }
@@ -1377,11 +1361,18 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName 
   }
   if (fmt === "htaccess") {
     if (isAllow) {
+      if (!cidrs.length) {
+        return {
+          ext: "htaccess",
+          mime: "text/plain;charset=utf-8",
+          text: `# Posture: ALLOWLIST (0 entries — empty RequireAny omitted to avoid invalid syntax)\n`,
+        };
+      }
       const lines = cidrs.map(c => `  Require ip ${c}`);
       return {
         ext: "htaccess",
         mime: "text/plain;charset=utf-8",
-        text: `# Posture: ALLOWLIST\n<RequireAny>\n` + (lines.length ? lines.join("\n") + "\n" : "") + `</RequireAny>\n`,
+        text: `# Posture: ALLOWLIST\n<RequireAny>\n${lines.join("\n")}\n</RequireAny>\n`,
       };
     }
     const lines = cidrs.map(c => `  Require not ip ${c}`);
@@ -1416,7 +1407,8 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName 
   if (fmt === "paloalto") {
     const hdr = `# Palo Alto PAN-OS CLI address objects (${cidrs.length} entries)\n# Tip: for dynamic 3h updates, prefer External Dynamic Lists (EDL) pointing at a plain .txt URL.\n`;
     if (!cidrs.length) return { ext: "txt", mime: "text/plain;charset=utf-8", text: hdr };
-    const names = cidrs.map((_, i) => `ipl_${fam}_${i + 1}`);
+    const safePrefix = listName.replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 20) || `ipl_${fam}`;
+    const names = cidrs.map((_, i) => `${safePrefix}_${i + 1}`);
     const lines = cidrs.map((c, i) => `set address ${names[i]} ip-netmask ${c}`);
     const chunkSize = 250;
     for (let i = 0; i < names.length; i += chunkSize) {
@@ -1431,7 +1423,7 @@ function formatExportedList(cidrs, isV6, fmt, postureMode = "block", customName 
   if (fmt === "pfsense") {
     const xml = [
       `<?xml version="1.0" encoding="UTF-8"?>`,
-      `<!-- pfSense Aliases XML: paste the <alias> node into config.xml (restoring Aliases area replaces existing aliases) -->`,
+      `<!-- pfSense Aliases XML: paste the <alias> node into config.xml (restoring Aliases area replaces existing aliases; hyphens in name normalized to underscores) -->`,
       `<aliases>`,
       `  <alias>`,
       `    <name>${escXml(listName)}</name>`,
@@ -1607,15 +1599,19 @@ function refreshMergedFormat() {
   const res = formatExportedList(src, lastMergedIsV6, fmt, lastMergedPosture, customName);
   lastMergedText = res.text;
   lastMergedMime = res.mime || "text/plain;charset=utf-8";
-  const baseFile = (customName && /^[a-zA-Z0-9_-]{1,40}$/.test(customName)) ? customName : `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}`;
+  const baseFile = (customName && BUILDER_NAME_RE.test(customName)) ? customName : `ip-lists_custom_${lastMergedIsV6 ? "ipv6" : "ipv4"}_${lastMergedCidrs.length}`;
   lastMergedFilename = `${baseFile}.${res.ext}`;
   const dlBtn = document.getElementById("btn-download");
   if (dlBtn) dlBtn.textContent = `Download .${res.ext}`;
+  updateOutBadgeEdl(lastMergedCidrs.length);
   updateMergedPreview();
 }
 
+let BUILDER_MERGE_SEQ = 0;
+
 async function runBrowserMerge() {
   if (selectedKeys.size === 0) return;
+  const mergeSeq = ++BUILDER_MERGE_SEQ;
   BUILDER_STATS_SEQ++;
   clearTimeout(BUILDER_STATS_TIMER);
   const stats = document.getElementById("merge-stats");
@@ -1624,13 +1620,14 @@ async function runBrowserMerge() {
   const cpBtn = document.getElementById("btn-copy-merged");
   const cidrsSubEl = document.getElementById("out-cidrs-sub");
   const ipsSubEl = document.getElementById("out-ips-sub");
+  const selSnapshot = [...selectedKeys];
   btn.disabled = true;
   stats.textContent = "Fetching & collapsing CIDRs…";
 
   try {
     const fam = builderFamily === "ipv6" ? "ipv6" : "ipv4";
     const isV6 = fam === "ipv6";
-    const incMetas = [...selectedKeys].map(k => resolveBuilderKeyMeta(k, fam)).filter(m => m && m.file);
+    const incMetas = selSnapshot.map(k => resolveBuilderKeyMeta(k, fam)).filter(m => m && m.file);
     const exclRaw = (document.getElementById("custom-exclude-input")?.value || "").trim();
     const intRaw = (document.getElementById("custom-intersect-input")?.value || "").trim();
     const guardrails = getBuilderGuardrails(isV6);
@@ -1645,6 +1642,7 @@ async function runBrowserMerge() {
       Promise.all(intParsed.namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
       Promise.all(exclParsed.namedMeta.map(m => fetchBuilderIntervals(m.file, fam))),
     ]);
+    if (mergeSeq !== BUILDER_MERGE_SEQ) return;
 
     const rawCount = incData.reduce((a, d) => a + d.rawCount, 0);
     const rawIps = incData.reduce((a, d) => a + d.rawIps, isV6 ? 0n : 0);
@@ -1654,7 +1652,7 @@ async function runBrowserMerge() {
     for (const d of intData) for (let i = 0; i < d.intervals.length; i++) allInt.push(d.intervals[i]);
     const allExcl = exclParsed.literalIntervals.slice();
     for (const d of exclData) for (let i = 0; i < d.intervals.length; i++) allExcl.push(d.intervals[i]);
-    const hasInt = intRaw.length > 0;
+    const hasInt = cleanExclForUrl(intRaw).length > 0;
     const hasExcl = allExcl.length > 0;
 
     let res;
@@ -1678,7 +1676,7 @@ async function runBrowserMerge() {
     const cidrs = res.cidrs;
 
     lastMergedIsV6 = isV6;
-    lastMergedPosture = [...selectedKeys].every(k => META_INFO[k]?.posture === "good") ? "allow" : "block";
+    lastMergedPosture = selSnapshot.length > 0 && selSnapshot.every(k => META_INFO[k]?.posture === "good") ? "allow" : "block";
     const ignoredNote = ignoredExcl.length
       ? ` · ${ignoredExcl.length} token${ignoredExcl.length === 1 ? "" : "s"} ignored (invalid/wrong family): ${ignoredExcl.slice(0, 3).join(", ")}${ignoredExcl.length > 3 ? "…" : ""}`
       : "";
@@ -1829,12 +1827,13 @@ function cleanExclForUrl(rawExcl) {
 
 function getCurrentBuilderConfig() {
   const g = getBuilderGuardrails(builderFamily === "ipv6");
+  const fmtVal = document.getElementById("opt-export-format")?.value || "txt";
   return {
     family: builderFamily === "ipv6" ? "ipv6" : "ipv4",
     lists: [...selectedKeys],
-    fmt: document.getElementById("opt-export-format")?.value || "txt",
+    fmt: fmtVal,
     bare: Boolean(document.getElementById("opt-bare-ip")?.checked),
-    name: (document.getElementById("opt-ruleset-name")?.value || "").trim(),
+    name: FORMATS_WITH_RULESET_NAME.has(fmtVal) ? (document.getElementById("opt-ruleset-name")?.value || "").trim() : "",
     intersect: document.getElementById("custom-intersect-input")?.value || "",
     excl: document.getElementById("custom-exclude-input")?.value || "",
     minPrefix: g.minPrefix,
@@ -1877,7 +1876,7 @@ function applyBuilderConfig(cfg) {
 
   const fmtEl = document.getElementById("opt-export-format");
   const validFmts = getValidExportFormats();
-  if (fmtEl && cfg.fmt && validFmts.has(cfg.fmt)) fmtEl.value = cfg.fmt;
+  if (fmtEl) fmtEl.value = (cfg.fmt && validFmts.has(cfg.fmt)) ? cfg.fmt : "txt";
 
   const bareEl = document.getElementById("opt-bare-ip");
   if (bareEl) bareEl.checked = Boolean(cfg.bare);
@@ -1987,11 +1986,11 @@ function validateProfileObj(p) {
   const validFmts = getValidExportFormats();
   const fmt = p.fmt === undefined ? "txt" : (typeof p.fmt === "string" && validFmts.has(p.fmt) ? p.fmt : null);
   if (!fmt) return null;
-  const bare = typeof p.bare === "boolean" ? p.bare : Boolean(p.bare === undefined ? false : null);
-  if (p.bare !== undefined && typeof p.bare !== "boolean") return null;
+  const bare = p.bare === undefined ? true : (typeof p.bare === "boolean" ? p.bare : null);
+  if (bare === null) return null;
   if (p.excl !== undefined && (typeof p.excl !== "string" || p.excl.length > 4000)) return null;
   if (p.intersect !== undefined && (typeof p.intersect !== "string" || p.intersect.length > 2000)) return null;
-  const rname = typeof p.rulesetName === "string" && /^[a-zA-Z0-9_-]{0,40}$/.test(p.rulesetName) ? p.rulesetName : "";
+  const rname = typeof p.rulesetName === "string" && (p.rulesetName === "" || BUILDER_NAME_RE.test(p.rulesetName)) ? p.rulesetName : "";
   const optNum = (v, lo, hi) => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
   const maxBits = p.family === "ipv6" ? 128 : 32;
   return {
@@ -2134,6 +2133,7 @@ function applySavedProfile(idx) {
   if (!p) return;
   const ok = applyBuilderConfig({ ...p, name: p.rulesetName || "" });
   if (ok) {
+    syncBuilderDeepLink();
     setProfileStatus(`Loaded "${p.name}". Click Merge & Export to rebuild output.`);
   } else {
     setProfileStatus(`Profile "${p.name}" has no lists matching the current manifest.`, true);

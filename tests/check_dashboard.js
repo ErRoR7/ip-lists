@@ -265,6 +265,22 @@ assert(apiFull.url.includes("max_prefix=24"), apiFull.url);
 assert(apiFull.url.includes("limit=10000"), apiFull.url);
 assert(apiFull.url.includes("limit_sort=broadest"), apiFull.url);
 
+// 13. Verify IPv6 export formats work across all 13 formatters
+for (const fmt of allFormats) {
+  const out = sandbox.formatExportedList(["2001:db8::/32"], true, fmt, "block", "v6_test");
+  assert(out && typeof out.text === "string" && out.text.length > 0, `Empty IPv6 output for format ${fmt}`);
+}
+// Verify empty nftables/htaccess don't emit invalid syntax
+assert(!/^define\s+\S+\s*=\s*\{\s*\}/m.test(sandbox.formatExportedList([], false, "nftables", "block", "empty_set").text));
+assert(!sandbox.formatExportedList([], false, "htaccess", "allow", "empty_set").text.includes("<RequireAny>"));
+assert(sandbox.formatExportedList(["0.0.0.0/0"], false, "ipset", "block", "all_v4").text.includes("0.0.0.0/1"));
+
+// 14. Ensure docs/*.md don't claim stale 6-hour schedule
+for (const md of fs.readdirSync(path.join(ROOT, "docs")).filter(f => f.endsWith(".md"))) {
+  const txt = fs.readFileSync(path.join(ROOT, "docs", md), "utf8");
+  assert(!/\b6[- ]hours?\b/i.test(txt), `Stale 6-hour schedule reference found in docs/${md}`);
+}
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

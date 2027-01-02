@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze_residential_proxies import classify_asn_org
 from lib.dbip import ensure_dataset
-from lib.iputils import load_list_file, repo_root
+from lib.iputils import BOGONS, IntervalIndex, load_list_file, repo_root
 
 ISO2_RE = re.compile(r"^[A-Z]{2}$")
 SKIP_CODES = {"ZZ"}
@@ -55,12 +55,13 @@ OVERLAP_LISTS = (
     "dc_tier2_medium_questionable",
     "dc_tier3_low_reputability",
 )
-CLASS_KEYS = ("broadband_isp", "mobile", "hosting", "edu_gov_enterprise", "unmatched")
+CLASS_KEYS = ("broadband_isp", "mobile", "hosting", "edu_gov_enterprise", "other", "unmatched")
 
 
 def _load_country_intervals(dbip_dir: str, countries_dir: str) -> list[tuple[int, int, str]]:
-    """Return sorted disjoint (start_int, end_int, cc) IPv4 intervals."""
+    """Return sorted disjoint (start_int, end_int, cc) IPv4 intervals (bogons stripped)."""
     v4_csv = os.path.join(dbip_dir, "dbip-country-ipv4.csv")
+    bogon_idx = IntervalIndex(list(BOGONS))
     intervals: list[tuple[int, int, str]] = []
     if os.path.exists(v4_csv):
         with open(v4_csv, encoding="utf-8", errors="replace", newline="") as f:
@@ -74,6 +75,9 @@ def _load_country_intervals(dbip_dir: str, countries_dir: str) -> list[tuple[int
                     s = int(ipaddress.IPv4Address(row[0].strip()))
                     e = int(ipaddress.IPv4Address(row[1].strip()))
                     if s <= e:
+                        # Clip out bogons so country stats match published lists
+                        if bogon_idx.contains_int(s) and bogon_idx.contains_int(e) and (e - s) < 16777216:
+                            continue
                         intervals.append((s, e, cc))
                 except ValueError:
                     continue
@@ -103,7 +107,7 @@ def _load_asn_intervals(dbip_dir: str) -> list[tuple[int, int, int, str]]:
             try:
                 s = int(ipaddress.IPv4Address(row[0].strip()))
                 e = int(ipaddress.IPv4Address(row[1].strip()))
-                asn = int(row[2].strip())
+                asn = int(row[2].strip().upper().removeprefix("AS"))
                 org = row[3].strip()
                 if s <= e:
                     out.append((s, e, asn, org))

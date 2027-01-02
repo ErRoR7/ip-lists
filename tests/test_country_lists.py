@@ -12,7 +12,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-from build_country_lists import _existing_vintage, build_country_lists  # noqa: E402
+from build_country_lists import _existing_dbip_hashes, build_country_lists  # noqa: E402
 
 
 class TestBuildCountryLists(unittest.TestCase):
@@ -64,7 +64,10 @@ class TestBuildCountryLists(unittest.TestCase):
             with open(os.path.join(out_dir, "index.json"), encoding="utf-8") as f:
                 loaded = json.load(f)
             self.assertEqual(loaded["totals"]["countries"], 2)
-            self.assertEqual(_existing_vintage(out_dir), "2026-12")
+            hashes = _existing_dbip_hashes(out_dir)
+            self.assertIsInstance(hashes, dict)
+            self.assertIn("dbip-country-ipv4.csv", hashes)
+            self.assertEqual(len(hashes["dbip-country-ipv4.csv"]), 64)
 
 
 if __name__ == "__main__":

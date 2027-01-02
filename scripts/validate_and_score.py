@@ -41,6 +41,9 @@ from lib.iputils import (
     TOTAL_IPV4,
     IntervalIndex,
     IntervalIndexV6,
+    atomic_copy,
+    atomic_write_json,
+    atomic_write_text,
     collapse_nets,
     collapse_nets_v6,
     config_path,
@@ -260,6 +263,7 @@ EXCLUSIVITY_PAIRS: list[tuple[str, str]] = [
     ("good_bots_ipv4", "malware_threats_ipv4"),
     ("good_bots_ipv4", "bad_bots_ipv4"),
     ("good_bots_ipv4", "block_high_confidence_ipv4"),
+    ("tor_exit_nodes_ipv4", "good_bots_ipv4"),
     ("malware_threats_ipv4", "bad_bots_ipv4"),
     ("ultimate_vpn_ipv4", "tor_exit_nodes_ipv4"),
     ("ultimate_vpn_ipv4", "icloud_private_relay_ipv4"),
@@ -286,6 +290,7 @@ EXCLUSIVITY_PAIRS_V6: list[tuple[str, str]] = [
     ("good_bots_ipv6", "ai_bots_ipv6"),
     ("good_bots_ipv6", "malware_threats_ipv6"),
     ("good_bots_ipv6", "bad_bots_ipv6"),
+    ("tor_exit_nodes_ipv6", "good_bots_ipv6"),
     ("malware_threats_ipv6", "bad_bots_ipv6"),
     ("good_bots_ipv6", "block_high_confidence_ipv6"),
     ("ultimate_vpn_ipv6", "tor_exit_nodes_ipv6"),
@@ -1002,19 +1007,34 @@ def run_scorecard(
     if live_probes and not inventory_summary:
         hard_excl_v4 = IntervalIndex(
             list(BOGONS)
+            + list(NEVER_BLOCK_STATIC)
             + list(load_overrides("never_block.txt"))
             + [
                 n
-                for k in ("allow_trusted_all_ipv4", "dc_tier1_high_credibility", "tor_exit_nodes_ipv4", "good_bots_ipv4", "ai_bots_ipv4")
+                for k in (
+                    "allow_trusted_all_ipv4",
+                    "dc_tier1_high_credibility",
+                    "tor_exit_nodes_ipv4",
+                    "good_bots_ipv4",
+                    "ai_bots_ipv4",
+                    "icloud_private_relay_ipv4",
+                )
                 for n in loaded_lists.get(k, [])
             ]
         )
         hard_excl_v6 = IntervalIndexV6(
             list(BOGONS_V6)
+            + list(CORE_DNS_V6)
             + list(load_overrides_v6("never_block.txt"))
             + [
                 n
-                for k in ("dc_tier1_high_credibility_ipv6", "tor_exit_nodes_ipv6", "good_bots_ipv6", "ai_bots_ipv6")
+                for k in (
+                    "dc_tier1_high_credibility_ipv6",
+                    "tor_exit_nodes_ipv6",
+                    "good_bots_ipv6",
+                    "ai_bots_ipv6",
+                    "icloud_private_relay_ipv6",
+                )
                 for n in loaded_v6.get(k, [])
             ]
         )
@@ -1444,18 +1464,24 @@ def write_sha256sums(target_dir: str) -> None:
             entries.append((sha256_file(csv_path), csv_name))
     for p in sorted(glob.glob(os.path.join(target_dir, "ipv6", "*.txt"))):
         entries.append((sha256_file(p), f"ipv6/{os.path.basename(p)}"))
+    for p in sorted(glob.glob(os.path.join(target_dir, "countries", "*.txt"))):
+        entries.append((sha256_file(p), f"countries/{os.path.basename(p)}"))
+    c_idx = os.path.join(target_dir, "countries", "index.json")
+    if os.path.exists(c_idx):
+        entries.append((sha256_file(c_idx), "countries/index.json"))
     for p in sorted(glob.glob(os.path.join(target_dir, "vpn_intel", "*.txt"))):
         entries.append((sha256_file(p), f"vpn_intel/{os.path.basename(p)}"))
     for p in sorted(glob.glob(os.path.join(target_dir, "vpn_intel", "providers", "*.txt"))):
         entries.append((sha256_file(p), f"vpn_intel/providers/{os.path.basename(p)}"))
-    for json_name in ("host_inventory.json", "coverage_matrix.json", "ip_history.json"):
-        p = os.path.join(target_dir, "vpn_intel", json_name)
+    for rel_name in ("host_inventory.json", "coverage_matrix.json", "ip_history.json", "all_hosts.csv"):
+        p = os.path.join(target_dir, "vpn_intel", rel_name)
         if os.path.exists(p):
-            entries.append((sha256_file(p), f"vpn_intel/{json_name}"))
+            entries.append((sha256_file(p), f"vpn_intel/{rel_name}"))
+    p_idx = os.path.join(target_dir, "vpn_intel", "providers", "index.json")
+    if os.path.exists(p_idx):
+        entries.append((sha256_file(p_idx), "vpn_intel/providers/index.json"))
     out = os.path.join(target_dir, "SHA256SUMS.txt")
-    with open(out, "w", encoding="utf-8", newline="\n") as f:
-        for digest, rel in entries:
-            f.write(f"{digest}  {rel}\n")
+    atomic_write_text(out, "".join(f"{digest}  {rel}\n" for digest, rel in entries))
 
 
 def load_override_summary() -> dict[str, list[str]]:
@@ -1502,6 +1528,7 @@ SCRIPT_TO_LISTS: dict[str, set[str]] = {
         "unannounced_ranges_ipv6",
     },
     "build_presets.py": {
+        "ultimate_vpn_ipv4",
         "dc_tier2_medium_questionable",
         "block_high_confidence_ipv4",
         "block_strict_perimeter_ipv4",
@@ -1852,6 +1879,76 @@ def main() -> None:
                 file_prefix="ipv6/",
             )
 
+    # Run Tier 1 broad-prefix guard + rollback BEFORE exclusivity audit,
+    # allow_block_overlaps, and run_scorecard() so any rolled-back list's
+    # overblock FP is never left stale inside scorecard["overblock_fps"].
+    tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
+    if args.promote and args.staging and tier1_broad_overlaps:
+        rolled_back_any = False
+        for hit in list(tier1_broad_overlaps):
+            h_list = hit.get("list", "")
+            is_v6_hit = hit.get("family") == "ipv6" or h_list in pending_promote_v6
+            pending_map = pending_promote_v6 if is_v6_hit else pending_promote_v4
+            if h_list not in pending_map:
+                continue
+            _, dest_path = pending_map[h_list]
+            if not os.path.exists(dest_path):
+                continue
+            detail = f"{hit['overlap_ips']:,} Tier 1 IPs" if "overlap_ips" in hit else "IPv6 Tier 1 overlap"
+            reason = f"Tier 1 broad overlap rollback: {hit['cidr']} ({detail})"
+            pending_map.pop(h_list, None)
+            if is_v6_hit:
+                _, _, prev_meta, prev_c = validate_single_list_v6(
+                    name=h_list, path=dest_path, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                )
+                prev_meta["circuit_breaker"] = "tripped_kept_previous"
+                prev_meta["breaker_reason"] = reason
+                manifest_v6[h_list] = prev_meta
+                loaded_v6[h_list] = prev_c
+                stale_v6.add(h_list)
+                breakers_tripped.append(f"ipv6/{h_list}.txt: {reason}")
+            else:
+                _, _, prev_meta, prev_c = validate_single_list(
+                    name=h_list, path=dest_path, prev_path=None, never_block=never_block, check_delta=False
+                )
+                prev_meta["circuit_breaker"] = "tripped_kept_previous"
+                prev_meta["breaker_reason"] = reason
+                manifest_lists[h_list] = prev_meta
+                loaded_final[h_list] = prev_c
+                stale_v4.add(h_list)
+                breakers_tripped.append(f"{h_list}.txt: {reason}")
+            print(f"  [ROLLBACK] {h_list} -> {reason}", file=sys.stderr)
+            rolled_back_any = True
+        if rolled_back_any:
+            if stale_v4:
+                _reconcile_mixed_vintage_exclusivity(
+                    pairs=EXCLUSIVITY_PAIRS,
+                    loaded=loaded_final,
+                    manifest_map=manifest_lists,
+                    pending_promote=pending_promote_v4,
+                    stale_names=stale_v4,
+                    breakers_tripped=breakers_tripped,
+                    overlap_fn=overlap_count,
+                    validate_prev_fn=lambda nm, dp: validate_single_list(
+                        name=nm, path=dp, prev_path=None, never_block=never_block, check_delta=False
+                    ),
+                )
+            if stale_v6:
+                _reconcile_mixed_vintage_exclusivity(
+                    pairs=EXCLUSIVITY_PAIRS_V6,
+                    loaded=loaded_v6,
+                    manifest_map=manifest_v6,
+                    pending_promote=pending_promote_v6,
+                    stale_names=stale_v6,
+                    breakers_tripped=breakers_tripped,
+                    overlap_fn=overlap_count_v6,
+                    validate_prev_fn=lambda nm, dp: validate_single_list_v6(
+                        name=nm, path=dp, prev_path=None, check_delta=False, never_block_v6=never_block_v6
+                    ),
+                    file_prefix="ipv6/",
+                )
+            tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
+
     # Cross-list mutual exclusivity audit (IPv4 + IPv6)
     print("\n=== CROSS-LIST EXCLUSIVITY AUDIT ===")
     exclusivity: list[dict] = []
@@ -2035,83 +2132,6 @@ def main() -> None:
             else:
                 print(f"    - {fd['label']:22}: skipped ({fd.get('error', 'error')})")
 
-    tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
-    if args.promote and args.staging and tier1_broad_overlaps:
-        # Roll back any newly promoted guarded blocklist that introduced a Tier 1 broad-prefix
-        # overlap when a previous clean file exists in args.target.
-        rolled_back_any = False
-        for hit in list(tier1_broad_overlaps):
-            h_list = hit.get("list", "")
-            is_v6_hit = hit.get("family") == "ipv6" or h_list in pending_promote_v6
-            pending_map = pending_promote_v6 if is_v6_hit else pending_promote_v4
-            if h_list not in pending_map:
-                continue
-            _, dest_path = pending_map[h_list]
-            if not os.path.exists(dest_path):
-                continue
-            detail = f"{hit['overlap_ips']:,} Tier 1 IPs" if "overlap_ips" in hit else "IPv6 Tier 1 overlap"
-            reason = f"Tier 1 broad overlap rollback: {hit['cidr']} ({detail})"
-            pending_map.pop(h_list, None)
-            if is_v6_hit:
-                _, _, prev_meta, prev_c = validate_single_list_v6(
-                    name=h_list, path=dest_path, prev_path=None, check_delta=False, never_block_v6=never_block_v6
-                )
-                prev_meta["circuit_breaker"] = "tripped_kept_previous"
-                prev_meta["breaker_reason"] = reason
-                manifest_v6[h_list] = prev_meta
-                loaded_v6[h_list] = prev_c
-                stale_v6.add(h_list)
-                breakers_tripped.append(f"ipv6/{h_list}.txt: {reason}")
-            else:
-                _, _, prev_meta, prev_c = validate_single_list(
-                    name=h_list, path=dest_path, prev_path=None, never_block=never_block, check_delta=False
-                )
-                prev_meta["circuit_breaker"] = "tripped_kept_previous"
-                prev_meta["breaker_reason"] = reason
-                manifest_lists[h_list] = prev_meta
-                loaded_final[h_list] = prev_c
-                stale_v4.add(h_list)
-                breakers_tripped.append(f"{h_list}.txt: {reason}")
-            print(f"  [ROLLBACK] {h_list} -> {reason}", file=sys.stderr)
-            rolled_back_any = True
-        if rolled_back_any:
-            if stale_v4:
-                _reconcile_mixed_vintage_exclusivity(
-                    pairs=EXCLUSIVITY_PAIRS,
-                    loaded=loaded_final,
-                    manifest_map=manifest_lists,
-                    pending_promote=pending_promote_v4,
-                    stale_names=stale_v4,
-                    breakers_tripped=breakers_tripped,
-                    overlap_fn=overlap_count,
-                    validate_prev_fn=lambda nm, dp: validate_single_list(
-                        name=nm, path=dp, prev_path=None, never_block=never_block, check_delta=False
-                    ),
-                )
-            if stale_v6:
-                _reconcile_mixed_vintage_exclusivity(
-                    pairs=EXCLUSIVITY_PAIRS_V6,
-                    loaded=loaded_v6,
-                    manifest_map=manifest_v6,
-                    pending_promote=pending_promote_v6,
-                    stale_names=stale_v6,
-                    breakers_tripped=breakers_tripped,
-                    overlap_fn=overlap_count_v6,
-                    validate_prev_fn=lambda nm, dp: validate_single_list_v6(
-                        name=nm, path=dp, prev_path=None, check_delta=False, never_block_v6=never_block_v6
-                    ),
-                    file_prefix="ipv6/",
-                )
-            exclusivity = []
-            for a, b in EXCLUSIVITY_PAIRS:
-                if a in loaded_final and b in loaded_final:
-                    ov = overlap_count(loaded_final[a], loaded_final[b])
-                    exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
-            for a, b in EXCLUSIVITY_PAIRS_V6:
-                if a in loaded_v6 and b in loaded_v6:
-                    ov = overlap_count_v6(loaded_v6[a], loaded_v6[b])
-                    exclusivity.append({"a": a, "b": b, "overlap_ips": ov, "passed": ov == 0})
-            tier1_broad_overlaps = check_tier1_block_prefixes(loaded_final) + check_tier1_block_prefixes_v6(loaded_v6)
     scorecard["tier1_guard"] = summarize_tier1_guard(loaded_final, loaded_v6, tier1_broad_overlaps)
     if tier1_broad_overlaps:
         print("\n=== TIER 1 BROAD-PREFIX GUARD (</24 v4 · </48 v6) ===", file=sys.stderr)
@@ -2452,11 +2472,11 @@ def main() -> None:
         if pending_promote_v4:
             os.makedirs(args.target, exist_ok=True)
             for src_path, dest_path in pending_promote_v4.values():
-                shutil.copy2(src_path, dest_path)
+                atomic_copy(src_path, dest_path)
         if pending_promote_v6:
             os.makedirs(os.path.join(args.target, "ipv6"), exist_ok=True)
             for src_path, dest_path in pending_promote_v6.values():
-                shutil.copy2(src_path, dest_path)
+                atomic_copy(src_path, dest_path)
 
         v4_had_trip = bool(stale_v4) or any(
             str(m.get("circuit_breaker", "")).startswith("tripped") for m in manifest_lists.values()
@@ -2474,7 +2494,7 @@ def main() -> None:
                     print(f"[WARN] Skipping promotion of {csv_name}: family had a tripped/rolled-back list", file=sys.stderr)
                 else:
                     os.makedirs(args.target, exist_ok=True)
-                    shutil.copy2(siem_src, os.path.join(args.target, csv_name))
+                    atomic_copy(siem_src, os.path.join(args.target, csv_name))
                     siem_promoted = True
 
         prov_src_dir = os.path.join(args.staging, "provenance")
@@ -2492,40 +2512,45 @@ def main() -> None:
                 if list_key is not None and list_key not in promoted_names:
                     print(f"[WARN] Skipping promotion of provenance/{bname}: {list_key} was not promoted", file=sys.stderr)
                     continue
-                shutil.copy2(prov_file, os.path.join(prov_dest_dir, bname))
+                atomic_copy(prov_file, os.path.join(prov_dest_dir, bname))
 
-        # Promote full VPN host inventory artifacts (build_vpn_host_inventory.py
-        # writes <staging>/vpn_intel/{host_inventory.json,coverage_matrix.json,
-        # all_providers_*.txt,providers/*.txt}) in the same post-invariant
-        # commit phase as SIEM/provenance. Only when this run's inventory
-        # summary exists, so a failed inventory step keeps the last published
-        # inventory instead of overwriting it with partial staging.
+        # Promote full VPN host inventory artifacts only when this run's inventory
+        # summary exists AND neither ultimate_vpn_ipv4 nor ultimate_vpn_ipv6 tripped/rolled back.
+        vpn_tripped = (
+            "ultimate_vpn_ipv4" in stale_v4
+            or "ultimate_vpn_ipv6" in stale_v6
+            or str(manifest_lists.get("ultimate_vpn_ipv4", {}).get("circuit_breaker", "")).startswith("tripped")
+            or str(manifest_v6.get("ultimate_vpn_ipv6", {}).get("circuit_breaker", "")).startswith("tripped")
+        )
         if args.report_dir and os.path.exists(
             os.path.join(args.report_dir, "host_inventory_summary.json")
         ):
-            inv_src = os.path.join(args.staging, "vpn_intel")
-            inv_dest = os.path.join(args.target, "vpn_intel")
-            if os.path.isdir(inv_src):
-                os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
-                for fname in ("host_inventory.json", "coverage_matrix.json", "ip_history.json",
-                              "all_hosts.csv", "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
-                    src_f = os.path.join(inv_src, fname)
-                    if os.path.exists(src_f):
-                        shutil.copy2(src_f, os.path.join(inv_dest, fname))
-                promoted_prov_names: set[str] = set()
-                for src_f in sorted(glob.glob(os.path.join(inv_src, "providers", "*.txt"))):
-                    bname = os.path.basename(src_f)
-                    promoted_prov_names.add(bname)
-                    shutil.copy2(src_f, os.path.join(inv_dest, "providers", bname))
-                pidx_src = os.path.join(inv_src, "providers", "index.json")
-                if os.path.exists(pidx_src):
-                    shutil.copy2(pidx_src, os.path.join(inv_dest, "providers", "index.json"))
-                for existing_f in glob.glob(os.path.join(inv_dest, "providers", "*.txt")):
-                    if os.path.basename(existing_f) not in promoted_prov_names:
-                        try:
-                            os.remove(existing_f)
-                        except OSError:
-                            pass
+            if vpn_tripped:
+                print("[WARN] Skipping promotion of vpn_intel host inventory: ultimate_vpn tripped/rolled back", file=sys.stderr)
+            else:
+                inv_src = os.path.join(args.staging, "vpn_intel")
+                inv_dest = os.path.join(args.target, "vpn_intel")
+                if os.path.isdir(inv_src):
+                    os.makedirs(os.path.join(inv_dest, "providers"), exist_ok=True)
+                    for fname in ("host_inventory.json", "coverage_matrix.json", "ip_history.json",
+                                  "all_hosts.csv", "all_providers_ipv4.txt", "all_providers_ipv6.txt"):
+                        src_f = os.path.join(inv_src, fname)
+                        if os.path.exists(src_f):
+                            atomic_copy(src_f, os.path.join(inv_dest, fname))
+                    promoted_prov_names: set[str] = set()
+                    for src_f in sorted(glob.glob(os.path.join(inv_src, "providers", "*.txt"))):
+                        bname = os.path.basename(src_f)
+                        promoted_prov_names.add(bname)
+                        atomic_copy(src_f, os.path.join(inv_dest, "providers", bname))
+                    pidx_src = os.path.join(inv_src, "providers", "index.json")
+                    if os.path.exists(pidx_src):
+                        atomic_copy(pidx_src, os.path.join(inv_dest, "providers", "index.json"))
+                    for existing_f in glob.glob(os.path.join(inv_dest, "providers", "*.txt")):
+                        if os.path.basename(existing_f) not in promoted_prov_names:
+                            try:
+                                os.remove(existing_f)
+                            except OSError:
+                                pass
 
     if args.promote:
         write_sha256sums(args.target)
@@ -2587,17 +2612,14 @@ def main() -> None:
 
     recent_changes_doc = {
         "schema_version": 1,
-        "updated_utc": now_str,
+        "updated_utc": now_str if args.promote else (prev_global_utc or now_str),
         "runs": recent_changes,
     }
 
     os.makedirs(args.target, exist_ok=True)
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-    with open(history_path, "w", encoding="utf-8") as hf:
-        json.dump(history_doc, hf, indent=2)
-    with open(recent_changes_path, "w", encoding="utf-8") as rcf:
-        json.dump(recent_changes_doc, rcf, separators=(",", ":"))
+    atomic_write_json(manifest_path, manifest, indent=2)
+    atomic_write_json(history_path, history_doc, indent=2)
+    atomic_write_json(recent_changes_path, recent_changes_doc, indent=None)
     print(f"\nWrote {manifest_path}, {history_path}, and {recent_changes_path}")
     if args.promote and args.report_dir:
         asn_src = os.path.join(args.report_dir, "asn_breakdown.json")

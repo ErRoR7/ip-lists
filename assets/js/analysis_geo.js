@@ -324,10 +324,12 @@ function loadCountryPrecomputedAnalysis() {
 function expandIpv6Hextets(addr) {
   const s = String(addr || "").trim().toLowerCase();
   if (!s || !s.includes(":")) return null;
+  if (s.includes(":::")) return null;
   const parts = s.split("::");
   if (parts.length > 2) return null;
-  const left = parts[0] ? parts[0].split(":").filter(Boolean) : [];
-  const right = parts.length === 2 && parts[1] ? parts[1].split(":").filter(Boolean) : [];
+  const left = parts[0] ? parts[0].split(":") : [];
+  const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  if (left.some(h => !h) || right.some(h => !h)) return null;
   if (parts.length === 1 && left.length !== 8) return null;
   if (parts.length === 2 && left.length + right.length > 7) return null;
   const zeros = parts.length === 2 ? new Array(8 - left.length - right.length).fill("0") : [];
@@ -357,13 +359,16 @@ function parseIpv4PrefixStats(text) {
     const raw = lines[i].trim();
     if (!raw || raw[0] === "#") continue;
     const slash = raw.indexOf("/");
+    if (slash >= 0 && raw.indexOf("/", slash + 1) >= 0) continue;
     const ipStr = slash >= 0 ? raw.slice(0, slash).trim() : raw;
-    const plen = slash >= 0 ? Number(raw.slice(slash + 1).trim()) : 32;
+    const plenStr = slash >= 0 ? raw.slice(slash + 1).trim() : "32";
+    if (!/^(?:0|[1-9]\d?)$/.test(plenStr)) continue;
+    const plen = Number(plenStr);
     if (!Number.isInteger(plen) || plen < 0 || plen > 32) continue;
     const octs = ipStr.split(".");
-    if (octs.length !== 4) continue;
-    const a = Number(octs[0]), b = Number(octs[1]), c = Number(octs[2]);
-    if (!(a >= 0 && a <= 255 && b >= 0 && b <= 255 && c >= 0 && c <= 255)) continue;
+    if (octs.length !== 4 || octs.some(o => !/^(?:0|[1-9]\d{0,2})$/.test(o))) continue;
+    const a = Number(octs[0]), b = Number(octs[1]), c = Number(octs[2]), d = Number(octs[3]);
+    if (!(a >= 0 && a <= 255 && b >= 0 && b <= 255 && c >= 0 && c <= 255 && d >= 0 && d <= 255)) continue;
 
     const ips = Math.pow(2, 32 - plen);
     totalCidrs++;
@@ -681,15 +686,19 @@ function showCountryAnalysisModal(code) {
           mobile: ["Mobile / Cellular (CGNAT Risk)", "var(--warn)"],
           hosting: ["Hosting / Cloud / VPS", "var(--bad)"],
           edu_gov_enterprise: ["Education / Gov / Enterprise", "var(--good)"],
+          other: ["Other / Unclassified ASN", "var(--accent, var(--link))"],
           unmatched: ["Unannounced / Unmatched", "var(--muted)"],
         };
         const clsMap = pre.asn_classes || null;
         let clsHtml = `<div class="muted-sm" style="margin-bottom:14px;">DB-IP Lite network class breakdown populates automatically on the next CI refresh.</div>`;
         if (clsMap && Object.keys(clsMap).length) {
           const segs = Object.entries(clsLabels).map(([k, [lbl, col]]) => ({ k, lbl, col, ...(clsMap[k] || { ips: 0, pct: 0 }) })).filter(x => x.ips > 0);
-          const bar = segs.map(s => `<div style="width:${s.pct}%;background:${s.col};height:10px;" title="${escHtml(s.lbl)}: ${s.pct}%"></div>`).join("");
+          const bar = segs.map(s => `<div style="width:${Math.max(0, Math.min(100, Number(s.pct) || 0))}%;background:${s.col};height:10px;" title="${escHtml(s.lbl)}: ${s.pct}%"></div>`).join("");
           const cRows = segs.map(s => `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${s.col};margin-right:6px;"></i><b>${escHtml(s.lbl)}</b></td><td class="mono">${Number(s.ips).toLocaleString()}</td><td class="mono">${Number(s.pct).toFixed(2)}%</td></tr>`).join("");
-          const tAsns = (pre.top_asns || []).map(a => `<tr><td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="AS${escHtml(a.asn)}">AS${escHtml(a.asn)}</button></td><td class="wrap-sub">${escHtml(a.org || "—")}</td><td class="mono">${Number(a.ips || 0).toLocaleString()}</td><td class="muted-xs">${escHtml((clsLabels[a.cls] || [a.cls || "—"])[0])}</td></tr>`).join("");
+          const tAsns = (pre.top_asns || []).map(a => {
+            const clsTxt = Object.prototype.hasOwnProperty.call(clsLabels, a.cls) ? clsLabels[a.cls][0] : (a.cls || "—");
+            return `<tr><td class="mono"><button type="button" class="asn-link" data-action="lookup-asn" data-asn="AS${escHtml(a.asn)}">AS${escHtml(a.asn)}</button></td><td class="wrap-sub">${escHtml(a.org || "—")}</td><td class="mono">${Number(a.ips || 0).toLocaleString()}</td><td class="muted-xs">${escHtml(clsTxt)}</td></tr>`;
+          }).join("");
           clsHtml = `<div style="display:flex;overflow:hidden;border-radius:4px;border:1px solid var(--border);margin-bottom:8px;">${bar}</div>
             <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:10px;">
               <table><thead><tr><th>Network Class</th><th>IPv4 IPs</th><th>Share</th></tr></thead><tbody>${cRows}</tbody></table>
@@ -995,11 +1004,12 @@ function showCountryModal(code) {
   const c = COUNTRY_LISTS_DOC.countries.find(x => x.code === cc);
   if (!c) return;
   const name = countryDisplayName(cc);
-  const slug = c.slug || cc.toLowerCase();
-  const v4File = c.ipv4_file || `lists/countries/${slug}_ipv4.txt`;
-  const v6File = c.ipv6_file || `lists/countries/${slug}_ipv6.txt`;
-  const curlV4 = `curl -fsSL ${PAGES_BASE}/${v4File} -o ${slug}_ipv4.txt`;
-  const curlV6 = `curl -fsSL ${PAGES_BASE}/${v6File} -o ${slug}_ipv6.txt`;
+  const slug = /^[a-z0-9_-]+$/i.test(String(c.slug || "")) ? c.slug : cc.toLowerCase();
+  const safeCountryPath = (p, fallback) => /^lists\/countries\/[a-z0-9_-]+_ipv[46]\.txt$/i.test(String(p || "")) ? String(p) : fallback;
+  const v4File = safeCountryPath(c.ipv4_file, `lists/countries/${slug}_ipv4.txt`);
+  const v6File = safeCountryPath(c.ipv6_file, `lists/countries/${slug}_ipv6.txt`);
+  const curlV4 = `curl -fsSL ${PAGES_BASE}/${v4File.replace(/^lists\//, "")} -o ${slug}_ipv4.txt`;
+  const curlV6 = `curl -fsSL ${PAGES_BASE}/${v6File.replace(/^lists\//, "")} -o ${slug}_ipv6.txt`;
 
   const byV4Rank = [...COUNTRY_LISTS_DOC.countries].sort((a, b) => (Number(b.ipv4_ips) || 0) - (Number(a.ipv4_ips) || 0));
   const byV6Rank = [...COUNTRY_LISTS_DOC.countries].sort((a, b) => (Number(b.ipv6_entries) || 0) - (Number(a.ipv6_entries) || 0));
@@ -1150,7 +1160,7 @@ function loadCountryLists() {
   const copyIdxBtn = document.getElementById("countries-copy-index-curl");
   if (copyIdxBtn && !copyIdxBtn.dataset.bound) {
     copyIdxBtn.dataset.bound = "1";
-    copyIdxBtn.setAttribute("data-copy", `curl -fsSL ${PAGES_BASE}/lists/countries/index.json -o index.json`);
+    copyIdxBtn.setAttribute("data-copy", `curl -fsSL ${PAGES_BASE}/countries/index.json -o index.json`);
   }
   const searchEl = document.getElementById("country-search");
   if (searchEl && !searchEl.dataset.bound) {
@@ -1221,7 +1231,7 @@ function initDashboard() {
     .catch(err => {
       document.getElementById("hdr-updated").textContent = "failed to load manifest.json";
       if (errBox) {
-        errBox.innerHTML = `<b>Could not load the list manifest.</b> The dashboard has no data to display, so the panels below are empty. <span class="mono">${escHtml(err.message)}</span><br><button type="button" class="btn btn-sm" style="margin-top:8px;" onclick="initDashboard()">Retry</button>`;
+        errBox.innerHTML = `<b>Could not load the list manifest.</b> The dashboard has no data to display, so the panels below are empty. <span class="mono">${escHtml(err.message)}</span><br><button type="button" class="btn btn-sm" style="margin-top:8px;" data-action="retry-init">Retry</button>`;
         errBox.classList.add("show");
       }
       console.error(err);
@@ -1354,15 +1364,20 @@ function hydrateDeepLinks() {
         if (ta && toks.length) ta.value = toks.join("\n");
       }
       setLookupMode("cidr");
+      cancelPrefill = true;
       if (hashZ) {
         LAST_HASH_Z.cidr = hashZ;
         decodeListFromHash(hashZ).then(text => {
+          if (activeLookupMode !== "cidr") return;
           CIDR_COLLAPSE_FILE_TEXT = text.length > 150000 ? text : "";
           const ta = document.getElementById("cidr-collapse-input");
           if (ta) {
-            ta.value = text.length > 150000
-              ? `# Loaded from compressed #z link (${(text.length / 1024).toFixed(1)} KB). Kept out of textarea DOM for responsiveness.`
-              : text;
+            if (text.length > 150000) {
+              ta.value = "";
+              ta.placeholder = `Loaded from compressed #z link (${(text.length / 1024).toFixed(1)} KB). Kept out of textarea DOM for responsiveness.`;
+            } else {
+              ta.value = text;
+            }
           }
           runCidrCollapse();
         }).catch(err => showLinkLimitNote("cidr-link-limit-note", null, String(err?.message || err), "Collapser input"));
@@ -1379,13 +1394,26 @@ function hydrateDeepLinks() {
       const dtabRaw = (params.get("diff_tab") || "").toLowerCase();
       const dtab = { overlap: "overlap", onlya: "onlyA", onlyb: "onlyB" }[dtabRaw] || "";
       setLookupMode("diff");
+      cancelPrefill = true;
       populateDiffSelectors();
       const selA = document.getElementById("diff-preset-a");
       const selB = document.getElementById("diff-select-b");
       const ta = document.getElementById("diff-input-a");
       const selSha = document.getElementById("diff-commit-select");
       let readyToRun = false;
-      if (da && selA && [...selA.options].some(o => o.value === da)) {
+      const _ensureDiffOption = (sel, val) => {
+        if (!sel || !val) return false;
+        if ([...sel.options].some(o => o.value === val)) return true;
+        if (/^(?:country:[A-Za-z]{2}:(?:ipv4|ipv6)|vpn:[a-z0-9_-]+:(?:ipv4|ipv6))$/i.test(val)) {
+          const opt = document.createElement("option");
+          opt.value = val;
+          opt.textContent = `${val} (loading…)`;
+          sel.appendChild(opt);
+          return true;
+        }
+        return false;
+      };
+      if (da && _ensureDiffOption(selA, da)) {
         selA.value = da;
         if (ta) { ta.disabled = true; ta.style.opacity = "0.55"; }
         readyToRun = true;
@@ -1398,7 +1426,7 @@ function hydrateDeepLinks() {
           readyToRun = true;
         }
       }
-      if (db && selB && [...selB.options].some(o => o.value === db)) {
+      if (db && _ensureDiffOption(selB, db)) {
         selB.value = db;
       } else {
         readyToRun = false;
@@ -1460,7 +1488,7 @@ function hydrateDeepLinks() {
       if (applied) {
         const famMap = getFamilyMap(builderFamily);
         const famBundles = PRESET_BUNDLES[builderFamily] || [];
-        const skipped = rawTokens.filter(tok => !isExtraBuilderKey(tok) && !famBundles.some(b => b.key === tok) && !(famMap[tok] && (META_INFO[tok]?.kind || "base") !== "bundle"));
+        const skipped = rawTokens.filter(tok => !isExtraBuilderKey(tok) && !famBundles.some(b => b.key === tok) && !(Object.prototype.hasOwnProperty.call(famMap, tok) && (META_INFO[tok]?.kind || "base") !== "bundle"));
         const statsEl = document.getElementById("merge-stats");
         const needsAutoBuild = !isConfigExactStatic() || Boolean(exclText.trim()) || Boolean(intText.trim());
         const estCidrs = [...selectedKeys].reduce((a, k) => a + (resolveBuilderKeyMeta(k, builderFamily)?.entries || 0), 0);
@@ -1639,6 +1667,7 @@ async function loadDiffCommitHistory() {
     const data = await resp.json();
     const commits = (Array.isArray(data) ? data : []).filter(c => c && /^[0-9a-f]{40}$/i.test(c.sha || ""));
     DIFF_COMMITS_CACHE = commits;
+    const prevSha = sel.value;
     sel.innerHTML = `<option value="">Latest published (main)</option>`;
     for (const c of commits) {
       const opt = document.createElement("option");
@@ -1647,6 +1676,15 @@ async function loadDiffCommitHistory() {
       opt.value = c.sha;
       opt.textContent = `${c.sha.slice(0, 7)} · ${dateStr} · ${msg}`;
       sel.appendChild(opt);
+    }
+    if (prevSha && /^[0-9a-f]{40}$/i.test(prevSha)) {
+      if (![...sel.options].some(o => o.value === prevSha)) {
+        const pinOpt = document.createElement("option");
+        pinOpt.value = prevSha;
+        pinOpt.textContent = `${prevSha.slice(0, 7)} · pinned snapshot`;
+        sel.appendChild(pinOpt);
+      }
+      sel.value = prevSha;
     }
     sel.style.display = "inline-block";
     status.textContent = `Loaded ${commits.length} snapshots — pick one to diff Set B against a historical run.`;
@@ -1659,8 +1697,13 @@ async function loadDiffCommitHistory() {
 
 function syncMobileTopbarOffset() {
   if (typeof document.querySelector !== "function") return;
+  const bar = document.querySelector(".topbar");
   const nav = document.querySelector(".top-nav");
-  if (!nav || !document.documentElement?.style) return;
+  if (!document.documentElement?.style) return;
+  if (bar && bar.offsetHeight) {
+    document.documentElement.style.setProperty("--topbar-h", `${Math.ceil(bar.offsetHeight)}px`);
+  }
+  if (!nav) return;
   if (window.innerWidth <= 640) {
     const offset = Math.max(0, nav.offsetTop || 0);
     document.documentElement.style.setProperty("--mobile-nav-offset", `${offset}px`);

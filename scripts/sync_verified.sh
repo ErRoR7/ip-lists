@@ -113,22 +113,22 @@ done
 LISTS=("${DEDUP_LISTS[@]}")
 
 echo "Downloading SHA256SUMS.txt from ${BASE_URL}..."
-curl -fsSL --proto =https --proto-redir =https --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o "${TMP_DIR}/SHA256SUMS.txt" -- "${BASE_URL}/SHA256SUMS.txt"
+curl -fsSL --proto =https --proto-redir =https --max-filesize 2097152 --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o "${TMP_DIR}/SHA256SUMS.txt" -- "${BASE_URL}/SHA256SUMS.txt"
 
 FILTERED_SUMS="${TMP_DIR}/SHA256SUMS.selected"
 : > "$FILTERED_SUMS"
 
 for rel in "${LISTS[@]}"; do
-  # Only allow safe relative list paths (no traversal, absolute paths, leading '-', or regex chars)
-  if [[ ! "$rel" =~ ^[a-zA-Z0-9/_.-]+$ || "$rel" = /* || "$rel" == -* || "$rel" == *".."* ]]; then
+  # Only allow safe relative list paths (no traversal, absolute paths, leading '-', '.', './', or '//')
+  if [[ ! "$rel" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*(\.[a-zA-Z0-9_-]+)+$ || "$rel" == *".."* ]]; then
     echo "Error: invalid list path '${rel}'" >&2
     exit 2
   fi
   mkdir -p -- "${TMP_DIR}/$(dirname -- "$rel")"
   echo "Downloading ${rel}..."
-  curl -fsSL --proto =https --proto-redir =https --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o "${TMP_DIR}/${rel}" -- "${BASE_URL}/${rel}"
+  curl -fsSL --proto =https --proto-redir =https --max-filesize 67108864 --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o "${TMP_DIR}/${rel}" -- "${BASE_URL}/${rel}"
 
-  line="$(awk -v target="$rel" '$1 ~ /^[0-9a-fA-F]{64}$/ && $2 == target && NF == 2 { print; exit }' "${TMP_DIR}/SHA256SUMS.txt")"
+  line="$(awk -v target="$rel" '{ sub(/\r$/, ""); f = $2; sub(/^\*/, "", f); if ($1 ~ /^[0-9a-fA-F]{64}$/ && f == target && NF == 2) { print $1 "  " f; exit } }' "${TMP_DIR}/SHA256SUMS.txt")"
   if [[ -z "$line" ]]; then
     echo "Error: checksum entry for '${rel}' not found in SHA256SUMS.txt" >&2
     exit 1

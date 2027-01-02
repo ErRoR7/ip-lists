@@ -36,7 +36,8 @@ def run_e2e() -> int:
         def log_message(self, *args):  # noqa: ANN002
             pass
 
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), QuietHandler)
+    httpd.daemon_threads = True
     port = httpd.server_address[1]
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
@@ -176,12 +177,29 @@ def run_e2e() -> int:
             page.wait_for_selector("#sources-modal-body .anl-kpi-grid")
             assert "top 15 hosting asns" in page.inner_text("#sources-modal-body").lower()
 
-            # Mobile & desktop overflow check on home view
+            # Verify VPN All Hosts modal (?modal=vpn-hosts)
+            page.goto(f"{base_url}?modal=vpn-hosts", wait_until="networkidle")
+            page.wait_for_selector("#sources-modal.open")
+            assert "all vpn hosts" in page.inner_text("#sources-modal-title").lower()
+
+            # Verify theme toggle flips data-theme and aria-pressed
             page.goto(base_url, wait_until="networkidle")
             page.wait_for_selector("#scorecard-tbody tr")
+            before_theme = page.get_attribute("html", "data-theme")
+            page.click("#theme-toggle")
+            after_theme = page.get_attribute("html", "data-theme")
+            assert before_theme != after_theme, f"Theme did not toggle: {before_theme}"
+            page.click("#theme-toggle")
+
+            # Verify Enter inside ASN builder input triggers + Add
+            page.fill("#builder-asn-input", "AS15169")
+            page.press("#builder-asn-input", "Enter")
+            page.wait_for_function("() => document.getElementById('builder-extra-pickers')?.innerText.includes('AS15169')")
+
+            # Mobile & desktop overflow check on home view
             for width in (1280, 375):
                 page.set_viewport_size({"width": width, "height": 900})
-                page.wait_for_timeout(80)
+                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                 ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 assert ov <= 1, f"Horizontal overflow {ov}px at {width}px"
 

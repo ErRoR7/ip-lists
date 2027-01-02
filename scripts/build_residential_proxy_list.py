@@ -275,9 +275,11 @@ def main() -> None:
         rem_collapsed = collapse_int_ips(avastel_ips - priority_ips)
         rem_collapsed.sort(key=lambda n: (n.prefixlen, int(n.network_address)))
         budget = max(0, EDL_CAP - len(prio_collapsed))
-        top100k = collapse_nets(prio_collapsed + rem_collapsed[:budget])
+        top100k = sorted(collapse_nets(prio_collapsed + rem_collapsed[:budget]), key=lambda n: (n.prefixlen, int(n.network_address)))
         if len(top100k) > EDL_CAP:
-            top100k = top100k[:EDL_CAP]
+            top100k = sorted(top100k[:EDL_CAP], key=lambda n: (int(n.network_address), n.prefixlen))
+        else:
+            top100k = collapse_nets(top100k)
     atomic_write_list(out_full, collapsed)
     atomic_write_list(out_top100k, top100k)
 

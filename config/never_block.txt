@@ -1,8 +1,8 @@
 # config/never_block.txt
-# Permanent user-managed IPv4 allowlist.
+# Permanent user-managed dual-stack (IPv4 + IPv6) allowlist.
 # Any IP or CIDR listed here is STRICTLY subtracted from every blocklist
 # (Tier 2, Tier 3, VPN, Tor, Malware, Bad Bots, Residential Proxies, Scanners, Presets).
-# One IPv4 address or CIDR per line. Comments (#) and blank lines are ignored.
+# One IPv4/IPv6 address or CIDR per line. Comments (#) and blank lines are ignored.
 
 # Public DNS resolvers (redundant safeguard alongside scripts/lib/iputils.py)
 1.1.1.1/32

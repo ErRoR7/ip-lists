@@ -28,7 +28,7 @@ All lists are plain-text CIDRs (1 entry per line, no comments, no blank lines, n
 - [Firewalls & Gateways](#1-unifi-network-home--smb-gateways): [UniFi](#1-unifi-network-home--smb-gateways) · [Palo Alto](#2-palo-alto-networks-pan-os-edl) · [OPNsense / pfSense](#3-opnsense--pfsense-url-table-aliases--pfblockerng) · [FortiGate](#4-fortigate-external-threat-feeds) · [nftables / ipset](#5-nftables--ipset-linux) · [MikroTik RouterOS](#6-mikrotik-routeros) · [Fail2ban](#7-fail2ban-with-nftables--ipset)
 - [WAF, Reverse Proxy & IDS](#8-cloudflare-waf-custom-rules--lists): [Cloudflare WAF](#8-cloudflare-waf-custom-rules--lists) · [AWS WAF](#9-aws-waf-v2-ip-sets) · [Caddy / Traefik](#10-caddy--traefik) · [Suricata](#11-suricata)
 - [SIEM & XDR Platforms](#12-microsoft-sentinel-kql--unified-siem-enrichment): [Microsoft Sentinel](#12-microsoft-sentinel-kql--unified-siem-enrichment) · [Splunk](#13-splunk-spl--unified-cidr-lookup) · [Exabeam](#14-exabeam-new-scale-siem--fusion--advanced-analytics) · [Elastic](#15-elastic-enrich-policy--esql) · [CrowdStrike Falcon LogScale](#16-crowdstrike-falcon-logscale-humio) · [IBM QRadar](#17-ibm-qradar-reference-set--reference-table) · [Wazuh](#18-wazuh-cdb-list)
-- [Integrity, Pivoting & Best Practices](#19-checksum-verification--atomic-sync-script): [Checksum Verification & Sync Script](#19-checksum-verification--atomic-sync-script) · [Dashboard Pivot Deep-Links](#20-siem-analyst-pivot-deep-links) · [Consumption Guidance](#21-consumption-guidance-all-platforms) · [Enrichment Sidecar](#22-enrichment-sidecar-asn--org--country-joins)
+- [Integrity, Pivoting & Best Practices](#19-checksum-verification--atomic-sync-script): [Checksum Verification & Sync Script](#19-checksum-verification--atomic-sync-script) · [Dashboard Pivot Deep-Links](#20-siem-analyst-pivot-deep-links) · [Consumption Guidance](#21-consumption-guidance-all-platforms) · [Enrichment Sidecar](#22-enrichment-sidecar-asn--org--country-joins) · [Country Geo-Blocking](#23-country-geo-blocking--geo-fencing) · [MaxMind MMDB](#24-maxmind-mmdb-binary-database) · [Supply-Chain Verification](#25-supply-chain-verification-sigstore-cosign--build-provenance) · [CLI & Worker API](#26-lightweight-lookup-cli--cloudflare-worker-api)
 
 ---
 
@@ -206,7 +206,7 @@ Note: Cloudflare's own IP intelligence overlaps the datacenter tiers; the highes
 
 ## 9. AWS WAF v2 (IP Sets)
 
-AWS WAFv2 IPSets hold up to **10,000 CIDRs** per IPSet. Sync smaller lists directly (e.g., `tor_exit_nodes_ipv4.txt`, `dc_tier3_low_reputability.txt`, `ai_bots_ipv4.txt`), or split larger feeds across multiple IPSets on a 6-hour EventBridge/cron schedule:
+AWS WAFv2 IPSets hold up to **10,000 CIDRs** per IPSet. Sync smaller lists directly (e.g., `tor_exit_nodes_ipv4.txt`, `dc_tier3_low_reputability.txt`, `ai_bots_ipv4.txt`), or split larger feeds across multiple IPSets on a 3-hour EventBridge/cron schedule:
 
 ```bash
 IPS=$(curl -fsSL https://error7.github.io/ip-lists/lists/tor_exit_nodes_ipv4.txt \
@@ -277,7 +277,7 @@ CommonSecurityLog
 
 ## 13. Splunk (SPL — Unified CIDR Lookup)
 
-1. Download `lists/siem_enrichment_ipv4.csv` into `$SPLUNK_HOME/etc/apps/<app>/lookups/ip_lists_enrichment.csv` on a 6-hour cron (or via `scripts/sync_verified.sh`).
+1. Download `lists/siem_enrichment_ipv4.csv` into `$SPLUNK_HOME/etc/apps/<app>/lookups/ip_lists_enrichment.csv` on a 3-hour cron (or via `scripts/sync_verified.sh`).
 2. Configure `transforms.conf` with `match_type = CIDR(cidr)`:
 
 ```ini
@@ -430,7 +430,7 @@ Every interactive view, modal, tab, filter, and tool on the live dashboard suppo
 | **Bulk lookup** | `?ips=<CSV_TOKENS>[&res=1]` (`≤10` items / `≤150` chars) or `?mode=bulk[&res=1]#z=<b1\|t1>.<BASE64URL>` (auto-compressed) | `?ips=1.1.1.1,8.8.8.8` |
 | **CIDR Tool** | `?mode=cidr[&cidr_p=<CIDR>&cidr_split=<0..4>&cidr_a=<CIDR>&cidr_b=<CIDR>][&cidr_col=<CSV_TOKENS>\|#z=<b1\|t1>.<BASE64URL>][&cidr_keep=1]` | `?mode=cidr&cidr_p=198.51.100.0/24&cidr_split=2` |
 | **Diff Tool** | `?mode=diff(&diff_a=<FAM:KEY>\|&diff_raw=<CSV_TOKENS>\|#z=<b1\|t1>.<BASE64URL>)&diff_b=<FAM:KEY>[&diff_sha=<40HEX>][&diff_tab=overlap\|onlyA\|onlyB]` | `?mode=diff&diff_a=ipv6:dc_tier2_medium_questionable_ipv6&diff_b=ipv6:dc_tier2_medium_questionable_top100k_ipv6&diff_tab=onlyA` |
-| **Custom List Builder** | `?family=ipv4\|ipv6&lists=<KEYS>[&fmt=<FMT>][&bare=0\|1][&excl=<CIDRS>]#builder` (or `?family=ipv6#builder` / `?builder=ipv6#builder`) | `?family=ipv4&lists=dc_tier3_low_reputability,malware_threats_ipv4&fmt=nftables#builder` |
+| **Custom List Builder** | `?family=ipv4\|ipv6&lists=<KEYS>[&intersect=<KEYS>][&excl=<CIDRS_OR_KEYS>][&min_prefix=<N>][&max_prefix=<N>][&limit=<N>][&limit_sort=asc\|broadest][&name=<SET>][&fmt=<FMT>][&bare=0\|1]#builder` | `?family=ipv4&lists=ultimate_vpn_ipv4&intersect=country:US&excl=vpn:airvpn&fmt=nftables#builder` |
 | **Feed Catalog state** | `?tab=ipv4\|ipv6\|siem\|changes[&filter=all\|bad\|warn\|good\|changed\|edl50k\|edl100k][&q=<TERM>][&sort=<COL>&dir=asc\|desc]#catalog` | `?tab=ipv6&filter=warn&q=tier&sort=entries&dir=desc#catalog` |
 | **Device & SIEM Setup tab** | `?setup=<PLATFORM>#integrations` | `?setup=fail2ban#integrations` |
 | **List Details modal** | `?list=<KEY>` | `?list=ultimate_vpn_ipv4` |
@@ -444,6 +444,7 @@ Every interactive view, modal, tab, filter, and tool on the live dashboard suppo
 | **Cross-List Enrichment Search** | `?enrich=<QUERY>` | `?enrich=AS9009` |
 | **ASN Lookup modal** | `?asn=<AS_NUMBER>` | `?asn=AS13335` |
 | **Selected Builder Sources modal** | `?family=<FAM>&lists=<KEYS>&modal=sources#builder` | `?family=ipv4&lists=tor_exit_nodes_ipv4,ai_bots_ipv4&modal=sources#builder` |
+| **Country & VPN Analysis modals** | `?country=<CC>` · `?country_analysis=<CC>` · `?countries_analysis=1` · `?vpn_analysis=<PROVIDER>` · `?modal=vpn-hosts` · `?modal=api` | `?country_analysis=US` |
 | **Keyboard Shortcuts modal** | `?modal=shortcuts` | `?modal=shortcuts` |
 | **Section anchors** | `#lookup`, `#builder`, `#catalog`, `#scorecard`, `#sources` (auto-expands source health), `#integrations` (aliases `#setup`) | `https://error7.github.io/ip-lists/#sources` |
 
@@ -535,7 +536,7 @@ Every automated refresh signs `lists/SHA256SUMS.txt` using keyless GitHub OIDC C
 # 1. Verify the Cosign signature bundle on SHA256SUMS.txt
 cosign verify-blob \
   --bundle lists/SHA256SUMS.txt.sigstore.json \
-  --certificate-identity-regexp "^https://github\.com/ErRoR7/ip-lists/\.github/workflows/update-lists\.yml@" \
+  --certificate-identity-regexp "^https://github\.com/ErRoR7/ip-lists/\.github/workflows/update-lists\.yml@refs/heads/main$" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   lists/SHA256SUMS.txt
 
@@ -551,13 +552,15 @@ cosign verify-blob \
   ```bash
   python3 tools/iplists_cli.py lookup 185.159.157.1 --json
   python3 tools/iplists_cli.py lookup 185.159.157.1 --mmdb dist/ip-lists.mmdb
+  python3 tools/iplists_cli.py bulk 1.1.1.1 185.159.157.1 --vpn --json
+  python3 tools/iplists_cli.py custom --lists ultimate_vpn_ipv4 --intersect country:US --fmt mikrotik --name us_vpn
   python3 tools/iplists_cli.py vpn mullvad --family ipv4
   python3 tools/iplists_cli.py country US --family ipv4
-  python3 tools/iplists_cli.py verify
+  python3 tools/iplists_cli.py verify --root .
   ```
 - **Live Cloudflare Worker Lookup & Dynamic Custom List API** ([`cloudflare/lookup-api/README.md`](../cloudflare/lookup-api/README.md)):
-  - Base URL: `https://ip-lists-lookup-api.error7.workers.dev` (edge-cached 15 min, supports `ETag`, `If-None-Match` `304`, and `HEAD`).
-  - **IP Lookup (single & bulk):** `GET /v1/lookup/:ip` and `GET`/`POST /v1/lookup/bulk` (up to 100 IPs, optional `vpn: true` attribution).
+  - Base URL: `https://ip-lists-lookup-api.error7.workers.dev` (upstream-cached on `*.workers.dev`; edge-cached 15 min on custom domains; supports `ETag`, weak `If-None-Match` `304`, and `HEAD`).
+  - **IP Lookup (single & bulk):** `GET /v1/lookup/:ip[?res=1]` and `GET`/`POST /v1/lookup/bulk` (up to 100 IPs, optional `vpn: true` and `res: true`).
   - **Dynamic Auto-Updating Custom Lists (no GitHub file needed):** `GET /v1/custom?family=ipv4|ipv6&lists=<KEYS>&intersect=<KEYS>&excl=<CIDRS_OR_KEYS>&min_prefix=<N>&max_prefix=<N>&limit=<N>&limit_sort=asc|broadest&stats=1&fmt=<FMT>&bare=1|0&posture=block|allow&name=<SET>` — supports published lists, `country:CC`, `vpn:slug`, and RIPEstat `asn:NNNNN`, returning `X-IP-Lists-Count`, `X-IP-Lists-Unique-IPs`, and `X-IP-Lists-Broadest-Prefix` headers across all 13 export formats.
   - **VPN & Country Endpoints:** `GET /v1/vpn`, `GET /v1/vpn/:slug?family=ipv4|ipv6`, `GET /v1/country`, `GET /v1/country/:cc?family=ipv4|ipv6`.
   ```bash

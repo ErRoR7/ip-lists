@@ -143,9 +143,7 @@ def run_dynamic_api_probes(
         return None
 
     def _fetch_json(url: str) -> object:
-        req = urllib.request.Request(url, headers={"User-Agent": "ErRoR7-ip-lists/2.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="replace"))
+        return json.loads(curl_get(url, timeout=timeout, retries=2))
 
     def _sample(ips: list[str]) -> tuple[list[str], int]:
         uniq = sorted(set(ips))
@@ -205,12 +203,7 @@ def run_dynamic_api_probes(
         _record("ultimate_vpn_ipv4", "PIA", _sample(pre_p4), idx_v4)
     else:
         try:
-            req = urllib.request.Request(
-                "https://serverlist.piaservers.net/vpninfo/servers/v6",
-                headers={"User-Agent": "ErRoR7-ip-lists/2.0"},
-            )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw_pia = resp.read().decode("utf-8", errors="replace")
+            raw_pia = curl_get("https://serverlist.piaservers.net/vpninfo/servers/v6", timeout=timeout, retries=2)
             pia_doc = json.loads(raw_pia.splitlines()[0]) if raw_pia.strip() else {}
             if isinstance(pia_doc, dict):
                 v4 = [
@@ -738,7 +731,10 @@ def compute_tier3_audit(
         for f in (prev_tier3 or {}).get("upstream_feeds", [])
         if isinstance(f, dict) and f.get("name")
     }
-    excl_guard = collapse_nets(BOGONS + tier1 + never_block)
+    excl_guard = collapse_nets(
+        BOGONS + tier1 + loaded_lists.get("dc_tier2_medium_questionable", [])
+        + loaded_lists.get("good_bots_ipv4", []) + never_block
+    )
     upstream_feeds = []
 
     for name, default_url, fmt in TIER3_FEED_SPECS:
@@ -855,7 +851,7 @@ def compute_tier3_audit_v6(
         for f in (prev_tier3_v6 or {}).get("upstream_feeds", [])
         if isinstance(f, dict) and f.get("name")
     }
-    excl_guard = collapse_nets_v6(BOGONS_V6 + tier1 + never_block_v6)
+    excl_guard = collapse_nets_v6(BOGONS_V6 + tier1 + tier2 + good_bots + never_block_v6)
     url_default = "https://www.spamhaus.org/drop/drop_v6.json"
     src = src_by_name.get("Spamhaus_DROP_v6", {})
     url = src.get("url") or url_default
@@ -1357,16 +1353,14 @@ def _extract_hosts_for_spec(kind: str, data: object) -> list[str]:
                     except ValueError:
                         hosts.add(hc)
     elif kind == "gluetun":
+        from lib.vpn_hosts import clean_host
+
         servers = data.get("servers", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
         for srv in servers:
             if isinstance(srv, dict):
-                h = srv.get("hostname")
-                if isinstance(h, str) and "." in h:
-                    hc = h.strip().lower().rstrip(".")
-                    try:
-                        ipaddress.IPv4Address(hc)
-                    except ValueError:
-                        hosts.add(hc)
+                hc = clean_host(srv.get("hostname"))
+                if hc:
+                    hosts.add(hc)
     return sorted(hosts)
 
 
@@ -1528,7 +1522,7 @@ def build_vpn_test_suite(
     st_pct = round(st_hits / st_res * 100.0, 2) if st_res else 100.0
     dead_cnt = len(dead_probes or [])
     deg_cnt = len(degraded_probes or [])
-    st_passed = dead_cnt == 0 and st_pct >= 95.0
+    st_passed = st_res > 0 and dead_cnt == 0 and st_pct >= 95.0
 
     # 4. Safety invariants (0 leaks / 0 bloat across both VPN lists)
     safe_violations = {k: int(v) for k, v in (safety_counts or {}).items() if int(v) != 0}
@@ -1536,7 +1530,7 @@ def build_vpn_test_suite(
 
     if not safe_passed or (api_total > 0 and api_pct < 95.0):
         status = "FAIL"
-    elif (not api_passed and api_total > 0) or (not fl_passed and fl_res > 0) or not st_passed:
+    elif (api_total == 0 and fl_res == 0 and st_res == 0) or (not api_passed and api_total > 0) or (not fl_passed and fl_res > 0) or not st_passed:
         status = "WARN"
     else:
         status = "PASS"

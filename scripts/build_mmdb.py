@@ -4,8 +4,8 @@ scripts/build_mmdb.py
 Zero-dependency MaxMind DB v2.0 (.mmdb) binary database builder for ErRoR7/ip-lists.
 
 Encodes every published IPv4 + IPv6 threat/VPN/datacenter/bot list, per-provider
-VPN attribution (from lists/vpn_intel/providers/*.txt), and optional DB-IP Lite
-country/ASN metadata into a single compact dual-stack .mmdb file compatible with
+VPN attribution (from lists/vpn_intel/providers/*.txt), and optional country
+GeoIP metadata into a single compact dual-stack .mmdb file compatible with
 libmaxminddb, Python maxminddb, Go oschwald/maxminddb-golang, nginx geoip2,
 HAProxy, Caddy, and Traefik.
 
@@ -14,9 +14,7 @@ Record schema per IP:
     "lists": ["ultimate_vpn_ipv4", ...],
     "posture": "block" | "challenge" | "allow" | "geo",
     "vpn_providers": ["Mullvad", ...],   # when present
-    "country": "US",                      # when present
-    "asn": 13335,                         # when present
-    "as_org": "Cloudflare, Inc."          # when present
+    "country": "US"                      # when present
   }
 """
 
@@ -32,7 +30,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib.iputils import load_list_file, repo_root
+from lib.iputils import atomic_write_text, load_list_file, repo_root
 
 METADATA_MARKER = b"\xab\xcd\xefMaxMind.com"
 DATA_SECTION_SEP = b"\x00" * 16
@@ -330,14 +328,17 @@ def build_mmdb_from_lists(
         "block_perimeter_plus_scanners_ipv4",
         "challenge_tag_all_ipv4",
         "allow_trusted_all_ipv4",
+        "block_high_confidence_ipv6",
         "block_strict_perimeter_ipv6",
         "block_perimeter_plus_vpn_ipv6",
         "block_perimeter_plus_scanners_ipv6",
         "challenge_tag_all_ipv6",
         "allow_trusted_all_ipv6",
+        "dc_tier2_medium_questionable_top100k_ipv6",
     }
     if not include_residential:
         skip_keys.add("residential_proxies_ipv4")
+        skip_keys.add("residential_proxies_top100k_ipv4")
 
     for fam_key, is_v6 in (("lists", False), ("ipv6_lists", True)):
         for lkey, meta in sorted((manifest.get(fam_key) or {}).items()):
@@ -407,8 +408,7 @@ def build_mmdb_from_lists(
 
     sha = hashlib.sha256(raw).hexdigest()
     sha_path = f"{out_path}.sha256"
-    with open(sha_path, "w", encoding="utf-8") as sf:
-        sf.write(f"{sha}  {os.path.basename(out_path)}\n")
+    atomic_write_text(sha_path, f"{sha}  {os.path.basename(out_path)}\n")
 
     return {
         "out_path": out_path,
