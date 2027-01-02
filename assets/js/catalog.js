@@ -3264,12 +3264,15 @@ function renderSourcesHealthTable() {
   if (!tbody) return;
   tbody.innerHTML = sorted.map(s => {
     const isProbeSrc = s.name === "Probe_Learned" || s.name === "Probe_Learned_v6";
-    const href = safeUrl(s.url);
+    const isProbeV6 = s.name === "Probe_Learned_v6";
+    const probeAllFile = isProbeV6 ? "./lists/vpn_intel/probe_learned_all_ipv6.txt" : "./lists/vpn_intel/probe_learned_all_ipv4.txt";
+    const probeDeltaFile = isProbeV6 ? "./lists/vpn_intel/probe_learned_ipv6.txt" : "./lists/vpn_intel/probe_learned_ipv4.txt";
+    const href = isProbeSrc ? probeAllFile : safeUrl(s.url);
     const nameHtml = href
-      ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>${isProbeSrc ? ` <span class="muted-xs">(link: pending delta)</span>` : ""}`
+      ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
       : `<span class="mono">${escHtml(s.name)}</span>`;
     const probeNoteHtml = isProbeSrc
-      ? `<div class="muted-xs" style="white-space:normal;">Count = full 14d sticky cache in <a href="./lists/vpn_observed_cache.json" target="_blank" rel="noopener noreferrer">vpn_observed_cache.json</a> feeding <code>${s.name === "Probe_Learned_v6" ? "ultimate_vpn_ipv6" : "ultimate_vpn_ipv4"}</code>. Linked <code>.txt</code> = unmerged delta only.</div>`
+      ? `<div class="muted-xs" style="white-space:normal;">Full cache: <a href="${escHtml(probeAllFile)}" target="_blank" rel="noopener noreferrer">all .txt ↗</a> · Unmerged queue: <a href="${escHtml(probeDeltaFile)}" target="_blank" rel="noopener noreferrer">pending delta .txt ↗</a></div>`
       : "";
     const errHtml = !s.ok && s.error
       ? `<div class="muted-xs" style="white-space:normal;color:var(--warn);">${escHtml(s.error)}</div>`
@@ -3302,7 +3305,7 @@ function renderSourcesHealthTable() {
       <td>${nameHtml}${probeNoteHtml}${errHtml}</td>
       <td>${targetHtml}</td>
       <td>${statusBadge}</td>
-      <td class="mono" style="text-align:right;white-space:nowrap;"${isProbeSrc ? ` title="Full 14d sticky cache fed into ultimate_vpn_*; linked .txt contains only newly queued unmerged IPs."` : ""}>${(s.raw_entries || 0).toLocaleString()}${isProbeSrc ? `<div class="muted-xs" style="font-weight:400;">full cache</div>` : ""}</td>
+      <td class="mono" style="text-align:right;white-space:nowrap;"${isProbeSrc ? ` title="Full 14d sticky cache fed into ultimate_vpn_*; matches probe_learned_all_*.txt."` : ""}>${(s.raw_entries || 0).toLocaleString()}${isProbeSrc ? `<div class="muted-xs" style="font-weight:400;">full cache</div>` : ""}</td>
       <td class="mono" style="text-align:right;white-space:nowrap;" title="${escHtml(ipTitle)}">${escHtml(fmtSourceIpCount(s))}</td>
       <td style="text-align:right;white-space:nowrap;">${failCell}</td>
     </tr>`;

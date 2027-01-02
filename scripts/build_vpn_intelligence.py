@@ -571,7 +571,8 @@ def _build_exclusive_exports(
     # exclude ultimate_vpn_ipv4, its provenance ranges, and its actual hard
     # exclusions (bogons, never_block, Tier 1, Tor, Good/AI Bots) — NOT
     # dc_tier2/dc_tier3 VPS ranges (e.g. TunnelBear exits on Zenlayer/DO/Linode).
-    probe_excl_iv_v4 = _merge_iv(base_excl_v4 + probe_hard_iv_v4 + vpn_iv_v4 + prov_iv_v4)
+    probe_hard_only_iv_v4 = _merge_iv(base_excl_v4 + probe_hard_iv_v4)
+    probe_excl_iv_v4 = _merge_iv(probe_hard_only_iv_v4 + vpn_iv_v4 + prov_iv_v4)
 
     # Build integer interval unions for IPv6 (including ultimate_vpn_ipv6)
     probe_hard_names_v6 = {
@@ -602,7 +603,8 @@ def _build_exclusive_exports(
     prov_iv_v6 = _provenance_intervals(lists_dir, prov_v6, is_v6=True)
     other_excl_iv_v6 = _merge_iv(other_iv_v6 + base_excl_v6)
     all_excl_iv_v6 = _merge_iv(other_excl_iv_v6 + vpn_iv_v6 + prov_iv_v6)
-    probe_excl_iv_v6 = _merge_iv(base_excl_v6 + probe_hard_iv_v6 + vpn_iv_v6 + prov_iv_v6)
+    probe_hard_only_iv_v6 = _merge_iv(base_excl_v6 + probe_hard_iv_v6)
+    probe_excl_iv_v6 = _merge_iv(probe_hard_only_iv_v6 + vpn_iv_v6 + prov_iv_v6)
 
     # Tier A & B IPv4 novel (strictly NOT in ultimate_vpn_ipv4 or ANY other list)
     cand_v4 = os.path.join(report_dir, "vpn_tier_exclusive_v4.json") if report_dir else os.path.join(lists_dir, "vpn_tier_exclusive_v4.json")
@@ -736,8 +738,21 @@ def _build_exclusive_exports(
             continue
     tc_v6_final = _subtract_nets_by_iv(tc_v6_nets, all_excl_iv_v6, is_v6=True) if tc_v6_nets else []
 
-    # Probe-learned exports reflect every IP queued to feed ultimate_vpn_* on
-    # the next build: exclude ultimate_vpn_*, its provenance ranges, and its
+    # Probe-learned full cache exports contain every IP currently held in the
+    # 14d sticky cache (hard-exclusion guarded only), matching the count shown
+    # under Probe_Learned / Probe_Learned_v6 in Source Health.
+    probe_learned_all_v4_final = (
+        _subtract_nets_by_iv(list(probe_learned_v4_nets), probe_hard_only_iv_v4)
+        if probe_learned_v4_nets
+        else []
+    )
+    probe_learned_all_v6_final = (
+        _subtract_nets_by_iv(list(probe_learned_v6_nets), probe_hard_only_iv_v6, is_v6=True)
+        if probe_learned_v6_nets
+        else []
+    )
+    # Probe-learned delta exports reflect only IPs queued to feed ultimate_vpn_*
+    # on the next build: exclude ultimate_vpn_*, its provenance ranges, and its
     # actual hard exclusions (bogons, never_block, Tier 1, Tor, Good/AI Bots),
     # while keeping VPS-hosted exits that overlap dc_tier2/dc_tier3.
     probe_learned_v4_final = (
@@ -801,13 +816,33 @@ def _build_exclusive_exports(
         ),
         _write_export(
             out_dir,
+            "probe_learned_all_ipv4.txt",
+            probe_learned_all_v4_final,
+            key="probe_learned_all_ipv4",
+            label="Probe-Learned Full Cache (IPv4)",
+            family="ipv4",
+            basis="probe_learned_full_cache",
+            note="All IPv4 VPN exits currently retained in the Probe_Learned 14d sticky cache (hard-exclusion guarded; includes IPs already merged into ultimate_vpn_ipv4.txt).",
+        ),
+        _write_export(
+            out_dir,
+            "probe_learned_all_ipv6.txt",
+            probe_learned_all_v6_final,
+            key="probe_learned_all_ipv6",
+            label="Probe-Learned Full Cache (IPv6)",
+            family="ipv6",
+            basis="probe_learned_full_cache",
+            note="All IPv6 VPN exits currently retained in the Probe_Learned_v6 14d sticky cache (hard-exclusion guarded; includes IPs already merged into ultimate_vpn_ipv6.txt).",
+        ),
+        _write_export(
+            out_dir,
             "probe_learned_ipv4.txt",
             probe_learned_v4_final,
             key="probe_learned_ipv4",
             label="Probe-Learned Pending Delta (IPv4)",
             family="ipv4",
             basis="probe_learned_feeds_ultimate_vpn",
-            note="Unmerged IPv4 VPN exits queued for the next ultimate_vpn_ipv4.txt build (14d TTL, hard-exclusion guarded). Already-merged cache entries live in ultimate_vpn_ipv4.txt and lists/vpn_observed_cache.json.",
+            note="Unmerged IPv4 VPN exits queued for the next ultimate_vpn_ipv4.txt build (14d TTL, hard-exclusion guarded). Already-merged cache entries live in ultimate_vpn_ipv4.txt and probe_learned_all_ipv4.txt.",
         ),
         _write_export(
             out_dir,
@@ -817,7 +852,7 @@ def _build_exclusive_exports(
             label="Probe-Learned Pending Delta (IPv6)",
             family="ipv6",
             basis="probe_learned_feeds_ultimate_vpn",
-            note="Unmerged IPv6 VPN exits queued for the next ultimate_vpn_ipv6.txt build (14d TTL, hard-exclusion guarded). Already-merged cache entries live in ultimate_vpn_ipv6.txt and lists/vpn_observed_cache.json.",
+            note="Unmerged IPv6 VPN exits queued for the next ultimate_vpn_ipv6.txt build (14d TTL, hard-exclusion guarded). Already-merged cache entries live in ultimate_vpn_ipv6.txt and probe_learned_all_ipv6.txt.",
         ),
         _write_export(
             out_dir,

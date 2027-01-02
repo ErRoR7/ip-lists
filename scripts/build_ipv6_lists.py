@@ -1045,7 +1045,7 @@ def build_vpn_v6(
                 statuses.append(
                     SourceStatus(
                         name="Probe_Learned_v6",
-                        url="https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv6.txt",
+                        url="https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_all_ipv6.txt",
                         ok=True,
                         raw_entries=len(nets_merged),
                     )

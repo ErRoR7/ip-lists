@@ -840,7 +840,7 @@ def main() -> None:
                 statuses.append(
                     SourceStatus(
                         name="Probe_Learned",
-                        url="https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv4.txt",
+                        url="https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_all_ipv4.txt",
                         ok=True,
                         raw_entries=len(nets_merged),
                     )

@@ -1048,8 +1048,32 @@
       "note": "Net-new rotating-DNS + 14d sticky-cache IPv6 VPN exits not in X4BNet_vpn_v6, Tier A APIs, or any non-VPN IPv6 list. Feeds into ultimate_vpn_ipv6.txt."
     },
     {
+      "key": "probe_learned_all_ipv4",
+      "label": "Probe-Learned Full Cache (IPv4)",
+      "family": "ipv4",
+      "file": "lists/vpn_intel/probe_learned_all_ipv4.txt",
+      "entries": 5244,
+      "ips": 5796,
+      "size_bytes": 78081,
+      "sha256": "076b363c7e1462324da39930a56be77389c16fd6a1df53c84f61b32dbf1adb78",
+      "basis": "probe_learned_full_cache",
+      "note": "All IPv4 VPN exits currently retained in the Probe_Learned 14d sticky cache (hard-exclusion guarded; includes IPs already merged into ultimate_vpn_ipv4.txt)."
+    },
+    {
+      "key": "probe_learned_all_ipv6",
+      "label": "Probe-Learned Full Cache (IPv6)",
+      "family": "ipv6",
+      "file": "lists/vpn_intel/probe_learned_all_ipv6.txt",
+      "entries": 268,
+      "ips": null,
+      "size_bytes": 6399,
+      "sha256": "38a9cfca9929a3c890362ae7dd43c171ff6b387225b52a86d586e30a29742577",
+      "basis": "probe_learned_full_cache",
+      "note": "All IPv6 VPN exits currently retained in the Probe_Learned_v6 14d sticky cache (hard-exclusion guarded; includes IPs already merged into ultimate_vpn_ipv6.txt)."
+    },
+    {
       "key": "probe_learned_ipv4",
-      "label": "Probe-Learned VPN Exits (IPv4)",
+      "label": "Probe-Learned Pending Delta (IPv4)",
       "family": "ipv4",
       "file": "lists/vpn_intel/probe_learned_ipv4.txt",
       "entries": 26,
@@ -1057,11 +1081,11 @@
       "size_bytes": 372,
       "sha256": "288fd27bb12aa529a37986d3a88e52b3f6dd788ed87b0a111548403d110cabc8",
       "basis": "probe_learned_feeds_ultimate_vpn",
-      "note": "Missed IPv4 VPN exits captured by static & rotating DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv4.txt."
+      "note": "Unmerged IPv4 VPN exits queued for the next ultimate_vpn_ipv4.txt build (14d TTL, hard-exclusion guarded). Already-merged cache entries live in ultimate_vpn_ipv4.txt and probe_learned_all_ipv4.txt."
     },
     {
       "key": "probe_learned_ipv6",
-      "label": "Probe-Learned VPN Exits (IPv6)",
+      "label": "Probe-Learned Pending Delta (IPv6)",
       "family": "ipv6",
       "file": "lists/vpn_intel/probe_learned_ipv6.txt",
       "entries": 1,
@@ -1069,7 +1093,7 @@
       "size_bytes": 24,
       "sha256": "8ab52b1cb79bd6eaad6f6ad00196d643023fb95ff62d2cc13b537c813d0cc4e7",
       "basis": "probe_learned_feeds_ultimate_vpn",
-      "note": "Missed IPv6 VPN exits captured by AAAA DoH spot checks (14d TTL, hard-exclusion guarded). Feeds into ultimate_vpn_ipv6.txt."
+      "note": "Unmerged IPv6 VPN exits queued for the next ultimate_vpn_ipv6.txt build (14d TTL, hard-exclusion guarded). Already-merged cache entries live in ultimate_vpn_ipv6.txt and probe_learned_all_ipv6.txt."
     },
     {
       "key": "tier_a_exclusive_ipv4",

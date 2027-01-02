@@ -678,12 +678,16 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                 f.write("45.33.32.4\n")
             with open(os.path.join(tmp, "dc_tier1_high_credibility.txt"), "w") as f:
                 f.write("45.33.32.5\n")
+            with open(os.path.join(tmp, "ultimate_vpn_ipv4.txt"), "w") as f:
+                f.write("45.33.32.6\n")
             with open(os.path.join(tmp, "ipv6", "malware_threats_ipv6.txt"), "w") as f:
                 f.write("2606:2800:220:1::3\n")
             with open(os.path.join(tmp, "ipv6", "dc_tier2_medium_questionable_ipv6.txt"), "w") as f:
                 f.write("2606:2800:220:1::4\n")
             with open(os.path.join(tmp, "ipv6", "dc_tier1_high_credibility_ipv6.txt"), "w") as f:
                 f.write("2606:2800:220:1::5\n")
+            with open(os.path.join(tmp, "ipv6", "ultimate_vpn_ipv6.txt"), "w") as f:
+                f.write("2606:2800:220:1::6\n")
             exports = _build_exclusive_exports(
                 tmp,
                 tmp,
@@ -695,12 +699,14 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                     ipaddress.IPv4Network("45.33.32.3/32"),
                     ipaddress.IPv4Network("45.33.32.4/32"),
                     ipaddress.IPv4Network("45.33.32.5/32"),
+                    ipaddress.IPv4Network("45.33.32.6/32"),
                 ],
                 probe_learned_v6_nets=[
                     ipaddress.IPv6Network("2606:2800:220:1::2/128"),
                     ipaddress.IPv6Network("2606:2800:220:1::3/128"),
                     ipaddress.IPv6Network("2606:2800:220:1::4/128"),
                     ipaddress.IPv6Network("2606:2800:220:1::5/128"),
+                    ipaddress.IPv6Network("2606:2800:220:1::6/128"),
                 ],
             )
             by_key = {e["key"]: e for e in exports}
@@ -711,6 +717,14 @@ class TestExternalRecallBenchmarks(unittest.TestCase):
                 self.assertEqual(f.read().strip(), "45.33.32.2")
             with open(os.path.join(tmp, "vpn_intel", "curated_live_new_ipv6.txt")) as f:
                 self.assertEqual(f.read().strip(), "2606:2800:220:1::2")
+            # probe_learned_all holds the full sticky cache minus hard exclusions only (dc_tier1),
+            # including IPs already merged into ultimate_vpn_*; probe_learned holds only the pending delta.
+            self.assertEqual(by_key["probe_learned_all_ipv4"]["ips"], 4)
+            self.assertEqual(by_key["probe_learned_all_ipv6"]["entries"], 3)
+            with open(os.path.join(tmp, "vpn_intel", "probe_learned_all_ipv4.txt")) as f:
+                self.assertEqual(f.read().strip().splitlines(), ["45.33.32.2/31", "45.33.32.4", "45.33.32.6"])
+            with open(os.path.join(tmp, "vpn_intel", "probe_learned_all_ipv6.txt")) as f:
+                self.assertEqual(f.read().strip().splitlines(), ["2606:2800:220:1::2/127", "2606:2800:220:1::4", "2606:2800:220:1::6"])
             # probe_learned reflects everything queued for ultimate_vpn: excludes dc_tier1 (hard excl),
             # but keeps dc_tier2/non-hard-excl exits (e.g. VPS-hosted TunnelBear IPs).
             # 45.33.32.2 + 45.33.32.3 collapse to 45.33.32.2/31 alongside 45.33.32.4 (2 CIDRs, 3 IPs).

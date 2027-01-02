@@ -305,14 +305,14 @@ const FALLBACK_SOURCE_META = {
     note: "Announced IPv6 prefixes from AS206264 (Amarutu Technology Ltd, PureVPN / Ivacy VPN dedicated ASN)",
   },
   Probe_Learned: {
-    url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv4.txt",
+    url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_all_ipv4.txt",
     scheduleTag: "SCHEDULED",
-    note: "Count = full 14d sticky cache merged into ultimate_vpn_ipv4 (lists/vpn_observed_cache.json). Linked .txt = pending unmerged delta only — already-merged IPs drop out after each build.",
+    note: "Full 14d sticky cache (probe_learned_all_ipv4.txt, matches count) + pending unmerged delta (probe_learned_ipv4.txt, queued for next ultimate_vpn_ipv4 build).",
   },
   Probe_Learned_v6: {
-    url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv6.txt",
+    url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_all_ipv6.txt",
     scheduleTag: "SCHEDULED",
-    note: "Count = full 14d sticky cache merged into ultimate_vpn_ipv6 (lists/vpn_observed_cache.json). Linked .txt = pending unmerged delta only — already-merged IPs drop out after each build.",
+    note: "Full 14d sticky cache (probe_learned_all_ipv6.txt, matches count) + pending unmerged delta (probe_learned_ipv6.txt, queued for next ultimate_vpn_ipv6 build).",
   },
   Azure_official: {
     url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
@@ -527,10 +527,16 @@ function renderSourcesModalTable(sources) {
       <tbody>${sources.map(s => {
         const href = safeUrl(s.url);
         const isProbeSrc = s.name === "Probe_Learned" || s.name === "Probe_Learned_v6";
-        const nameCell = href
-          ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>${isProbeSrc ? ` <span class="muted-xs">(link: pending delta)</span>` : ""}`
+        const isProbeV6 = s.name === "Probe_Learned_v6";
+        const probeAllFile = isProbeV6 ? "./lists/vpn_intel/probe_learned_all_ipv6.txt" : "./lists/vpn_intel/probe_learned_all_ipv4.txt";
+        const probeDeltaFile = isProbeV6 ? "./lists/vpn_intel/probe_learned_ipv6.txt" : "./lists/vpn_intel/probe_learned_ipv4.txt";
+        const linkHref = isProbeSrc ? probeAllFile : href;
+        const nameCell = linkHref
+          ? `<a href="${escHtml(linkHref)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
           : `<span class="mono">${escHtml(s.name)}</span>`;
-        const noteHtml = s.note ? `<div class="muted-xs" style="white-space:normal;">${escHtml(s.note)}</div>` : "";
+        const noteHtml = isProbeSrc
+          ? `<div class="muted-xs" style="white-space:normal;">Full cache: <a href="${escHtml(probeAllFile)}" target="_blank" rel="noopener noreferrer">all .txt ↗</a> · Unmerged queue: <a href="${escHtml(probeDeltaFile)}" target="_blank" rel="noopener noreferrer">pending delta .txt ↗</a></div>`
+          : (s.note ? `<div class="muted-xs" style="white-space:normal;">${escHtml(s.note)}</div>` : "");
         const errHtml = !s.ok && s.error ? `<div class="muted-xs" style="white-space:normal;color:var(--warn);">${escHtml(s.error)}</div>` : "";
         const targetInfo = META_INFO[s.targetList] || { label: s.targetList, posture: "warn" };
         const statusHtml = s.builtin
@@ -539,7 +545,7 @@ function renderSourcesModalTable(sources) {
             ? `<span class="tag tag-neutral">${escHtml(s.scheduleTag || "SCHEDULED")}</span>`
             : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
         const hasCounts = typeof s.unique_entries === "number" || typeof s.shared_entries === "number";
-        const countTitle = s.entries_title ? ` title="${escHtml(s.entries_title)}"` : isProbeSrc ? ` title="Total 14d sticky-cache IPs fed into ${escHtml(targetInfo.label)}; the linked .txt file shows only newly queued unmerged IPs."` : "";
+        const countTitle = s.entries_title ? ` title="${escHtml(s.entries_title)}"` : isProbeSrc ? ` title="Full 14d sticky cache fed into ${escHtml(targetInfo.label)}; matches probe_learned_all_*.txt."` : "";
         const rawHtml = (hasCounts ? (s.raw_entries || 0).toLocaleString() : s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString()) + (isProbeSrc && hasCounts ? `<div class="muted-xs" style="font-weight:400;">full cache</div>` : "");
         const uniqHtml = hasCounts ? (typeof s.unique_entries === "number" ? s.unique_entries.toLocaleString() : "—") : "—";
         const sharedHtml = hasCounts ? (typeof s.shared_entries === "number" ? s.shared_entries.toLocaleString() : "—") : "—";
