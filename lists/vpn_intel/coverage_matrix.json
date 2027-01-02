@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-02T16:35:54Z",
+ "generated_utc": "2027-01-02T19:03:32Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2963,
+   "unique_ipv4": 2912,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 514,
+   "unique_ipv4": 524,
    "unique_ipv6": 0
   },
   {
@@ -339,8 +339,8 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 107,
-   "unique_ipv6": 98
+   "unique_ipv4": 113,
+   "unique_ipv6": 100
   },
   {
    "provider": "HideMyAss",
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3984,
+   "unique_ipv4": 3983,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 585,
+   "unique_ipv4": 598,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 1001,
+   "unique_ipv4": 1012,
    "unique_ipv6": 0
   },
   {
@@ -845,7 +845,7 @@
    "notes": "Official TunnelBear Linux OpenVPN S3 zip bundle; 23 *.lazerpenguin.com remotes (5/5 sample live at Dec 31, 2026 audit).",
    "hosts": 23,
    "hosts_resolved": 21,
-   "unique_ipv4": 599,
+   "unique_ipv4": 769,
    "unique_ipv6": 0
   },
   {
@@ -876,9 +876,9 @@
    "source": "vpngate_tsukuba_api",
    "url": "https://www.vpngate.net/api/iphone/",
    "notes": "University of Tsukuba VPN Gate live relay CSV, filtered to non-residential hosting/academic ASNs (excluding consumer broadband volunteer home IPs).",
-   "hosts": 17,
-   "hosts_resolved": 17,
-   "unique_ipv4": 17,
+   "hosts": 14,
+   "hosts_resolved": 14,
+   "unique_ipv4": 14,
    "unique_ipv6": 0
   },
   {
