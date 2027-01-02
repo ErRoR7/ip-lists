@@ -1450,6 +1450,25 @@ function closeSourcesModal() {
 }
 
 function showShortcutsModal() {
+  const guideCards = [
+    [
+      "IP, Domain, ASN & CIDR Lookup",
+      "Check single IPs, CIDRs, domains (Google DoH), or ASNs (RIPEstat). Switch tabs for Bulk Lookup (auto-refangs IOCs), CIDR Tool (calculator, overlap checker, collapser with Load File & Load from Link), or Diff Tool (exact BigInt set differences vs latest or historical commits).",
+    ],
+    [
+      "Firewall & Policy List Builder",
+      "Pick a ready-made 3-hour bundle or combine any lists, countries, VPN providers, and ASNs using + Add, ∩ Intersect, and − Subtract. Export in 13 formats locally, or copy a single Live /v1/custom API URL that stays auto-updated after every refresh.",
+    ],
+    [
+      "Feed Catalog & EDL Caps",
+      "Browse all IPv4, IPv6, SIEM CSV, and Recent Changes feeds. Badges show hardware firewall table fit (≤50k Palo Alto/FortiGate, ≤100k UniFi). Click any row to inspect upstream sources, ASN/country enrichment, and a live CIDR browser.",
+    ],
+    [
+      "Scorecard, VPN Intel & Countries",
+      "Every 3-hour build passes anti-poisoning circuit breakers (0 bogons, 0 bloat, never_block compliance, delta bounds) and live VPN/datacenter spot-checks before promotion. Browse all 46+ VPN provider host inventories and 250 ISO-2 country lists.",
+    ],
+  ].map(([title, text]) => `<div class="help-guide-card"><div class="help-guide-title">${escHtml(title)}</div><div class="muted-sm">${escHtml(text)}</div></div>`).join("");
+
   const rows = [
     ["/", "Focus IP / Domain / ASN Lookup input (switches to Single if on CIDR/Diff Tool)"],
     ["1", "Switch Lookup panel to Single IP / Domain / ASN mode"],
@@ -1457,8 +1476,8 @@ function showShortcutsModal() {
     ["3", "Switch Lookup panel to CIDR Tool mode"],
     ["4", "Switch Lookup panel to Diff Tool mode"],
     ["Ctrl / ⌘ + Enter", "Run Bulk Lookup (while focused in the Bulk textarea)"],
-    ["?", "Open this Shortcuts & Deep Links dialog"],
-    ["Esc", "Close active modal dialog"],
+    ["?", "Open this Help Guide, Shortcuts & Deep Links dialog"],
+    ["Esc", "Close active modal dialog or open help tooltip"],
   ].map(([k, desc]) => `<tr><td><span class="kbd">${escHtml(k)}</span></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
 
   const linkRows = [
@@ -1482,7 +1501,17 @@ function showShortcutsModal() {
     ["?modal=excluded-sources", "Sources not included (Q-Feeds, Talos, CrowdSec, AbuseIPDB, etc.)"],
   ].map(([pat, desc]) => `<tr><td class="mono wrap-sub"><code>${escHtml(pat)}</code></td><td class="wrap-cell muted">${escHtml(desc)}</td></tr>`).join("");
 
-  const body = `<div class="group-label" style="margin-top:0;margin-bottom:6px;">Keyboard Shortcuts</div>
+  const body = `<div class="group-label" style="margin-top:0;margin-bottom:6px;">Quick Start Guide</div>
+    <div class="muted-sm" style="margin-bottom:8px;">Click or hover any <span class="kbd">?</span> badge across the dashboard for contextual help on that tool or metric.</div>
+    <div class="help-guide-grid">${guideCards}</div>
+    <div class="btn-row" style="margin-bottom:14px;">
+      <button type="button" class="btn btn-xs btn-primary" data-action="open-api-modal">Open API Explorer</button>
+      <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture Handbook ↗</a>
+      <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/HACKING.md" target="_blank" rel="noopener noreferrer">Hacking Cookbook ↗</a>
+      <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">Setup Guides ↗</a>
+      <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/MANIFEST_SCHEMA.md" target="_blank" rel="noopener noreferrer">Manifest Schema ↗</a>
+    </div>
+    <div class="group-label" style="margin-bottom:6px;">Keyboard Shortcuts</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
       <table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
     </div>
@@ -1494,12 +1523,139 @@ function showShortcutsModal() {
     <div class="muted-xs">Full 19-row reference (including Scorecard, VPN, DC tier, Enrichment &amp; Builder modal links): <a href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links" target="_blank" rel="noopener noreferrer">docs/INTEGRATIONS.md#20 ↗</a></div>`;
 
   openDetailModal(
-    "Shortcuts & Deep Links",
-    "Quick reference for keyboard navigation and shareable URLs",
+    "Help Guide, Shortcuts & Deep Links",
+    "How every panel works, keyboard navigation, docs, and shareable URLs",
     `<span class="tag tag-neutral">HELP</span>`,
     body
   );
   setModalDeepLink({ modal: "shortcuts" });
+}
+
+let HELP_TOOLTIPS_WIRED = false;
+const HELP_TIP_HOVER_TIMERS = new WeakMap();
+const HELP_TIP_PINNED = new WeakSet();
+
+function initHelpTooltips(root = document) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const triggers = root.querySelectorAll("[interestfor], [popovertarget]");
+  for (const trigger of triggers) {
+    const targetId = trigger.getAttribute("interestfor") || trigger.getAttribute("popovertarget");
+    if (!targetId) continue;
+    const tip = document.getElementById(targetId);
+    if (!tip || tip.getAttribute("popover") !== "hint") continue;
+    if (!tip.hasAttribute("role")) tip.setAttribute("role", "tooltip");
+    if (trigger.getAttribute("popovertarget") === targetId) {
+      if (!trigger.hasAttribute("aria-expanded")) {
+        let isOpen = false;
+        try { isOpen = tip.matches(":popover-open"); } catch (_) {}
+        trigger.setAttribute("aria-expanded", String(isOpen));
+      }
+      trigger.dataset.tipOwned = "1";
+    } else if (!trigger.hasAttribute("aria-describedby")) {
+      trigger.setAttribute("aria-describedby", targetId);
+    }
+  }
+
+  if (HELP_TOOLTIPS_WIRED || typeof document.addEventListener !== "function") return;
+  HELP_TOOLTIPS_WIRED = true;
+
+  // Keep aria-expanded synced on all script-owned toggletip triggers from the
+  // popover's non-bubbling toggle event (capture phase).
+  document.addEventListener("toggle", e => {
+    const tip = e.target;
+    if (!tip || !tip.id || tip.getAttribute("role") !== "tooltip") return;
+    const isOpen = e.newState === "open";
+    if (!isOpen) HELP_TIP_PINNED.delete(tip);
+    const escId = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(tip.id) : tip.id.replace(/"/g, '\\"');
+    document.querySelectorAll(`[data-tip-owned="1"][popovertarget="${escId}"]`).forEach(btn => {
+      btn.setAttribute("aria-expanded", String(isOpen));
+    });
+  }, true);
+
+  // Fallback for browsers where Popover API exists but popover="hint" falls back
+  // to "manual": upgrade toggletips to "auto" on beforetoggle so light-dismiss
+  // and Escape work cleanly.
+  if (typeof HTMLElement !== "undefined" && Object.hasOwn(HTMLElement.prototype, "popover") && typeof document.createElement === "function") {
+    const probe = document.createElement("div");
+    probe.popover = "hint";
+    if (probe.popover !== "hint") {
+      document.addEventListener("beforetoggle", e => {
+        const target = e.target;
+        if (!target || !target.id || target.getAttribute("popover") !== "hint") return;
+        const escId = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(target.id) : target.id.replace(/"/g, '\\"');
+        const isToggletip = Boolean(document.querySelector(`[popovertarget="${escId}"]`));
+        if (e.newState === "open" && isToggletip) {
+          target.popover = "auto";
+        }
+      }, true);
+    }
+  }
+
+  // Hover convenience for browsers without native interestfor support, while
+  // honoring WCAG 1.4.13 (hoverable tooltip, persistent, Escape-dismissible).
+  const hasNativeInterest = typeof HTMLButtonElement !== "undefined" && "interestForElement" in HTMLButtonElement.prototype;
+  const hasPopover = typeof HTMLElement !== "undefined" && Object.hasOwn(HTMLElement.prototype, "popover");
+  if (!hasNativeInterest && hasPopover) {
+    const clearHoverTimers = (tip) => {
+      const t = HELP_TIP_HOVER_TIMERS.get(tip);
+      if (t) {
+        clearTimeout(t.open);
+        clearTimeout(t.close);
+        HELP_TIP_HOVER_TIMERS.delete(tip);
+      }
+    };
+    const showTipSafe = (tip, trigger) => {
+      try {
+        if (tip.matches(":popover-open")) return;
+        try { tip.showPopover({ source: trigger }); } catch (_) { tip.showPopover(); }
+      } catch (_) {}
+    };
+    const hideTipSafe = (tip) => {
+      if (HELP_TIP_PINNED.has(tip)) return;
+      try {
+        if (tip.matches(":popover-open")) tip.hidePopover();
+      } catch (_) {}
+    };
+    const scheduleClose = (tip) => {
+      clearHoverTimers(tip);
+      const close = setTimeout(() => hideTipSafe(tip), 170);
+      HELP_TIP_HOVER_TIMERS.set(tip, { open: null, close });
+    };
+
+    document.addEventListener("click", e => {
+      if (!(e.target instanceof Element)) return;
+      const btn = e.target.closest(".help-tip-btn[popovertarget]");
+      if (!btn) return;
+      const tip = document.getElementById(btn.getAttribute("popovertarget"));
+      if (tip) {
+        clearHoverTimers(tip);
+        HELP_TIP_PINNED.add(tip);
+      }
+    }, true);
+
+    document.addEventListener("pointerenter", e => {
+      if (e.pointerType !== "mouse" || !(e.target instanceof Element)) return;
+      if (e.target.matches(".help-tip-btn[interestfor]")) {
+        const tip = document.getElementById(e.target.getAttribute("interestfor"));
+        if (!tip) return;
+        clearHoverTimers(tip);
+        const open = setTimeout(() => showTipSafe(tip, e.target), 180);
+        HELP_TIP_HOVER_TIMERS.set(tip, { open, close: null });
+      } else if (e.target.matches(".help-tip-popover")) {
+        clearHoverTimers(e.target);
+      }
+    }, true);
+
+    document.addEventListener("pointerleave", e => {
+      if (e.pointerType !== "mouse" || !(e.target instanceof Element)) return;
+      if (e.target.matches(".help-tip-btn[interestfor]")) {
+        const tip = document.getElementById(e.target.getAttribute("interestfor"));
+        if (tip) scheduleClose(tip);
+      } else if (e.target.matches(".help-tip-popover")) {
+        scheduleClose(e.target);
+      }
+    }, true);
+  }
 }
 
 const API_EXPLORER_ENDPOINTS = [

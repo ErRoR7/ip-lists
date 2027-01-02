@@ -1092,12 +1092,141 @@
     .api-test-out pre {
       max-height: 220px; overflow: auto; font-size: 11px; margin-top: 4px;
     }
+
+    /* Accessible help toggletips (popover="hint" + interestfor + progressive anchor positioning) */
+    .heading-help-row {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      max-width: 100%;
+    }
+    .help-tip-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      margin-left: 4px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      line-height: 1;
+      vertical-align: middle;
+      cursor: pointer;
+      flex-shrink: 0;
+      --interest-delay-start: 0.18s;
+      interest-delay-start: var(--interest-delay-start);
+      --interest-delay-end: 0.14s;
+      interest-delay-end: var(--interest-delay-end);
+      transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+    }
+    .help-tip-btn::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .help-tip-btn:hover,
+    .help-tip-btn[aria-expanded="true"],
+    .help-tip-btn:is(:interest-source, .interest-source) {
+      border-color: var(--link);
+      color: var(--link);
+      background: var(--link-soft);
+    }
+    .help-tip-btn:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+      border-color: var(--link);
+      color: var(--link);
+    }
+    @media (pointer: coarse) {
+      .help-tip-btn {
+        width: 22px;
+        height: 22px;
+        font-size: 11px;
+      }
+    }
+    .help-tip-popover {
+      max-width: min(340px, calc(100vw - 24px));
+      padding: 10px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.5;
+      letter-spacing: normal;
+      text-transform: none;
+      text-align: left;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      z-index: 200;
+    }
+    .help-tip-popover b,
+    .help-tip-popover strong {
+      color: var(--text);
+    }
+    .help-tip-popover code {
+      background: var(--code-bg);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+    .help-tip-popover ul {
+      margin: 5px 0 0;
+      padding-left: 16px;
+    }
+    .help-tip-popover li {
+      margin-bottom: 3px;
+    }
+    .help-tip-popover li:last-child {
+      margin-bottom: 0;
+    }
+    @supports not selector(:popover-open) {
+      .help-tip-popover:not(.\:popover-open) {
+        display: none;
+      }
+    }
+    @supports (position-area: block-end) {
+      .help-tip-popover {
+        inset: auto;
+        margin: 6px 0;
+        position-area: block-end span-inline-end;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      }
+    }
+    .help-guide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .help-guide-card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      padding: 9px 11px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .help-guide-card .help-guide-title {
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition: none !important; animation: none !important; }
     }
     @media print {
-      .topbar, .skip-link, .btn, .filter-pills, .seg, .modal-backdrop, #lookup, #builder, footer { display: none !important; }
+      .topbar, .skip-link, .btn, .filter-pills, .seg, .modal-backdrop, #lookup, #builder, footer, .help-tip-btn, .help-tip-popover { display: none !important; }
       /* Reset the theme variables as well as the body: panels, table
          headers, and code blocks are painted from the variables, and the
          dark-theme values are illegible on paper. */

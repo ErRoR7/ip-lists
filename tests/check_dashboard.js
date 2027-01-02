@@ -323,6 +323,19 @@ assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://github.com/ErRoR7
 assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://error7.github.io/ip-lists/lists/..%2fsecret.txt").ok, false);
 assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/a..b.txt").ok, true);
 
+// 17. Verify every help toggletip trigger's interestfor/popovertarget ID exists with popover="hint" and an accessible aria-label
+const tipRefs = [...allSourcesText.matchAll(/\b(?:interestfor|popovertarget)=["']([a-zA-Z0-9_-]+)["']/g)].map(m => m[1]);
+assert(tipRefs.length >= 10, `Expected >=10 help toggletip triggers, got ${tipRefs.length}`);
+for (const tid of new Set(tipRefs)) {
+  assert(
+    allSourcesText.includes(`id="${tid}"`) && allSourcesText.includes(`popover="hint"`),
+    `Missing popover="hint" target for tooltip trigger: ${tid}`
+  );
+}
+const tipBtns = [...allSourcesText.matchAll(/<button\b[^>]*class="[^"]*\bhelp-tip-btn\b[^"]*"[^>]*>/g)].map(m => m[0]);
+const unlabeledTips = tipBtns.filter(tag => !/\baria-label="[^"]+"/.test(tag));
+assert.strictEqual(unlabeledTips.length, 0, `Help tooltip buttons missing aria-label: ${unlabeledTips.join(", ")}`);
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

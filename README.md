@@ -41,7 +41,10 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 
 ## Documentation & Overrides
 
+- **Architecture & Developer Handbook (start here to explore or fork):** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system overview, repo map, pipeline DAG, circuit breakers, frontend CSP/module layout, GitHub Actions workflows, and self-hosting checklist.
+- **Hacking & Customization Cookbook:** [`docs/HACKING.md`](docs/HACKING.md) — step-by-step recipes for adding feeds, new lists, VPN providers, export formats, UI tweaks, Worker changes, and troubleshooting CI.
 - **Interactive Web Dashboard & Custom CIDR Merger:** [https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)
+- **Live Lookup & Dynamic Custom List API (Cloudflare Worker):** [`cloudflare/lookup-api/README.md`](cloudflare/lookup-api/README.md) — `GET /v1/lookup/:ip`, `POST /v1/lookup/bulk`, `GET /v1/custom` (union/intersect/subtract/13 formats at one auto-updating URL), `GET /v1/vpn/*`, `GET /v1/country/*`.
 - **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, nftables/ipset, MikroTik, Cloudflare WAF, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
 - **Dashboard Deep Links:** [`docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links`](docs/INTEGRATIONS.md#20-siem-analyst-pivot-deep-links) — shareable URLs for lookups, tools, tabs, and modals.
 - **Manifest schema (v3):** [`docs/MANIFEST_SCHEMA.md`](docs/MANIFEST_SCHEMA.md) — every field in `lists/manifest.json` and sidecars, plus how to pin a list to an immutable commit-SHA URL.
@@ -88,12 +91,29 @@ Data: [DB-IP Lite](https://db-ip.com/db/lite) (free), republished as CSV by [sap
 
 **Full sidecar:** a weekly GitHub Release tagged `enrichment-YYYY-Www` (e.g. `enrichment-2026-W51`) publishes `ip-enrichment.csv.gz` — one row per unique CIDR across all lists with its ASN, org, registered country, list memberships, and VPN provider where provenance exists (~820k rows, ~5 MB gzipped). Browse them under [Releases](https://github.com/ErRoR7/ip-lists/releases?q=enrichment-). The list files themselves stay plain CIDRs — enrichment is always a sidecar, never inline, so firewall/EDL consumers are unaffected.
 
-## Local Build & Testing
+## Local Build, CLI & Testing
 
-Python 3.11+ standard library only (`curl` required):
+Python 3.11+ standard library only (`curl` required for live pipeline runs; Node.js 20+ for dashboard & Worker tests):
 
 ```bash
-python3 scripts/run_all.py                                           # Full staged build, validation, scorecard & README update
-python3 scripts/validate_and_score.py --target lists --no-delta      # Validate lists & run static scorecard offline
-python3 -m unittest discover -s tests -v                             # Run unit tests
+# Serve the web dashboard locally (open http://localhost:8000/index.html)
+python3 -m http.server 8000
+
+# Zero-dependency CLI (works against local lists/, .mmdb, or live Pages/API)
+python3 tools/iplists_cli.py lookup 1.1.1.1 --json
+python3 tools/iplists_cli.py custom --lists ultimate_vpn_ipv4 --intersect country:US --stats
+
+# Pipeline runs
+python3 scripts/run_all.py --skip-residential --skip-siem --no-live-probes  # Fast local dry-run
+python3 scripts/run_all.py --vpn-only                                       # Rebuild VPN feeds & intel only
+python3 scripts/run_all.py                                                  # Full staged build, scorecard & README update
+
+# Verification suite (matches CI)
+python3 -m unittest discover -s tests -v                                    # Python unit tests
+python3 scripts/validate_and_score.py --target lists --no-delta --strict-ci # Offline strict list & scorecard check
+node tests/check_dashboard.js                                               # Dashboard JS, CSP, DOM & SW checks
+node tests/test_worker.js                                                   # Cloudflare Lookup/Custom API tests
+python3 tests/e2e_dashboard.py                                              # Optional Playwright E2E + mobile overflow
 ```
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full repo map and [`docs/HACKING.md`](docs/HACKING.md) for step-by-step modification recipes.

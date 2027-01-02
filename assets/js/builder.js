@@ -663,7 +663,7 @@ function renderBuilderExtraPickers() {
   const needIncludeNote = (subChips.length > 0 || intChips.length > 0) && selectedKeys.size === 0
     ? `<div class="muted-xs" style="margin-top:6px;">Select at least one list, bundle, country, VPN, or ASN to include — subtracted and intersected items apply on top of your included selection.</div>`
     : "";
-  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add (+), Intersect (∩), or Subtract (−) Countries, VPN Providers &amp; ASNs</div>
+  wrap.innerHTML = `<div class="group-label"><i class="dot dot-warn"></i> Add (+), Intersect (∩), or Subtract (−) Countries, VPN Providers &amp; ASNs<button type="button" class="help-tip-btn" interestfor="tip-builder-extras" popovertarget="tip-builder-extras" popovertargetaction="show" aria-label="Help for Add, Intersect, and Subtract pickers">?</button><div id="tip-builder-extras" class="help-tip-popover" popover="hint"><b>Set math order:</b> <code>(union of + items) ∩ (intersect items) − (subtract items)</code>.<ul><li><b>+ Add:</b> merge a country, VPN provider, or ASN into your list.</li><li><b>∩ Intersect:</b> keep <i>only</i> IPs that also appear here (e.g. <code>VPNs ∩ US</code>).</li><li><b>− Subtract:</b> carve out ranges (e.g. exclude <code>vpn:airvpn</code> or <code>AS13335</code>).</li></ul>Your Live API URL updates automatically for firewalls and scripts.</div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;">
       <div class="builder-picker-card">
         <label class="builder-picker-lbl" for="builder-country-select">Country GeoIP</label>
@@ -695,6 +695,7 @@ function renderBuilderExtraPickers() {
       </div>
     </div>
     ${chipsHtml ? `<div class="src-chip-list" style="margin-top:8px;">${chipsHtml}</div>` : ""}${needIncludeNote}`;
+  if (typeof initHelpTooltips === "function") initHelpTooltips(wrap);
 }
 
 function renderBuilder() {

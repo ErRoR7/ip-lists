@@ -196,6 +196,25 @@ def run_e2e() -> int:
             page.press("#builder-asn-input", "Enter")
             page.wait_for_function("() => document.getElementById('builder-extra-pickers')?.innerText.includes('AS15169')")
 
+            # Verify accessible help toggletips (? badges) and Help Guide modal
+            tip_btn = page.locator(".help-tip-btn[popovertarget='tip-lookup-panel']")
+            assert tip_btn.get_attribute("aria-expanded") == "false"
+            tip_btn.click()
+            page.wait_for_function(
+                "() => document.getElementById('tip-lookup-panel')?.matches(':popover-open') === true"
+            )
+            assert tip_btn.get_attribute("aria-expanded") == "true"
+            assert page.get_attribute("#tip-lookup-panel", "role") == "tooltip"
+            page.keyboard.press("Escape")
+            page.wait_for_function(
+                "() => document.querySelector(\".help-tip-btn[popovertarget='tip-lookup-panel']\")?.getAttribute('aria-expanded') === 'false'"
+            )
+            page.click("#shortcuts-btn")
+            page.wait_for_selector("#sources-modal.open")
+            help_txt = page.inner_text("#sources-modal-body")
+            assert "Quick Start Guide" in help_txt and "Architecture Handbook" in help_txt
+            page.keyboard.press("Escape")
+
             # Mobile & desktop overflow check on home view
             for width in (1280, 375):
                 page.set_viewport_size({"width": width, "height": 900})
