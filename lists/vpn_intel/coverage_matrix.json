@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-02T13:05:44Z",
+ "generated_utc": "2027-01-02T16:35:54Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2848,
+   "unique_ipv4": 2963,
    "unique_ipv6": 0
   },
   {
@@ -251,18 +251,18 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 517,
+   "unique_ipv4": 514,
    "unique_ipv6": 0
   },
   {
    "provider": "F-Secure Freedome",
-   "status": "partial",
-   "source": "verified examples only",
-   "url": "",
-   "notes": "No official list; freedome-<cc>-gw pattern examples verified resolving.",
-   "hosts": 2,
-   "hosts_resolved": 2,
-   "unique_ipv4": 4,
+   "status": "covered",
+   "source": "certspotter_freedome_ct",
+   "url": "https://api.certspotter.com/v1/issuances?domain=freedome-vpn.net&include_subdomains=true&expand=dns_names",
+   "notes": "Harvested via Certspotter CT logs (strict freedome-*-gw.freedome-vpn.net regex, 72h cached) plus 24 live-verified ISO-2 country gateways.",
+   "hosts": 31,
+   "hosts_resolved": 29,
+   "unique_ipv4": 58,
    "unique_ipv6": 0
   },
   {
@@ -339,8 +339,8 @@
    "notes": "",
    "hosts": 209,
    "hosts_resolved": 208,
-   "unique_ipv4": 100,
-   "unique_ipv6": 99
+   "unique_ipv4": 107,
+   "unique_ipv6": 98
   },
   {
    "provider": "HideMyAss",
@@ -416,7 +416,7 @@
    "notes": "Community OpenVPN mirror (146 *.dns2use.com hosts, 3/6 sample live at Dec 31, 2026 audit; some legacy nodes retired).",
    "hosts": 146,
    "hosts_resolved": 75,
-   "unique_ipv4": 80,
+   "unique_ipv4": 79,
    "unique_ipv6": 0
   },
   {
@@ -546,10 +546,10 @@
    "source": "nym_api",
    "url": "",
    "notes": "",
-   "hosts": 596,
-   "hosts_resolved": 596,
-   "unique_ipv4": 596,
-   "unique_ipv6": 421
+   "hosts": 598,
+   "hosts_resolved": 598,
+   "unique_ipv4": 598,
+   "unique_ipv6": 422
   },
   {
    "provider": "OctaneVPN",
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3980,
+   "unique_ipv4": 3984,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 549,
+   "unique_ipv4": 585,
    "unique_ipv6": 0
   },
   {
@@ -751,13 +751,13 @@
   },
   {
    "provider": "StrongVPN",
-   "status": "partial",
-   "source": "strongvpn_locations (no hostnames exposed)",
-   "url": "",
-   "notes": "strongvpn.com/locations/ and status.strongvpn.com contain marketing/portal links only (0 *.strongconnectivity.com hostnames exposed) and curl may return 403/404 from CI IPs. Cleared URL so harvests do not spam failed fetches.",
-   "hosts": 0,
-   "hosts_resolved": 0,
-   "unique_ipv4": 0,
+   "status": "covered",
+   "source": "certspotter_strongvpn_ct",
+   "url": "https://api.certspotter.com/v1/issuances?domain=strongconnectivity.com&include_subdomains=true&expand=dns_names",
+   "notes": "Harvested via Certspotter Certificate Transparency logs with strict str-<iata><num>.strongconnectivity.com gateway regex (excludes corporate intranet/affiliate hosts; 72h cached).",
+   "hosts": 92,
+   "hosts_resolved": 92,
+   "unique_ipv4": 92,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 845,
+   "unique_ipv4": 1001,
    "unique_ipv6": 0
   },
   {
@@ -845,7 +845,7 @@
    "notes": "Official TunnelBear Linux OpenVPN S3 zip bundle; 23 *.lazerpenguin.com remotes (5/5 sample live at Dec 31, 2026 audit).",
    "hosts": 23,
    "hosts_resolved": 21,
-   "unique_ipv4": 420,
+   "unique_ipv4": 599,
    "unique_ipv6": 0
   },
   {
@@ -868,6 +868,17 @@
    "hosts": 0,
    "hosts_resolved": 0,
    "unique_ipv4": 0,
+   "unique_ipv6": 0
+  },
+  {
+   "provider": "VPN Gate",
+   "status": "covered",
+   "source": "vpngate_tsukuba_api",
+   "url": "https://www.vpngate.net/api/iphone/",
+   "notes": "University of Tsukuba VPN Gate live relay CSV, filtered to non-residential hosting/academic ASNs (excluding consumer broadband volunteer home IPs).",
+   "hosts": 17,
+   "hosts_resolved": 17,
+   "unique_ipv4": 17,
    "unique_ipv6": 0
   },
   {
