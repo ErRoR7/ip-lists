@@ -118,7 +118,10 @@ LIST_POLICIES: dict[str, dict] = {
     },
     "ultimate_vpn_ipv4": {
         "min_entries": 500,
-        "min_prefixlen": 18,
+        # Third-party CIDR feeds remain individually capped at /18 in build_ultimate_vpn_list.py;
+        # the collapsed merged list allows /16 so 256 contiguous verified /24s from a dedicated
+        # VPN ASN (e.g. Surfshark AS209854 172.216.0.0/16) collapse cleanly without tripping.
+        "min_prefixlen": 16,
         "enforce_never_block": True,
         "max_drop_ratio": 0.50,
         "max_spike_ratio": 2.5,

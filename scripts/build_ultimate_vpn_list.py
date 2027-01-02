@@ -352,7 +352,9 @@ def parse_ripestat_v4_prefixes(
     """Parse and validate RIPEstat announced-prefixes JSON into global IPv4 networks.
 
     Requires ``status == 'ok'`` and filters out non-global or overly broad CIDRs
-    (matching ``ultimate_vpn_ipv4``'s ``min_prefixlen=18`` circuit-breaker policy).
+    (individual prefix announcements stay capped at ``/18``, matching third-party
+    VPN CIDR feed caps; contiguous /24s from the dedicated ASN may still collapse
+    to ``/16`` in the final merged list).
     """
     doc = json.loads(raw_json)
     if not isinstance(doc, dict) or doc.get("status") != "ok":
