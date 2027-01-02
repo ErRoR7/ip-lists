@@ -1,39 +1,39 @@
 {
   "schema_version": 1,
-  "updated_utc": "2027-01-01 22:06 UTC",
+  "updated_utc": "2027-01-02 01:12 UTC",
   "dbip_vintage": "2026-12",
   "churn": {
     "cohort_sample_size": 4385,
     "cohort_sample_rate_pct": 1.0,
-    "snapshots_collected": 10,
+    "snapshots_collected": 11,
     "oldest_snapshot_utc": "2026-12-23 22:31 UTC",
-    "latest_snapshot_utc": "2027-01-01 22:06 UTC",
-    "latest_added_entries": 1489,
-    "latest_removed_entries": 2488,
+    "latest_snapshot_utc": "2027-01-02 01:12 UTC",
+    "latest_added_entries": 0,
+    "latest_removed_entries": 1,
     "horizons": [
       {
         "days": 1,
         "available": true,
-        "retention_pct": 53.4,
+        "retention_pct": 5.2,
         "cohort_size": 8745,
-        "retained": 4668,
-        "age_days": 1.0
+        "retained": 455,
+        "age_days": 1.1
       },
       {
         "days": 3,
         "available": true,
-        "retention_pct": 8.3,
+        "retention_pct": 4.3,
         "cohort_size": 8770,
-        "retained": 730,
-        "age_days": 3.0
+        "retained": 378,
+        "age_days": 3.1
       },
       {
         "days": 7,
         "available": true,
-        "retention_pct": 8.1,
+        "retention_pct": 4.5,
         "cohort_size": 8794,
-        "retained": 711,
-        "age_days": 7.0
+        "retained": 393,
+        "age_days": 7.1
       },
       {
         "days": 14,
@@ -46,10 +46,10 @@
     ]
   },
   "density": {
-    "total_cidrs": 445262,
-    "total_ips": 449396,
-    "unique_24s": 254740,
-    "unique_16s": 21496,
+    "total_cidrs": 445261,
+    "total_ips": 449395,
+    "unique_24s": 254739,
+    "unique_16s": 21495,
     "mean_ips_per_24": 1.76,
     "dense_24_threshold": 20,
     "dense_24_count": 818,
@@ -58,7 +58,7 @@
     "prefix_distribution": {
       "/30": 16,
       "/31": 4086,
-      "/32": 441160
+      "/32": 441159
     },
     "top_24s": [
       {
@@ -79,7 +79,7 @@
         "asn": 136523,
         "org": "COLODEE DIGITAL NETWORK COMPANY LIMITED",
         "country": "TH",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "62.244.43.0/24",
@@ -89,7 +89,7 @@
         "asn": 202656,
         "org": "Ivanov Vitaliy Sergeevich",
         "country": "NL",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "145.220.227.0/24",
@@ -99,7 +99,7 @@
         "asn": 1101,
         "org": "SURF B.V.",
         "country": "NL",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "51.241.244.0/24",
@@ -109,7 +109,7 @@
         "asn": 6079,
         "org": "RCN",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "94.192.27.0/24",
@@ -119,7 +119,7 @@
         "asn": 6079,
         "org": "RCN",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "154.196.166.0/24",
@@ -129,7 +129,7 @@
         "asn": 17497,
         "org": "liasail global hongkong limited",
         "country": "SG",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "31.77.221.0/24",
@@ -139,7 +139,7 @@
         "asn": 11798,
         "org": "Ace Data Centers, Inc.",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "38.28.185.0/24",
@@ -149,7 +149,7 @@
         "asn": 54600,
         "org": "PEG TECH INC",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "51.194.56.0/24",
@@ -169,7 +169,7 @@
         "asn": 14813,
         "org": "Columbus Telecommunications (Barbados) Limited",
         "country": "BB",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "94.192.11.0/24",
@@ -179,7 +179,7 @@
         "asn": 6079,
         "org": "RCN",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "156.238.63.0/24",
@@ -189,7 +189,7 @@
         "asn": 17497,
         "org": "liasail global hongkong limited",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "156.254.118.0/24",
@@ -209,7 +209,7 @@
         "asn": 204236,
         "org": "Daniel Ionita",
         "country": "GB",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       }
     ],
     "top_16s": [
@@ -220,7 +220,7 @@
         "asn": 40403,
         "org": "Rocks Computer Services, LLC",
         "country": "US",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "195.86.0.0/16",
@@ -229,7 +229,7 @@
         "asn": 984,
         "org": "OCTOPUS WEB SOLUTION INC",
         "country": "MY",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "169.224.0.0/16",
@@ -238,7 +238,7 @@
         "asn": 199739,
         "org": "Earthlink Telecommunications Equipment Trading & Services DMCC",
         "country": "IQ",
-        "network_type": "broadband_isp"
+        "network_type": "other"
       },
       {
         "cidr": "152.59.0.0/16",
@@ -309,13 +309,13 @@
     {
       "list": "malware_threats_ipv4",
       "role": "block",
-      "overlap_ips": 230,
-      "share_pct": 0.051
+      "overlap_ips": 260,
+      "share_pct": 0.058
     },
     {
       "list": "malware_consensus_ipv4",
       "role": "block",
-      "overlap_ips": 22,
+      "overlap_ips": 21,
       "share_pct": 0.005
     },
     {
@@ -393,25 +393,20 @@
   ],
   "asn_classification": {
     "available": true,
-    "total_ips": 449396,
-    "hosting_ips": 613,
+    "total_ips": 449395,
+    "hosting_ips": 614,
     "mobile_ips": 39728,
     "categories": [
       {
         "key": "broadband_isp",
         "label": "Broadband / Consumer ISP",
-        "ips": 408171,
-        "share_pct": 90.83,
+        "ips": 164997,
+        "share_pct": 36.72,
         "top_asns": [
           {
             "asn": 7922,
             "org": "Comcast Cable Communications, LLC",
             "ips": 10269
-          },
-          {
-            "asn": 9121,
-            "org": "Turk Telekomunikasyon Anonim Sirketi",
-            "ips": 7996
           },
           {
             "asn": 36903,
@@ -427,6 +422,11 @@
             "asn": 45899,
             "org": "VNPT Corp",
             "ips": 5444
+          },
+          {
+            "asn": 701,
+            "org": "Verizon Business",
+            "ips": 4653
           }
         ]
       },
@@ -466,7 +466,7 @@
       {
         "key": "hosting",
         "label": "Hosting / Cloud / VPS (Noise Risk)",
-        "ips": 613,
+        "ips": 614,
         "share_pct": 0.14,
         "top_asns": [
           {
@@ -526,6 +526,39 @@
             "asn": 61449,
             "org": "RESEARCH SRL",
             "ips": 15
+          }
+        ]
+      },
+      {
+        "key": "other",
+        "label": "Other / Unclassified ASN",
+        "ips": 243172,
+        "share_pct": 54.11,
+        "top_asns": [
+          {
+            "asn": 9121,
+            "org": "Turk Telekomunikasyon Anonim Sirketi",
+            "ips": 7996
+          },
+          {
+            "asn": 14593,
+            "org": "Space Exploration Technologies Corporation",
+            "ips": 3776
+          },
+          {
+            "asn": 6079,
+            "org": "RCN",
+            "ips": 3706
+          },
+          {
+            "asn": 2856,
+            "org": "British Telecommunications PLC",
+            "ips": 3239
+          },
+          {
+            "asn": 36925,
+            "org": "MEDITELECOM",
+            "ips": 3031
           }
         ]
       },

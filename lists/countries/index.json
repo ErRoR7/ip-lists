@@ -1,7 +1,11 @@
 {
  "schema_version": 1,
- "generated_utc": "2027-01-01T01:10:47Z",
+ "generated_utc": "2027-01-02T01:14:41Z",
  "dbip_vintage": "2026-12",
+ "dbip_files_sha256": {
+  "dbip-country-ipv4.csv": "939069c666b51088e3dcc5d5859cf553bd3066d6ef425c1fa36b96abb14eaa62",
+  "dbip-country-ipv6.csv": "d8cfa8331d5588487c085b17eeb589bbccecbd6b58db1c96e19cec560561f4d7"
+ },
  "attribution": "IP geolocation by DB-IP (https://db-ip.com), CC BY 4.0.",
  "source_url": "https://db-ip.com/db/download/ip-to-country-lite",
  "totals": {
@@ -9,7 +13,7 @@
   "ipv4_entries": 602571,
   "ipv6_entries": 791030,
   "ipv4_ips": 3702258432,
-  "runtime_seconds": 55.3
+  "runtime_seconds": 55.0
  },
  "countries": [
   {
