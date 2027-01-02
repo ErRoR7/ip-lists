@@ -2204,6 +2204,7 @@ document.addEventListener("submit", e => {
   else if (e.target.id === "cidr-calc-form") { e.preventDefault(); runCidrCalc(); }
   else if (e.target.id === "cidr-ov-form") { e.preventDefault(); runCidrOverlap(); }
   else if (e.target.id === "cidr-collapse-url-form") { e.preventDefault(); loadCidrCollapseFromUrl(); }
+  else if (e.target.id === "diff-url-form") { e.preventDefault(); loadDiffFromUrl(); }
 });
 document.addEventListener("change", e => {
   if (!(e.target instanceof Element)) return;
@@ -2224,6 +2225,7 @@ document.addEventListener("input", e => {
   if (id === "cidr-calc-input" || id === "cidr-ov-a" || id === "cidr-ov-b") scheduleCidrDeepLinkSync({ paramsOnly: true });
   else if (id === "cidr-collapse-input") onCidrCollapseInput();
   else if (id === "cidr-collapse-url-input") onCidrCollapseUrlInput();
+  else if (id === "diff-url-input") onDiffUrlInput();
   else if (id === "custom-exclude-input" || id === "custom-intersect-input" || id === "opt-min-prefix" || id === "opt-max-prefix" || id === "opt-limit") onCustomExcludeInput();
   else if (id === "opt-ruleset-name") onRulesetNameInput();
   else if (id === "catalog-search") renderCatalog();

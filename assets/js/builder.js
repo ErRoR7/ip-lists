@@ -1543,6 +1543,7 @@ function openMergedInDiff() {
   if (!lastMergedCidrs.length) return;
   setLookupMode("diff");
   populateDiffSelectors();
+  if (typeof resetDiffLinkSource === "function") resetDiffLinkSource(true);
   const selA = document.getElementById("diff-preset-a");
   if (selA) selA.value = "";
   const ta = document.getElementById("diff-input-a");

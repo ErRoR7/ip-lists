@@ -215,6 +215,12 @@
                 </select>
               </div>
               <textarea id="diff-input-a" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:0;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="Set A IP addresses or CIDRs" placeholder="Paste IPv4 or IPv6 addresses / CIDRs (one per line, # comments allowed)…"></textarea>
+              <form id="diff-url-form" novalidate style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;">
+                <label for="diff-url-input" class="muted-xs" style="white-space:nowrap;">Load from link</label>
+                <input id="diff-url-input" type="text" inputmode="url" class="search-box mono" style="flex:1 1 180px;min-width:0;font-size:12px;" placeholder="https://raw.githubusercontent.com/… or ./lists/ultimate_vpn_ipv4.txt" autocomplete="url" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="diff-url-status" />
+                <button type="submit" class="btn btn-xs" id="diff-url-btn">Load Link</button>
+              </form>
+              <div id="diff-url-status" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:4px;"></div>
             </div>
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">

@@ -4925,7 +4925,153 @@ function populateDiffSelectors(forceRefresh = false) {
   else if (MANIFEST.lists?.block_high_confidence_ipv4) selB.value = "ipv4:block_high_confidence_ipv4";
 }
 
+const DIFF_INPUT_A_PLACEHOLDER = "Paste IPv4 or IPv6 addresses / CIDRs (one per line, # comments allowed)…";
+let DIFF_LINK_TEXT = "";
+let DIFF_LINK_LABEL = "";
+let DIFF_URL_SEQ = 0;
+let DIFF_FETCH_CTRL = null;
+
+function setDiffUrlStatus(msg, tone = "") {
+  const el = document.getElementById("diff-url-status");
+  const input = document.getElementById("diff-url-input");
+  if (el) {
+    if (!msg) {
+      el.textContent = "";
+      el.style.display = "none";
+      el.style.color = "";
+    } else {
+      el.textContent = msg;
+      el.style.display = "block";
+      el.style.color = tone === "bad" ? "var(--bad)" : tone === "good" ? "var(--good)" : "";
+    }
+  }
+  if (input) {
+    if (tone === "bad") input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
+}
+
+function abortDiffUrlFetch() {
+  if (DIFF_FETCH_CTRL) {
+    DIFF_FETCH_CTRL.abort();
+    DIFF_FETCH_CTRL = null;
+  }
+  const btn = document.getElementById("diff-url-btn");
+  if (btn) {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+  }
+}
+
+function resetDiffLinkSource(clearStatus = false) {
+  abortDiffUrlFetch();
+  DIFF_URL_SEQ++;
+  DIFF_LINK_TEXT = "";
+  DIFF_LINK_LABEL = "";
+  const ta = document.getElementById("diff-input-a");
+  if (ta) ta.placeholder = DIFF_INPUT_A_PLACEHOLDER;
+  if (clearStatus) setDiffUrlStatus("", "");
+}
+
+function onDiffUrlInput() {
+  const input = document.getElementById("diff-url-input");
+  if (input && input.getAttribute("aria-invalid") === "true") {
+    setDiffUrlStatus("", "");
+  }
+}
+
+async function loadDiffFromUrl() {
+  const urlInput = document.getElementById("diff-url-input");
+  const btn = document.getElementById("diff-url-btn");
+  const out = document.getElementById("diff-out");
+  const ta = document.getElementById("diff-input-a");
+  const selA = document.getElementById("diff-preset-a");
+  if (!urlInput) return;
+
+  const resolved = resolveCidrCollapseLinkUrl(urlInput.value);
+  if (!resolved.ok) {
+    setDiffUrlStatus(resolved.error, "bad");
+    urlInput.focus();
+    return;
+  }
+
+  abortDiffUrlFetch();
+  const mySeq = ++DIFF_URL_SEQ;
+  const ctrl = new AbortController();
+  DIFF_FETCH_CTRL = ctrl;
+  const timer = setTimeout(() => ctrl.abort(), CIDR_COLLAPSE_URL_TIMEOUT_MS);
+
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+  }
+  setDiffUrlStatus(`Loading ${resolved.label}…`, "");
+  if (out) {
+    out.innerHTML = `<div class="muted-sm mono">Fetching ${escHtml(resolved.label)}…</div>`;
+  }
+
+  try {
+    const resp = await fetch(resolved.fetchUrl, { signal: ctrl.signal, credentials: "omit" });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} ${resp.statusText || "request failed"}`);
+    }
+    const ctype = (resp.headers?.get("content-type") || "").toLowerCase();
+    if (ctype.includes("text/html")) {
+      throw new Error("URL returned an HTML page instead of a plain-text IP/CIDR list. Use a raw file URL or GitHub blob link.");
+    }
+    const { text, byteLength } = await _readResponseTextBounded(resp, CIDR_COLLAPSE_URL_MAX_BYTES);
+    if (mySeq !== DIFF_URL_SEQ) return;
+    if (!text.trim()) {
+      throw new Error("Remote file is empty.");
+    }
+
+    if (selA) selA.value = "";
+    DIFF_LINK_TEXT = text;
+    DIFF_LINK_LABEL = resolved.label;
+    const kb = (byteLength / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 });
+    if (ta) {
+      ta.disabled = false;
+      ta.style.opacity = "1";
+      if (text.length <= 150000) {
+        ta.value = text;
+        ta.placeholder = DIFF_INPUT_A_PLACEHOLDER;
+        DIFF_LINK_TEXT = "";
+      } else {
+        ta.value = "";
+        ta.placeholder = `Loaded ${resolved.label} (${kb} KB) in memory — click Compare. Type or paste here to replace.`;
+      }
+    }
+    const note = resolved.rewritten
+      ? `Loaded ${resolved.label} (${kb} KB, resolved to raw source) into Set A.`
+      : `Loaded ${resolved.label} (${kb} KB) into Set A.`;
+    setDiffUrlStatus(note, "good");
+    if (MANIFEST && document.getElementById("diff-select-b")?.value) {
+      runDiffTool();
+    } else if (out) {
+      out.innerHTML = `<div class="muted-sm mono">Loaded ${escHtml(resolved.label)} (${kb} KB) into Set A — select Set B and click <b>Compare</b>.</div>`;
+    }
+  } catch (err) {
+    if (mySeq !== DIFF_URL_SEQ) return;
+    const isAbort = err && err.name === "AbortError";
+    const msg = isAbort
+      ? `Timed out after ${CIDR_COLLAPSE_URL_TIMEOUT_MS / 1000}s while fetching ${resolved.label}.`
+      : `Failed to load link: ${err?.message || String(err)}`;
+    setDiffUrlStatus(msg, "bad");
+    if (out) {
+      out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">${escHtml(msg)}</div>`;
+    }
+  } finally {
+    clearTimeout(timer);
+    if (DIFF_FETCH_CTRL === ctrl) DIFF_FETCH_CTRL = null;
+    if (btn && mySeq === DIFF_URL_SEQ) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+    }
+  }
+}
+
 function loadDiffSample() {
+  resetDiffLinkSource(true);
   populateDiffSelectors();
   const ta = document.getElementById("diff-input-a");
   const selA = document.getElementById("diff-preset-a");
@@ -4952,15 +5098,20 @@ function loadDiffSample() {
 }
 
 function clearDiffTool() {
+  resetDiffLinkSource(true);
+  DIFF_SEQ++;
   const ta = document.getElementById("diff-input-a");
   const selA = document.getElementById("diff-preset-a");
+  const urlInput = document.getElementById("diff-url-input");
   const out = document.getElementById("diff-out");
   if (ta) {
     ta.value = "";
     ta.disabled = false;
     ta.style.opacity = "1";
+    ta.placeholder = DIFF_INPUT_A_PLACEHOLDER;
   }
   if (selA) selA.value = "";
+  if (urlInput) urlInput.value = "";
   if (out) out.innerHTML = "";
   LAST_DIFF_DATA = null;
   syncDiffDeepLink();
@@ -5052,7 +5203,7 @@ async function runDiffTool() {
   populateDiffSelectors();
   const selAVal = document.getElementById("diff-preset-a")?.value || "";
   const selBVal = document.getElementById("diff-select-b")?.value || "";
-  const rawA = document.getElementById("diff-input-a")?.value || "";
+  const rawA = DIFF_LINK_TEXT || document.getElementById("diff-input-a")?.value || "";
   const out = document.getElementById("diff-out");
   const btn = document.getElementById("diff-run-btn");
   if (!out || !selBVal) return;
@@ -5067,7 +5218,7 @@ async function runDiffTool() {
   out.innerHTML = `<div class="muted mono">Computing exact interval diff…</div>`;
   try {
     let intervalsA = [];
-    let labelA = "Custom Paste";
+    let labelA = DIFF_LINK_LABEL || "Custom Paste";
     const invalidTokens = [];
 
     if (selAVal) {
@@ -5162,6 +5313,7 @@ async function runDiffTool() {
 document.getElementById("diff-preset-a")?.addEventListener("change", e => {
   const ta = document.getElementById("diff-input-a");
   const val = e.target.value;
+  if (val) resetDiffLinkSource(true);
   if (ta) {
     ta.disabled = Boolean(val);
     ta.style.opacity = val ? "0.55" : "1";
@@ -5184,7 +5336,10 @@ document.getElementById("lookup-input")?.addEventListener("input", () => schedul
 document.getElementById("lookup-include-res")?.addEventListener("change", () => scheduleSingleDeepLinkSync());
 document.getElementById("bulk-input")?.addEventListener("input", () => scheduleBulkDeepLinkSync());
 document.getElementById("bulk-include-res")?.addEventListener("change", () => syncBulkDeepLink(null, { paramsOnly: true }));
-document.getElementById("diff-input-a")?.addEventListener("input", () => scheduleDiffDeepLinkSync());
+document.getElementById("diff-input-a")?.addEventListener("input", () => {
+  resetDiffLinkSource(false);
+  scheduleDiffDeepLinkSync();
+});
 document.getElementById("diff-select-b")?.addEventListener("change", () => syncDiffDeepLink(null, { paramsOnly: true }));
 document.getElementById("diff-commit-select")?.addEventListener("change", () => syncDiffDeepLink(null, { paramsOnly: true }));
 

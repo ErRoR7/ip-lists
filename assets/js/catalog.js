@@ -232,6 +232,7 @@ function diffListFromModal(listKey) {
   closeSourcesModal();
   setLookupMode("diff", true);
   populateDiffSelectors();
+  if (typeof resetDiffLinkSource === "function") resetDiffLinkSource(true);
   const selA = document.getElementById("diff-preset-a");
   const selB = document.getElementById("diff-select-b");
   const ta = document.getElementById("diff-input-a");
