@@ -931,6 +931,10 @@ def run_scorecard(
     learned_v6: set[str] = set()
     seen_v4: set[str] = set()
     seen_v6: set[str] = set()
+    inv_ip_provs_v4: dict[str, list[str]] = {}
+    inv_ip_provs_v6: dict[str, list[str]] = {}
+    fb_ip_provs_v4: dict[str, set[str]] = {}
+    fb_ip_provs_v6: dict[str, set[str]] = {}
     learned_by_provider: dict[str, int] = {}
     rot_summary: dict = {}
     if live_probes and inventory_summary:
@@ -1082,9 +1086,11 @@ def run_scorecard(
                         if is_v6:
                             if not hard_excl_v6.contains(str(addr)):
                                 seen_v6.add(str(addr))
+                                fb_ip_provs_v6.setdefault(str(addr), set()).add(prov)
                         else:
                             if not hard_excl_v4.contains_int(int(addr)):
                                 seen_v4.add(str(addr))
+                                fb_ip_provs_v4.setdefault(str(addr), set()).add(prov)
                     except ValueError:
                         continue
                 prov_learned = 0
@@ -1129,16 +1135,20 @@ def run_scorecard(
             live_results[list_name] = prov_scores
 
         rot_seen_v4: set[str] = set()
+        rot_ip_provs_v4: dict[str, set[str]] = {}
         rot_summary, rot_learned_v4, rot_learned_by_prov = run_rotating_hostname_probes(
             indices.get("ultimate_vpn_ipv4"),
             hard_excl_v4=hard_excl_v4,
             resolved_out=rot_seen_v4,
+            ip_providers_out=rot_ip_provs_v4,
         )
         for rip in rot_seen_v4:
             try:
                 addr = ipaddress.IPv4Address(rip)
                 if addr.is_global and not hard_excl_v4.contains_int(int(addr)):
                     seen_v4.add(str(addr))
+                    if rip in rot_ip_provs_v4:
+                        fb_ip_provs_v4.setdefault(str(addr), set()).update(rot_ip_provs_v4[rip])
             except ValueError:
                 continue
         learned_v4.update(rot_learned_v4)
@@ -1160,6 +1170,11 @@ def run_scorecard(
                 learned_out["ip_providers_v4"] = inv_ip_provs_v4
             if inv_ip_provs_v6:
                 learned_out["ip_providers_v6"] = inv_ip_provs_v6
+        elif live_probes:
+            if fb_ip_provs_v4:
+                learned_out["ip_providers_v4"] = {k: sorted(v) for k, v in sorted(fb_ip_provs_v4.items())}
+            if fb_ip_provs_v6:
+                learned_out["ip_providers_v6"] = {k: sorted(v) for k, v in sorted(fb_ip_provs_v6.items())}
 
     def _score_dc_tiers(
         tier_checks: dict[str, list[dict]],

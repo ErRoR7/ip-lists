@@ -20,6 +20,7 @@ and per-provider domain expectations where a source is a generic scrape.
 
 from __future__ import annotations
 
+import csv
 import ipaddress
 import json
 import re
@@ -677,8 +678,10 @@ def extract_certspotter_ct(
         if not isinstance(row, dict):
             continue
         for raw_name in row.get("dns_names") or []:
-            cand = str(raw_name or "").strip().lower().lstrip("*.")
-            h = clean_host(cand)
+            raw_s = str(raw_name or "").strip().lower()
+            if not raw_s or raw_s.startswith("*"):
+                continue
+            h = clean_host(raw_s)
             if not h:
                 continue
             if domain_suffixes and not any(h == s or h.endswith("." + s) for s in domain_suffixes):
@@ -693,49 +696,58 @@ def extract_certspotter_ct(
 
 # Hosting / cloud / academic / VPN org keywords used to separate datacenter &
 # university VPN Gate relays from consumer broadband volunteer home IPs.
+# Uses (?<![a-z0-9]) / (?![a-z0-9]) boundaries instead of \b so tokens ending
+# with punctuation (e.g. "univ.", "orange s.a.") match reliably.
 _VPNGATE_KEEP_ORG_RE = re.compile(
-    r"\b("
+    r"(?<![a-z0-9])("
     r"university|univ\.|academic|tsukuba|softether|vpn|hosting|datacenter|data\s*center|"
     r"cloud|server|vps|colocation|colo|digitalocean|linode|akamai|vultr|choopa|hetzner|"
     r"ovh|amazon|aws|google|microsoft|azure|oracle|alibaba|tencent|sakura|conoha|gmo|"
     r"idc|leaseweb|m247|datacamp|scaleway|contabo|upcloud|kamatera|frantech|buyvm|"
     r"psychz|quadranet|clouvider|zenlayer|hivelocity|rackspace|softlayer|ibm|"
     r"kagoya|xserver|ntt\s*pc|iij|nifcloud|nhn|kt\s*cloud|naver\s*cloud"
-    r")\b",
+    r")(?![a-z0-9])",
     re.I,
 )
 _VPNGATE_RESIDENTIAL_ORG_RE = re.compile(
-    r"\b("
+    r"(?<![a-z0-9])("
     r"comcast|xfinity|charter|spectrum|cox\s+comm|at&t|verizon|centurylink|lumen|frontier|"
     r"bt\s+public|virgin\s+media|sky\s+uk|deutsche\s+telekom|vodafone|orange\s+s\.a\.|free\s+sas|"
     r"telefonica|rogers|bell\s+canada|telus|shaw|telstra|optus|kddi|softbank\s+bb|ntt\s+east|"
     r"ntt\s+west|ocn|j:com|nifty|so-net|biglob|sk\s+broadband|lg\s+uplus|chunghwa|hinet|"
     r"china\s+telecom|china\s+unicom|china\s+mobile|jio|airtel|bsnl|vivo|claro|tim\s+brasil|"
     r"mobile|wireless|cellular|broadband|cable|dsl|ftth|fiber\s+to\s+the\s+home|residential"
-    r")\b",
+    r")(?![a-z0-9])",
     re.I,
 )
 
 
 def is_vpngate_ip_safe(ip_s: str, hostname: str = "", *, dbip_tables=None) -> bool:
     """Return True if a VPN Gate relay IP is a public/hosting/academic relay rather
-    than a consumer residential broadband volunteer."""
+    than a consumer residential broadband volunteer.
+
+    Fails CLOSED when DB-IP Lite is unavailable (only Tsukuba's own
+    ``public-vpn-*`` academic relays are admitted without ASN verification),
+    and evaluates the residential denylist BEFORE the hosting allowlist so
+    broadband telcos whose org name contains generic words (e.g. 'Cloud' or
+    'Hosting') are still excluded.
+    """
     if str(hostname or "").lower().startswith("public-vpn-"):
         return True
     if dbip_tables is None:
-        return True
+        return False
     try:
         ip_int = int(ipaddress.IPv4Address(ip_s))
         asn_hit = dbip_tables.lookup_asn(4, ip_int)
         org = str(asn_hit[1] or "") if asn_hit else ""
     except Exception:
-        return True
+        return False
     if not org:
+        return False
+    if _VPNGATE_RESIDENTIAL_ORG_RE.search(org):
         return False
     if _VPNGATE_KEEP_ORG_RE.search(org):
         return True
-    if _VPNGATE_RESIDENTIAL_ORG_RE.search(org):
-        return False
     return False
 
 
@@ -748,15 +760,18 @@ def extract_vpngate_csv(
 ) -> int:
     """Parse University of Tsukuba VPN Gate CSV (https://www.vpngate.net/api/iphone/).
 
-    Filters out residential broadband volunteer IPs when DB-IP Lite is loaded so
-    only public academic (public-vpn-*) and hosting/datacenter relays are kept.
+    Filters out residential broadband volunteer IPs via DB-IP Lite so only
+    public academic (public-vpn-*) and hosting/datacenter relays are kept.
     """
     n = 0
     for line in str(raw_text or "").splitlines():
         s = line.strip()
         if not s or s.startswith("*") or s.startswith("#"):
             continue
-        cols = s.split(",")
+        try:
+            cols = next(csv.reader([s]))
+        except (csv.Error, StopIteration):
+            continue
         if len(cols) < 7:
             continue
         raw_host = cols[0].strip().lower()
@@ -936,22 +951,48 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                 from lib.iputils import load_source_cache, save_source_cache
 
                 cache_name = f"ct_{re.sub(r'[^a-z0-9_.-]+', '_', label.lower())}.json"
+                host_rx = str(spec.get("host_regex") or "")
+                parsed = None
                 raw = load_source_cache(cache_name, ttl_sec=72 * 3600)
-                if not raw:
+                if raw:
                     try:
-                        raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 20)))
-                        json.loads(raw)  # validate JSON before caching
-                        save_source_cache(cache_name, raw)
+                        cand_parsed = json.loads(raw)
+                        if isinstance(cand_parsed, list):
+                            parsed = cand_parsed
                     except Exception:
-                        raw = load_source_cache(cache_name, ttl_sec=30 * 86400)
-                        if not raw:
+                        parsed = None
+                if parsed is None:
+                    try:
+                        fresh_raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 20)))
+                        fresh_parsed = json.loads(fresh_raw)
+                        if not isinstance(fresh_parsed, list):
+                            raise ValueError("Certspotter payload is not a JSON list")
+                        probe_hv = ProviderHarvest(provider=provider)
+                        probe_n = extract_certspotter_ct(
+                            fresh_parsed,
+                            probe_hv,
+                            label,
+                            domain_suffixes=suffixes,
+                            host_regex=host_rx,
+                        )
+                        if probe_n <= 0:
+                            raise ValueError("Certspotter payload yielded 0 matching hosts")
+                        save_source_cache(cache_name, fresh_raw)
+                        parsed = fresh_parsed
+                    except Exception:
+                        stale_raw = load_source_cache(cache_name, ttl_sec=30 * 86400)
+                        if not stale_raw:
                             raise
+                        stale_parsed = json.loads(stale_raw)
+                        if not isinstance(stale_parsed, list):
+                            raise ValueError("Cached Certspotter payload is not a JSON list")
+                        parsed = stale_parsed
                 n = extract_certspotter_ct(
-                    json.loads(raw),
+                    parsed,
                     hv,
                     label,
                     domain_suffixes=suffixes,
-                    host_regex=str(spec.get("host_regex") or ""),
+                    host_regex=host_rx,
                 )
             elif kind == "vpngate":
                 raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 25)))

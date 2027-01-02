@@ -978,6 +978,8 @@ function extractVpnAttributionForIps(csvTxt, targetIpSet) {
       country: cols[idx.country] || "",
       city: cols[idx.city] || "",
       protocols: cols[idx.protocols] || "",
+      first_seen: idx.first_seen !== undefined ? (cols[idx.first_seen] || "") : "",
+      last_seen: idx.last_seen !== undefined ? (cols[idx.last_seen] || "") : "",
     });
   }
   return byIp;

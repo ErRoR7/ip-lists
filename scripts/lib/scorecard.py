@@ -1374,6 +1374,7 @@ def run_rotating_hostname_probes(
     fetcher=curl_get,
     resolver=None,
     resolved_out: set[str] | None = None,
+    ip_providers_out: dict[str, set[str]] | None = None,
 ) -> tuple[dict[str, dict], list[str], dict[str, int]]:
     """Test VPN hostname fleets against ultimate_vpn_ipv4. Tests 100% of fleets
     up to ``sample_per_provider`` hosts (default 250, covering most fleets fully)
@@ -1428,6 +1429,9 @@ def run_rotating_hostname_probes(
             continue
         if resolved_out is not None:
             resolved_out.update(resolved)
+        if ip_providers_out is not None:
+            for ip_s in resolved:
+                ip_providers_out.setdefault(ip_s, set()).add(prov)
         hits = sum(1 for ip_s in resolved if idx_v4.contains_int(int(ipaddress.IPv4Address(ip_s))))
         prov_learned = 0
         for ip_s in resolved:

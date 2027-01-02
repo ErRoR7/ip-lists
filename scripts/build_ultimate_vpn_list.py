@@ -325,7 +325,10 @@ def resolve_ipv4_nets(
         def _lookup(h: str, _doh: bool = do_doh, _ecs: bool = do_ecs) -> set[str]:
             res = multi_resolve_host(h, "A", use_doh=_doh, timeout=5)
             if _ecs:
-                res.update(doh_resolve_ecs(h, "A", timeout=4))
+                try:
+                    res.update(doh_resolve_ecs(h, "A", timeout=4))
+                except Exception:
+                    pass
             return res
 
         with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -338,6 +341,30 @@ def resolve_ipv4_nets(
                     except ValueError:
                         pass
     return [ipaddress.IPv4Network(f"{ip}/32") for ip in sorted(found)]
+
+
+def parse_ripestat_v4_prefixes(
+    raw_json: str,
+    *,
+    min_prefixlen: int = 18,
+    label: str = "Live_Surfshark_ASN",
+) -> list[ipaddress.IPv4Network]:
+    """Parse and validate RIPEstat announced-prefixes JSON into global IPv4 networks.
+
+    Requires ``status == 'ok'`` and filters out non-global or overly broad CIDRs
+    (matching ``ultimate_vpn_ipv4``'s ``min_prefixlen=18`` circuit-breaker policy).
+    """
+    doc = json.loads(raw_json)
+    if not isinstance(doc, dict) or doc.get("status") != "ok":
+        raise RuntimeError(f"{label}: RIPEstat status is not 'ok'")
+    pfxs = [
+        p["prefix"]
+        for p in ((doc.get("data") or {}).get("prefixes") or [])
+        if isinstance(p, dict) and isinstance(p.get("prefix"), str) and ":" not in p["prefix"]
+    ]
+    raw_nets = [n for n in parse_v4("\n".join(pfxs)) if n.is_global]
+    kept, _ = filter_max_prefix(raw_nets, min_prefixlen=min_prefixlen, label=label)
+    return kept
 
 
 def extract_gluetun_hosts(data: object) -> list[str]:
@@ -835,30 +862,32 @@ def main() -> None:
     # Surfshark dedicated VPN ASN (AS209854 — Cyberzone S.A., verified pure-VPN egress/DIP pool; 72h cached)
     ss_asn_url = "https://stat.ripe.net/data/announced-prefixes/data.json?sourceapp=error7-ip-lists&resource=AS209854"
     ss_asn_cache = "ripestat_as209854_v4.json"
+    cached_only_sources: set[str] = set()
     try:
+        ss_asn_nets: list[ipaddress.IPv4Network] = []
         raw_ss = load_source_cache(ss_asn_cache, ttl_sec=72 * 3600)
-        if not raw_ss:
+        if raw_ss:
             try:
-                raw_ss = curl_get(ss_asn_url, timeout=25)
-                json.loads(raw_ss)
-                save_source_cache(ss_asn_cache, raw_ss)
+                ss_asn_nets = parse_ripestat_v4_prefixes(raw_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
+                if ss_asn_nets:
+                    cached_only_sources.add("Live_Surfshark_ASN")
             except Exception:
-                raw_ss = load_source_cache(ss_asn_cache, ttl_sec=30 * 86400)
-                if not raw_ss:
-                    raise
-        ss_doc = json.loads(raw_ss)
-        ss_pfxs = [
-            p["prefix"]
-            for p in ((ss_doc.get("data") or {}).get("prefixes") or [])
-            if isinstance(p, dict) and isinstance(p.get("prefix"), str) and ":" not in p["prefix"]
-        ]
-        ss_asn_nets = filter_max_prefix(
-            parse_v4("\n".join(ss_pfxs)),
-            min_prefixlen=16,
-            source_name="Live_Surfshark_ASN",
-        )
+                ss_asn_nets = []
         if not ss_asn_nets:
-            raise RuntimeError("0 IPv4 prefixes parsed from RIPEstat AS209854")
+            try:
+                fresh_ss = curl_get(ss_asn_url, timeout=25)
+                ss_asn_nets = parse_ripestat_v4_prefixes(fresh_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
+                if not ss_asn_nets:
+                    raise RuntimeError("0 IPv4 prefixes parsed from RIPEstat AS209854")
+                save_source_cache(ss_asn_cache, fresh_ss)
+            except Exception:
+                stale_ss = load_source_cache(ss_asn_cache, ttl_sec=30 * 86400)
+                if not stale_ss:
+                    raise
+                ss_asn_nets = parse_ripestat_v4_prefixes(stale_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
+                if not ss_asn_nets:
+                    raise RuntimeError("0 IPv4 prefixes parsed from stale RIPEstat AS209854 cache")
+                cached_only_sources.add("Live_Surfshark_ASN")
         live_feeds["Live_Surfshark_ASN"] = ss_asn_nets
         statuses.append(SourceStatus(name="Live_Surfshark_ASN", url=ss_asn_url, ok=True, raw_entries=len(ss_asn_nets)))
     except Exception as e:
@@ -870,16 +899,24 @@ def main() -> None:
     try:
         from lib.vpn_hosts import ProviderHarvest, extract_vpngate_csv
 
-        vg_dbip = None
-        try:
-            from lib.dbip import DbipTables
-
-            dbip_cache_dir = os.path.join(repo_root(), ".dbip-cache")
-            if os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
-                vg_dbip = DbipTables(dbip_cache_dir)
-        except Exception:
-            vg_dbip = None
         vg_raw = curl_get(vg_url, timeout=25)
+        has_vg_rows = any(
+            line.strip() and not line.startswith(("*", "#")) and line.count(",") >= 6
+            for line in vg_raw.splitlines()
+        )
+        vg_dbip = None
+        if has_vg_rows:
+            try:
+                from lib.dbip import DbipTables, ensure_dataset
+
+                dbip_cache_dir = os.path.join(repo_root(), ".dbip-cache")
+                if not os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
+                    ensure_dataset(dbip_cache_dir, offline=False)
+                if os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
+                    vg_dbip = DbipTables(dbip_cache_dir)
+            except Exception as db_exc:
+                print(f"[WARN] Live_VPNGate DB-IP Lite unavailable ({db_exc}); failing closed to public-vpn-* relays only", file=sys.stderr)
+                vg_dbip = None
         vg_hv = ProviderHarvest(provider="VPN Gate")
         extract_vpngate_csv(vg_raw, vg_hv, "vpngate_tsukuba_api", dbip_tables=vg_dbip)
         vg_ips = sorted({ip for r in vg_hv.hosts.values() for ip in r.listed_ipv4})
@@ -938,7 +975,7 @@ def main() -> None:
     all_live_nets = [n for nets in live_feeds.values() for n in nets]
     final_nets = subtract_intervals(safe_cidr + all_live_nets, hard_exclusions)
 
-    fresh_ok = sum(1 for s in statuses if s.ok and s.name != "Probe_Learned")
+    fresh_ok = sum(1 for s in statuses if s.ok and s.name != "Probe_Learned" and s.name not in cached_only_sources)
     if fresh_ok < 2:
         raise RuntimeError(
             f"Ultimate VPN IPv4 quorum not met: only {fresh_ok} fresh upstream source(s) succeeded (refusing cache-only build)"

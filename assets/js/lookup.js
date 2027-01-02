@@ -3173,15 +3173,16 @@ async function runBulkLookup() {
 
     for (const item of parsedItems) {
       if (!item.parsed) {
-        rows.push({ query: item.raw, viaDomain: item.viaDomain, baseIp: "", verdict: "invalid", label: item.label || "INVALID", posture: "neutral", matches: [], cidrs: [], ext: null });
+        rows.push({ query: item.raw, viaDomain: item.viaDomain, baseIp: "", isSingleIp: false, verdict: "invalid", label: item.label || "INVALID", posture: "neutral", matches: [], cidrs: [], ext: null });
         continue;
       }
       const p = item.parsed;
+      const isSingleIp = p.start === p.end;
       const baseIp = p.isV6 ? fmtIPv6(p.start) : fmtIPv4(p.start);
       const bogon = findOverlappingRanges(p.isV6 ? BOGONS_V6_RANGES : BOGONS_V4_RANGES, p.start, p.end, 1);
       const fullyInBogon = bogon.length > 0 && bogon[0][0] <= p.start && bogon[0][1] >= p.end;
       if (fullyInBogon) {
-        rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, verdict: "bogon", label: "BOGON", posture: "neutral", matches: [], cidrs: [bogon[0][2]], ext: null });
+        rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, isSingleIp, verdict: "bogon", label: "BOGON", posture: "neutral", matches: [], cidrs: [bogon[0][2]], ext: null });
         continue;
       }
 
@@ -3200,7 +3201,7 @@ async function runBulkLookup() {
       hits.sort((a, b) => (order[a.info.posture] ?? 1) - (order[b.info.posture] ?? 1) || a.key.localeCompare(b.key));
 
       if (hits.length === 0) {
-        rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, verdict: "clean", label: "NOT LISTED", posture: "clean", matches: [], cidrs: [], ext: null });
+        rows.push({ query: p.query, viaDomain: item.viaDomain, baseIp, isSingleIp, verdict: "clean", label: "NOT LISTED", posture: "clean", matches: [], cidrs: [], ext: null });
       } else {
         const top = hits[0].info.posture;
         const lbl = top === "bad" ? "BLOCK" : top === "warn" ? "CHALLENGE" : "ALLOW";
@@ -3208,6 +3209,7 @@ async function runBulkLookup() {
           query: p.query,
           viaDomain: item.viaDomain,
           baseIp,
+          isSingleIp,
           verdict: top,
           label: lbl,
           posture: top,
@@ -3235,18 +3237,28 @@ async function runBulkLookup() {
     if (cleaned.consolidatedSaved > 0) cleanParts.push(`consolidated ${cleaned.consolidatedSaved} CIDR${cleaned.consolidatedSaved === 1 ? "" : "s"}`);
     const cleanNote = cleanParts.length ? ` · Auto-cleaned (${cleanParts.join(" · ")})` : "";
     statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}${skipNote}${cleanNote}.`;
+    const applyVpnSeenFromHistory = (hist) => {
+      if (!hist || !hist.ips || typeof hist.ips !== "object") return false;
+      let changed = false;
+      for (const r of LAST_BULK_ROWS) {
+        if (!r.isSingleIp || !r.baseIp || !hasOwn(hist.ips, r.baseIp)) continue;
+        const rec = hist.ips[r.baseIp];
+        r.vpnSeen = { f: rec?.f || "", l: rec?.l || "", p: Array.isArray(rec?.p) ? rec.p : [] };
+        changed = true;
+      }
+      return changed;
+    };
+    const hasSingleVpnOrClean = rows.some(
+      r => r.isSingleIp && r.baseIp && (r.verdict === "clean" || r.matches.some(h => h.key.includes("vpn")))
+    );
+    if (VPN_IP_HISTORY_CACHE) {
+      applyVpnSeenFromHistory(VPN_IP_HISTORY_CACHE);
+    }
     renderBulkResults();
-    if (rows.some(r => r.baseIp && r.matches.some(h => h.key.includes("vpn")))) {
+    if (!VPN_IP_HISTORY_CACHE && hasSingleVpnOrClean) {
       loadVpnIpHistory().then(hist => {
-        if (mySeq !== LOOKUP_SEQ || !hist || !hist.ips) return;
-        let changed = false;
-        for (const r of LAST_BULK_ROWS) {
-          if (!r.baseIp || !hasOwn(hist.ips, r.baseIp)) continue;
-          const rec = hist.ips[r.baseIp];
-          r.vpnSeen = { f: rec?.f || "", l: rec?.l || "", p: Array.isArray(rec?.p) ? rec.p : [] };
-          changed = true;
-        }
-        if (changed) renderBulkResults();
+        if (mySeq !== LOOKUP_SEQ) return;
+        if (applyVpnSeenFromHistory(hist)) renderBulkResults();
       }).catch(() => {});
     }
   } catch (err) {

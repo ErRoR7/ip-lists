@@ -1179,6 +1179,36 @@ ECS_VANTAGE_SUBNETS: tuple[str, ...] = (
 )
 
 
+def _extract_doh_owned_answers(payload: object, host: str, rtype_code: int) -> list[str]:
+    """Extract A/AAAA answer data whose owner name matches `host` or a CNAME target
+    chained from `host` (prevents cross-domain/hijacked Answer records)."""
+    if not isinstance(payload, dict):
+        return []
+    answers = payload.get("Answer") or []
+    allowed = {host.rstrip(".").lower()}
+    changed = True
+    while changed:
+        changed = False
+        for ans in answers:
+            if isinstance(ans, dict) and ans.get("type") == 5:
+                name = str(ans.get("name") or "").rstrip(".").lower()
+                target = str(ans.get("data") or "").rstrip(".").lower()
+                if name in allowed and target and target not in allowed:
+                    allowed.add(target)
+                    changed = True
+    out: list[str] = []
+    for ans in answers:
+        if (
+            isinstance(ans, dict)
+            and ans.get("type") == rtype_code
+            and str(ans.get("name") or "").rstrip(".").lower() in allowed
+        ):
+            data = ans.get("data")
+            if isinstance(data, str) and data.strip():
+                out.append(data.strip())
+    return out
+
+
 def doh_resolve_ecs(
     host: str,
     rtype: str = "A",
@@ -1187,6 +1217,9 @@ def doh_resolve_ecs(
     timeout: int = 4,
 ) -> set[str]:
     """Resolve A/AAAA via Google DoH with EDNS Client Subnet across global vantage points."""
+    import urllib.parse
+    import urllib.request
+
     rtype_u = rtype.upper()
     rtype_code = 28 if rtype_u == "AAAA" else 1
     found: set[str] = set()
@@ -1200,8 +1233,14 @@ def doh_resolve_ecs(
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            found.update(parse_doh_answers(data, rtype_code))
+                status = getattr(resp, "status", 200)
+                if status is not None and int(status) != 200:
+                    continue
+                body = resp.read(65537)
+                if len(body) > 65536:
+                    continue
+                data = json.loads(body.decode("utf-8", errors="replace"))
+            found.update(_extract_doh_owned_answers(data, host, rtype_code))
         except Exception:
             continue
     return found

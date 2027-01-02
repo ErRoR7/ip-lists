@@ -93,6 +93,28 @@ def build_exclusion_indices(lists_dir: str) -> tuple[IntervalIndex, IntervalInde
     return IntervalIndex(hard_v4), IntervalIndexV6(hard_v6)
 
 
+def _select_ecs_hosts(hosts: list[str], cap: int, *, day_ordinal: int = 0) -> list[str]:
+    """Select up to ``cap`` hosts spread evenly across the sorted fleet using a
+    day-rotated stride so ECS GeoDNS covers the full geographic alphabet (a-z)
+    every run instead of starving high-volume pools like us-*/uk-*/nl-*/de-*."""
+    n = len(hosts)
+    if cap <= 0 or n == 0:
+        return []
+    if n <= cap:
+        return list(hosts)
+    step = n / cap
+    offset = day_ordinal % n
+    chosen: list[str] = []
+    seen: set[int] = set()
+    for i in range(cap):
+        idx = (offset + int(i * step)) % n
+        while idx in seen:
+            idx = (idx + 1) % n
+        seen.add(idx)
+        chosen.append(hosts[idx])
+    return chosen
+
+
 def load_coverage_config() -> dict:
     path = config_path("vpn_provider_coverage.json")
     if not os.path.exists(path):
@@ -175,14 +197,15 @@ def main() -> int:
 
         to_resolve = all_hosts[: args.max_hosts] if args.max_hosts else all_hosts
         ecs_hosts: set[str] = set()
+        day_ord = datetime.now(timezone.utc).date().toordinal()
         for prov_name, hv in harvests.items():
             if prov_name not in ECS_ROTATING_PROVIDERS:
                 continue
             p_hosts = sorted(hv.hosts)
             # TunnelBear only has ~23 global pool hosts — resolve all with ECS;
-            # cap larger rotating fleets at 40 hosts to keep runtime fast (~6-10s).
+            # sample larger rotating fleets evenly across the full alphabet (day-rotated).
             cap = len(p_hosts) if prov_name == "TunnelBear" else 40
-            ecs_hosts.update(p_hosts[:cap])
+            ecs_hosts.update(_select_ecs_hosts(p_hosts, cap, day_ordinal=day_ord))
         print(f"[INVENTORY] Resolving {len(to_resolve):,} hosts A+AAAA "
               f"(workers={args.workers}, doh={args.doh_endpoints}, ecs={len(ecs_hosts)})…", flush=True)
         resolution = resolve_hosts(to_resolve, workers=args.workers,

@@ -397,7 +397,7 @@ class TestCuratedContainingRangeExclusion(unittest.TestCase):
 
         hv = vpn_hosts.ProviderHarvest(provider="StrongVPN")
         sample = [
-            {"dns_names": ["intranet.strongconnectivity.com", "affiliate.strongconnectivity.com", "*.strongconnectivity.com"]},
+            {"dns_names": ["intranet.strongconnectivity.com", "affiliate.strongconnectivity.com", "*.strongconnectivity.com", "*.str-lax99.strongconnectivity.com"]},
             {"dns_names": ["str-ams110.strongconnectivity.com", "STR-NYC205.strongconnectivity.com", "str-ams110.evil.com"]},
         ]
         n = vpn_hosts.extract_certspotter_ct(
@@ -413,6 +413,36 @@ class TestCuratedContainingRangeExclusion(unittest.TestCase):
         hv2 = vpn_hosts.ProviderHarvest(provider="StrongVPN")
         self.assertEqual(vpn_hosts.extract_certspotter_ct(sample, hv2, "ct", domain_suffixes=("strongconnectivity.com",)), 0)
 
+    def test_certspotter_ct_refuses_to_poison_cache_on_error_payload(self):
+        from unittest.mock import patch
+        from lib import iputils, vpn_hosts
+
+        spec = {
+            "provider": "StrongVPN",
+            "source": "certspotter_test_ct",
+            "url": "https://api.certspotter.com/v1/issuances?domain=strongconnectivity.com",
+            "kind": "certspotter_ct",
+            "domain_suffixes": ["strongconnectivity.com"],
+            "host_regex": r"^str-[a-z]{3}\d+\.strongconnectivity\.com$",
+        }
+        good_cached = json.dumps([{"dns_names": ["str-ams110.strongconnectivity.com"]}])
+        saved: list[tuple[str, str]] = []
+
+        def fake_load(name, ttl_sec=0):
+            # Miss on 72h fresh lookup, hit on 30d stale fallback
+            return good_cached if ttl_sec >= 86400 * 7 else None
+
+        def fake_fetcher(url, timeout=20):
+            if "certspotter" in url:
+                return json.dumps({"code": "rate_limited", "message": "too many requests"})
+            raise RuntimeError("unused")
+
+        with patch.object(iputils, "load_source_cache", side_effect=fake_load), \
+             patch.object(iputils, "save_source_cache", side_effect=lambda k, v: saved.append((k, v))):
+            harvests = vpn_hosts.harvest_all(fetcher=fake_fetcher, extra_specs=(spec,))
+        self.assertEqual(saved, [])  # error payload must NOT poison 72h cache
+        self.assertIn("str-ams110.strongconnectivity.com", harvests["StrongVPN"].hosts)
+
     def test_vpngate_csv_filters_residential_volunteers(self):
         import ipaddress
         from lib import vpn_hosts
@@ -425,24 +455,39 @@ class TestCuratedContainingRangeExclusion(unittest.TestCase):
                 if s == "73.15.20.30":
                     return (7922, "Comcast Cable Communications LLC")
                 if s == "219.100.37.224":
-                    return (59103, "University of Tsukuba")
+                    return (59103, "Univ. of Tsukuba")
+                if s == "45.33.1.20":
+                    return (4134, "China Telecom Cloud Broadband")
+                if s == "45.33.1.30":
+                    return (59103, "Univ. of Tsukuba")
                 return (None, "")
 
         csv_txt = (
             "*vpn_servers\n"
             "#HostName,IP,Score,Ping,Speed,CountryLong,CountryShort\n"
             "public-vpn-255,219.100.37.224,3000,8,500,Japan,JP\n"
-            "vpn123456,45.33.1.10,2000,15,400,United States,US\n"
+            'vpn123456,45.33.1.10,2000,15,400,"Korea, Republic of",KR\n'
             "vpn999999,73.15.20.30,1000,20,100,United States,US\n"
+            "vpnctcloud,45.33.1.20,1000,20,100,China,CN\n"
+            "vpnunivdot,45.33.1.30,1000,20,100,Japan,JP\n"
             "vpnprivate,10.0.0.5,1000,20,100,United States,US\n"
         )
         hv = vpn_hosts.ProviderHarvest(provider="VPN Gate")
         n = vpn_hosts.extract_vpngate_csv(csv_txt, hv, "vpngate_tsukuba_api", dbip_tables=_FakeDbip())
-        self.assertEqual(n, 2)
+        self.assertEqual(n, 3)
         self.assertIn("public-vpn-255.opengw.net", hv.hosts)
         self.assertIn("vpn123456.opengw.net", hv.hosts)
+        self.assertEqual(hv.hosts["vpn123456.opengw.net"].country_hint, "Korea, Republic of")
+        self.assertIn("vpnunivdot.opengw.net", hv.hosts)  # 'Univ.' matches before space
         self.assertNotIn("vpn999999.opengw.net", hv.hosts)
+        self.assertNotIn("vpnctcloud.opengw.net", hv.hosts)  # residential beats generic 'Cloud'
         self.assertNotIn("vpnprivate.opengw.net", hv.hosts)
+
+        # Fail-closed when dbip_tables is None: only public-vpn-* passes
+        hv_nodb = vpn_hosts.ProviderHarvest(provider="VPN Gate")
+        n_nodb = vpn_hosts.extract_vpngate_csv(csv_txt, hv_nodb, "vpngate_tsukuba_api", dbip_tables=None)
+        self.assertEqual(n_nodb, 1)
+        self.assertEqual(sorted(hv_nodb.hosts.keys()), ["public-vpn-255.opengw.net"])
 
     def test_probe_learned_cache_preserves_provider_attribution(self):
         import ipaddress
@@ -488,6 +533,80 @@ class TestCuratedContainingRangeExclusion(unittest.TestCase):
              patch.object(vpn4, "doh_resolve_ecs", return_value={"45.33.32.11", "10.0.0.1"}):
             nets = vpn4.resolve_ipv4_nets(["us.lazerpenguin.com"], passes=1, workers=1, use_doh=True, use_ecs=True)
         self.assertEqual(nets, [ipaddress.IPv4Network("45.33.32.10/32"), ipaddress.IPv4Network("45.33.32.11/32")])
+
+    def test_doh_resolve_ecs_real_code_validates_cname_and_size_cap(self):
+        import urllib.request
+        from unittest.mock import patch
+        from lib.iputils import doh_resolve_ecs
+
+        class _FakeResp:
+            def __init__(self, payload_bytes, status=200):
+                self._b = payload_bytes
+                self.status = status
+
+            def read(self, n=-1):
+                return self._b if n < 0 else self._b[:n]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        seen_urls: list[str] = []
+
+        def fake_urlopen(req, timeout=4):
+            seen_urls.append(req.full_url)
+            if "8.8.8.0" in req.full_url:
+                body = json.dumps({
+                    "Answer": [
+                        {"name": "us.lazerpenguin.com.", "type": 5, "data": "pool.lazerpenguin.com."},
+                        {"name": "pool.lazerpenguin.com.", "type": 1, "data": "45.33.32.11"},
+                        {"name": "evil.unrelated.example.", "type": 1, "data": "198.51.100.99"},
+                    ]
+                }).encode("utf-8")
+                return _FakeResp(body, status=200)
+            # Oversized payload (>64 KB) must be rejected
+            return _FakeResp(b"x" * 70000, status=200)
+
+        with patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+            ips = doh_resolve_ecs("us.lazerpenguin.com", "A", ecs_subnets=("8.8.8.0/24", "81.2.69.0/24"))
+        self.assertEqual(ips, {"45.33.32.11"})
+        self.assertEqual(len(seen_urls), 2)
+        self.assertIn("edns_client_subnet=8.8.8.0%2F24", seen_urls[0])
+
+    def test_parse_ripestat_v4_prefixes_validates_status_and_min_prefixlen(self):
+        import ipaddress
+        import build_ultimate_vpn_list as vpn4
+
+        good = json.dumps({
+            "status": "ok",
+            "data": {
+                "prefixes": [
+                    {"prefix": "194.110.114.0/24"},
+                    {"prefix": "10.0.0.0/24"},       # non-global dropped
+                    {"prefix": "45.0.0.0/16"},       # too broad (< /18) dropped
+                    {"prefix": "2a09:bac0::/32"},    # IPv6 ignored
+                ]
+            },
+        })
+        nets = vpn4.parse_ripestat_v4_prefixes(good, min_prefixlen=18, label="Live_Surfshark_ASN")
+        self.assertEqual(nets, [ipaddress.IPv4Network("194.110.114.0/24")])
+
+        with self.assertRaises(RuntimeError):
+            vpn4.parse_ripestat_v4_prefixes(json.dumps({"status": "error", "data": {}}))
+
+    def test_select_ecs_hosts_spreads_across_alphabet_and_rotates(self):
+        import build_vpn_host_inventory as inv_mod
+
+        fleet = [f"{chr(97 + i // 4)}{i % 4}.vpn.example" for i in range(104)]  # a0..z3
+        day0 = inv_mod._select_ecs_hosts(fleet, 20, day_ordinal=0)
+        day1 = inv_mod._select_ecs_hosts(fleet, 20, day_ordinal=1)
+        self.assertEqual(len(day0), 20)
+        self.assertEqual(len(set(day0)), 20)
+        # Must cover late-alphabet regions (e.g. u/v/w/x/y/z), not just a-e
+        self.assertTrue(any(h[0] >= "u" for h in day0))
+        self.assertNotEqual(day0, day1)
 
 
 if __name__ == "__main__":

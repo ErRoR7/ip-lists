@@ -965,7 +965,7 @@ def apply_probe_learned_to_cache(
     ip_provs_v4 = doc.get("ip_providers_v4") if isinstance(doc.get("ip_providers_v4"), dict) else {}
     ip_provs_v6 = doc.get("ip_providers_v6") if isinstance(doc.get("ip_providers_v6"), dict) else {}
 
-    if to_update_v4:
+    if to_update_v4 or (existing_v4 and (existing_v4 & set(ip_provs_v4))):
         excl_v4 = list(BOGONS) + list(NEVER_BLOCK_STATIC) + list(load_overrides("never_block.txt"))
         existing_pl_v4 = (merged_cache.get("ipv4") or {}).get("Probe_Learned") or {}
         upd_v4, _m_v4, _s_v4 = update_rotating_source_cache(
@@ -978,7 +978,7 @@ def apply_probe_learned_to_cache(
             providers_by_ip={"Probe_Learned": ip_provs_v4} if ip_provs_v4 else None,
         )
         merged_cache.setdefault("ipv4", {})["Probe_Learned"] = upd_v4["Probe_Learned"]
-    if to_update_v6:
+    if to_update_v6 or (existing_v6 and (existing_v6 & set(ip_provs_v6))):
         excl_v6 = list(BOGONS_V6) + list(CORE_DNS_V6) + list(load_overrides_v6("never_block.txt"))
         existing_pl_v6 = (merged_cache.get("ipv6") or {}).get("Probe_Learned_v6") or {}
         upd_v6, _m_v6, _s_v6 = update_rotating_source_cache(
