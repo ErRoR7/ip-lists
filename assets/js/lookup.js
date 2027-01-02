@@ -3236,6 +3236,19 @@ async function runBulkLookup() {
     const cleanNote = cleanParts.length ? ` · Auto-cleaned (${cleanParts.join(" · ")})` : "";
     statusEl.textContent = `Checked ${rows.length} entries in ${ms} ms${domNote}${skipNote}${cleanNote}.`;
     renderBulkResults();
+    if (rows.some(r => r.baseIp && r.matches.some(h => h.key.includes("vpn")))) {
+      loadVpnIpHistory().then(hist => {
+        if (mySeq !== LOOKUP_SEQ || !hist || !hist.ips) return;
+        let changed = false;
+        for (const r of LAST_BULK_ROWS) {
+          if (!r.baseIp || !hasOwn(hist.ips, r.baseIp)) continue;
+          const rec = hist.ips[r.baseIp];
+          r.vpnSeen = { f: rec?.f || "", l: rec?.l || "", p: Array.isArray(rec?.p) ? rec.p : [] };
+          changed = true;
+        }
+        if (changed) renderBulkResults();
+      }).catch(() => {});
+    }
   } catch (err) {
     if (mySeq !== LOOKUP_SEQ) return;
     statusEl.textContent = `Bulk lookup error: ${err.message}`;
@@ -3321,12 +3334,18 @@ function renderBulkResults() {
     return `<span class="tag tag-neutral">${escHtml(r.label)}</span>`;
   };
 
+  const hasAnySeen = LAST_BULK_ROWS.some(r => r.vpnSeen);
   const tbody = filtered.map(r => {
     const listNames = r.matches.slice(0, 4).map(h => escHtml(h.info.label)).join(", ") + (r.matches.length > 4 ? ` (+${r.matches.length - 4})` : "");
     const cidrs = r.cidrs.slice(0, 2).map(escHtml).join(", ") + (r.cidrs.length > 2 ? ` (+${r.cidrs.length - 2})` : "");
     const domSub = r.viaDomain ? `<div class="muted-xs">via ${escHtml(r.viaDomain)}</div>` : "";
     const actionBtn = r.verdict !== "invalid"
       ? `<button type="button" class="btn btn-xs" data-action="inspect-bulk" data-query="${escHtml(r.query)}">Details</button>`
+      : "";
+    const seenCell = hasAnySeen
+      ? (r.vpnSeen
+          ? `<td class="mono muted-xs" style="white-space:nowrap;" title="Observed in VPN host history (${escHtml((r.vpnSeen.p || []).join(", "))})">${escHtml(r.vpnSeen.f || "—")}<br>${escHtml(r.vpnSeen.l || "—")}</td>`
+          : `<td class="muted">—</td>`)
       : "";
     const extAsnHtml = r.ext
       ? (parseAsnQuery(r.ext.asn)
@@ -3342,6 +3361,7 @@ function renderBulkResults() {
       <td>${tagFor(r)}</td>
       <td class="wrap-cell muted">${listNames || (r.verdict === "bogon" ? "Non-routable bogon" : "—")}</td>
       <td class="mono muted">${cidrs || "—"}</td>
+      ${seenCell}
       ${extCells}
       <td>${actionBtn}</td>
     </tr>`;
@@ -3352,7 +3372,7 @@ function renderBulkResults() {
     : "";
   const extraFilters = (counts.bogon > 0 ? `<button type="button" class="filter-pill ${BULK_FILTER === "bogon" ? "active" : ""}" aria-pressed="${BULK_FILTER === "bogon"}" data-action="bulk-filter" data-filter="bogon">Bogon (${counts.bogon})</button>` : "")
     + (counts.invalid > 0 ? `<button type="button" class="filter-pill ${BULK_FILTER === "invalid" ? "active" : ""}" aria-pressed="${BULK_FILTER === "invalid"}" data-action="bulk-filter" data-filter="invalid">Invalid (${counts.invalid})</button>` : "");
-  const colSpan = BULK_ENRICHED ? 7 : 5;
+  const colSpan = 5 + (hasAnySeen ? 1 : 0) + (BULK_ENRICHED ? 2 : 0);
 
   resEl.innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;" role="group" aria-label="Filter bulk results">
@@ -3372,7 +3392,7 @@ function renderBulkResults() {
   </div>
   <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:420px;overflow-y:auto;">
     <table>
-      <thead><tr><th>IP / CIDR</th><th>Verdict</th><th>Matched Lists</th><th>Matched CIDR(s)</th>${BULK_ENRICHED ? "<th>ASN / Org</th><th>Location</th>" : ""}<th>Inspect</th></tr></thead>
+      <thead><tr><th>IP / CIDR</th><th>Verdict</th><th>Matched Lists</th><th>Matched CIDR(s)</th>${hasAnySeen ? "<th>VPN Seen (First / Last)</th>" : ""}${BULK_ENRICHED ? "<th>ASN / Org</th><th>Location</th>" : ""}<th>Inspect</th></tr></thead>
       <tbody>${tbody || `<tr><td colspan="${colSpan}" class="muted" style="text-align:center;">No entries match this filter.</td></tr>`}</tbody>
     </table>
   </div>`;
@@ -3380,10 +3400,11 @@ function renderBulkResults() {
 
 function buildBulkCsvText() {
   const esc = v => csvCell(v);
-  const header = BULK_ENRICHED
-    ? "query,domain,verdict,matched_count,lists,cidrs,asn,org,location"
-    : "query,domain,verdict,matched_count,lists,cidrs";
-  const lines = [header];
+  const hasAnySeen = LAST_BULK_ROWS.some(r => r.vpnSeen);
+  const hdrCols = ["query", "domain", "verdict", "matched_count", "lists", "cidrs"];
+  if (hasAnySeen) hdrCols.push("vpn_first_seen", "vpn_last_seen");
+  if (BULK_ENRICHED) hdrCols.push("asn", "org", "location");
+  const lines = [hdrCols.join(",")];
   for (const r of LAST_BULK_ROWS) {
     const cols = [
       esc(r.query),
@@ -3393,6 +3414,9 @@ function buildBulkCsvText() {
       esc(r.matches.map(h => h.key).join(";")),
       esc(r.cidrs.join(";")),
     ];
+    if (hasAnySeen) {
+      cols.push(esc(r.vpnSeen?.f || ""), esc(r.vpnSeen?.l || ""));
+    }
     if (BULK_ENRICHED) {
       cols.push(esc(r.ext?.asn || ""), esc(r.ext?.org || ""), esc(r.ext?.country || ""));
     }

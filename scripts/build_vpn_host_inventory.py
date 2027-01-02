@@ -385,36 +385,6 @@ def main() -> int:
         geo_cache[key] = val
         return val
 
-    # Flat CSV export of every provider's hostname -> resolved IP mappings
-    # (one row per resolved IP, plus unresolved hosts with empty ip/family),
-    # enriched with DB-IP Lite ASN / org / registered country when available.
-    csv_path = os.path.join(out_dir, "all_hosts.csv")
-    csv_tmp = f"{csv_path}.tmp.{os.getpid()}"
-    with open(csv_tmp, "w", encoding="utf-8", newline="") as cf:
-        w = csv.writer(cf)
-        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "asn", "as_org", "country", "sources", "city", "protocols", "owned"])
-        for provider in sorted(inventory):
-            hosts_map = inventory[provider]["hosts"]
-            for host in sorted(hosts_map):
-                rec = hosts_map[host]
-                srcs = ";".join(rec.get("sources") or [])
-                city_s = str(rec.get("city") or "")
-                protos_s = ";".join(rec.get("protocols") or [])
-                owned_v = rec.get("owned")
-                owned_s = "true" if owned_v is True else ("false" if owned_v is False else "")
-                emitted = False
-                for ip_s, hit in zip(rec.get("ipv4") or [], rec.get("in_ultimate_v4") or []):
-                    asn_s, org_s, cc_s = _lookup_geo(4, ip_s)
-                    w.writerow([csv_safe(provider), csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, csv_safe(org_s), csv_safe(cc_s), csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s])
-                    emitted = True
-                for ip_s, hit in zip(rec.get("ipv6") or [], rec.get("in_ultimate_v6") or []):
-                    asn_s, org_s, cc_s = _lookup_geo(6, ip_s)
-                    w.writerow([csv_safe(provider), csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, csv_safe(org_s), csv_safe(cc_s), csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s])
-                    emitted = True
-                if not emitted:
-                    w.writerow([csv_safe(provider), csv_safe(host), "", "", "", "", "", "", csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s])
-    os.replace(csv_tmp, csv_path)
-
     # Rolling IP first-seen / last-seen history & per-provider churn delta
     # (30-day retention by default so historical VPN lookups work without git bloat).
     today_ymd = resolved_at[:10]
@@ -514,6 +484,38 @@ def main() -> int:
     }
     hist_path = os.path.join(out_dir, "ip_history.json")
     atomic_write_json(hist_path, hist_doc, indent=None, sort_keys=True)
+
+    # Flat CSV export of every provider's hostname -> resolved IP mappings
+    # (one row per resolved IP, plus unresolved hosts with empty ip/family),
+    # enriched with DB-IP Lite ASN / org / registered country and first/last seen dates.
+    csv_path = os.path.join(out_dir, "all_hosts.csv")
+    csv_tmp = f"{csv_path}.tmp.{os.getpid()}"
+    with open(csv_tmp, "w", encoding="utf-8", newline="") as cf:
+        w = csv.writer(cf)
+        w.writerow(["provider", "hostname", "family", "ip", "in_ultimate", "asn", "as_org", "country", "sources", "city", "protocols", "owned", "first_seen", "last_seen"])
+        for provider in sorted(inventory):
+            hosts_map = inventory[provider]["hosts"]
+            for host in sorted(hosts_map):
+                rec = hosts_map[host]
+                srcs = ";".join(rec.get("sources") or [])
+                city_s = str(rec.get("city") or "")
+                protos_s = ";".join(rec.get("protocols") or [])
+                owned_v = rec.get("owned")
+                owned_s = "true" if owned_v is True else ("false" if owned_v is False else "")
+                emitted = False
+                for ip_s, hit in zip(rec.get("ipv4") or [], rec.get("in_ultimate_v4") or []):
+                    asn_s, org_s, cc_s = _lookup_geo(4, ip_s)
+                    h_rec = merged_ips.get(ip_s) or {}
+                    w.writerow([csv_safe(provider), csv_safe(host), "ipv4", ip_s, "true" if hit else "false", asn_s, csv_safe(org_s), csv_safe(cc_s), csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s, h_rec.get("f", ""), h_rec.get("l", "")])
+                    emitted = True
+                for ip_s, hit in zip(rec.get("ipv6") or [], rec.get("in_ultimate_v6") or []):
+                    asn_s, org_s, cc_s = _lookup_geo(6, ip_s)
+                    h_rec = merged_ips.get(ip_s) or {}
+                    w.writerow([csv_safe(provider), csv_safe(host), "ipv6", ip_s, "true" if hit else "false", asn_s, csv_safe(org_s), csv_safe(cc_s), csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s, h_rec.get("f", ""), h_rec.get("l", "")])
+                    emitted = True
+                if not emitted:
+                    w.writerow([csv_safe(provider), csv_safe(host), "", "", "", "", "", "", csv_safe(srcs), csv_safe(city_s), csv_safe(protos_s), owned_s, "", ""])
+    os.replace(csv_tmp, csv_path)
 
     # Compact per-provider discovery manifest so external tools can list every
     # provider's .txt URLs and counts without fetching the full host_inventory.json.

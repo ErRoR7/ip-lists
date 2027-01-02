@@ -2254,8 +2254,9 @@ function loadVpnHostInventory() {
   return VPN_HOST_INV_PROMISE;
 }
 
-function buildVpnHostsCsv(inv, filterProvider = "") {
-  const lines = ["provider,hostname,family,ip,in_ultimate,sources"];
+function buildVpnHostsCsv(inv, filterProvider = "", hist = null) {
+  const histIps = hist && hist.ips && typeof hist.ips === "object" ? hist.ips : null;
+  const lines = ["provider,hostname,family,ip,in_ultimate,sources,first_seen,last_seen"];
   const provMap = inv?.providers || {};
   const names = filterProvider
     ? (hasOwn(provMap, filterProvider) ? [filterProvider] : [])
@@ -2269,17 +2270,19 @@ function buildVpnHostsCsv(inv, filterProvider = "") {
       const v4s = Array.isArray(rec.ipv4) ? rec.ipv4 : [];
       const in4 = Array.isArray(rec.in_ultimate_v4) ? rec.in_ultimate_v4 : [];
       for (let i = 0; i < v4s.length; i++) {
-        lines.push([csvCell(prov), csvCell(host), "ipv4", csvCell(v4s[i]), in4[i] ? "true" : "false", csvCell(srcs)].join(","));
+        const hRec = histIps && hasOwn(histIps, v4s[i]) ? histIps[v4s[i]] : null;
+        lines.push([csvCell(prov), csvCell(host), "ipv4", csvCell(v4s[i]), in4[i] ? "true" : "false", csvCell(srcs), csvCell(hRec?.f || ""), csvCell(hRec?.l || "")].join(","));
         emitted = true;
       }
       const v6s = Array.isArray(rec.ipv6) ? rec.ipv6 : [];
       const in6 = Array.isArray(rec.in_ultimate_v6) ? rec.in_ultimate_v6 : [];
       for (let i = 0; i < v6s.length; i++) {
-        lines.push([csvCell(prov), csvCell(host), "ipv6", csvCell(v6s[i]), in6[i] ? "true" : "false", csvCell(srcs)].join(","));
+        const hRec = histIps && hasOwn(histIps, v6s[i]) ? histIps[v6s[i]] : null;
+        lines.push([csvCell(prov), csvCell(host), "ipv6", csvCell(v6s[i]), in6[i] ? "true" : "false", csvCell(srcs), csvCell(hRec?.f || ""), csvCell(hRec?.l || "")].join(","));
         emitted = true;
       }
       if (!emitted) {
-        lines.push([csvCell(prov), csvCell(host), "", "", "", csvCell(srcs)].join(","));
+        lines.push([csvCell(prov), csvCell(host), "", "", "", csvCell(srcs), "", ""].join(","));
       }
     }
   }
@@ -2314,9 +2317,10 @@ function loadVpnProvidersIndex() {
     .catch(() => {});
 }
 
-function flattenVpnHostRows(inv, filterProvider = "", familyFilter = "all") {
+function flattenVpnHostRows(inv, filterProvider = "", familyFilter = "all", hist = null) {
   const rows = [];
   const provMap = inv?.providers || {};
+  const histIps = hist && hist.ips && typeof hist.ips === "object" ? hist.ips : null;
   const names = filterProvider
     ? (hasOwn(provMap, filterProvider) ? [filterProvider] : [])
     : Object.keys(provMap).sort((a, b) => a.localeCompare(b));
@@ -2338,18 +2342,20 @@ function flattenVpnHostRows(inv, filterProvider = "", familyFilter = "all") {
       let emitted = false;
       if (familyFilter !== "ipv6") {
         for (let i = 0; i < v4s.length; i++) {
-          rows.push({ prov, host, family: "ipv4", ip: v4s[i], hit: Boolean(in4[i]), status: in4[i] ? "in_list" : "missed", srcs, metaStr });
+          const hRec = histIps && hasOwn(histIps, v4s[i]) ? histIps[v4s[i]] : null;
+          rows.push({ prov, host, family: "ipv4", ip: v4s[i], hit: Boolean(in4[i]), status: in4[i] ? "in_list" : "missed", srcs, metaStr, firstSeen: hRec?.f || "", lastSeen: hRec?.l || "" });
           emitted = true;
         }
       }
       if (familyFilter !== "ipv4") {
         for (let i = 0; i < v6s.length; i++) {
-          rows.push({ prov, host, family: "ipv6", ip: v6s[i], hit: Boolean(in6[i]), status: in6[i] ? "in_list" : "missed", srcs, metaStr });
+          const hRec = histIps && hasOwn(histIps, v6s[i]) ? histIps[v6s[i]] : null;
+          rows.push({ prov, host, family: "ipv6", ip: v6s[i], hit: Boolean(in6[i]), status: in6[i] ? "in_list" : "missed", srcs, metaStr, firstSeen: hRec?.f || "", lastSeen: hRec?.l || "" });
           emitted = true;
         }
       }
       if (!emitted && (familyFilter === "all" || (!v4s.length && !v6s.length))) {
-        rows.push({ prov, host, family: "", ip: "", hit: false, status: "unresolved", srcs, metaStr });
+        rows.push({ prov, host, family: "", ip: "", hit: false, status: "unresolved", srcs, metaStr, firstSeen: "", lastSeen: "" });
       }
     }
   }
@@ -2361,19 +2367,31 @@ async function downloadVpnProviderData(prov, fmt = "csv", btn = null) {
   const orig = btn ? btn.textContent : "";
   if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
   try {
-    const inv = await loadVpnHostInventory();
+    const [inv, hist] = await Promise.all([loadVpnHostInventory(), loadVpnIpHistory().catch(() => null)]);
     const entry = hasOwn(inv.providers, prov) ? inv.providers[prov] : null;
     if (!entry) throw new Error(`Provider not found: ${prov}`);
     const slug = vpnSlug(prov, entry.slug);
     if (fmt === "json") {
+      const histIps = hist && hist.ips && typeof hist.ips === "object" ? hist.ips : null;
+      const ipHistory = {};
+      if (histIps) {
+        for (const rec of Object.values(entry.hosts || {})) {
+          for (const ip of [...(rec?.ipv4 || []), ...(rec?.ipv6 || [])]) {
+            if (hasOwn(histIps, ip) && !hasOwn(ipHistory, ip)) {
+              ipHistory[ip] = { first_seen: histIps[ip].f || "", last_seen: histIps[ip].l || "" };
+            }
+          }
+        }
+      }
       const payload = {
         provider: prov,
         generated_utc: inv.generated_utc || "",
         ...entry,
+        ...(histIps ? { ip_history: ipHistory } : {}),
       };
       downloadBlob([JSON.stringify(payload, null, 2)], `vpn-${slug}-hosts-ips.json`, "application/json;charset=utf-8");
     } else {
-      const csv = buildVpnHostsCsv(inv, prov);
+      const csv = buildVpnHostsCsv(inv, prov, hist);
       downloadBlob([csv], `vpn-${slug}-hosts-ips.csv`, "text/csv;charset=utf-8");
     }
   } catch (err) {
@@ -2396,7 +2414,8 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
   let curStatus = "all";
   let curQuery = String(opts.initialQuery || "").trim().toLowerCase();
   let curPage = 0;
-  let cachedRows = flattenVpnHostRows(inv, curProv, familyFilter);
+  const hist = opts.hist || VPN_IP_HISTORY_CACHE || null;
+  let cachedRows = flattenVpnHostRows(inv, curProv, familyFilter, hist);
 
   const provNames = Object.keys(inv.providers || {}).sort((a, b) => a.localeCompare(b));
   const provOptions = showProviderCol
@@ -2417,7 +2436,7 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
     </div>
     <div tabindex="0" role="region" aria-label="${escHtml(opts.ariaLabel || "VPN hostnames and resolved IP addresses")}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table>
-        <thead><tr>${showProviderCol ? "<th>Provider</th>" : ""}<th>Hostname</th><th>Resolved IP</th><th>Family</th><th>Status</th><th>Lookup</th></tr></thead>
+        <thead><tr>${showProviderCol ? "<th>Provider</th>" : ""}<th>Hostname</th><th>Resolved IP</th><th>Family</th><th>Status</th><th>Seen (First / Last)</th><th>Lookup</th></tr></thead>
         <tbody id="${uid}-tbody"></tbody>
       </table>
     </div>
@@ -2440,7 +2459,7 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
     const filtered = cachedRows.filter(r => {
       if (curStatus !== "all" && r.status !== curStatus) return false;
       if (curQuery) {
-        const hay = `${r.prov} ${r.host} ${r.ip} ${r.srcs} ${r.metaStr || ""}`.toLowerCase();
+        const hay = `${r.prov} ${r.host} ${r.ip} ${r.srcs} ${r.metaStr || ""} ${r.firstSeen || ""} ${r.lastSeen || ""}`.toLowerCase();
         if (!hay.includes(curQuery)) return false;
       }
       return true;
@@ -2450,7 +2469,7 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
     if (curPage >= totalPages) curPage = totalPages - 1;
     const start = curPage * pageSize;
     const slice = filtered.slice(start, start + pageSize);
-    const colSpan = showProviderCol ? 6 : 5;
+    const colSpan = showProviderCol ? 7 : 6;
     if (!slice.length) {
       tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted" style="text-align:center;padding:16px;">No matching hosts or IPs.</td></tr>`;
     } else {
@@ -2462,9 +2481,12 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
             : `<span class="tag tag-neutral">UNRESOLVED</span>`);
         const ipCell = r.ip ? `<span class="mono"><b>${escHtml(r.ip)}</b></span>` : `<span class="muted">No record</span>`;
         const famCell = r.family ? `<span class="mono muted">${r.family === "ipv6" ? "IPv6" : "IPv4"}</span>` : `<span class="muted">—</span>`;
+        const seenCell = (r.firstSeen || r.lastSeen)
+          ? `<span class="mono muted-xs" style="white-space:nowrap;">${escHtml(r.firstSeen || "—")}<br>${escHtml(r.lastSeen || "—")}</span>`
+          : `<span class="muted">—</span>`;
         const actCell = r.ip ? `<button type="button" class="btn btn-xs" data-action="lookup-modal" data-ip="${escHtml(r.ip)}">Check IP</button>` : `<span class="muted">—</span>`;
         const subMeta = [r.metaStr, r.srcs].filter(Boolean).join(" · ");
-        return `<tr>${showProviderCol ? `<td class="wrap-sub"><b>${escHtml(r.prov)}</b></td>` : ""}<td class="mono wrap-sub">${escHtml(r.host)}${subMeta ? `<div class="muted-xs">${escHtml(subMeta)}</div>` : ""}</td><td>${ipCell}</td><td>${famCell}</td><td>${badge}</td><td class="cell-actions">${actCell}</td></tr>`;
+        return `<tr>${showProviderCol ? `<td class="wrap-sub"><b>${escHtml(r.prov)}</b></td>` : ""}<td class="mono wrap-sub">${escHtml(r.host)}${subMeta ? `<div class="muted-xs">${escHtml(subMeta)}</div>` : ""}</td><td>${ipCell}</td><td>${famCell}</td><td>${badge}</td><td>${seenCell}</td><td class="cell-actions">${actCell}</td></tr>`;
       }).join("");
     }
     const end = Math.min(total, start + slice.length);
@@ -2502,7 +2524,7 @@ function mountVpnHostBrowser(containerId, inv, opts = {}) {
     provEl.addEventListener("change", () => {
       curProv = provEl.value || "";
       curPage = 0;
-      cachedRows = flattenVpnHostRows(inv, curProv, familyFilter);
+      cachedRows = flattenVpnHostRows(inv, curProv, familyFilter, hist);
       render();
       if (typeof opts.onProviderChange === "function") opts.onProviderChange(curProv);
     });
@@ -2538,16 +2560,17 @@ function showVpnAllHostsModal(initialProvider = "", initialQuery = "") {
   const seq = MODAL_RENDER_SEQ;
   setModalDeepLink({ modal: "vpn-hosts" });
 
-  loadVpnHostInventory().then(inv => {
+  Promise.all([loadVpnHostInventory(), loadVpnIpHistory().catch(() => null)]).then(([inv, hist]) => {
     if (seq !== MODAL_RENDER_SEQ) return;
     const statusEl = document.getElementById("vpn-all-hosts-status");
     const dlWrap = document.getElementById("vpn-all-prov-dl-wrap");
     if (!statusEl || !dlWrap) return;
     const t = inv.totals || {};
-    statusEl.innerHTML = `Loaded <b>${(t.providers || Object.keys(inv.providers || {}).length).toLocaleString()}</b> providers · <b>${(t.unique_hostnames || 0).toLocaleString()}</b> hosts · <b>${(t.unique_ipv4 || 0).toLocaleString()}</b> IPv4 / <b>${(t.unique_ipv6 || 0).toLocaleString()}</b> IPv6 IPs (${escHtml(inv.generated_utc || "")}).`;
+    statusEl.innerHTML = `Loaded <b>${(t.providers || Object.keys(inv.providers || {}).length).toLocaleString()}</b> providers · <b>${(t.unique_hostnames || 0).toLocaleString()}</b> hosts · <b>${(t.unique_ipv4 || 0).toLocaleString()}</b> IPv4 / <b>${(t.unique_ipv6 || 0).toLocaleString()}</b> IPv6 IPs (${escHtml(inv.generated_utc || "")})${hist?.retention_days ? ` · ${hist.retention_days}d first/last-seen history` : ""}.`;
     mountVpnHostBrowser("vpn-all-hosts-browser", inv, {
       initialProvider,
       initialQuery,
+      hist,
       pageSize: 200,
       ariaLabel: "All VPN hostnames and resolved IP addresses",
     });
@@ -2721,7 +2744,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
       const box = document.getElementById("vpn-prov-anl-box");
       if (box) box.style.display = "none";
     });
-    loadVpnHostInventory().then(inv => {
+    Promise.all([loadVpnHostInventory(), loadVpnIpHistory().catch(() => null)]).then(([inv, hist]) => {
       if (seq !== MODAL_RENDER_SEQ) return;
       const statusEl = document.getElementById("vpn-prov-hosts-status");
       const wrapEl = document.getElementById("vpn-prov-hosts-browser");
@@ -2731,10 +2754,13 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
         return;
       }
       const pSt = inv.providers[prov]?.stats || {};
-      statusEl.innerHTML = `Showing <b>${(pSt.hosts_attempted || 0).toLocaleString()}</b> hostnames (${(pSt.hosts_resolved || 0).toLocaleString()} resolved, ${(pSt.unique_ipv4 || 0).toLocaleString()} IPv4, ${(pSt.unique_ipv6 || 0).toLocaleString()} IPv6).`;
+      const ch = hist?.per_provider_churn && hasOwn(hist.per_provider_churn, prov) ? hist.per_provider_churn[prov] : null;
+      const churnTxt = ch ? ` · Δ +${ch.added_v4 || 0}/-${ch.removed_v4 || 0} v4${(ch.added_v6 || ch.removed_v6) ? ` · +${ch.added_v6 || 0}/-${ch.removed_v6 || 0} v6` : ""}` : "";
+      statusEl.innerHTML = `Showing <b>${(pSt.hosts_attempted || 0).toLocaleString()}</b> hostnames (${(pSt.hosts_resolved || 0).toLocaleString()} resolved, ${(pSt.unique_ipv4 || 0).toLocaleString()} IPv4, ${(pSt.unique_ipv6 || 0).toLocaleString()} IPv6${churnTxt}).`;
       mountVpnHostBrowser("vpn-prov-hosts-browser", inv, {
         fixedProvider: prov,
         familyFilter: isV6 ? "ipv6" : "all",
+        hist,
         pageSize: 150,
         ariaLabel: `${prov} hostnames and resolved IP addresses`,
       });
