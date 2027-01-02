@@ -1,4 +1,4 @@
-# Hacking & Customization Cookbook
+# Development & Customization Guide
 
 Practical, copy-paste recipes for modifying **ErRoR7/ip-lists** cleanly without tripping CI or circuit breakers. For system architecture and directory layout, see [`docs/ARCHITECTURE.md`](ARCHITECTURE.md).
 

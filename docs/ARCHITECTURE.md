@@ -257,7 +257,7 @@ Want to run your own customized instance on your own GitHub account + Cloudflare
 
 ## 8. Related Documentation
 
-- **Practical Cookbook ("How to change X"):** [`docs/HACKING.md`](HACKING.md)
+- **Development & Customization Guide ("How to change X"):** [`docs/DEVELOPMENT.md`](DEVELOPMENT.md)
 - **Firewall, WAF & SIEM Setup Guides (20 platforms + deep links):** [`docs/INTEGRATIONS.md`](INTEGRATIONS.md)
 - **Manifest & Sidecar Schema (v3):** [`docs/MANIFEST_SCHEMA.md`](MANIFEST_SCHEMA.md)
 - **VPN Intelligence & Discovery Methods:** [`lists/vpn_intel/README.md`](../lists/vpn_intel/README.md)

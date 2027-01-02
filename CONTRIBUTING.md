@@ -6,7 +6,7 @@ or docs** rather than the generated list files.
 
 New to the codebase? Start with:
 - **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — system overview, repo map, pipeline DAG, frontend CSP rules, and local setup.
-- **[`docs/HACKING.md`](docs/HACKING.md)** — step-by-step recipes for adding feeds, new lists, VPN providers, export formats, UI features, and troubleshooting CI.
+- **[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)** — step-by-step recipes for adding feeds, new lists, VPN providers, export formats, UI features, and troubleshooting CI.
 
 ## Ground rules
 

@@ -42,7 +42,7 @@ Paste any single URL into **UniFi**, **Palo Alto EDL**, **OPNsense/pfSense**, or
 ## Documentation & Overrides
 
 - **Architecture & Developer Handbook (start here to explore or fork):** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system overview, repo map, pipeline DAG, circuit breakers, frontend CSP/module layout, GitHub Actions workflows, and self-hosting checklist.
-- **Hacking & Customization Cookbook:** [`docs/HACKING.md`](docs/HACKING.md) — step-by-step recipes for adding feeds, new lists, VPN providers, export formats, UI tweaks, Worker changes, and troubleshooting CI.
+- **Development & Customization Guide:** [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — step-by-step recipes for adding feeds, new lists, VPN providers, export formats, UI tweaks, Worker changes, and troubleshooting CI.
 - **Interactive Web Dashboard & Custom CIDR Merger:** [https://error7.github.io/ip-lists/](https://error7.github.io/ip-lists/)
 - **Live Lookup & Dynamic Custom List API (Cloudflare Worker):** [`cloudflare/lookup-api/README.md`](cloudflare/lookup-api/README.md) — `GET /v1/lookup/:ip`, `POST /v1/lookup/bulk`, `GET /v1/custom` (union/intersect/subtract/13 formats at one auto-updating URL), `GET /v1/vpn/*`, `GET /v1/country/*`.
 - **Setup Guides (UniFi, Palo Alto, OPNsense/pfSense, FortiGate, nftables/ipset, MikroTik, Cloudflare WAF, Exabeam, Sentinel, Splunk):** [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)
@@ -116,4 +116,4 @@ node tests/test_worker.js                                                   # Cl
 python3 tests/e2e_dashboard.py                                              # Optional Playwright E2E + mobile overflow
 ```
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full repo map and [`docs/HACKING.md`](docs/HACKING.md) for step-by-step modification recipes.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full repo map and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for step-by-step modification recipes.

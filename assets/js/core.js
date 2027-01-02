@@ -1507,7 +1507,7 @@ function showShortcutsModal() {
     <div class="btn-row" style="margin-bottom:14px;">
       <button type="button" class="btn btn-xs btn-primary" data-action="open-api-modal">Open API Explorer</button>
       <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture Handbook ↗</a>
-      <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/HACKING.md" target="_blank" rel="noopener noreferrer">Hacking Cookbook ↗</a>
+      <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/DEVELOPMENT.md" target="_blank" rel="noopener noreferrer">Development Guide ↗</a>
       <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">Setup Guides ↗</a>
       <a class="btn btn-xs btn-link-xs" href="https://github.com/ErRoR7/ip-lists/blob/main/docs/MANIFEST_SCHEMA.md" target="_blank" rel="noopener noreferrer">Manifest Schema ↗</a>
     </div>
