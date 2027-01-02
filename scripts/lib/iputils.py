@@ -1169,6 +1169,44 @@ def doh_resolve_records(host: str, rtype: str = "A", *, timeout: int = 5) -> set
     return found
 
 
+ECS_VANTAGE_SUBNETS: tuple[str, ...] = (
+    "8.8.8.0/24",       # US
+    "81.2.69.0/24",     # UK
+    "85.214.132.0/24",  # DE
+    "133.242.0.0/24",   # JP
+    "1.128.0.0/24",     # AU
+    "200.160.2.0/24",   # BR
+)
+
+
+def doh_resolve_ecs(
+    host: str,
+    rtype: str = "A",
+    *,
+    ecs_subnets: Iterable[str] = ECS_VANTAGE_SUBNETS,
+    timeout: int = 4,
+) -> set[str]:
+    """Resolve A/AAAA via Google DoH with EDNS Client Subnet across global vantage points."""
+    rtype_u = rtype.upper()
+    rtype_code = 28 if rtype_u == "AAAA" else 1
+    found: set[str] = set()
+    q_host = urllib.parse.quote(host, safe="")
+    for sub in ecs_subnets:
+        q_sub = urllib.parse.quote(str(sub), safe="")
+        url = f"https://dns.google/resolve?name={q_host}&type={rtype_u}&edns_client_subnet={q_sub}"
+        req = urllib.request.Request(
+            url,
+            headers={"Accept": "application/dns-json", "User-Agent": UA},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            found.update(parse_doh_answers(data, rtype_code))
+        except Exception:
+            continue
+    return found
+
+
 def multi_resolve_host(host: str, rtype: str = "A", *, use_doh: bool = True, timeout: int = 5) -> set[str]:
     """Resolve A or AAAA records combining system DNS and public DoH resolvers."""
     import socket

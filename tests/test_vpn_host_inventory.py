@@ -392,6 +392,103 @@ class TestCuratedContainingRangeExclusion(unittest.TestCase):
                 self.assertNotIn("5.254.106.14", body, fname)
                 self.assertIn("45.9.9.9", body, fname)
 
+    def test_certspotter_ct_strict_regex_filtering(self):
+        from lib import vpn_hosts
+
+        hv = vpn_hosts.ProviderHarvest(provider="StrongVPN")
+        sample = [
+            {"dns_names": ["intranet.strongconnectivity.com", "affiliate.strongconnectivity.com", "*.strongconnectivity.com"]},
+            {"dns_names": ["str-ams110.strongconnectivity.com", "STR-NYC205.strongconnectivity.com", "str-ams110.evil.com"]},
+        ]
+        n = vpn_hosts.extract_certspotter_ct(
+            sample,
+            hv,
+            "certspotter_strongvpn_ct",
+            domain_suffixes=("strongconnectivity.com",),
+            host_regex=r"^str-[a-z]{3}\d+\.strongconnectivity\.com$",
+        )
+        self.assertEqual(n, 2)
+        self.assertEqual(sorted(hv.hosts.keys()), ["str-ams110.strongconnectivity.com", "str-nyc205.strongconnectivity.com"])
+        # Empty host_regex refuses to harvest anything (safety guard).
+        hv2 = vpn_hosts.ProviderHarvest(provider="StrongVPN")
+        self.assertEqual(vpn_hosts.extract_certspotter_ct(sample, hv2, "ct", domain_suffixes=("strongconnectivity.com",)), 0)
+
+    def test_vpngate_csv_filters_residential_volunteers(self):
+        import ipaddress
+        from lib import vpn_hosts
+
+        class _FakeDbip:
+            def lookup_asn(self, ver, ip_int):
+                s = str(ipaddress.IPv4Address(ip_int))
+                if s == "45.33.1.10":
+                    return (63949, "Akamai Connected Cloud / Linode Hosting")
+                if s == "73.15.20.30":
+                    return (7922, "Comcast Cable Communications LLC")
+                if s == "219.100.37.224":
+                    return (59103, "University of Tsukuba")
+                return (None, "")
+
+        csv_txt = (
+            "*vpn_servers\n"
+            "#HostName,IP,Score,Ping,Speed,CountryLong,CountryShort\n"
+            "public-vpn-255,219.100.37.224,3000,8,500,Japan,JP\n"
+            "vpn123456,45.33.1.10,2000,15,400,United States,US\n"
+            "vpn999999,73.15.20.30,1000,20,100,United States,US\n"
+            "vpnprivate,10.0.0.5,1000,20,100,United States,US\n"
+        )
+        hv = vpn_hosts.ProviderHarvest(provider="VPN Gate")
+        n = vpn_hosts.extract_vpngate_csv(csv_txt, hv, "vpngate_tsukuba_api", dbip_tables=_FakeDbip())
+        self.assertEqual(n, 2)
+        self.assertIn("public-vpn-255.opengw.net", hv.hosts)
+        self.assertIn("vpn123456.opengw.net", hv.hosts)
+        self.assertNotIn("vpn999999.opengw.net", hv.hosts)
+        self.assertNotIn("vpnprivate.opengw.net", hv.hosts)
+
+    def test_probe_learned_cache_preserves_provider_attribution(self):
+        import ipaddress
+        from datetime import date
+        from lib.vpn_cache import update_rotating_source_cache
+
+        prior_g = {
+            "Probe_Learned": {
+                "45.33.32.10": {
+                    "first_seen": "2027-01-01",
+                    "last_seen": "2027-01-01",
+                    "hits": 2,
+                    "providers": ["TunnelBear"],
+                }
+            }
+        }
+        upd_g, _m, _s = update_rotating_source_cache(
+            prior_g,
+            {
+                "Probe_Learned": [
+                    ipaddress.IPv4Network("45.33.32.10/32"),
+                    ipaddress.IPv4Network("45.33.32.20/32"),
+                ]
+            },
+            family="ipv4",
+            today=date(2027, 1, 2),
+            providers_by_ip={
+                "Probe_Learned": {
+                    "45.33.32.10": ["F-Secure Freedome"],
+                    "45.33.32.20": ["StrongVPN"],
+                }
+            },
+        )
+        self.assertEqual(upd_g["Probe_Learned"]["45.33.32.10"]["providers"], ["F-Secure Freedome", "TunnelBear"])
+        self.assertEqual(upd_g["Probe_Learned"]["45.33.32.20"]["providers"], ["StrongVPN"])
+
+    def test_resolve_ipv4_nets_ecs_merges_global_vantage_ips(self):
+        import ipaddress
+        from unittest.mock import patch
+        import build_ultimate_vpn_list as vpn4
+
+        with patch.object(vpn4, "multi_resolve_host", return_value={"45.33.32.10"}), \
+             patch.object(vpn4, "doh_resolve_ecs", return_value={"45.33.32.11", "10.0.0.1"}):
+            nets = vpn4.resolve_ipv4_nets(["us.lazerpenguin.com"], passes=1, workers=1, use_doh=True, use_ecs=True)
+        self.assertEqual(nets, [ipaddress.IPv4Network("45.33.32.10/32"), ipaddress.IPv4Network("45.33.32.11/32")])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,7 @@ ROTATING_DNS_SOURCES_V4: frozenset[str] = frozenset(
         "Live_PureVPN",
         "Live_ExpressVPN",
         "Live_TunnelBear",
+        "Live_VPNGate",
         "Probe_Learned",
     }
 )
@@ -65,6 +66,7 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_Windscribe": "tier_a_verified",
     "Live_RiseupVPN": "tier_a_verified",
     "Live_NymVPN": "tier_a_verified",
+    "Live_Surfshark_ASN": "tier_a_verified",
     "Gluetun_23_VPNs": "tier_a_verified",
     "Live_Mullvad_v6": "tier_a_verified",
     "Live_AirVPN_v6": "tier_a_verified",
@@ -84,6 +86,7 @@ SOURCE_CONFIDENCE_TIERS: dict[str, str] = {
     "Live_PureVPN": "tier_b_observed",
     "Live_ExpressVPN": "tier_b_observed",
     "Live_TunnelBear": "tier_b_observed",
+    "Live_VPNGate": "tier_b_observed",
     "Probe_Learned": "tier_b_observed",
     "X4BNet_vpn": "tier_b_observed",
     "az0_vpn_ip": "tier_b_observed",
@@ -103,7 +106,7 @@ DEDICATED_VPN_ORG_RE = re.compile(
     r"mullvad|proton\s*ag|nordvpn|nord\s*security|ivpn|airvpn|ovpn|azirevpn|"
     r"windscribe|surfshark|private\s+internet\s+access|expressvpn|cyberghost|"
     r"hide\.me|frootvpn|xeovo|cryptostorm|torguard|ipvanish|vyprvpn|purevpn|"
-    r"vypr|privado|privatevpn|vpnsecure|vpntunnel|tunnelbear|31173\s*services|packethub"
+    r"vypr|privado|privatevpn|vpnsecure|vpntunnel|tunnelbear|31173\s*services|packethub|cyberzone"
     r")\b",
     re.I,
 )
@@ -217,11 +220,12 @@ def update_rotating_source_cache(
     ttl_days: int = DEFAULT_TTL_DAYS,
     max_per_source: int = DEFAULT_MAX_PER_SOURCE,
     exclude_nets: Iterable[ipaddress.IPv4Network] | Iterable[ipaddress.IPv6Network] | None = None,
+    providers_by_ip: dict[str, dict[str, Iterable[str]]] | None = None,
 ) -> tuple[dict, dict[str, list], dict[str, dict]]:
     """Merge fresh rotating-DNS single-host IPs into the prior TTL cache.
 
     Returns:
-        updated_section: {source_name: {ip_str: {first_seen, last_seen, hits}}}
+        updated_section: {source_name: {ip_str: {first_seen, last_seen, hits[, providers]}}}
         merged_nets:     {source_name: [IPv4Network(/32) | IPv6Network(/128)]}
         stats:           {source_name: {fresh, cached_retained, expired, total}}
     """
@@ -274,6 +278,21 @@ def update_rotating_source_cache(
         src_out: dict[str, dict] = {}
         retained = 0
         expired = 0
+        src_prov_map = (providers_by_ip or {}).get(src) or {}
+
+        def _merge_provs(prev_val: object, new_val: object) -> list[str]:
+            merged_p: set[str] = set()
+            if isinstance(prev_val, list):
+                for x in prev_val:
+                    s = str(x or "").strip()
+                    if s:
+                        merged_p.add(s)
+            if new_val and not isinstance(new_val, (str, bytes)):
+                for x in new_val:  # type: ignore[union-attr]
+                    s = str(x or "").strip()
+                    if s:
+                        merged_p.add(s)
+            return sorted(merged_p)[:16]
 
         # Retain unexpired previously observed IPs
         for ip_raw, meta in prev_entries.items():
@@ -299,20 +318,27 @@ def update_rotating_source_cache(
                 continue
             last_seen = min(raw_last, day)
             age_days = (day - last_seen).days
+            provs_list = _merge_provs(meta.get("providers"), src_prov_map.get(ip_s))
             if ip_s in fresh_ips:
                 first_seen = min(_parse_iso_day(meta.get("first_seen"), day), day).isoformat()
                 prev_hits = max(0, _safe_int(meta.get("hits"), 0))
-                src_out[ip_s] = {
+                rec = {
                     "first_seen": first_seen,
                     "last_seen": day_s,
                     "hits": prev_hits + 1,
                 }
+                if provs_list:
+                    rec["providers"] = provs_list
+                src_out[ip_s] = rec
             elif age_days <= ttl_days:
-                src_out[ip_s] = {
+                rec = {
                     "first_seen": min(_parse_iso_day(meta.get("first_seen"), last_seen), last_seen).isoformat(),
                     "last_seen": last_seen.isoformat(),
                     "hits": max(1, _safe_int(meta.get("hits"), 1)),
                 }
+                if provs_list:
+                    rec["providers"] = provs_list
+                src_out[ip_s] = rec
                 retained += 1
             else:
                 expired += 1
@@ -320,11 +346,15 @@ def update_rotating_source_cache(
         # Add brand-new fresh IPs
         for ip_s in sorted(fresh_ips):
             if ip_s not in src_out:
-                src_out[ip_s] = {
+                rec = {
                     "first_seen": day_s,
                     "last_seen": day_s,
                     "hits": 1,
                 }
+                provs_list = _merge_provs(None, src_prov_map.get(ip_s))
+                if provs_list:
+                    rec["providers"] = provs_list
+                src_out[ip_s] = rec
 
         # Cap per-source entries (keep most recently seen, highest hits first)
         if len(src_out) > max_per_source:

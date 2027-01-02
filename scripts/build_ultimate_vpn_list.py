@@ -44,15 +44,18 @@ from lib.iputils import (
     collapse_nets,
     curl_get,
     curl_get_bytes,
+    doh_resolve_ecs,
     fetch_cdn_and_infra_guard,
     filter_max_prefix,
     load_list_file,
     load_overrides,
+    load_source_cache,
     multi_resolve_host,
     overlap_count,
     parse_v4,
     read_zip_member_bounded,
     repo_root,
+    save_source_cache,
     save_source_provenance,
     save_source_report,
     subtract_intervals,
@@ -136,6 +139,8 @@ LIVE_PROVIDER_NAMES = {
     "Live_PureVPN": "PureVPN",
     "Live_ExpressVPN": "ExpressVPN",
     "Live_TunnelBear": "TunnelBear",
+    "Live_Surfshark_ASN": "Surfshark",
+    "Live_VPNGate": "VPN Gate",
 }
 
 # Gluetun providers whose hostnames front rotating round-robin DNS pools;
@@ -301,10 +306,12 @@ def resolve_ipv4_nets(
     workers: int = 16,
     use_doh: bool = True,
     doh_passes: frozenset[int] | None = None,
+    use_ecs: bool = False,
 ) -> list[ipaddress.IPv4Network]:
     """Resolve A records for hostnames into global IPv4 /32 networks using
-    system DNS plus public DoH resolvers (on pass 1 by default, or the pass
-    indices listed in ``doh_passes``) to capture rotating pools."""
+    system DNS plus public DoH resolvers (and optional EDNS Client Subnet
+    multi-vantage queries on pass 0 when ``use_ecs=True``) to capture
+    rotating / GeoDNS pools."""
     if not hosts:
         return []
 
@@ -313,9 +320,13 @@ def resolve_ipv4_nets(
         if p_idx > 0:
             time.sleep(0.15)
         do_doh = use_doh and (p_idx in doh_passes if doh_passes is not None else p_idx == 0)
+        do_ecs = use_ecs and p_idx == 0
 
-        def _lookup(h: str, _doh: bool = do_doh) -> set[str]:
-            return multi_resolve_host(h, "A", use_doh=_doh, timeout=5)
+        def _lookup(h: str, _doh: bool = do_doh, _ecs: bool = do_ecs) -> set[str]:
+            res = multi_resolve_host(h, "A", use_doh=_doh, timeout=5)
+            if _ecs:
+                res.update(doh_resolve_ecs(h, "A", timeout=4))
+            return res
 
         with ThreadPoolExecutor(max_workers=workers) as ex:
             for addrs in ex.map(_lookup, hosts):
@@ -808,11 +819,11 @@ def main() -> None:
             statuses.append(SourceStatus(name=src_name, url=src_url, ok=False, error=str(e)))
             print(f"[WARN] {src_name} failed: {e}", file=sys.stderr)
 
-    # TunnelBear (official S3 OpenVPN zip *.lazerpenguin.com hostnames -> multi-pass DNS + DoH)
+    # TunnelBear (official S3 OpenVPN zip *.lazerpenguin.com hostnames -> multi-pass DNS + DoH + ECS GeoDNS)
     tb_url = "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip"
     try:
         tb_hosts = extract_tunnelbear_hosts(curl_get_bytes(tb_url, timeout=30))
-        tb_nets = resolve_ipv4_nets(tb_hosts, passes=3, workers=24, use_doh=True)
+        tb_nets = resolve_ipv4_nets(tb_hosts, passes=3, workers=24, use_doh=True, use_ecs=True)
         if not tb_nets:
             raise RuntimeError(f"0 IPv4 endpoints resolved from {len(tb_hosts)} TunnelBear hostnames")
         live_feeds["Live_TunnelBear"] = tb_nets
@@ -820,6 +831,66 @@ def main() -> None:
     except Exception as e:
         statuses.append(SourceStatus(name="Live_TunnelBear", url=tb_url, ok=False, error=str(e)))
         print(f"[WARN] Live_TunnelBear failed: {e}", file=sys.stderr)
+
+    # Surfshark dedicated VPN ASN (AS209854 — Cyberzone S.A., verified pure-VPN egress/DIP pool; 72h cached)
+    ss_asn_url = "https://stat.ripe.net/data/announced-prefixes/data.json?sourceapp=error7-ip-lists&resource=AS209854"
+    ss_asn_cache = "ripestat_as209854_v4.json"
+    try:
+        raw_ss = load_source_cache(ss_asn_cache, ttl_sec=72 * 3600)
+        if not raw_ss:
+            try:
+                raw_ss = curl_get(ss_asn_url, timeout=25)
+                json.loads(raw_ss)
+                save_source_cache(ss_asn_cache, raw_ss)
+            except Exception:
+                raw_ss = load_source_cache(ss_asn_cache, ttl_sec=30 * 86400)
+                if not raw_ss:
+                    raise
+        ss_doc = json.loads(raw_ss)
+        ss_pfxs = [
+            p["prefix"]
+            for p in ((ss_doc.get("data") or {}).get("prefixes") or [])
+            if isinstance(p, dict) and isinstance(p.get("prefix"), str) and ":" not in p["prefix"]
+        ]
+        ss_asn_nets = filter_max_prefix(
+            parse_v4("\n".join(ss_pfxs)),
+            min_prefixlen=16,
+            source_name="Live_Surfshark_ASN",
+        )
+        if not ss_asn_nets:
+            raise RuntimeError("0 IPv4 prefixes parsed from RIPEstat AS209854")
+        live_feeds["Live_Surfshark_ASN"] = ss_asn_nets
+        statuses.append(SourceStatus(name="Live_Surfshark_ASN", url=ss_asn_url, ok=True, raw_entries=len(ss_asn_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_Surfshark_ASN", url=ss_asn_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_Surfshark_ASN failed: {e}", file=sys.stderr)
+
+    # VPN Gate (University of Tsukuba public relay CSV, filtered to non-residential hosting/academic ASNs)
+    vg_url = "https://www.vpngate.net/api/iphone/"
+    try:
+        from lib.vpn_hosts import ProviderHarvest, extract_vpngate_csv
+
+        vg_dbip = None
+        try:
+            from lib.dbip import DbipTables
+
+            dbip_cache_dir = os.path.join(repo_root(), ".dbip-cache")
+            if os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
+                vg_dbip = DbipTables(dbip_cache_dir)
+        except Exception:
+            vg_dbip = None
+        vg_raw = curl_get(vg_url, timeout=25)
+        vg_hv = ProviderHarvest(provider="VPN Gate")
+        extract_vpngate_csv(vg_raw, vg_hv, "vpngate_tsukuba_api", dbip_tables=vg_dbip)
+        vg_ips = sorted({ip for r in vg_hv.hosts.values() for ip in r.listed_ipv4})
+        vg_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in vg_ips]
+        if not vg_nets:
+            raise RuntimeError("0 safe hosting/academic IPv4 relays extracted from VPN Gate")
+        live_feeds["Live_VPNGate"] = vg_nets
+        statuses.append(SourceStatus(name="Live_VPNGate", url=vg_url, ok=True, raw_entries=len(vg_nets)))
+    except Exception as e:
+        statuses.append(SourceStatus(name="Live_VPNGate", url=vg_url, ok=False, error=str(e)))
+        print(f"[WARN] Live_VPNGate failed: {e}", file=sys.stderr)
 
     # --- Sticky Seen-IP Cache (TTL decay for rotating-DNS providers) ---
     # Keeps recently observed IPs from TTL=0 round-robin pools across runs
@@ -859,9 +930,10 @@ def main() -> None:
     raw_cidr_merged = collapse_nets(n for nets in cidr_feeds.values() for n in nets)
     safe_cidr = subtract_intervals(raw_cidr_merged, hard_exclusions + hyperscalers)
 
-    # Apply hyperscaler guard to Live_ProtonVPN (third-party aggregate feed)
-    if "Live_ProtonVPN" in live_feeds:
-        live_feeds["Live_ProtonVPN"] = subtract_intervals(live_feeds["Live_ProtonVPN"], hyperscalers)
+    # Apply hyperscaler guard to Live_ProtonVPN (third-party aggregate feed) and Live_Surfshark_ASN (BGP prefixes)
+    for guarded_feed in ("Live_ProtonVPN", "Live_Surfshark_ASN"):
+        if guarded_feed in live_feeds:
+            live_feeds[guarded_feed] = subtract_intervals(live_feeds[guarded_feed], hyperscalers)
 
     all_live_nets = [n for nets in live_feeds.values() for n in nets]
     final_nets = subtract_intervals(safe_cidr + all_live_nets, hard_exclusions)
@@ -893,6 +965,21 @@ def main() -> None:
     for feed_name, prov in LIVE_PROVIDER_NAMES.items():
         if feed_name in live_feeds:
             provider_sources.setdefault(prov, []).extend(live_feeds[feed_name])
+    # Preserve per-IP provider attribution stored on Probe_Learned sticky-cache entries.
+    for ip_s, meta in (updated_v4_cache.get("Probe_Learned") or {}).items():
+        if not isinstance(meta, dict):
+            continue
+        provs = meta.get("providers")
+        if not isinstance(provs, list) or not provs:
+            continue
+        try:
+            net = ipaddress.IPv4Network(f"{ip_s}/32")
+        except ValueError:
+            continue
+        for prov in provs:
+            p_str = str(prov or "").strip()
+            if p_str:
+                provider_sources.setdefault(p_str, []).append(net)
     provenance: dict[str, list[str]] = {}
     for prov, nets in sorted(provider_sources.items()):
         cleaned = subtract_intervals(collapse_nets(nets), hard_exclusions)

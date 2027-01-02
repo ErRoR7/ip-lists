@@ -1053,6 +1053,21 @@ def build_vpn_v6(
             prov_name = v6_source_to_provider.get(src_name)
             if prov_name:
                 per_provider[prov_name] = list(collapse_nets_v6(per_provider.get(prov_name, []) + nets_merged))
+    # Preserve per-IP provider attribution stored on Probe_Learned_v6 sticky-cache entries.
+    for ip_s, meta in (updated_v6_cache.get("Probe_Learned_v6") or {}).items():
+        if not isinstance(meta, dict):
+            continue
+        provs = meta.get("providers")
+        if not isinstance(provs, list) or not provs:
+            continue
+        try:
+            net = ipaddress.IPv6Network(f"{ip_s}/128")
+        except ValueError:
+            continue
+        for prov in provs:
+            p_str = str(prov or "").strip()
+            if p_str:
+                per_provider.setdefault(p_str, []).append(net)
     total_ret = sum(s["cached_retained"] for s in cache_stats_v6.values())
     total_exp = sum(s["expired"] for s in cache_stats_v6.values())
     print(f"  Sticky DNS cache (v6):  +{total_ret:,} retained, -{total_exp:,} expired across {len(cache_stats_v6)} rotating sources")

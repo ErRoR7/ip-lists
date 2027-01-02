@@ -145,10 +145,24 @@ def main() -> int:
         with open(ref_path, encoding="utf-8") as f:
             reference_probes = json.load(f).get("live_dns_probes", {})
 
+    # Optional DB-IP Lite load up front so both VPN Gate residential filtering
+    # during harvest and all_hosts.csv ASN/org/country enrichment share one load.
+    dbip_tables = None
+    dbip_vintage = ""
+    try:
+        from lib.dbip import DbipTables, ensure_dataset
+
+        ds = ensure_dataset(args.dbip_dir, offline=args.offline)
+        dbip_tables = DbipTables(args.dbip_dir)
+        dbip_vintage = ds.get("vintage") or ""
+        print(f"[INVENTORY] DB-IP Lite loaded ({dbip_vintage or 'cached'})", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] DB-IP Lite unavailable ({exc}); skipping ASN/org/country enrichment", file=sys.stderr)
+
     print("[INVENTORY] Harvesting hostnames from all sources…", flush=True)
     api_listed_ips: dict[str, dict[str, list[str]]] = {}
     harvests = harvest_all(reference_probes=reference_probes, extra_specs=extra_specs,
-                           api_ips_out=api_listed_ips,
+                           api_ips_out=api_listed_ips, dbip_tables=dbip_tables,
                            log=lambda m: print(m, file=sys.stderr))
     all_hosts = sorted({h for hv in harvests.values() for h in hv.hosts})
     print(f"[INVENTORY] {len(harvests)} providers, {len(all_hosts):,} unique hostnames "
@@ -157,11 +171,23 @@ def main() -> int:
     if args.no_resolve:
         resolution = {h: {"ipv4": [], "ipv6": []} for h in all_hosts}
     else:
+        from lib.vpn_hosts import ECS_ROTATING_PROVIDERS
+
         to_resolve = all_hosts[: args.max_hosts] if args.max_hosts else all_hosts
+        ecs_hosts: set[str] = set()
+        for prov_name, hv in harvests.items():
+            if prov_name not in ECS_ROTATING_PROVIDERS:
+                continue
+            p_hosts = sorted(hv.hosts)
+            # TunnelBear only has ~23 global pool hosts — resolve all with ECS;
+            # cap larger rotating fleets at 40 hosts to keep runtime fast (~6-10s).
+            cap = len(p_hosts) if prov_name == "TunnelBear" else 40
+            ecs_hosts.update(p_hosts[:cap])
         print(f"[INVENTORY] Resolving {len(to_resolve):,} hosts A+AAAA "
-              f"(workers={args.workers}, doh={args.doh_endpoints})…", flush=True)
+              f"(workers={args.workers}, doh={args.doh_endpoints}, ecs={len(ecs_hosts)})…", flush=True)
         resolution = resolve_hosts(to_resolve, workers=args.workers,
-                                   timeout=args.timeout, doh_endpoints=args.doh_endpoints)
+                                   timeout=args.timeout, doh_endpoints=args.doh_endpoints,
+                                   ecs_hosts=ecs_hosts)
         for h in all_hosts:
             resolution.setdefault(h, {"ipv4": [], "ipv6": []})
 
@@ -175,6 +201,8 @@ def main() -> int:
     learned_v6: set[str] = set()
     seen_v4: set[str] = set()
     seen_v6: set[str] = set()
+    ip_providers_v4: dict[str, set[str]] = {}
+    ip_providers_v6: dict[str, set[str]] = {}
     learned_by_provider: dict[str, int] = {}
     learned_by_provider_v4: dict[str, int] = {}
     learned_by_provider_v6: dict[str, int] = {}
@@ -234,12 +262,14 @@ def main() -> int:
                 if hard_v4.contains_int(v):
                     continue
                 seen_v4.add(ip_s)
+                ip_providers_v4.setdefault(ip_s, set()).add(provider)
                 if not hit:
                     learned_v4.add(ip_s)
             for ip_s, hit in zip(ipv6, in_v6):
                 if hard_v6.contains(ip_s):
                     continue
                 seen_v6.add(ip_s)
+                ip_providers_v6.setdefault(ip_s, set()).add(provider)
                 if not hit:
                     learned_v6.add(ip_s)
 
@@ -349,20 +379,6 @@ def main() -> int:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1, sort_keys=True)
     os.replace(tmp, inv_path)
-
-    # Optional DB-IP Lite enrichment for all_hosts.csv (fail-open so a missing
-    # dataset or offline run never blocks inventory generation).
-    dbip_tables = None
-    dbip_vintage = ""
-    try:
-        from lib.dbip import DbipTables, ensure_dataset
-
-        ds = ensure_dataset(args.dbip_dir, offline=args.offline)
-        dbip_tables = DbipTables(args.dbip_dir)
-        dbip_vintage = ds.get("vintage") or ""
-        print(f"[INVENTORY] DB-IP Lite loaded for all_hosts.csv enrichment ({dbip_vintage or 'cached'})", flush=True)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[WARN] DB-IP Lite unavailable for all_hosts.csv ({exc}); leaving ASN/org/country blank", file=sys.stderr)
 
     geo_cache: dict[tuple[int, str], tuple[str, str, str]] = {}
 
@@ -603,6 +619,8 @@ def main() -> int:
             "ipv6": sorted(learned_v6, key=lambda s: int(ipaddress.IPv6Address(s))),
             "seen_ipv4": sorted(seen_v4, key=lambda s: int(ipaddress.IPv4Address(s))),
             "seen_ipv6": sorted(seen_v6, key=lambda s: int(ipaddress.IPv6Address(s))),
+            "ip_providers_v4": {ip: sorted(ps) for ip, ps in sorted(ip_providers_v4.items())},
+            "ip_providers_v6": {ip: sorted(ps) for ip, ps in sorted(ip_providers_v6.items())},
             "by_provider": dict(sorted(learned_by_provider.items())),
             "by_provider_v4": dict(sorted(learned_by_provider_v4.items())),
             "by_provider_v6": dict(sorted(learned_by_provider_v6.items())),

@@ -101,7 +101,8 @@ const LIST_SOURCE_MAP = {
     "Live_NordVPN", "Live_Mullvad", "Live_PIA", "Live_IVPN", "Live_AirVPN", "Live_Surfshark", "Live_HideMe", "Live_OVPN",
     "Live_AzireVPN", "Live_FrootVPN", "Live_Xeovo", "Live_CryptoStorm", "Live_VPNTunnel",
     "Live_RiseupVPN", "Live_NymVPN", "Live_Windscribe", "Live_ProtonVPN",
-    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN", "Live_TunnelBear", "Probe_Learned",
+    "Live_CyberGhost", "Live_PureVPN", "Live_ExpressVPN", "Live_TunnelBear",
+    "Live_Surfshark_ASN", "Live_VPNGate", "Probe_Learned",
   ],
   tor_exit_nodes_ipv4: [
     "TorProject_bulkexitlist", "TorProject_exit_addresses", "SecOps_tor_exit_nodes",
@@ -288,6 +289,16 @@ const FALLBACK_SOURCE_META = {
     url: "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/protonvpn.json",
     scheduleTag: "SCHEDULED",
     note: "Direct AAAA resolution across Gluetun's ProtonVPN hostname fleet (1,013 hosts; 14d sticky cache)",
+  },
+  Live_Surfshark_ASN: {
+    url: "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS209854",
+    scheduleTag: "SCHEDULED",
+    note: "Announced IPv4 prefixes from AS209854 (Cyberzone S.A., Surfshark dedicated VPN egress & DIP ASN; 72h cached, hyperscaler/Tier-1 guarded)",
+  },
+  Live_VPNGate: {
+    url: "https://www.vpngate.net/api/iphone/",
+    scheduleTag: "SCHEDULED",
+    note: "University of Tsukuba VPN Gate live relay CSV filtered to hosting/academic ASNs (consumer residential broadband volunteers excluded; 14d sticky cache)",
   },
   Live_Surfshark_v6: {
     url: "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS209854",

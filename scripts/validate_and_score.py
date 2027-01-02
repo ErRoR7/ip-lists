@@ -944,6 +944,8 @@ def run_scorecard(
         learned_v6.update(inv_learned.get("ipv6") or [])
         seen_v4.update(inv_learned.get("seen_ipv4") or [])
         seen_v6.update(inv_learned.get("seen_ipv6") or [])
+        inv_ip_provs_v4 = inv_learned.get("ip_providers_v4") if isinstance(inv_learned.get("ip_providers_v4"), dict) else {}
+        inv_ip_provs_v6 = inv_learned.get("ip_providers_v6") if isinstance(inv_learned.get("ip_providers_v6"), dict) else {}
         learned_by_provider.update(inv_learned.get("by_provider") or {})
         live_results = {"ultimate_vpn_ipv4": {}, "ultimate_vpn_ipv6": {}}
         by_prov_v4 = inv_learned.get("by_provider_v4")
@@ -1153,6 +1155,11 @@ def run_scorecard(
         learned_out["seen_ipv4"] = sorted(seen_v4)
         learned_out["seen_ipv6"] = sorted(seen_v6)
         learned_out["by_provider"] = probe_learned_summary["by_provider"]
+        if live_probes and inventory_summary:
+            if inv_ip_provs_v4:
+                learned_out["ip_providers_v4"] = inv_ip_provs_v4
+            if inv_ip_provs_v6:
+                learned_out["ip_providers_v6"] = inv_ip_provs_v6
 
     def _score_dc_tiers(
         tier_checks: dict[str, list[dict]],

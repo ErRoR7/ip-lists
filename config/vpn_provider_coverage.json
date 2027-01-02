@@ -58,10 +58,16 @@
     },
     {
       "provider": "StrongVPN",
-      "status": "partial",
-      "source": "strongvpn_locations (no hostnames exposed)",
-      "url": "",
-      "notes": "strongvpn.com/locations/ and status.strongvpn.com contain marketing/portal links only (0 *.strongconnectivity.com hostnames exposed) and curl may return 403/404 from CI IPs. Cleared URL so harvests do not spam failed fetches."
+      "status": "covered",
+      "source": "certspotter_strongvpn_ct",
+      "url": "https://api.certspotter.com/v1/issuances?domain=strongconnectivity.com&include_subdomains=true&expand=dns_names",
+      "notes": "Harvested via Certspotter Certificate Transparency logs with strict str-<iata><num>.strongconnectivity.com gateway regex (excludes corporate intranet/affiliate hosts; 72h cached).",
+      "kind": "certspotter_ct",
+      "domain_suffixes": [
+        "strongconnectivity.com"
+      ],
+      "host_regex": "^str-[a-z]{3}\\d+\\.strongconnectivity\\.com$",
+      "timeout": 20
     },
     {
       "provider": "CryptoStorm",
@@ -134,14 +140,54 @@
     },
     {
       "provider": "F-Secure Freedome",
-      "status": "partial",
-      "source": "verified examples only",
-      "url": "",
+      "status": "covered",
+      "source": "certspotter_freedome_ct",
+      "url": "https://api.certspotter.com/v1/issuances?domain=freedome-vpn.net&include_subdomains=true&expand=dns_names",
       "static_hosts": [
+        "freedome-at-gw.freedome-vpn.net",
+        "freedome-au-gw.freedome-vpn.net",
+        "freedome-be-gw.freedome-vpn.net",
+        "freedome-ca-gw.freedome-vpn.net",
+        "freedome-ch-gw.freedome-vpn.net",
+        "freedome-cz-gw.freedome-vpn.net",
+        "freedome-de-gw.freedome-vpn.net",
+        "freedome-dk-gw.freedome-vpn.net",
+        "freedome-es-gw.freedome-vpn.net",
         "freedome-fi-gw.freedome-vpn.net",
-        "freedome-gb-gw.freedome-vpn.net"
+        "freedome-fr-gw.freedome-vpn.net",
+        "freedome-gb-gw.freedome-vpn.net",
+        "freedome-hk-gw.freedome-vpn.net",
+        "freedome-ie-gw.freedome-vpn.net",
+        "freedome-it-gw.freedome-vpn.net",
+        "freedome-jp-gw.freedome-vpn.net",
+        "freedome-mx-gw.freedome-vpn.net",
+        "freedome-nl-gw.freedome-vpn.net",
+        "freedome-no-gw.freedome-vpn.net",
+        "freedome-pl-gw.freedome-vpn.net",
+        "freedome-se-gw.freedome-vpn.net",
+        "freedome-sg-gw.freedome-vpn.net",
+        "freedome-us-gw.freedome-vpn.net",
+        "freedome-za-gw.freedome-vpn.net"
       ],
-      "notes": "No official list; freedome-<cc>-gw pattern examples verified resolving."
+      "notes": "Harvested via Certspotter CT logs (strict freedome-*-gw.freedome-vpn.net regex, 72h cached) plus 24 live-verified ISO-2 country gateways.",
+      "kind": "certspotter_ct",
+      "domain_suffixes": [
+        "freedome-vpn.net"
+      ],
+      "host_regex": "^freedome-[a-z0-9-]+-gw\\.freedome-vpn\\.net$",
+      "timeout": 20
+    },
+    {
+      "provider": "VPN Gate",
+      "status": "covered",
+      "source": "vpngate_tsukuba_api",
+      "url": "https://www.vpngate.net/api/iphone/",
+      "kind": "vpngate",
+      "domain_suffixes": [
+        "opengw.net"
+      ],
+      "timeout": 25,
+      "notes": "University of Tsukuba VPN Gate live relay CSV, filtered to non-residential hosting/academic ASNs (excluding consumer broadband volunteer home IPs)."
     },
     {
       "provider": "ZoogVPN",

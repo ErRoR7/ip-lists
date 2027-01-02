@@ -655,9 +655,148 @@ _EXTRACTORS = {
 }
 
 
+def extract_certspotter_ct(
+    data: object,
+    harvest: ProviderHarvest,
+    source: str,
+    *,
+    domain_suffixes: tuple[str, ...] = (),
+    host_regex: str = "",
+) -> int:
+    """Extract verified VPN gateway hostnames from Certspotter CT issuance JSON.
+
+    Requires an explicit ``host_regex`` (in addition to ``domain_suffixes``) so
+    corporate/internal web hosts (e.g. ``intranet.*``, ``jenkins.*``, ``blog.*``)
+    are never harvested into VPN lists.
+    """
+    if not isinstance(data, list) or not host_regex:
+        return 0
+    rx = re.compile(host_regex, re.I)
+    n = 0
+    for row in data:
+        if not isinstance(row, dict):
+            continue
+        for raw_name in row.get("dns_names") or []:
+            cand = str(raw_name or "").strip().lower().lstrip("*.")
+            h = clean_host(cand)
+            if not h:
+                continue
+            if domain_suffixes and not any(h == s or h.endswith("." + s) for s in domain_suffixes):
+                continue
+            if not rx.fullmatch(h):
+                continue
+            if h not in harvest.hosts:
+                n += 1
+            harvest.add(h, source)
+    return n
+
+
+# Hosting / cloud / academic / VPN org keywords used to separate datacenter &
+# university VPN Gate relays from consumer broadband volunteer home IPs.
+_VPNGATE_KEEP_ORG_RE = re.compile(
+    r"\b("
+    r"university|univ\.|academic|tsukuba|softether|vpn|hosting|datacenter|data\s*center|"
+    r"cloud|server|vps|colocation|colo|digitalocean|linode|akamai|vultr|choopa|hetzner|"
+    r"ovh|amazon|aws|google|microsoft|azure|oracle|alibaba|tencent|sakura|conoha|gmo|"
+    r"idc|leaseweb|m247|datacamp|scaleway|contabo|upcloud|kamatera|frantech|buyvm|"
+    r"psychz|quadranet|clouvider|zenlayer|hivelocity|rackspace|softlayer|ibm|"
+    r"kagoya|xserver|ntt\s*pc|iij|nifcloud|nhn|kt\s*cloud|naver\s*cloud"
+    r")\b",
+    re.I,
+)
+_VPNGATE_RESIDENTIAL_ORG_RE = re.compile(
+    r"\b("
+    r"comcast|xfinity|charter|spectrum|cox\s+comm|at&t|verizon|centurylink|lumen|frontier|"
+    r"bt\s+public|virgin\s+media|sky\s+uk|deutsche\s+telekom|vodafone|orange\s+s\.a\.|free\s+sas|"
+    r"telefonica|rogers|bell\s+canada|telus|shaw|telstra|optus|kddi|softbank\s+bb|ntt\s+east|"
+    r"ntt\s+west|ocn|j:com|nifty|so-net|biglob|sk\s+broadband|lg\s+uplus|chunghwa|hinet|"
+    r"china\s+telecom|china\s+unicom|china\s+mobile|jio|airtel|bsnl|vivo|claro|tim\s+brasil|"
+    r"mobile|wireless|cellular|broadband|cable|dsl|ftth|fiber\s+to\s+the\s+home|residential"
+    r")\b",
+    re.I,
+)
+
+
+def is_vpngate_ip_safe(ip_s: str, hostname: str = "", *, dbip_tables=None) -> bool:
+    """Return True if a VPN Gate relay IP is a public/hosting/academic relay rather
+    than a consumer residential broadband volunteer."""
+    if str(hostname or "").lower().startswith("public-vpn-"):
+        return True
+    if dbip_tables is None:
+        return True
+    try:
+        ip_int = int(ipaddress.IPv4Address(ip_s))
+        asn_hit = dbip_tables.lookup_asn(4, ip_int)
+        org = str(asn_hit[1] or "") if asn_hit else ""
+    except Exception:
+        return True
+    if not org:
+        return False
+    if _VPNGATE_KEEP_ORG_RE.search(org):
+        return True
+    if _VPNGATE_RESIDENTIAL_ORG_RE.search(org):
+        return False
+    return False
+
+
+def extract_vpngate_csv(
+    raw_text: str,
+    harvest: ProviderHarvest,
+    source: str,
+    *,
+    dbip_tables=None,
+) -> int:
+    """Parse University of Tsukuba VPN Gate CSV (https://www.vpngate.net/api/iphone/).
+
+    Filters out residential broadband volunteer IPs when DB-IP Lite is loaded so
+    only public academic (public-vpn-*) and hosting/datacenter relays are kept.
+    """
+    n = 0
+    for line in str(raw_text or "").splitlines():
+        s = line.strip()
+        if not s or s.startswith("*") or s.startswith("#"):
+            continue
+        cols = s.split(",")
+        if len(cols) < 7:
+            continue
+        raw_host = cols[0].strip().lower()
+        ip_s = cols[1].strip()
+        country = cols[5].strip() or cols[6].strip() or None
+        try:
+            addr = ipaddress.IPv4Address(ip_s)
+            if not addr.is_global:
+                continue
+        except ValueError:
+            continue
+        if not is_vpngate_ip_safe(ip_s, raw_host, dbip_tables=dbip_tables):
+            continue
+        if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", raw_host):
+            fqdn = f"{raw_host}.opengw.net"
+        else:
+            continue
+        if fqdn not in harvest.hosts:
+            n += 1
+        harvest.add(fqdn, source, ipv4=ip_s, country_hint=country, protocols=["openvpn"])
+    return n
+
+
+# Rotating-pool providers that benefit from EDNS Client Subnet (ECS) GeoDNS
+# multi-vantage resolution across global subnets.
+ECS_ROTATING_PROVIDERS: frozenset[str] = frozenset(
+    {
+        "TunnelBear",
+        "Surfshark",
+        "CyberGhost",
+        "ExpressVPN",
+        "Hide.me",
+        "PureVPN",
+    }
+)
+
+
 def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                 extra_specs: tuple = (), api_ips_out: dict | None = None,
-                log=lambda *a: None) -> dict[str, ProviderHarvest]:
+                dbip_tables=None, log=lambda *a: None) -> dict[str, ProviderHarvest]:
     """Harvest every hostname from every source. A failing source is recorded
     in that provider's source_status and never aborts the harvest.
 
@@ -793,6 +932,30 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                                     hv.add(h, label)
                         else:
                             n += extract_hosts_from_text(text, hv, label, domain_suffixes=suffixes)
+            elif kind == "certspotter_ct":
+                from lib.iputils import load_source_cache, save_source_cache
+
+                cache_name = f"ct_{re.sub(r'[^a-z0-9_.-]+', '_', label.lower())}.json"
+                raw = load_source_cache(cache_name, ttl_sec=72 * 3600)
+                if not raw:
+                    try:
+                        raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 20)))
+                        json.loads(raw)  # validate JSON before caching
+                        save_source_cache(cache_name, raw)
+                    except Exception:
+                        raw = load_source_cache(cache_name, ttl_sec=30 * 86400)
+                        if not raw:
+                            raise
+                n = extract_certspotter_ct(
+                    json.loads(raw),
+                    hv,
+                    label,
+                    domain_suffixes=suffixes,
+                    host_regex=str(spec.get("host_regex") or ""),
+                )
+            elif kind == "vpngate":
+                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 25)))
+                n = extract_vpngate_csv(raw, hv, label, dbip_tables=dbip_tables)
             elif kind == "proton_logicals":
                 raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 35)))
                 n = extract_proton_logicals(json.loads(raw), hv, label)
@@ -854,7 +1017,8 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
 
 def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
                   doh_endpoints: int = 2, resolver=None,
-                  retry_failed: bool = True) -> dict[str, dict[str, list[str]]]:
+                  retry_failed: bool = True,
+                  ecs_hosts: set[str] | None = None) -> dict[str, dict[str, list[str]]]:
     """Resolve A+AAAA for every host concurrently via multi-resolver DoH
     using thread-local persistent HTTPS keep-alive connections (stdlib only).
 
@@ -910,7 +1074,7 @@ def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
         path = p.path or "/dns-query"
         return p.hostname, int(p.port or 443), path
 
-    def doh_query(host: str, rtype: str, endpoint) -> set[str]:
+    def doh_query(host: str, rtype: str, endpoint, ecs: str | None = None) -> set[str]:
         _label, base = endpoint
         code = 28 if rtype == "AAAA" else 1
         q = urllib.parse.quote(host, safe="")
@@ -919,6 +1083,8 @@ def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
         except Exception:
             return set()
         req_path = f"{path}?name={q}&type={rtype}"
+        if ecs:
+            req_path += f"&edns_client_subnet={urllib.parse.quote(ecs, safe='')}"
         headers = {
             "Accept": "application/dns-json",
             "User-Agent": iputils.UA,
@@ -1010,6 +1176,24 @@ def resolve_hosts(hosts: list[str], *, workers: int = 64, timeout: int = 3,
             if failed:
                 run_pass([(i, h, t) for i, h in enumerate(failed) for t in ("A", "AAAA")],
                          retry_endpoints)
+        if ecs_hosts and resolver is None:
+            ecs_targets = sorted(set(ecs_hosts) & set(unique))
+            if ecs_targets:
+                google_ep = ("Google", "https://dns.google/resolve")
+                ecs_tasks = [(h, sub) for h in ecs_targets for sub in iputils.ECS_VANTAGE_SUBNETS]
+
+                def one_ecs(task):
+                    h, sub = task
+                    return h, clean(doh_query(h, "A", google_ep, ecs=sub), ipaddress.IPv4Address)
+
+                with ThreadPoolExecutor(max_workers=min(32, max(1, workers))) as ex:
+                    for host, ips in ex.map(one_ecs, ecs_tasks):
+                        if ips:
+                            merged = sorted(
+                                set(results[host]["ipv4"]) | set(ips),
+                                key=lambda s: int(ipaddress.IPv4Address(s)),
+                            )
+                            results[host]["ipv4"] = merged
     finally:
         with conn_lock:
             for conn in all_conns:

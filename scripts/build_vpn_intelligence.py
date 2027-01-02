@@ -57,7 +57,7 @@ MIN_CLUSTER_HITS = 4
 # Proton VPN has both Tier A (API) and Tier B (Gluetun AAAA DNS) feeds separated upstream.
 TIER_B_PROVIDERS_V4 = frozenset({
     "Hide.me", "Surfshark", "AzireVPN", "FrootVPN", "Xeovo", "CyberGhost",
-    "PureVPN", "ExpressVPN", "CryptoStorm", "VPNTunnel", "TunnelBear",
+    "PureVPN", "ExpressVPN", "CryptoStorm", "VPNTunnel", "TunnelBear", "VPN Gate",
 })
 TIER_B_PROVIDERS_V6 = frozenset({"Hide.me", "AzireVPN", "FrootVPN", "Xeovo", "CryptoStorm", "VPNTunnel"})
 
@@ -962,6 +962,9 @@ def apply_probe_learned_to_cache(
         except ValueError:
             pass
 
+    ip_provs_v4 = doc.get("ip_providers_v4") if isinstance(doc.get("ip_providers_v4"), dict) else {}
+    ip_provs_v6 = doc.get("ip_providers_v6") if isinstance(doc.get("ip_providers_v6"), dict) else {}
+
     if to_update_v4:
         excl_v4 = list(BOGONS) + list(NEVER_BLOCK_STATIC) + list(load_overrides("never_block.txt"))
         existing_pl_v4 = (merged_cache.get("ipv4") or {}).get("Probe_Learned") or {}
@@ -972,6 +975,7 @@ def apply_probe_learned_to_cache(
             today=today,
             ttl_days=ttl_days,
             exclude_nets=excl_v4,
+            providers_by_ip={"Probe_Learned": ip_provs_v4} if ip_provs_v4 else None,
         )
         merged_cache.setdefault("ipv4", {})["Probe_Learned"] = upd_v4["Probe_Learned"]
     if to_update_v6:
@@ -984,6 +988,7 @@ def apply_probe_learned_to_cache(
             today=today,
             ttl_days=ttl_days,
             exclude_nets=excl_v6,
+            providers_by_ip={"Probe_Learned_v6": ip_provs_v6} if ip_provs_v6 else None,
         )
         merged_cache.setdefault("ipv6", {})["Probe_Learned_v6"] = upd_v6["Probe_Learned_v6"]
 
