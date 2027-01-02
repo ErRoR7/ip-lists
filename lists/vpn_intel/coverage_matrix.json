@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-02T07:04:49Z",
+ "generated_utc": "2027-01-02T10:05:52Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2846,
+   "unique_ipv4": 2858,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 511,
+   "unique_ipv4": 517,
    "unique_ipv6": 0
   },
   {
@@ -282,9 +282,9 @@
    "source": "fastvpn_config_bundle",
    "url": "https://vpn.ncapi.io/groupedServerList.zip",
    "notes": "Namecheap FastVPN public OpenVPN bundle; ~2,878 remote hosts *.vpn.wlvpn.com (WLVPN white-label). Same fleet as Namecheap VPN.",
-   "hosts": 2878,
-   "hosts_resolved": 2878,
-   "unique_ipv4": 2878,
+   "hosts": 2877,
+   "hosts_resolved": 2877,
+   "unique_ipv4": 2877,
    "unique_ipv6": 0
   },
   {
@@ -340,7 +340,7 @@
    "hosts": 209,
    "hosts_resolved": 208,
    "unique_ipv4": 100,
-   "unique_ipv6": 98
+   "unique_ipv6": 99
   },
   {
    "provider": "HideMyAss",
@@ -416,7 +416,7 @@
    "notes": "Community OpenVPN mirror (146 *.dns2use.com hosts, 3/6 sample live at Dec 31, 2026 audit; some legacy nodes retired).",
    "hosts": 146,
    "hosts_resolved": 75,
-   "unique_ipv4": 80,
+   "unique_ipv4": 81,
    "unique_ipv6": 0
   },
   {
@@ -546,9 +546,9 @@
    "source": "nym_api",
    "url": "",
    "notes": "",
-   "hosts": 597,
-   "hosts_resolved": 597,
-   "unique_ipv4": 597,
+   "hosts": 598,
+   "hosts_resolved": 598,
+   "unique_ipv4": 598,
    "unique_ipv6": 423
   },
   {
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3986,
+   "unique_ipv4": 3983,
    "unique_ipv6": 0
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 553,
+   "unique_ipv4": 545,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 855,
+   "unique_ipv4": 858,
    "unique_ipv6": 0
   },
   {
@@ -833,8 +833,8 @@
    "url": "https://trust.zone/servers",
    "notes": "Public server page lists *.trust.zone hostnames (69 at audit).",
    "hosts": 70,
-   "hosts_resolved": 70,
-   "unique_ipv4": 78,
+   "hosts_resolved": 69,
+   "unique_ipv4": 75,
    "unique_ipv6": 0
   },
   {
@@ -975,9 +975,9 @@
    "source": "gluetun:windscribe.json, windscribe_api",
    "url": "",
    "notes": "",
-   "hosts": 782,
-   "hosts_resolved": 782,
-   "unique_ipv4": 1124,
+   "hosts": 775,
+   "hosts_resolved": 775,
+   "unique_ipv4": 1116,
    "unique_ipv6": 0
   },
   {
