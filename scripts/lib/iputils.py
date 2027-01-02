@@ -364,28 +364,84 @@ def filter_max_prefix(
     return kept, dropped
 
 
+def is_collapsed_sorted(nets: Sequence[ipaddress.IPv4Network]) -> bool:
+    """Return True iff `nets` is strictly sorted and already maximally collapsed (0 bloat).
+
+    Necessary and sufficient condition: adjacent pairs neither overlap nor form
+    equal-prefixlen aligned supernet siblings. O(N) integer check avoids expensive
+    re-sorting / ipaddress.collapse_addresses() on 450k-entry pre-collapsed lists.
+    """
+    n = len(nets)
+    if n <= 1:
+        return True
+    prev_lo = int(nets[0].network_address)
+    prev_hi = int(nets[0].broadcast_address)
+    prev_pl = nets[0].prefixlen
+    for i in range(1, n):
+        cur = nets[i]
+        cur_lo = int(cur.network_address)
+        cur_hi = int(cur.broadcast_address)
+        cur_pl = cur.prefixlen
+        if cur_lo <= prev_hi:
+            return False
+        if cur_lo == prev_hi + 1 and cur_pl == prev_pl and prev_pl > 0:
+            super_mask = (1 << (33 - prev_pl)) - 1
+            if (prev_lo & super_mask) == 0:
+                return False
+        prev_lo, prev_hi, prev_pl = cur_lo, cur_hi, cur_pl
+    return True
+
+
+def is_collapsed_sorted_v6(nets: Sequence[ipaddress.IPv6Network]) -> bool:
+    """Return True iff IPv6 `nets` is strictly sorted and already maximally collapsed."""
+    n = len(nets)
+    if n <= 1:
+        return True
+    prev_lo = int(nets[0].network_address)
+    prev_hi = int(nets[0].broadcast_address)
+    prev_pl = nets[0].prefixlen
+    for i in range(1, n):
+        cur = nets[i]
+        cur_lo = int(cur.network_address)
+        cur_hi = int(cur.broadcast_address)
+        cur_pl = cur.prefixlen
+        if cur_lo <= prev_hi:
+            return False
+        if cur_lo == prev_hi + 1 and cur_pl == prev_pl and prev_pl > 0:
+            super_mask = (1 << (129 - prev_pl)) - 1
+            if (prev_lo & super_mask) == 0:
+                return False
+        prev_lo, prev_hi, prev_pl = cur_lo, cur_hi, cur_pl
+    return True
+
+
 def subtract_intervals(
     base_nets: Sequence[ipaddress.IPv4Network],
     exclude_nets: Sequence[ipaddress.IPv4Network],
 ) -> list[ipaddress.IPv4Network]:
     """Exact interval subtraction: returns maximally collapsed (base_nets - exclude_nets)."""
-    base = collapse_nets(base_nets)
+    base = list(base_nets) if is_collapsed_sorted(base_nets) else collapse_nets(base_nets)
     if not base:
         return []
-    excl = collapse_nets(exclude_nets)
+    excl = list(exclude_nets) if is_collapsed_sorted(exclude_nets) else collapse_nets(exclude_nets)
     if not excl:
         return base
 
     e_int = [(int(n.network_address), int(n.broadcast_address)) for n in excl]
+    e_len = len(e_int)
     result: list[ipaddress.IPv4Network] = []
     j = 0
     for b in base:
         b_lo, b_hi = int(b.network_address), int(b.broadcast_address)
-        while j < len(e_int) and e_int[j][1] < b_lo:
+        while j < e_len and e_int[j][1] < b_lo:
             j += 1
+        # Fast path: no exclusion overlaps this base CIDR — keep as-is without summarize_address_range
+        if j >= e_len or e_int[j][0] > b_hi:
+            result.append(b)
+            continue
         cur_lo = b_lo
         k = j
-        while k < len(e_int) and e_int[k][0] <= b_hi:
+        while k < e_len and e_int[k][0] <= b_hi:
             e_lo, e_hi = e_int[k]
             if e_lo > cur_lo:
                 result.extend(
@@ -405,7 +461,7 @@ def subtract_intervals(
                     ipaddress.IPv4Address(b_hi),
                 )
             )
-    return collapse_nets(result)
+    return result if is_collapsed_sorted(result) else collapse_nets(result)
 
 
 def _to_intervals(nets, collapse_fn):
@@ -1047,23 +1103,27 @@ def subtract_intervals_v6(
     exclude_nets: Sequence[ipaddress.IPv6Network],
 ) -> list[ipaddress.IPv6Network]:
     """Exact interval subtraction for IPv6 networks."""
-    base = collapse_nets_v6(base_nets)
+    base = list(base_nets) if is_collapsed_sorted_v6(base_nets) else collapse_nets_v6(base_nets)
     if not base:
         return []
-    excl = collapse_nets_v6(exclude_nets)
+    excl = list(exclude_nets) if is_collapsed_sorted_v6(exclude_nets) else collapse_nets_v6(exclude_nets)
     if not excl:
         return base
 
     e_int = [(int(n.network_address), int(n.broadcast_address)) for n in excl]
+    e_len = len(e_int)
     result: list[ipaddress.IPv6Network] = []
     j = 0
     for b in base:
         b_lo, b_hi = int(b.network_address), int(b.broadcast_address)
-        while j < len(e_int) and e_int[j][1] < b_lo:
+        while j < e_len and e_int[j][1] < b_lo:
             j += 1
+        if j >= e_len or e_int[j][0] > b_hi:
+            result.append(b)
+            continue
         cur_lo = b_lo
         k = j
-        while k < len(e_int) and e_int[k][0] <= b_hi:
+        while k < e_len and e_int[k][0] <= b_hi:
             e_lo, e_hi = e_int[k]
             if e_lo > cur_lo:
                 result.extend(
@@ -1083,7 +1143,7 @@ def subtract_intervals_v6(
                     ipaddress.IPv6Address(b_hi),
                 )
             )
-    return collapse_nets_v6(result)
+    return result if is_collapsed_sorted_v6(result) else collapse_nets_v6(result)
 
 
 def overlap_count_v6(
@@ -1145,8 +1205,13 @@ def parse_doh_answers(payload: object, rtype_code: int) -> list[str]:
 
 
 def doh_resolve_records(host: str, rtype: str = "A", *, timeout: int = 5) -> set[str]:
-    """Query Cloudflare and Google DNS-over-HTTPS JSON endpoints for a hostname.
-    Fail-open per resolver so a transient timeout never drops a host."""
+    """Query public DNS-over-HTTPS JSON endpoints for a hostname.
+
+    Queries the primary fast global anycast resolvers (Cloudflare + Google) first,
+    and falls back to secondary resolvers (DNS.SB + AliDNS) only when the primary
+    pair returns no answers — avoiding serial tail-latency stalls on every host.
+    Fail-open per resolver so a transient timeout never drops a host.
+    """
     import urllib.parse
     import urllib.request
 
@@ -1154,18 +1219,30 @@ def doh_resolve_records(host: str, rtype: str = "A", *, timeout: int = 5) -> set
     rtype_code = 28 if rtype_u == "AAAA" else 1
     found: set[str] = set()
     q_name = urllib.parse.quote(host, safe="")
-    for _label, base in DOH_ENDPOINTS:
-        url = f"{base}?name={q_name}&type={rtype_u}"
-        req = urllib.request.Request(
-            url,
-            headers={"accept": "application/dns-json", "User-Agent": UA},
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            found.update(parse_doh_answers(data, rtype_code))
-        except Exception:
-            continue
+
+    def _query_pool(pool: Sequence[tuple[str, str]]) -> None:
+        for _label, base in pool:
+            url = f"{base}?name={q_name}&type={rtype_u}"
+            req = urllib.request.Request(
+                url,
+                headers={"accept": "application/dns-json", "User-Agent": UA},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    status = getattr(resp, "status", 200)
+                    if status is not None and int(status) != 200:
+                        continue
+                    body = resp.read(65537)
+                    if len(body) > 65536:
+                        continue
+                    data = json.loads(body.decode("utf-8", errors="replace"))
+                found.update(parse_doh_answers(data, rtype_code))
+            except Exception:
+                continue
+
+    _query_pool(DOH_ENDPOINTS[:2])
+    if not found and len(DOH_ENDPOINTS) > 2:
+        _query_pool(DOH_ENDPOINTS[2:])
     return found
 
 

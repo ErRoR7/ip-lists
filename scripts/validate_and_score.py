@@ -47,6 +47,8 @@ from lib.iputils import (
     collapse_nets,
     collapse_nets_v6,
     config_path,
+    is_collapsed_sorted,
+    is_collapsed_sorted_v6,
     count_overlapping_entries,
     count_overlapping_entries_v6,
     curl_get,
@@ -676,7 +678,10 @@ def validate_single_list(
     if not is_sorted:
         errors.append("list is not strictly sorted")
 
-    collapsed = collapse_nets(nets) if nets else []
+    if is_sorted and is_collapsed_sorted(nets):
+        collapsed = nets
+    else:
+        collapsed = collapse_nets(nets) if nets else []
     bloat = len(nets) - len(collapsed)
     if bloat != 0:
         errors.append(f"CIDR bloat detected: {bloat:,} redundant/collapsible entries")
@@ -701,9 +706,23 @@ def validate_single_list(
 
     ips = sum(n.num_addresses for n in collapsed)
     if check_delta and prev_path and os.path.exists(prev_path) and nets:
-        prev_nets, _ = parse_strict_list(prev_path)
-        prev_n = len(prev_nets)
-        prev_ips = sum(n.num_addresses for n in prev_nets)
+        prev_n = 0
+        prev_ips = 0
+        with open(prev_path, encoding="utf-8") as pf:
+            for raw_l in pf:
+                s = raw_l.strip()
+                if not s or s.startswith("#"):
+                    continue
+                prev_n += 1
+                slash = s.find("/")
+                if slash >= 0:
+                    try:
+                        pl = int(s[slash + 1:])
+                        prev_ips += 1 << (32 - pl) if 0 <= pl <= 32 else 0
+                    except ValueError:
+                        pass
+                else:
+                    prev_ips += 1
         eff_drop, eff_spike, min_abs = effective_delta_thresholds(prev_n, policy, is_v6=False)
         ip_delta_ratio = (abs(ips - prev_ips) / prev_ips) if prev_ips > 0 else 1.0
         # Pure CIDR consolidation shrinks entry counts while preserving IP coverage.
@@ -793,7 +812,10 @@ def validate_single_list_v6(
     if not is_sorted:
         errors.append("IPv6 list is not strictly sorted")
 
-    collapsed = collapse_nets_v6(nets) if nets else []
+    if is_sorted and is_collapsed_sorted_v6(nets):
+        collapsed = nets
+    else:
+        collapsed = collapse_nets_v6(nets) if nets else []
     bloat = len(nets) - len(collapsed)
     if bloat != 0:
         errors.append(f"IPv6 CIDR bloat detected: {bloat:,}")
@@ -817,8 +839,12 @@ def validate_single_list_v6(
         errors.append(f"overly broad IPv6 CIDR /{min_pl} < allowed /{policy['min_prefixlen']}")
 
     if check_delta and prev_path and os.path.exists(prev_path) and nets:
-        prev_nets, _ = parse_strict_list_v6(prev_path)
-        prev_n = len(prev_nets)
+        prev_n = 0
+        with open(prev_path, encoding="utf-8") as pf:
+            for raw_l in pf:
+                s = raw_l.strip()
+                if s and not s.startswith("#"):
+                    prev_n += 1
         eff_drop, eff_spike, min_abs = effective_delta_thresholds(prev_n, policy, is_v6=True)
         abs_entry_delta = abs(len(nets) - prev_n)
         if prev_n >= max(10, policy["min_entries"]) and abs_entry_delta >= min_abs:

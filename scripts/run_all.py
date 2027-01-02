@@ -282,12 +282,11 @@ def main() -> None:
                     failures=failed_builders,
                 )
 
-            # 8. ASN / org / registered-country enrichment aggregates (DB-IP
-            # Lite). Fail-open by design: a dataset or checksum failure must
-            # never block the list pipeline — validate_and_score.py then
-            # carries the previous manifest's enrichment forward. The failure
-            # is still loud in this step's output and in the run log.
-            run_step(
+            # 8 + 8b. Enrichment aggregates (DB-IP Lite) and full VPN host inventory
+            #         have completely disjoint outputs (reports/enrichment.json vs
+            #         staging/vpn_intel/* + reports/host_inventory_summary.json),
+            #         so run them concurrently when live probes are enabled.
+            enrich_step = (
                 "Build enrichment aggregates (DB-IP Lite)",
                 [
                     py,
@@ -299,9 +298,28 @@ def main() -> None:
                     "--target-dir",
                     args.target,
                 ],
-                allow_fail=True,
-                failures=failed_builders,
+                True,
+                900,
             )
+            if not args.no_live_probes:
+                inv_step = (
+                    "Build full VPN host inventory (all providers, all hosts)",
+                    [
+                        py,
+                        os.path.join(scripts_dir, "build_vpn_host_inventory.py"),
+                        "--lists-dir",
+                        staging,
+                        "--report-dir",
+                        reports,
+                        "--prev-dir",
+                        os.path.join(args.target, "vpn_intel"),
+                    ],
+                    True,
+                    1800,
+                )
+                run_steps_parallel([enrich_step, inv_step], failures=failed_builders)
+            else:
+                run_step(enrich_step[0], enrich_step[1], allow_fail=True, failures=failed_builders)
 
         # Persist any failed builder steps so validate_and_score.py records them
         # in manifest.json, surfaces them in README/alerts, and prevents silent
@@ -309,13 +327,8 @@ def main() -> None:
         with open(os.path.join(reports, "build_failures.json"), "w", encoding="utf-8") as bf:
             json.dump({"failed_builders": failed_builders}, bf, indent=2)
 
-        # 8b. Full VPN hostname inventory: harvest EVERY known server hostname
-        #     per provider and resolve all of them A+AAAA. Supersedes the
-        #     scorecard spot check / rotating sampler when it succeeds
-        #     (validate_and_score consumes host_inventory_summary.json);
-        #     fail-open so a DNS/source outage falls back to spot probes and
-        #     keeps the last published inventory.
-        if not args.no_live_probes:
+        # In --vpn-only mode, step 8 above was skipped; run full VPN host inventory now.
+        if args.vpn_only and not args.no_live_probes:
             run_step(
                 "Build full VPN host inventory (all providers, all hosts)",
                 [py, os.path.join(scripts_dir, "build_vpn_host_inventory.py"),
@@ -344,10 +357,62 @@ def main() -> None:
         val_cmd.append("--strict-invariants")
         run_step("Validate, promote safe lists, and run accuracy scorecard", val_cmd)
 
+        # Drop rejected VPN report artifacts first so a tripped circuit breaker
+        # never poisons lists/vpn_observed_cache.json or lists/vpn_intel/*.txt.
+        manifest_file = os.path.join(args.target, "manifest.json")
+        if os.path.exists(manifest_file):
+            try:
+                with open(manifest_file, encoding="utf-8") as mf:
+                    m_doc = json.load(mf)
+                v4_cb = str(m_doc.get("lists", {}).get("ultimate_vpn_ipv4", {}).get("circuit_breaker", ""))
+                v6_cb = str(m_doc.get("ipv6_lists", {}).get("ultimate_vpn_ipv6", {}).get("circuit_breaker", ""))
+                if v4_cb.startswith("tripped"):
+                    for fn in ("vpn_observed_cache_v4.json", "vpn_tier_exclusive_v4.json"):
+                        rp = os.path.join(reports, fn)
+                        if os.path.exists(rp):
+                            os.remove(rp)
+                if v6_cb.startswith("tripped"):
+                    for fn in ("vpn_observed_cache_v6.json", "vpn_tier_exclusive_v6.json"):
+                        rp = os.path.join(reports, fn)
+                        if os.path.exists(rp):
+                            os.remove(rp)
+            except Exception as e:
+                print(f"[WARN] Could not inspect manifest before VPN intel step: {e}", file=sys.stderr)
+
+        # 9b. Per-country GeoIP CIDR lists (fast ~1s when DB-IP vintage is unchanged;
+        #     must precede analyze_countries.py if countries/*.txt changed).
         if not args.vpn_only:
-            # 9b+9c. Read-only deep analytics run concurrently after promote
-            #        (distinct output JSONs).
-            run_steps_parallel([
+            run_step(
+                "Build per-country GeoIP CIDR lists (DB-IP Lite)",
+                [
+                    py,
+                    os.path.join(scripts_dir, "build_country_lists.py"),
+                    "--out-dir",
+                    os.path.join(args.target, "countries"),
+                    "--only-if-changed",
+                ],
+                allow_fail=True,
+            )
+
+        # 9c. Run all independent post-promote analytics & VPN intelligence steps
+        #     concurrently (strictly disjoint output files).
+        post_steps: list[tuple[str, list[str], bool, int]] = [
+            (
+                "Build VPN intelligence & merge sticky seen-IP cache",
+                [
+                    py,
+                    os.path.join(scripts_dir, "build_vpn_intelligence.py"),
+                    "--lists-dir",
+                    args.target,
+                    "--report-dir",
+                    reports,
+                ],
+                True,
+                900,
+            ),
+        ]
+        if not args.vpn_only:
+            post_steps.extend([
                 (
                     "Analyze residential proxy IPs",
                     [
@@ -372,67 +437,22 @@ def main() -> None:
                     True,
                     900,
                 ),
+                (
+                    "Analyze per-country GeoIP lists (ASN classes & cross-list overlaps)",
+                    [
+                        py,
+                        os.path.join(scripts_dir, "analyze_countries.py"),
+                        "--lists-dir",
+                        args.target,
+                    ],
+                    True,
+                    900,
+                ),
             ])
-
-        # 9d. Merge sticky rotating-DNS VPN caches & build VPN intelligence summary.
-        # Drop rejected VPN report artifacts first so a tripped circuit breaker
-        # never poisons lists/vpn_observed_cache.json or lists/vpn_intel/*.txt.
-        manifest_file = os.path.join(args.target, "manifest.json")
-        if os.path.exists(manifest_file):
-            try:
-                with open(manifest_file, encoding="utf-8") as mf:
-                    m_doc = json.load(mf)
-                v4_cb = str(m_doc.get("lists", {}).get("ultimate_vpn_ipv4", {}).get("circuit_breaker", ""))
-                v6_cb = str(m_doc.get("ipv6_lists", {}).get("ultimate_vpn_ipv6", {}).get("circuit_breaker", ""))
-                if v4_cb.startswith("tripped"):
-                    for fn in ("vpn_observed_cache_v4.json", "vpn_tier_exclusive_v4.json"):
-                        rp = os.path.join(reports, fn)
-                        if os.path.exists(rp):
-                            os.remove(rp)
-                if v6_cb.startswith("tripped"):
-                    for fn in ("vpn_observed_cache_v6.json", "vpn_tier_exclusive_v6.json"):
-                        rp = os.path.join(reports, fn)
-                        if os.path.exists(rp):
-                            os.remove(rp)
-            except Exception as e:
-                print(f"[WARN] Could not inspect manifest before VPN intel step: {e}", file=sys.stderr)
-        run_step(
-            "Build VPN intelligence & merge sticky seen-IP cache",
-            [
-                py,
-                os.path.join(scripts_dir, "build_vpn_intelligence.py"),
-                "--lists-dir",
-                args.target,
-                "--report-dir",
-                reports,
-            ],
-            allow_fail=True,
-        )
-
-        # 9d-2. Per-country GeoIP CIDR lists (DB-IP Lite CC BY 4.0) + Country analysis
-        #       (DB-IP network classes & cross-list overlaps).
-        if not args.vpn_only:
-            run_step(
-                "Build per-country GeoIP CIDR lists (DB-IP Lite)",
-                [
-                    py,
-                    os.path.join(scripts_dir, "build_country_lists.py"),
-                    "--out-dir",
-                    os.path.join(args.target, "countries"),
-                    "--only-if-changed",
-                ],
-                allow_fail=True,
-            )
-            run_step(
-                "Analyze per-country GeoIP lists (ASN classes & cross-list overlaps)",
-                [
-                    py,
-                    os.path.join(scripts_dir, "analyze_countries.py"),
-                    "--lists-dir",
-                    args.target,
-                ],
-                allow_fail=True,
-            )
+        if len(post_steps) > 1:
+            run_steps_parallel(post_steps)
+        else:
+            run_step(post_steps[0][0], post_steps[0][1], allow_fail=True, timeout=900)
 
         # 9e. Refresh SHA256SUMS.txt so newly written vpn_intel/*.txt & countries/*.txt
         #     files are included before the workflow attests build provenance.

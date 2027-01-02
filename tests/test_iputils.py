@@ -947,6 +947,68 @@ name = "empty-set"
         )
         self.assertEqual([str(n) for n in res_v6], ["2a09:bac1::/48"])
 
+    def test_is_collapsed_sorted_and_range_overlap_equivalence(self) -> None:
+        from lib.iputils import collapse_nets_v6, is_collapsed_sorted, is_collapsed_sorted_v6, overlap_count, overlap_count_v6
+        from lib.scorecard import _build_iv_arrays, _range_overlap_count
+
+        # Adjacent non-aligned /24s (cannot merge) -> collapsed
+        self.assertTrue(is_collapsed_sorted([
+            ipaddress.IPv4Network("198.51.101.0/24"),
+            ipaddress.IPv4Network("198.51.102.0/24"),
+        ]))
+        # Adjacent aligned /24 siblings (merge into /23) -> NOT collapsed
+        self.assertFalse(is_collapsed_sorted([
+            ipaddress.IPv4Network("198.51.100.0/24"),
+            ipaddress.IPv4Network("198.51.101.0/24"),
+        ]))
+        # Overlapping -> NOT collapsed
+        self.assertFalse(is_collapsed_sorted([
+            ipaddress.IPv4Network("198.51.100.0/24"),
+            ipaddress.IPv4Network("198.51.100.128/25"),
+        ]))
+        # IPv6 sibling pair -> NOT collapsed
+        self.assertFalse(is_collapsed_sorted_v6([
+            ipaddress.IPv6Network("2001:db8:0::/48"),
+            ipaddress.IPv6Network("2001:db8:1::/48"),
+        ]))
+        self.assertTrue(is_collapsed_sorted_v6([
+            ipaddress.IPv6Network("2001:db8:1::/48"),
+            ipaddress.IPv6Network("2001:db8:2::/48"),
+        ]))
+
+        # _range_overlap_count matches overlap_count across partial, multi-span, and disjoint queries
+        excl4 = collapse_nets([
+            ipaddress.IPv4Network("45.33.0.0/24"),
+            ipaddress.IPv4Network("45.33.2.0/24"),
+            ipaddress.IPv4Network("45.33.4.0/23"),
+        ])
+        s4, e4 = _build_iv_arrays(excl4)
+        for q in (
+            ipaddress.IPv4Network("45.33.0.0/21"),
+            ipaddress.IPv4Network("45.33.1.0/24"),
+            ipaddress.IPv4Network("45.33.2.128/25"),
+            ipaddress.IPv4Network("1.1.1.0/24"),
+        ):
+            self.assertEqual(
+                _range_overlap_count(int(q.network_address), int(q.broadcast_address), s4, e4),
+                overlap_count([q], excl4),
+            )
+
+        excl6 = collapse_nets_v6([
+            ipaddress.IPv6Network("2606:2800:1::/48"),
+            ipaddress.IPv6Network("2606:2800:3::/48"),
+        ])
+        s6, e6 = _build_iv_arrays(excl6)
+        for q6 in (
+            ipaddress.IPv6Network("2606:2800::/46"),
+            ipaddress.IPv6Network("2606:2800:2::/48"),
+            ipaddress.IPv6Network("2606:2800:1:1::/64"),
+        ):
+            self.assertEqual(
+                _range_overlap_count(int(q6.network_address), int(q6.broadcast_address), s6, e6),
+                overlap_count_v6([q6], excl6),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

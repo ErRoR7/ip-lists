@@ -591,7 +591,10 @@ def main() -> None:
     )
     print(f"Loaded qdm12/gluetun-servers: {gt_count:,} unique IPv4s across {len(GLUETUN_PROVIDERS)} providers")
 
-    # --- Layer 3: Direct Live Provider API Scrapes ---
+    # --- Layer 3: Direct Live Provider API Scrapes & Rotating DNS (concurrent) ---
+    # Each task is self-contained and returns (name, url, nets_or_None, error_str, from_cache).
+    # Running all ~22 independent providers across an 8-worker pool overlaps HTTP
+    # timeouts and multi-pass DoH latency while preserving deterministic output order.
     api_specs = [
         (
             "Live_NordVPN",
@@ -648,7 +651,7 @@ def main() -> None:
         ),
     ]
 
-    for name, url, extractor, timeout in api_specs:
+    def _run_simple_api(name: str, url: str, extractor, timeout: int):
         try:
             ips = extractor(curl_get(url, timeout=timeout))
             nets = []
@@ -659,277 +662,236 @@ def main() -> None:
                     pass
             if not nets:
                 raise RuntimeError(f"0 valid IPv4 endpoints parsed from {name}")
-            live_feeds[name] = nets
-            statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(nets)))
+            return name, url, nets, "", False
         except Exception as e:
-            statuses.append(SourceStatus(name=name, url=url, ok=False, error=str(e)))
-            print(f"[WARN] {name} failed: {e}", file=sys.stderr)
+            return name, url, None, str(e), False
 
-    # Surfshark (all cluster types: generic, static, obfuscated/multi-hop; multi-pass DoH)
-    url = "https://api.surfshark.com/v4/server/clusters/all"
-    try:
-        d = json.loads(curl_get(url))
-        hosts = sorted({c["connectionName"] for c in d if c.get("connectionName")})
-        nets = resolve_ipv4_nets(
-            hosts,
-            passes=5,
-            workers=24,
-            use_doh=True,
-            doh_passes=frozenset({0, 2, 4}),
-        )
-        if not nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from Surfshark clusters")
-        live_feeds["Live_Surfshark"] = nets
-        statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=True, raw_entries=len(nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_Surfshark", url=url, ok=False, error=str(e)))
-        print(f"[WARN] Live_Surfshark failed: {e}", file=sys.stderr)
+    def _run_surfshark():
+        url = "https://api.surfshark.com/v4/server/clusters/all"
+        try:
+            d = json.loads(curl_get(url))
+            hosts = sorted({c["connectionName"] for c in d if c.get("connectionName")})
+            nets = resolve_ipv4_nets(
+                hosts,
+                passes=5,
+                workers=16,
+                use_doh=True,
+                doh_passes=frozenset({0, 2, 4}),
+            )
+            if not nets:
+                raise RuntimeError("0 IPv4 endpoints resolved from Surfshark clusters")
+            return "Live_Surfshark", url, nets, "", False
+        except Exception as e:
+            return "Live_Surfshark", url, None, str(e), False
 
-    # Hide.me (multi-pass + DoH resolution of rotating TTL=0 hostnames from public network API)
-    hm_url = "https://api.hide.me/v1/network/free/en"
-    try:
-        hm_data = json.loads(curl_get(hm_url, timeout=30))
-        hm_hosts = extract_hideme_hosts(hm_data)
-        # Hide.me serves TTL=0 round-robin A records; combining Cloudflare + Google
-        # DoH with multiple passes captures more of each rotating pool per run.
-        hm_nets = resolve_ipv4_nets(hm_hosts, passes=5, workers=24, use_doh=True)
-        if not hm_nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from Hide.me API")
-        live_feeds["Live_HideMe"] = hm_nets
-        statuses.append(SourceStatus(name="Live_HideMe", url=hm_url, ok=True, raw_entries=len(hm_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_HideMe", url=hm_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_HideMe failed: {e}", file=sys.stderr)
+    def _run_hideme():
+        hm_url = "https://api.hide.me/v1/network/free/en"
+        try:
+            hm_data = json.loads(curl_get(hm_url, timeout=30))
+            hm_hosts = extract_hideme_hosts(hm_data)
+            hm_nets = resolve_ipv4_nets(hm_hosts, passes=5, workers=16, use_doh=True)
+            if not hm_nets:
+                raise RuntimeError("0 IPv4 endpoints resolved from Hide.me API")
+            return "Live_HideMe", hm_url, hm_nets, "", False
+        except Exception as e:
+            return "Live_HideMe", hm_url, None, str(e), False
 
-    # OVPN (direct live entry API in addition to Gluetun JSON)
-    ov_url = "https://www.ovpn.com/v2/api/client/entry"
-    try:
-        ov_data = json.loads(curl_get(ov_url, timeout=30))
-        ov_ips = extract_ovpn_ips(ov_data)
-        if not ov_ips:
-            raise RuntimeError("0 IPv4 endpoints parsed from OVPN API")
-        ov_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in ov_ips]
-        live_feeds["Live_OVPN"] = ov_nets
-        statuses.append(SourceStatus(name="Live_OVPN", url=ov_url, ok=True, raw_entries=len(ov_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_OVPN", url=ov_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_OVPN failed: {e}", file=sys.stderr)
+    def _run_ovpn():
+        ov_url = "https://www.ovpn.com/v2/api/client/entry"
+        try:
+            ov_data = json.loads(curl_get(ov_url, timeout=30))
+            ov_ips = extract_ovpn_ips(ov_data)
+            if not ov_ips:
+                raise RuntimeError("0 IPv4 endpoints parsed from OVPN API")
+            return "Live_OVPN", ov_url, [ipaddress.IPv4Network(f"{ip}/32") for ip in ov_ips], "", False
+        except Exception as e:
+            return "Live_OVPN", ov_url, None, str(e), False
 
-    # AzireVPN (pool hostnames from public v3/locations API -> A records)
-    az_url = "https://api.azirevpn.com/v3/locations"
-    try:
-        az_data = json.loads(curl_get(az_url, timeout=30))
-        az_pools = extract_azirevpn_pools(az_data)
-        az_nets = resolve_ipv4_nets(az_pools, passes=1, workers=16)
-        if not az_nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from AzireVPN API")
-        live_feeds["Live_AzireVPN"] = az_nets
-        statuses.append(SourceStatus(name="Live_AzireVPN", url=az_url, ok=True, raw_entries=len(az_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_AzireVPN", url=az_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_AzireVPN failed: {e}", file=sys.stderr)
+    def _run_azire():
+        az_url = "https://api.azirevpn.com/v3/locations"
+        try:
+            az_data = json.loads(curl_get(az_url, timeout=30))
+            az_pools = extract_azirevpn_pools(az_data)
+            az_nets = resolve_ipv4_nets(az_pools, passes=1, workers=16)
+            if not az_nets:
+                raise RuntimeError("0 IPv4 endpoints resolved from AzireVPN API")
+            return "Live_AzireVPN", az_url, az_nets, "", False
+        except Exception as e:
+            return "Live_AzireVPN", az_url, None, str(e), False
 
-    # FrootVPN (<cc>.frootvpn.com -> A records)
-    fr_url = "https://frootvpn.com"
-    try:
-        fr_nets = resolve_ipv4_nets(FROOTVPN_HOSTS, passes=2, workers=12)
-        if not fr_nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from FrootVPN gateways")
-        live_feeds["Live_FrootVPN"] = fr_nets
-        statuses.append(SourceStatus(name="Live_FrootVPN", url=fr_url, ok=True, raw_entries=len(fr_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_FrootVPN", url=fr_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_FrootVPN failed: {e}", file=sys.stderr)
+    def _run_static_dns(name: str, url: str, host_list: list[str], passes: int, workers: int, label_desc: str):
+        try:
+            nets = resolve_ipv4_nets(host_list, passes=passes, workers=workers)
+            if not nets:
+                raise RuntimeError(f"0 IPv4 endpoints resolved from {label_desc}")
+            return name, url, nets, "", False
+        except Exception as e:
+            return name, url, None, str(e), False
 
-    # Xeovo (<cc>.gw.xeovo.com -> A records)
-    xe_url = "https://xeovo.com"
-    try:
-        xe_nets = resolve_ipv4_nets(XEOVO_HOSTS, passes=2, workers=16)
-        if not xe_nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from Xeovo gateways")
-        live_feeds["Live_Xeovo"] = xe_nets
-        statuses.append(SourceStatus(name="Live_Xeovo", url=xe_url, ok=True, raw_entries=len(xe_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_Xeovo", url=xe_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_Xeovo failed: {e}", file=sys.stderr)
+    def _run_riseup():
+        rs_url = "https://api.black.riseup.net/3/config/eip-service.json"
+        try:
+            rs_ips = extract_riseup_ips(json.loads(curl_get(rs_url, timeout=25)))
+            if not rs_ips:
+                raise RuntimeError("0 IPv4 gateways parsed from RiseupVPN API")
+            return "Live_RiseupVPN", rs_url, [ipaddress.IPv4Network(f"{ip}/32") for ip in rs_ips], "", False
+        except Exception as e:
+            return "Live_RiseupVPN", rs_url, None, str(e), False
 
-    # CryptoStorm (*.cstorm.is -> A records)
-    cs_url = "https://cryptostorm.is"
-    try:
-        cs_nets = resolve_ipv4_nets(CRYPTOSTORM_HOSTS, passes=2, workers=16)
-        if not cs_nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from CryptoStorm gateways")
-        live_feeds["Live_CryptoStorm"] = cs_nets
-        statuses.append(SourceStatus(name="Live_CryptoStorm", url=cs_url, ok=True, raw_entries=len(cs_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_CryptoStorm", url=cs_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_CryptoStorm failed: {e}", file=sys.stderr)
+    def _run_nym():
+        nym_url = "https://validator.nymtech.net/api/v1/nym-nodes/described"
+        try:
+            nym_ips = extract_nym_exit_ips(json.loads(curl_get(nym_url, timeout=35)), version=4)
+            if not nym_ips:
+                raise RuntimeError("0 IPv4 exit gateways parsed from NymVPN API")
+            return "Live_NymVPN", nym_url, [ipaddress.IPv4Network(f"{ip}/32") for ip in nym_ips], "", False
+        except Exception as e:
+            return "Live_NymVPN", nym_url, None, str(e), False
 
-    # VPNTunnel (*.vpntunnel.com -> A records)
-    vt_url = "https://vpntunnel.com"
-    try:
-        vt_nets = resolve_ipv4_nets(VPNTUNNEL_HOSTS, passes=2, workers=16)
-        if not vt_nets:
-            raise RuntimeError("0 IPv4 endpoints resolved from VPNTunnel gateways")
-        live_feeds["Live_VPNTunnel"] = vt_nets
-        statuses.append(SourceStatus(name="Live_VPNTunnel", url=vt_url, ok=True, raw_entries=len(vt_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_VPNTunnel", url=vt_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_VPNTunnel failed: {e}", file=sys.stderr)
+    def _run_windscribe():
+        ws_url = "https://assets.windscribe.com/serverlist/mob-v2/1/1"
+        try:
+            ws_ips = extract_windscribe_ips(json.loads(curl_get(ws_url, timeout=30)))
+            if not ws_ips:
+                raise RuntimeError("0 IPv4 endpoints parsed from Windscribe API")
+            return "Live_Windscribe", ws_url, [ipaddress.IPv4Network(f"{ip}/32") for ip in ws_ips], "", False
+        except Exception as e:
+            return "Live_Windscribe", ws_url, None, str(e), False
 
-    # RiseupVPN (official LEAP eip-service.json API)
-    rs_url = "https://api.black.riseup.net/3/config/eip-service.json"
-    try:
-        rs_ips = extract_riseup_ips(json.loads(curl_get(rs_url, timeout=25)))
-        if not rs_ips:
-            raise RuntimeError("0 IPv4 gateways parsed from RiseupVPN API")
-        rs_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in rs_ips]
-        live_feeds["Live_RiseupVPN"] = rs_nets
-        statuses.append(SourceStatus(name="Live_RiseupVPN", url=rs_url, ok=True, raw_entries=len(rs_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_RiseupVPN", url=rs_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_RiseupVPN failed: {e}", file=sys.stderr)
+    def _run_proton():
+        pv_url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_ips.txt"
+        try:
+            pv_nets, _ = filter_max_prefix(
+                [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global],
+                min_prefixlen=18,
+                label="Live_ProtonVPN",
+            )
+            if not pv_nets:
+                raise RuntimeError("0 IPv4 entries parsed from ProtonVPN feed")
+            return "Live_ProtonVPN", pv_url, pv_nets, "", False
+        except Exception as e:
+            return "Live_ProtonVPN", pv_url, None, str(e), False
 
-    # NymVPN (exit gateways only: exit_ipr / exit_nr from public validator API)
-    nym_url = "https://validator.nymtech.net/api/v1/nym-nodes/described"
-    try:
-        nym_ips = extract_nym_exit_ips(json.loads(curl_get(nym_url, timeout=35)), version=4)
-        if not nym_ips:
-            raise RuntimeError("0 IPv4 exit gateways parsed from NymVPN API")
-        nym_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in nym_ips]
-        live_feeds["Live_NymVPN"] = nym_nets
-        statuses.append(SourceStatus(name="Live_NymVPN", url=nym_url, ok=True, raw_entries=len(nym_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_NymVPN", url=nym_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_NymVPN failed: {e}", file=sys.stderr)
-
-    # Windscribe (official mob-v2 public serverlist JSON)
-    ws_url = "https://assets.windscribe.com/serverlist/mob-v2/1/1"
-    try:
-        ws_ips = extract_windscribe_ips(json.loads(curl_get(ws_url, timeout=30)))
-        if not ws_ips:
-            raise RuntimeError("0 IPv4 endpoints parsed from Windscribe API")
-        ws_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in ws_ips]
-        live_feeds["Live_Windscribe"] = ws_nets
-        statuses.append(SourceStatus(name="Live_Windscribe", url=ws_url, ok=True, raw_entries=len(ws_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_Windscribe", url=ws_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_Windscribe failed: {e}", file=sys.stderr)
-
-    # ProtonVPN (daily-refreshed exit+entry IPv4 list from tn3w/ProtonVPN-IPs)
-    pv_url = "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_ips.txt"
-    try:
-        pv_nets, _ = filter_max_prefix(
-            [n for n in parse_v4(curl_get(pv_url, timeout=30)) if n.is_global],
-            min_prefixlen=18,
-            label="Live_ProtonVPN",
-        )
-        if not pv_nets:
-            raise RuntimeError("0 IPv4 entries parsed from ProtonVPN feed")
-        live_feeds["Live_ProtonVPN"] = pv_nets
-        statuses.append(SourceStatus(name="Live_ProtonVPN", url=pv_url, ok=True, raw_entries=len(pv_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_ProtonVPN", url=pv_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_ProtonVPN failed: {e}", file=sys.stderr)
-
-    # CyberGhost / PureVPN / ExpressVPN (multi-pass DNS + DoH on Gluetun rotating hostnames)
-    for fname, src_name, src_url in GLUETUN_LIVE_DNS_SPECS:
+    def _run_gluetun_dns(fname: str, src_name: str, src_url: str):
         hosts = gluetun_hosts.get(fname) or []
         if not hosts:
-            statuses.append(SourceStatus(name=src_name, url=src_url, ok=False, error="0 hostnames from Gluetun JSON"))
-            continue
+            return src_name, src_url, None, "0 hostnames from Gluetun JSON", False
         try:
-            nets = resolve_ipv4_nets(hosts, passes=2, workers=24, use_doh=True)
+            nets = resolve_ipv4_nets(hosts, passes=2, workers=16, use_doh=True)
             if not nets:
                 raise RuntimeError(f"0 IPv4 endpoints resolved from {len(hosts)} hostnames")
-            live_feeds[src_name] = nets
-            statuses.append(SourceStatus(name=src_name, url=src_url, ok=True, raw_entries=len(nets)))
+            return src_name, src_url, nets, "", False
         except Exception as e:
-            statuses.append(SourceStatus(name=src_name, url=src_url, ok=False, error=str(e)))
-            print(f"[WARN] {src_name} failed: {e}", file=sys.stderr)
+            return src_name, src_url, None, str(e), False
 
-    # TunnelBear (official S3 OpenVPN zip *.lazerpenguin.com hostnames -> multi-pass DNS + DoH + ECS GeoDNS)
-    tb_url = "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip"
-    try:
-        tb_hosts = extract_tunnelbear_hosts(curl_get_bytes(tb_url, timeout=30))
-        tb_nets = resolve_ipv4_nets(tb_hosts, passes=3, workers=24, use_doh=True, use_ecs=True)
-        if not tb_nets:
-            raise RuntimeError(f"0 IPv4 endpoints resolved from {len(tb_hosts)} TunnelBear hostnames")
-        live_feeds["Live_TunnelBear"] = tb_nets
-        statuses.append(SourceStatus(name="Live_TunnelBear", url=tb_url, ok=True, raw_entries=len(tb_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_TunnelBear", url=tb_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_TunnelBear failed: {e}", file=sys.stderr)
+    def _run_tunnelbear():
+        tb_url = "https://s3.amazonaws.com/tunnelbear/linux/openvpn.zip"
+        try:
+            tb_hosts = extract_tunnelbear_hosts(curl_get_bytes(tb_url, timeout=30))
+            tb_nets = resolve_ipv4_nets(tb_hosts, passes=3, workers=16, use_doh=True, use_ecs=True)
+            if not tb_nets:
+                raise RuntimeError(f"0 IPv4 endpoints resolved from {len(tb_hosts)} TunnelBear hostnames")
+            return "Live_TunnelBear", tb_url, tb_nets, "", False
+        except Exception as e:
+            return "Live_TunnelBear", tb_url, None, str(e), False
 
-    # Surfshark dedicated VPN ASN (AS209854 — Cyberzone S.A., verified pure-VPN egress/DIP pool; 72h cached)
-    ss_asn_url = "https://stat.ripe.net/data/announced-prefixes/data.json?sourceapp=error7-ip-lists&resource=AS209854"
-    ss_asn_cache = "ripestat_as209854_v4.json"
+    def _run_surfshark_asn():
+        ss_asn_url = "https://stat.ripe.net/data/announced-prefixes/data.json?sourceapp=error7-ip-lists&resource=AS209854"
+        ss_asn_cache = "ripestat_as209854_v4.json"
+        from_cache = False
+        try:
+            ss_asn_nets: list[ipaddress.IPv4Network] = []
+            raw_ss = load_source_cache(ss_asn_cache, ttl_sec=72 * 3600)
+            if raw_ss:
+                try:
+                    ss_asn_nets = parse_ripestat_v4_prefixes(raw_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
+                    if ss_asn_nets:
+                        from_cache = True
+                except Exception:
+                    ss_asn_nets = []
+            if not ss_asn_nets:
+                try:
+                    fresh_ss = curl_get(ss_asn_url, timeout=25)
+                    ss_asn_nets = parse_ripestat_v4_prefixes(fresh_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
+                    if not ss_asn_nets:
+                        raise RuntimeError("0 IPv4 prefixes parsed from RIPEstat AS209854")
+                    save_source_cache(ss_asn_cache, fresh_ss)
+                except Exception:
+                    stale_ss = load_source_cache(ss_asn_cache, ttl_sec=30 * 86400)
+                    if not stale_ss:
+                        raise
+                    ss_asn_nets = parse_ripestat_v4_prefixes(stale_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
+                    if not ss_asn_nets:
+                        raise RuntimeError("0 IPv4 prefixes parsed from stale RIPEstat AS209854 cache")
+                    from_cache = True
+            return "Live_Surfshark_ASN", ss_asn_url, ss_asn_nets, "", from_cache
+        except Exception as e:
+            return "Live_Surfshark_ASN", ss_asn_url, None, str(e), False
+
+    def _run_vpngate():
+        vg_url = "https://www.vpngate.net/api/iphone/"
+        try:
+            from lib.vpn_hosts import ProviderHarvest, extract_vpngate_csv
+
+            vg_raw = curl_get(vg_url, timeout=25)
+            has_vg_rows = any(
+                line.strip() and not line.startswith(("*", "#")) and line.count(",") >= 6
+                for line in vg_raw.splitlines()
+            )
+            vg_dbip = None
+            if has_vg_rows:
+                try:
+                    from lib.dbip import DbipTables, ensure_dataset
+
+                    dbip_cache_dir = os.path.join(repo_root(), ".dbip-cache")
+                    if not os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
+                        ensure_dataset(dbip_cache_dir, offline=False)
+                    if os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
+                        vg_dbip = DbipTables(dbip_cache_dir)
+                except Exception as db_exc:
+                    print(f"[WARN] Live_VPNGate DB-IP Lite unavailable ({db_exc}); failing closed to public-vpn-* relays only", file=sys.stderr)
+                    vg_dbip = None
+            vg_hv = ProviderHarvest(provider="VPN Gate")
+            extract_vpngate_csv(vg_raw, vg_hv, "vpngate_tsukuba_api", dbip_tables=vg_dbip)
+            vg_ips = sorted({ip for r in vg_hv.hosts.values() for ip in r.listed_ipv4})
+            vg_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in vg_ips]
+            if not vg_nets:
+                raise RuntimeError("0 safe hosting/academic IPv4 relays extracted from VPN Gate")
+            return "Live_VPNGate", vg_url, vg_nets, "", False
+        except Exception as e:
+            return "Live_VPNGate", vg_url, None, str(e), False
+
+    live_tasks = [
+        *[lambda n=n, u=u, ex=ex, t=t: _run_simple_api(n, u, ex, t) for n, u, ex, t in api_specs],
+        _run_surfshark,
+        _run_hideme,
+        _run_ovpn,
+        _run_azire,
+        lambda: _run_static_dns("Live_FrootVPN", "https://frootvpn.com", FROOTVPN_HOSTS, 2, 12, "FrootVPN gateways"),
+        lambda: _run_static_dns("Live_Xeovo", "https://xeovo.com", XEOVO_HOSTS, 2, 16, "Xeovo gateways"),
+        lambda: _run_static_dns("Live_CryptoStorm", "https://cryptostorm.is", CRYPTOSTORM_HOSTS, 2, 16, "CryptoStorm gateways"),
+        lambda: _run_static_dns("Live_VPNTunnel", "https://vpntunnel.com", VPNTUNNEL_HOSTS, 2, 16, "VPNTunnel gateways"),
+        _run_riseup,
+        _run_nym,
+        _run_windscribe,
+        _run_proton,
+        *[lambda fn=fn, sn=sn, su=su: _run_gluetun_dns(fn, sn, su) for fn, sn, su in GLUETUN_LIVE_DNS_SPECS],
+        _run_tunnelbear,
+        _run_surfshark_asn,
+        _run_vpngate,
+    ]
     cached_only_sources: set[str] = set()
-    try:
-        ss_asn_nets: list[ipaddress.IPv4Network] = []
-        raw_ss = load_source_cache(ss_asn_cache, ttl_sec=72 * 3600)
-        if raw_ss:
-            try:
-                ss_asn_nets = parse_ripestat_v4_prefixes(raw_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
-                if ss_asn_nets:
-                    cached_only_sources.add("Live_Surfshark_ASN")
-            except Exception:
-                ss_asn_nets = []
-        if not ss_asn_nets:
-            try:
-                fresh_ss = curl_get(ss_asn_url, timeout=25)
-                ss_asn_nets = parse_ripestat_v4_prefixes(fresh_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
-                if not ss_asn_nets:
-                    raise RuntimeError("0 IPv4 prefixes parsed from RIPEstat AS209854")
-                save_source_cache(ss_asn_cache, fresh_ss)
-            except Exception:
-                stale_ss = load_source_cache(ss_asn_cache, ttl_sec=30 * 86400)
-                if not stale_ss:
-                    raise
-                ss_asn_nets = parse_ripestat_v4_prefixes(stale_ss, min_prefixlen=18, label="Live_Surfshark_ASN")
-                if not ss_asn_nets:
-                    raise RuntimeError("0 IPv4 prefixes parsed from stale RIPEstat AS209854 cache")
-                cached_only_sources.add("Live_Surfshark_ASN")
-        live_feeds["Live_Surfshark_ASN"] = ss_asn_nets
-        statuses.append(SourceStatus(name="Live_Surfshark_ASN", url=ss_asn_url, ok=True, raw_entries=len(ss_asn_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_Surfshark_ASN", url=ss_asn_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_Surfshark_ASN failed: {e}", file=sys.stderr)
-
-    # VPN Gate (University of Tsukuba public relay CSV, filtered to non-residential hosting/academic ASNs)
-    vg_url = "https://www.vpngate.net/api/iphone/"
-    try:
-        from lib.vpn_hosts import ProviderHarvest, extract_vpngate_csv
-
-        vg_raw = curl_get(vg_url, timeout=25)
-        has_vg_rows = any(
-            line.strip() and not line.startswith(("*", "#")) and line.count(",") >= 6
-            for line in vg_raw.splitlines()
-        )
-        vg_dbip = None
-        if has_vg_rows:
-            try:
-                from lib.dbip import DbipTables, ensure_dataset
-
-                dbip_cache_dir = os.path.join(repo_root(), ".dbip-cache")
-                if not os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
-                    ensure_dataset(dbip_cache_dir, offline=False)
-                if os.path.isfile(os.path.join(dbip_cache_dir, "dbip-asn-ipv4.csv")):
-                    vg_dbip = DbipTables(dbip_cache_dir)
-            except Exception as db_exc:
-                print(f"[WARN] Live_VPNGate DB-IP Lite unavailable ({db_exc}); failing closed to public-vpn-* relays only", file=sys.stderr)
-                vg_dbip = None
-        vg_hv = ProviderHarvest(provider="VPN Gate")
-        extract_vpngate_csv(vg_raw, vg_hv, "vpngate_tsukuba_api", dbip_tables=vg_dbip)
-        vg_ips = sorted({ip for r in vg_hv.hosts.values() for ip in r.listed_ipv4})
-        vg_nets = [ipaddress.IPv4Network(f"{ip}/32") for ip in vg_ips]
-        if not vg_nets:
-            raise RuntimeError("0 safe hosting/academic IPv4 relays extracted from VPN Gate")
-        live_feeds["Live_VPNGate"] = vg_nets
-        statuses.append(SourceStatus(name="Live_VPNGate", url=vg_url, ok=True, raw_entries=len(vg_nets)))
-    except Exception as e:
-        statuses.append(SourceStatus(name="Live_VPNGate", url=vg_url, ok=False, error=str(e)))
-        print(f"[WARN] Live_VPNGate failed: {e}", file=sys.stderr)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for name, url, nets, err, from_cache in ex.map(lambda fn: fn(), live_tasks):
+            if nets is not None:
+                live_feeds[name] = nets
+                if from_cache:
+                    cached_only_sources.add(name)
+                statuses.append(SourceStatus(name=name, url=url, ok=True, raw_entries=len(nets)))
+            else:
+                statuses.append(SourceStatus(name=name, url=url, ok=False, error=err))
+                if err != "0 hostnames from Gluetun JSON":
+                    print(f"[WARN] {name} failed: {err}", file=sys.stderr)
 
     # --- Sticky Seen-IP Cache (TTL decay for rotating-DNS providers) ---
     # Keeps recently observed IPs from TTL=0 round-robin pools across runs

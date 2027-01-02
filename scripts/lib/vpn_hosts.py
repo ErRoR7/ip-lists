@@ -848,11 +848,24 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                 hv.source_status.append({"source": f"gluetun:{fname}", "ok": n > 0, "hosts": n,
                                          **({} if n else {"error": "0 hostnames extracted"})})
 
-    # 2. Live provider APIs.
-    for provider, label, url, kind, timeout in LIVE_API_SPECS:
-        hv = get(provider)
+    # 2. Live provider APIs (fetched concurrently, merged in deterministic spec order).
+    def _fetch_live_api(spec: tuple[str, str, str, str, int]) -> tuple[str, str, str, str | None, str]:
+        provider, label, url, kind, timeout = spec
         try:
-            raw = fetcher(url, timeout=timeout)
+            return provider, label, kind, fetcher(url, timeout=timeout), ""
+        except Exception as e:  # noqa: BLE001
+            return provider, label, kind, None, str(e)
+
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        api_results = list(ex.map(_fetch_live_api, LIVE_API_SPECS))
+
+    for provider, label, kind, raw, err in api_results:
+        hv = get(provider)
+        if err or raw is None:
+            hv.source_status.append({"source": label, "ok": False, "hosts": 0, "error": err or "no data"})
+            log(f"[WARN] inventory {label} failed: {err}")
+            continue
+        try:
             api_hv = ProviderHarvest(provider=provider)
             n = extract_pia(raw, api_hv, label) if kind == "pia" else _EXTRACTORS[kind](json.loads(raw), api_hv, label)
             # Merge into provider harvest (preserving API metadata).
@@ -889,7 +902,48 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
 
     # 3. Additional providers with verifiable public sources (see
     #    config/vpn_provider_coverage.json; specs injected by caller so the
-    #    registry stays data, not code).
+    #    registry stays data, not code). Prefetch all unique URLs concurrently
+    #    so large zip bundles and slow endpoints overlap instead of running serially.
+    from lib.iputils import curl_get_bytes, load_source_cache, read_zip_member_bounded, save_source_cache
+
+    prefetch_jobs: dict[tuple[str, str], int] = {}
+    for spec in extra_specs:
+        url = spec.get("url")
+        if not url:
+            continue
+        kind = spec.get("kind")
+        t_out = int(spec.get("timeout", 60 if kind in ("zip_text", "zip_ovpn") else 30))
+        if kind in ("zip_text", "zip_ovpn"):
+            key = ("bytes", url)
+        elif kind == "certspotter_ct":
+            label_s = spec.get("source", "extra")
+            cache_name = f"ct_{re.sub(r'[^a-z0-9_.-]+', '_', label_s.lower())}.json"
+            if load_source_cache(cache_name, ttl_sec=72 * 3600):
+                continue
+            key = ("text", url)
+        else:
+            key = ("text", url)
+        prefetch_jobs[key] = max(prefetch_jobs.get(key, 0), t_out)
+
+    prefetched_bytes: dict[str, tuple[bytes | None, Exception | None]] = {}
+    prefetched_text: dict[str, tuple[str | None, Exception | None]] = {}
+    if prefetch_jobs:
+        def _run_prefetch(item: tuple[tuple[str, str], int]) -> tuple[str, str, object, Exception | None]:
+            (mode, url), t_out = item
+            try:
+                if mode == "bytes":
+                    return mode, url, curl_get_bytes(url, timeout=t_out), None
+                return mode, url, fetcher(url, timeout=t_out), None
+            except Exception as exc:  # noqa: BLE001
+                return mode, url, None, exc
+
+        with ThreadPoolExecutor(max_workers=min(8, len(prefetch_jobs))) as ex:
+            for mode, url, val, exc in ex.map(_run_prefetch, prefetch_jobs.items()):
+                if mode == "bytes":
+                    prefetched_bytes[url] = (val, exc)  # type: ignore[assignment]
+                else:
+                    prefetched_text[url] = (val, exc)  # type: ignore[assignment]
+
     zip_cache: dict[str, bytes] = {}
     ovpn_remote_re = re.compile(r"(?m)^\s*remote\s+([a-z0-9][a-z0-9.-]*\.[a-z]{2,24})\b")
     for spec in extra_specs:
@@ -905,6 +959,7 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
             continue
         try:
             kind = spec.get("kind")
+            url = spec["url"]
             if kind in ("zip_text", "zip_ovpn"):
                 # Public OpenVPN config bundle: harvest `remote <host>` lines
                 # (zip_ovpn) or suffix-gated hostnames (zip_text). URLs are cached
@@ -912,11 +967,15 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                 import io
                 import zipfile
 
-                from lib.iputils import curl_get_bytes, read_zip_member_bounded
-
-                url = spec["url"]
                 if url not in zip_cache:
-                    zip_cache[url] = curl_get_bytes(url, timeout=int(spec.get("timeout", 60)))
+                    if url in prefetched_bytes:
+                        bval, bexc = prefetched_bytes[url]
+                        if bexc is not None:
+                            raise bexc
+                        assert bval is not None
+                        zip_cache[url] = bval
+                    else:
+                        zip_cache[url] = curl_get_bytes(url, timeout=int(spec.get("timeout", 60)))
                 blob = zip_cache[url]
                 zip_prefix = str(spec.get("zip_prefix") or "").lower()
                 n = 0
@@ -948,8 +1007,6 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                         else:
                             n += extract_hosts_from_text(text, hv, label, domain_suffixes=suffixes)
             elif kind == "certspotter_ct":
-                from lib.iputils import load_source_cache, save_source_cache
-
                 cache_name = f"ct_{re.sub(r'[^a-z0-9_.-]+', '_', label.lower())}.json"
                 host_rx = str(spec.get("host_regex") or "")
                 parsed = None
@@ -963,7 +1020,14 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                         parsed = None
                 if parsed is None:
                     try:
-                        fresh_raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 20)))
+                        if url in prefetched_text:
+                            tval, texc = prefetched_text[url]
+                            if texc is not None:
+                                raise texc
+                            assert tval is not None
+                            fresh_raw = tval
+                        else:
+                            fresh_raw = fetcher(url, timeout=int(spec.get("timeout", 20)))
                         fresh_parsed = json.loads(fresh_raw)
                         if not isinstance(fresh_parsed, list):
                             raise ValueError("Certspotter payload is not a JSON list")
@@ -995,13 +1059,34 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                     host_regex=host_rx,
                 )
             elif kind == "vpngate":
-                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 25)))
+                if url in prefetched_text:
+                    tval, texc = prefetched_text[url]
+                    if texc is not None:
+                        raise texc
+                    assert tval is not None
+                    raw = tval
+                else:
+                    raw = fetcher(url, timeout=int(spec.get("timeout", 25)))
                 n = extract_vpngate_csv(raw, hv, label, dbip_tables=dbip_tables)
             elif kind == "proton_logicals":
-                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 35)))
+                if url in prefetched_text:
+                    tval, texc = prefetched_text[url]
+                    if texc is not None:
+                        raise texc
+                    assert tval is not None
+                    raw = tval
+                else:
+                    raw = fetcher(url, timeout=int(spec.get("timeout", 35)))
                 n = extract_proton_logicals(json.loads(raw), hv, label)
             elif kind == "vpntunnel":
-                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 30)))
+                if url in prefetched_text:
+                    tval, texc = prefetched_text[url]
+                    if texc is not None:
+                        raise texc
+                    assert tval is not None
+                    raw = tval
+                else:
+                    raw = fetcher(url, timeout=int(spec.get("timeout", 30)))
                 n = 0
                 for row in json.loads(raw):
                     if not isinstance(row, dict):
@@ -1019,7 +1104,14 @@ def harvest_all(*, fetcher=curl_get, reference_probes: dict | None = None,
                                 pass
                     n += 1
             else:
-                raw = fetcher(spec["url"], timeout=int(spec.get("timeout", 30)))
+                if url in prefetched_text:
+                    tval, texc = prefetched_text[url]
+                    if texc is not None:
+                        raise texc
+                    assert tval is not None
+                    raw = tval
+                else:
+                    raw = fetcher(url, timeout=int(spec.get("timeout", 30)))
                 if spec.get("kind") == "json":
                     n = extract_generic_hosts(json.loads(raw), hv, label, domain_suffixes=suffixes)
                 else:

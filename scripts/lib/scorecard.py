@@ -671,6 +671,29 @@ def _parse_dshield_block_txt(text: str) -> list[ipaddress.IPv4Network]:
     return nets
 
 
+def _build_iv_arrays(nets: Sequence) -> tuple[list[int], list[int]]:
+    return [int(n.network_address) for n in nets], [int(n.broadcast_address) for n in nets]
+
+
+def _range_overlap_count(lo: int, hi: int, starts: list[int], ends: list[int]) -> int:
+    """Exact address overlap between [lo, hi] and sorted disjoint intervals (starts, ends) in O(log M + k)."""
+    import bisect
+
+    if not starts:
+        return 0
+    idx = bisect.bisect_right(starts, lo) - 1
+    if idx < 0:
+        idx = 0
+    ov = 0
+    n = len(starts)
+    while idx < n and starts[idx] <= hi:
+        e_hi = ends[idx]
+        if e_hi >= lo:
+            ov += min(hi, e_hi) - max(lo, starts[idx]) + 1
+        idx += 1
+    return ov
+
+
 def compute_tier3_audit(
     loaded_lists: dict[str, list[ipaddress.IPv4Network]],
     ref: dict,
@@ -735,6 +758,8 @@ def compute_tier3_audit(
         BOGONS + tier1 + loaded_lists.get("dc_tier2_medium_questionable", [])
         + loaded_lists.get("good_bots_ipv4", []) + never_block
     )
+    excl_starts, excl_ends = _build_iv_arrays(excl_guard)
+    tier3_starts, tier3_ends = _build_iv_arrays(tier3)
     upstream_feeds = []
 
     for name, default_url, fmt in TIER3_FEED_SPECS:
@@ -766,11 +791,13 @@ def compute_tier3_audit(
                 eligible_cnt = 0
                 covered = 0
                 for n in kept:
-                    guard_ov = overlap_count([n], excl_guard)
+                    lo = int(n.network_address)
+                    hi = int(n.broadcast_address)
+                    guard_ov = _range_overlap_count(lo, hi, excl_starts, excl_ends)
                     if guard_ov >= n.num_addresses:
                         continue
                     eligible_cnt += 1
-                    if overlap_count([n], tier3) >= n.num_addresses - guard_ov:
+                    if _range_overlap_count(lo, hi, tier3_starts, tier3_ends) >= n.num_addresses - guard_ov:
                         covered += 1
                 entry["eligible_cidrs"] = eligible_cnt
                 entry["covered_cidrs"] = covered
@@ -852,6 +879,8 @@ def compute_tier3_audit_v6(
         if isinstance(f, dict) and f.get("name")
     }
     excl_guard = collapse_nets_v6(BOGONS_V6 + tier1 + tier2 + good_bots + never_block_v6)
+    excl_starts_v6, excl_ends_v6 = _build_iv_arrays(excl_guard)
+    tier3_starts_v6, tier3_ends_v6 = _build_iv_arrays(tier3)
     url_default = "https://www.spamhaus.org/drop/drop_v6.json"
     src = src_by_name.get("Spamhaus_DROP_v6", {})
     url = src.get("url") or url_default
@@ -876,11 +905,13 @@ def compute_tier3_audit_v6(
             eligible_cnt = 0
             covered = 0
             for n in kept:
-                guard_ov = overlap_count_v6([n], excl_guard)
+                lo = int(n.network_address)
+                hi = int(n.broadcast_address)
+                guard_ov = _range_overlap_count(lo, hi, excl_starts_v6, excl_ends_v6)
                 if guard_ov >= n.num_addresses:
                     continue
                 eligible_cnt += 1
-                if overlap_count_v6([n], tier3) >= n.num_addresses - guard_ov:
+                if _range_overlap_count(lo, hi, tier3_starts_v6, tier3_ends_v6) >= n.num_addresses - guard_ov:
                     covered += 1
             entry["eligible_cidrs"] = eligible_cnt
             entry["covered_cidrs"] = covered

@@ -125,42 +125,24 @@ def main() -> None:
     # Use full CDN/infra guard (Cloudflare, Fastly, GitHub + static Apple/Akamai/DNS)
     # for IPv4/IPv6 parity; falls back cleanly to .source-cache or NEVER_BLOCK_STATIC.
     cdn_guard = fetch_cdn_and_infra_guard()
-    block_guard = BOGONS + cdn_guard + never_block + good_bots
+    block_guard = collapse_nets(BOGONS + cdn_guard + never_block + good_bots)
+
+    # Cascade from High-Confidence -> Strict Perimeter -> +VPN / +Scanners
+    # (mathematically identical since (A \ G ∪ B) \ G == (A ∪ B) \ G, avoiding 4x redundant merges).
+    high_conf_nets = subtract_intervals(tier3 + unannounced + malware + tor + force_block, block_guard)
+    strict_perim_nets = subtract_intervals(high_conf_nets + bad_bots, block_guard)
+    perim_vpn_nets = subtract_intervals(strict_perim_nets + vpns, block_guard)
+    perim_scan_nets = subtract_intervals(strict_perim_nets + scanners, block_guard)
+    challenge_nets = subtract_intervals(vpns + tier2 + scanners + private_relay + ai_bots, block_guard)
+    allow_nets = subtract_intervals(tier1 + good_bots, BOGONS)
 
     bundles = [
-        (
-            "block_high_confidence_ipv4.txt",
-            "High-Confidence Block (Tier 3 + Unannounced + Malware + Tor)",
-            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + force_block), block_guard),
-        ),
-        (
-            "block_strict_perimeter_ipv4.txt",
-            "Strict Perimeter (Tier 3 + Unannounced + Malware + Tor + Bad Bots)",
-            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + bad_bots + force_block), block_guard),
-        ),
-        (
-            "block_perimeter_plus_vpn_ipv4.txt",
-            "Strict Perimeter + VPNs",
-            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + bad_bots + vpns + force_block), block_guard),
-        ),
-        (
-            "block_perimeter_plus_scanners_ipv4.txt",
-            "Strict Perimeter + Internet Scanners",
-            subtract_intervals(collapse_nets(tier3 + unannounced + malware + tor + bad_bots + scanners + force_block), block_guard),
-        ),
-        (
-            "challenge_tag_all_ipv4.txt",
-            "Challenge / Tag Tier (VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots)",
-            subtract_intervals(
-                collapse_nets(vpns + tier2 + scanners + private_relay + ai_bots),
-                block_guard,
-            ),
-        ),
-        (
-            "allow_trusted_all_ipv4.txt",
-            "Trusted Allowlist (Tier 1 + Good Bots)",
-            subtract_intervals(collapse_nets(tier1 + good_bots), BOGONS),
-        ),
+        ("block_high_confidence_ipv4.txt", "High-Confidence Block (Tier 3 + Unannounced + Malware + Tor)", high_conf_nets),
+        ("block_strict_perimeter_ipv4.txt", "Strict Perimeter (Tier 3 + Unannounced + Malware + Tor + Bad Bots)", strict_perim_nets),
+        ("block_perimeter_plus_vpn_ipv4.txt", "Strict Perimeter + VPNs", perim_vpn_nets),
+        ("block_perimeter_plus_scanners_ipv4.txt", "Strict Perimeter + Internet Scanners", perim_scan_nets),
+        ("challenge_tag_all_ipv4.txt", "Challenge / Tag Tier (VPNs + Tier 2 VPS + Scanners + Private Relay + AI Bots)", challenge_nets),
+        ("allow_trusted_all_ipv4.txt", "Trusted Allowlist (Tier 1 + Good Bots)", allow_nets),
     ]
 
     print("\n=== PRE-BUILT IPv4 BUNDLES ===")

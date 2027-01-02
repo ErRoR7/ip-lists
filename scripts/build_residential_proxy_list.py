@@ -90,7 +90,7 @@ def reapply_exclusions_file(
     """
     if not os.path.exists(path):
         return 0, 0
-    existing = collapse_nets(load_list_file(path))
+    existing = load_list_file(path)
     if not existing:
         return 0, 0
     cleaned = subtract_intervals(existing, excl_nets)
@@ -122,7 +122,7 @@ def main() -> None:
     out_top100k = os.path.join(args.out_dir, "residential_proxies_top100k_ipv4.txt")
 
     if args.reapply_exclusions:
-        excl_nets = load_exclusion_nets(args.out_dir)
+        excl_nets = collapse_nets(load_exclusion_nets(args.out_dir))
         print("=== RESIDENTIAL PROXY EXCLUSION RE-APPLY (offline) ===")
         for label, p, cap in (("full", out_full, None), ("top100k", out_top100k, EDL_CAP)):
             removed_ips, final_cnt = reapply_exclusions_file(p, excl_nets, max_entries=cap)
