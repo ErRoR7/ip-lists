@@ -1,5 +1,5 @@
 {
- "generated_utc": "2027-01-02T01:06:02Z",
+ "generated_utc": "2027-01-02T04:05:22Z",
  "providers": [
   {
    "provider": "AdGuard VPN",
@@ -229,7 +229,7 @@
    "notes": "",
    "hosts": 210,
    "hosts_resolved": 210,
-   "unique_ipv4": 2841,
+   "unique_ipv4": 2839,
    "unique_ipv6": 0
   },
   {
@@ -251,7 +251,7 @@
    "notes": "",
    "hosts": 160,
    "hosts_resolved": 160,
-   "unique_ipv4": 516,
+   "unique_ipv4": 518,
    "unique_ipv6": 0
   },
   {
@@ -340,7 +340,7 @@
    "hosts": 209,
    "hosts_resolved": 208,
    "unique_ipv4": 98,
-   "unique_ipv6": 97
+   "unique_ipv6": 98
   },
   {
    "provider": "HideMyAss",
@@ -636,7 +636,7 @@
    "notes": "",
    "hosts": 215,
    "hosts_resolved": 215,
-   "unique_ipv4": 3986,
+   "unique_ipv4": 3981,
    "unique_ipv6": 0
   },
   {
@@ -658,7 +658,7 @@
    "notes": "Daily-updated tn3w/ProtonVPN-IPs logicals mirror supplementing Gluetun (+249 domains, +177 entry/exit IPs at Dec 31, 2026 audit).",
    "hosts": 1263,
    "hosts_resolved": 1263,
-   "unique_ipv4": 1327,
+   "unique_ipv4": 1355,
    "unique_ipv6": 645
   },
   {
@@ -680,7 +680,7 @@
    "notes": "",
    "hosts": 249,
    "hosts_resolved": 249,
-   "unique_ipv4": 555,
+   "unique_ipv4": 547,
    "unique_ipv6": 0
   },
   {
@@ -768,7 +768,7 @@
    "notes": "",
    "hosts": 185,
    "hosts_resolved": 185,
-   "unique_ipv4": 855,
+   "unique_ipv4": 846,
    "unique_ipv6": 0
   },
   {
