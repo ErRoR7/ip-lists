@@ -3,8 +3,8 @@
 //   - Network-first for index.html, CSS/JS shell assets, lists/, and manifest.json
 //     so HTML/JS/CSS stay strictly in sync when online and fall back cleanly offline.
 //   - Stale-while-revalidate for static icons and webmanifest.
-const CACHE_NAME = "ip-lists-shell-v19";
-const DATA_CACHE = "ip-lists-data-v19";
+const CACHE_NAME = "ip-lists-shell-v20";
+const DATA_CACHE = "ip-lists-data-v20";
 const MAX_DATA_CACHE_ENTRIES = 24;
 const MAX_DATA_CACHE_BYTES = 2_000_000;
 const SKIP_LARGE_LISTS = new Set([

@@ -291,6 +291,38 @@ const listenerIds = [...new Set([...coreSrc.slice(dStart, dEnd).matchAll(/id ===
 const badListenerIds = listenerIds.filter(id => !dynamicListenerIds.has(id) && !html.includes(`id="${id}"`));
 assert(badListenerIds.length === 0, `Delegated listener IDs missing from index.html: ${badListenerIds.join(", ")}`);
 
+// 16. Verify CIDR Collapser Load from Link URL resolution, allowlist & rewrites
+const rEmpty = sandbox.resolveCidrCollapseLinkUrl("   ");
+assert.strictEqual(rEmpty.ok, false);
+const rRel = sandbox.resolveCidrCollapseLinkUrl("./lists/ultimate_vpn_ipv4.txt");
+assert.strictEqual(rRel.ok, true);
+assert.strictEqual(rRel.fetchUrl, "https://error7.github.io/ip-lists/lists/ultimate_vpn_ipv4.txt");
+assert.strictEqual(rRel.label, "ultimate_vpn_ipv4.txt");
+const rRelBare = sandbox.resolveCidrCollapseLinkUrl("lists/tor_exit_nodes_ipv4.txt");
+assert.strictEqual(rRelBare.ok, true);
+assert.strictEqual(rRelBare.fetchUrl, "https://error7.github.io/ip-lists/lists/tor_exit_nodes_ipv4.txt");
+const rPages = sandbox.resolveCidrCollapseLinkUrl("https://error7.github.io/ip-lists/lists/ultimate_vpn_ipv4.txt");
+assert.strictEqual(rPages.ok, true);
+assert.strictEqual(rPages.fetchUrl, "https://error7.github.io/ip-lists/lists/ultimate_vpn_ipv4.txt");
+const rApi = sandbox.resolveCidrCollapseLinkUrl("https://ip-lists-lookup-api.error7.workers.dev/v1/custom?lists=tor_exit_nodes_ipv4&fmt=txt");
+assert.strictEqual(rApi.ok, true);
+assert.strictEqual(rApi.label, "ip-lists-lookup-api.error7.workers.dev/v1/custom");
+const rRaw = sandbox.resolveCidrCollapseLinkUrl("https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/tor_exit_nodes_ipv4.txt");
+assert.strictEqual(rRaw.ok, true);
+assert.strictEqual(rRaw.rewritten, false);
+const rBlob = sandbox.resolveCidrCollapseLinkUrl("https://github.com/ErRoR7/ip-lists/blob/main/lists/tor_exit_nodes_ipv4.txt#L1-L10");
+assert.strictEqual(rBlob.ok, true);
+assert.strictEqual(rBlob.fetchUrl, "https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/tor_exit_nodes_ipv4.txt");
+assert.strictEqual(rBlob.rewritten, true);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("javascript:alert(1)").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("data:text/plain,1.1.1.1").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("http://raw.githubusercontent.com/a/b/c/d.txt").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://evil.example/list.txt").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("./lists/../secret.txt").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://github.com/ErRoR7/ip-lists/blob/main/lists/%2e%2e/secret.txt").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://error7.github.io/ip-lists/lists/..%2fsecret.txt").ok, false);
+assert.strictEqual(sandbox.resolveCidrCollapseLinkUrl("https://raw.githubusercontent.com/ErRoR7/ip-lists/main/lists/a..b.txt").ok, true);
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`

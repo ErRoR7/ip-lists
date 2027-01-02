@@ -3611,10 +3611,291 @@ function onCidrCollapseCheckKeydown(e, el) {
   }
 }
 
+const CIDR_COLLAPSE_URL_MAX_BYTES = 16 * 1024 * 1024;
+const CIDR_COLLAPSE_URL_TIMEOUT_MS = 20000;
+const CIDR_COLLAPSE_ALLOWED_ORIGINS = new Set([
+  "https://ip-lists-lookup-api.error7.workers.dev",
+  "https://raw.githubusercontent.com",
+]);
+let CIDR_COLLAPSE_FETCH_CTRL = null;
+
+function setCidrCollapseUrlStatus(msg, tone = "") {
+  const el = document.getElementById("cidr-collapse-url-status");
+  const input = document.getElementById("cidr-collapse-url-input");
+  if (el) {
+    if (!msg) {
+      el.textContent = "";
+      el.style.display = "none";
+      el.style.color = "";
+    } else {
+      el.textContent = msg;
+      el.style.display = "block";
+      el.style.color = tone === "bad" ? "var(--bad)" : tone === "good" ? "var(--good)" : "";
+    }
+  }
+  if (input) {
+    if (tone === "bad") input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
+}
+
+function abortCidrCollapseFetch() {
+  if (CIDR_COLLAPSE_FETCH_CTRL) {
+    CIDR_COLLAPSE_FETCH_CTRL.abort();
+    CIDR_COLLAPSE_FETCH_CTRL = null;
+  }
+  const btn = document.getElementById("cidr-collapse-url-btn");
+  if (btn) {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+  }
+}
+
+function _cidrUrlHasTraversal(pathname) {
+  let decoded = String(pathname || "");
+  try { decoded = decodeURIComponent(decoded); } catch (_) { return true; }
+  return decoded.split(/[\\/]/).some(seg => seg === "..");
+}
+
+function _formatCidrUrlLabel(urlObj) {
+  const pathParts = urlObj.pathname.split("/").filter(Boolean);
+  if (urlObj.hostname === "ip-lists-lookup-api.error7.workers.dev") {
+    return `${urlObj.hostname}${urlObj.pathname}`;
+  }
+  return pathParts[pathParts.length - 1] || urlObj.hostname;
+}
+
+function resolveCidrCollapseLinkUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: "Enter a list URL or relative path (for example, ./lists/ultimate_vpn_ipv4.txt).",
+    };
+  }
+  if (/\s/.test(trimmed)) {
+    return {
+      ok: false,
+      error: "URL cannot contain spaces or line breaks.",
+    };
+  }
+
+  const pageHref = (typeof window !== "undefined" && window.location && window.location.href) || "https://error7.github.io/ip-lists/";
+  const pageOrigin = (typeof window !== "undefined" && window.location && window.location.origin) || "https://error7.github.io";
+
+  let candidate = trimmed;
+  let parsed;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(candidate);
+  const isProtocolRelative = candidate.startsWith("//");
+
+  if (!hasScheme && !isProtocolRelative) {
+    const cleanRel = candidate.replace(/^\/+/, "");
+    if (_cidrUrlHasTraversal(cleanRel.split(/[?#]/)[0])) {
+      return { ok: false, error: "Relative paths cannot contain '..' segments." };
+    }
+    try {
+      const baseHref = candidate.startsWith("/") ? `${pageOrigin}/` : pageHref;
+      parsed = new URL(candidate, baseHref);
+    } catch (_) {
+      return { ok: false, error: "Enter a valid URL or relative path (for example, ./lists/tor_exit_nodes_ipv4.txt)." };
+    }
+    if (parsed.origin !== pageOrigin) {
+      return { ok: false, error: "Relative path must stay on this site." };
+    }
+    return { ok: true, fetchUrl: parsed.href, label: _formatCidrUrlLabel(parsed), rewritten: false };
+  }
+
+  try {
+    parsed = new URL(isProtocolRelative ? `https:${candidate}` : candidate);
+  } catch (_) {
+    return { ok: false, error: "Enter a valid https:// URL or same-origin relative path." };
+  }
+
+  // Reject dot-segment traversal on the raw input before URL normalization folds it away.
+  const rawPathPart = candidate.split(/[?#]/)[0].replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/]*/i, "");
+  if (_cidrUrlHasTraversal(rawPathPart)) {
+    return { ok: false, error: "URL path cannot contain '..' segments." };
+  }
+
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && parsed.origin === pageOrigin)) {
+    if (parsed.protocol === "http:") {
+      return { ok: false, error: "Only https:// links are allowed (insecure http:// is blocked)." };
+    }
+    return {
+      ok: false,
+      error: "Only https:// links and same-origin relative paths (like ./lists/...) are supported.",
+    };
+  }
+
+  // Rewrite GitHub blob/raw links to raw.githubusercontent.com so they pass CSP and CORS cleanly.
+  if (parsed.hostname === "github.com") {
+    const m = parsed.pathname.match(/^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/);
+    if (!m || _cidrUrlHasTraversal(m[3])) {
+      return {
+        ok: false,
+        error: "Use a direct GitHub file link (github.com/<owner>/<repo>/blob/<ref>/<path>) or a raw.githubusercontent.com URL.",
+      };
+    }
+    const rawUrlObj = new URL(`https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`);
+    return { ok: true, fetchUrl: rawUrlObj.href, label: _formatCidrUrlLabel(rawUrlObj), rewritten: true };
+  }
+
+  // Rewrite error7.github.io/ip-lists/... links to same-origin relative URLs.
+  if (parsed.hostname === "error7.github.io" && parsed.pathname.startsWith("/ip-lists/")) {
+    const relPath = parsed.pathname.slice("/ip-lists/".length);
+    if (!relPath || _cidrUrlHasTraversal(relPath)) {
+      return {
+        ok: false,
+        error: "Provide a direct list file under https://error7.github.io/ip-lists/lists/…",
+      };
+    }
+    const localUrl = new URL(`./${relPath}${parsed.search}`, pageHref);
+    return { ok: true, fetchUrl: localUrl.href, label: _formatCidrUrlLabel(localUrl), rewritten: parsed.origin !== pageOrigin };
+  }
+
+  if (parsed.origin === pageOrigin || CIDR_COLLAPSE_ALLOWED_ORIGINS.has(parsed.origin)) {
+    if (_cidrUrlHasTraversal(parsed.pathname)) {
+      return { ok: false, error: "URL path cannot contain '..' segments." };
+    }
+    return { ok: true, fetchUrl: parsed.href, label: _formatCidrUrlLabel(parsed), rewritten: false };
+  }
+
+  return {
+    ok: false,
+    error: `Blocked by strict CSP: ${parsed.hostname} is not an allowed fetch host. Use this site (./lists/...), GitHub raw/blob links, or ip-lists-lookup-api.error7.workers.dev — or download the file and use Load File / paste.`,
+  };
+}
+
+function onCidrCollapseUrlInput() {
+  const input = document.getElementById("cidr-collapse-url-input");
+  if (input && input.getAttribute("aria-invalid") === "true") {
+    setCidrCollapseUrlStatus("", "");
+  }
+}
+
+async function _readResponseTextBounded(resp, maxBytes) {
+  const clHeader = resp.headers?.get("content-length");
+  if (clHeader) {
+    const cl = Number(clHeader);
+    if (Number.isFinite(cl) && cl > maxBytes) {
+      throw new Error(`Remote file exceeds the ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit.`);
+    }
+  }
+  if (resp.body && typeof resp.body.getReader === "function") {
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8", { fatal: false });
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error(`Remote file exceeds the ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit.`);
+        }
+        chunks.push(decoder.decode(value, { stream: true }));
+      }
+      chunks.push(decoder.decode());
+      return { text: chunks.join(""), byteLength: total };
+    } finally {
+      reader.releaseLock?.();
+    }
+  }
+  const text = await resp.text();
+  if (text.length > maxBytes) {
+    throw new Error(`Remote file exceeds the ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit.`);
+  }
+  return { text, byteLength: text.length };
+}
+
+async function loadCidrCollapseFromUrl() {
+  const urlInput = document.getElementById("cidr-collapse-url-input");
+  const btn = document.getElementById("cidr-collapse-url-btn");
+  const out = document.getElementById("cidr-collapse-out");
+  const ta = document.getElementById("cidr-collapse-input");
+  if (!urlInput) return;
+
+  const resolved = resolveCidrCollapseLinkUrl(urlInput.value);
+  if (!resolved.ok) {
+    setCidrCollapseUrlStatus(resolved.error, "bad");
+    urlInput.focus();
+    return;
+  }
+
+  abortCidrCollapseFetch();
+  const mySeq = ++CIDR_COLLAPSE_SEQ;
+  const ctrl = new AbortController();
+  CIDR_COLLAPSE_FETCH_CTRL = ctrl;
+  const timer = setTimeout(() => ctrl.abort(), CIDR_COLLAPSE_URL_TIMEOUT_MS);
+
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+  }
+  setCidrCollapseUrlStatus(`Loading ${resolved.label}…`, "");
+  if (out) {
+    out.innerHTML = `<div class="muted-sm mono" style="padding:10px 0;">Fetching ${escHtml(resolved.label)}…</div>`;
+  }
+
+  try {
+    const resp = await fetch(resolved.fetchUrl, { signal: ctrl.signal, credentials: "omit" });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} ${resp.statusText || "request failed"}`);
+    }
+    const ctype = (resp.headers?.get("content-type") || "").toLowerCase();
+    if (ctype.includes("text/html")) {
+      throw new Error("URL returned an HTML page instead of a plain-text IP/CIDR list. Use a raw file URL or GitHub blob link.");
+    }
+    const { text, byteLength } = await _readResponseTextBounded(resp, CIDR_COLLAPSE_URL_MAX_BYTES);
+    if (mySeq !== CIDR_COLLAPSE_SEQ) return;
+    if (!text.trim()) {
+      throw new Error("Remote file is empty.");
+    }
+
+    CIDR_COLLAPSE_FILE_TEXT = text;
+    CIDR_COLLAPSE_FILE_NAME = resolved.label;
+    const fi = document.getElementById("cidr-collapse-file");
+    if (fi) fi.value = "";
+    const kb = (byteLength / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 });
+    if (ta) {
+      if (text.length <= 150000) {
+        ta.value = text;
+        CIDR_COLLAPSE_FILE_TEXT = "";
+      } else {
+        ta.value = "";
+        ta.placeholder = `Loaded ${resolved.label} (${kb} KB) in memory — click Collapse or toggle Keep /32 & /128. Type or paste here to replace.`;
+      }
+    }
+    const note = resolved.rewritten ? `Loaded ${resolved.label} (${kb} KB, resolved to raw source).` : `Loaded ${resolved.label} (${kb} KB).`;
+    setCidrCollapseUrlStatus(note, "good");
+    runCidrCollapse();
+  } catch (err) {
+    if (mySeq !== CIDR_COLLAPSE_SEQ) return;
+    const isAbort = err && err.name === "AbortError";
+    const msg = isAbort
+      ? `Timed out after ${CIDR_COLLAPSE_URL_TIMEOUT_MS / 1000}s while fetching ${resolved.label}.`
+      : `Failed to load link: ${err?.message || String(err)}`;
+    setCidrCollapseUrlStatus(msg, "bad");
+    if (out) {
+      out.innerHTML = `<div class="muted-sm" style="color:var(--bad);">${escHtml(msg)}</div>`;
+    }
+  } finally {
+    clearTimeout(timer);
+    if (CIDR_COLLAPSE_FETCH_CTRL === ctrl) CIDR_COLLAPSE_FETCH_CTRL = null;
+    if (btn && mySeq === CIDR_COLLAPSE_SEQ) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+    }
+  }
+}
+
 function onCidrCollapsePaste(e) {
   const text = e?.clipboardData?.getData("text/plain") || "";
   if (text.length <= 150000) return;
   e.preventDefault();
+  abortCidrCollapseFetch();
   CIDR_COLLAPSE_SEQ++;
   LAST_COLLAPSED_CIDRS = [];
   LAST_COLLAPSED_INDEX = null;
@@ -3639,6 +3920,7 @@ function onCidrCollapsePaste(e) {
 }
 
 function onCidrCollapseInput() {
+  abortCidrCollapseFetch();
   CIDR_COLLAPSE_FILE_TEXT = "";
   CIDR_COLLAPSE_FILE_NAME = "";
   const fi = document.getElementById("cidr-collapse-file");
@@ -3649,6 +3931,7 @@ function onCidrCollapseInput() {
 async function loadCidrCollapseFile(input) {
   const file = input?.files?.[0];
   if (!file) return;
+  abortCidrCollapseFetch();
   const out = document.getElementById("cidr-collapse-out");
   const ta = document.getElementById("cidr-collapse-input");
   const mySeq = ++CIDR_COLLAPSE_SEQ;
@@ -4429,6 +4712,7 @@ function loadCidrCollapseSample() {
 }
 
 function clearCidrCollapse() {
+  abortCidrCollapseFetch();
   CIDR_COLLAPSE_SEQ++;
   LAST_COLLAPSED_CIDRS = [];
   LAST_COLLAPSED_INDEX = null;
@@ -4438,13 +4722,16 @@ function clearCidrCollapse() {
   onCidrCollapseInput();
   const btn = document.getElementById("cidr-collapse-btn");
   if (btn) btn.disabled = false;
+  const urlInput = document.getElementById("cidr-collapse-url-input");
+  if (urlInput) urlInput.value = "";
+  setCidrCollapseUrlStatus("", "");
   const el = document.getElementById("cidr-collapse-input");
   const out = document.getElementById("cidr-collapse-out");
   if (el) {
     el.value = "";
-    el.placeholder = "Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…";
+    el.placeholder = "Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File / Load from Link)…";
   }
-  if (out) out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or click <b>Load File</b> for very large lists) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>`;
+  if (out) out.innerHTML = `<div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or use <b>Load File</b> / <b>Load from Link</b>) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>`;
 }
 
 function copyCidrCollapse(btn) {

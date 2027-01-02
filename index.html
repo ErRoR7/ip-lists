@@ -177,7 +177,7 @@
             </div>
             <div class="diff-cols">
               <div>
-                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="IP addresses or CIDRs to collapse" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File for huge .txt lists)…"></textarea>
+                <textarea id="cidr-collapse-input" class="url-field mono" rows="6" style="resize:vertical;line-height:1.45;margin-bottom:8px;white-space:pre;overflow-x:auto;" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" aria-label="IP addresses or CIDRs to collapse" placeholder="Paste messy IPv4/IPv6 addresses or CIDRs (up to 500k tokens — or use Load File / Load from Link)…"></textarea>
                 <input type="file" id="cidr-collapse-file" accept=".txt,.csv,.list,.log,text/plain" style="display:none;" />
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                   <button type="button" class="btn btn-primary btn-xs" id="cidr-collapse-btn" data-action="run-cidr-collapse">Collapse</button>
@@ -190,10 +190,16 @@
                   </label>
                   <button type="button" class="btn btn-xs" id="cidr-copy-link-btn" data-action="copy-cidr-link" style="margin-left:auto;" title="Copy shareable link with these CIDR calculator and overlap inputs">Copy Link</button>
                 </div>
+                <form id="cidr-collapse-url-form" novalidate style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;">
+                  <label for="cidr-collapse-url-input" class="muted-xs" style="white-space:nowrap;">Load from link</label>
+                  <input id="cidr-collapse-url-input" type="text" inputmode="url" class="search-box mono" style="flex:1 1 180px;min-width:0;font-size:12px;" placeholder="https://raw.githubusercontent.com/… or ./lists/ultimate_vpn_ipv4.txt" autocomplete="url" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="cidr-collapse-url-status" />
+                  <button type="submit" class="btn btn-xs" id="cidr-collapse-url-btn">Load Link</button>
+                </form>
+                <div id="cidr-collapse-url-status" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:4px;"></div>
                 <div id="cidr-link-limit-note" class="muted-xs" role="status" aria-live="polite" style="display:none;margin-top:6px;"></div>
               </div>
               <div id="cidr-collapse-out">
-                <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or click <b>Load File</b> for very large lists) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
+                <div class="muted-sm" style="padding:10px 0;">Paste IPs or CIDRs (or use <b>Load File</b> / <b>Load from Link</b>) and click <b>Collapse</b> to compute minimal sorted non-overlapping prefixes without running a threat-list lookup.</div>
               </div>
             </div>
           </div>
