@@ -3263,10 +3263,14 @@ function renderSourcesHealthTable() {
   const tbody = document.getElementById("sources-tbody");
   if (!tbody) return;
   tbody.innerHTML = sorted.map(s => {
+    const isProbeSrc = s.name === "Probe_Learned" || s.name === "Probe_Learned_v6";
     const href = safeUrl(s.url);
     const nameHtml = href
-      ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
+      ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>${isProbeSrc ? ` <span class="muted-xs">(link: pending delta)</span>` : ""}`
       : `<span class="mono">${escHtml(s.name)}</span>`;
+    const probeNoteHtml = isProbeSrc
+      ? `<div class="muted-xs" style="white-space:normal;">Count = full 14d sticky cache in <a href="./lists/vpn_observed_cache.json" target="_blank" rel="noopener noreferrer">vpn_observed_cache.json</a> feeding <code>${s.name === "Probe_Learned_v6" ? "ultimate_vpn_ipv6" : "ultimate_vpn_ipv4"}</code>. Linked <code>.txt</code> = unmerged delta only.</div>`
+      : "";
     const errHtml = !s.ok && s.error
       ? `<div class="muted-xs" style="white-space:normal;color:var(--warn);">${escHtml(s.error)}</div>`
       : "";
@@ -3295,10 +3299,10 @@ function renderSourcesHealthTable() {
         ? "Unique IPv6 space parsed from this source (/64 blocks, or exact host IPs if < /64)"
         : "Not yet populated or source failed";
     return `<tr>
-      <td>${nameHtml}${errHtml}</td>
+      <td>${nameHtml}${probeNoteHtml}${errHtml}</td>
       <td>${targetHtml}</td>
       <td>${statusBadge}</td>
-      <td class="mono" style="text-align:right;white-space:nowrap;">${(s.raw_entries || 0).toLocaleString()}</td>
+      <td class="mono" style="text-align:right;white-space:nowrap;"${isProbeSrc ? ` title="Full 14d sticky cache fed into ultimate_vpn_*; linked .txt contains only newly queued unmerged IPs."` : ""}>${(s.raw_entries || 0).toLocaleString()}${isProbeSrc ? `<div class="muted-xs" style="font-weight:400;">full cache</div>` : ""}</td>
       <td class="mono" style="text-align:right;white-space:nowrap;" title="${escHtml(ipTitle)}">${escHtml(fmtSourceIpCount(s))}</td>
       <td style="text-align:right;white-space:nowrap;">${failCell}</td>
     </tr>`;

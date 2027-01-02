@@ -307,12 +307,12 @@ const FALLBACK_SOURCE_META = {
   Probe_Learned: {
     url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv4.txt",
     scheduleTag: "SCHEDULED",
-    note: "Closed-loop missed IPv4 VPN exits captured by static & rotating DoH spot checks (14d TTL, hard-exclusion guarded; plain-text IP list)",
+    note: "Count = full 14d sticky cache merged into ultimate_vpn_ipv4 (lists/vpn_observed_cache.json). Linked .txt = pending unmerged delta only — already-merged IPs drop out after each build.",
   },
   Probe_Learned_v6: {
     url: "https://error7.github.io/ip-lists/lists/vpn_intel/probe_learned_ipv6.txt",
     scheduleTag: "SCHEDULED",
-    note: "Closed-loop missed IPv6 VPN exits captured by AAAA DoH spot checks (14d TTL, hard-exclusion guarded; plain-text IP list)",
+    note: "Count = full 14d sticky cache merged into ultimate_vpn_ipv6 (lists/vpn_observed_cache.json). Linked .txt = pending unmerged delta only — already-merged IPs drop out after each build.",
   },
   Azure_official: {
     url: "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
@@ -526,8 +526,9 @@ function renderSourcesModalTable(sources) {
       </tr></thead>
       <tbody>${sources.map(s => {
         const href = safeUrl(s.url);
+        const isProbeSrc = s.name === "Probe_Learned" || s.name === "Probe_Learned_v6";
         const nameCell = href
-          ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>`
+          ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="mono">${escHtml(s.name)} ↗</a>${isProbeSrc ? ` <span class="muted-xs">(link: pending delta)</span>` : ""}`
           : `<span class="mono">${escHtml(s.name)}</span>`;
         const noteHtml = s.note ? `<div class="muted-xs" style="white-space:normal;">${escHtml(s.note)}</div>` : "";
         const errHtml = !s.ok && s.error ? `<div class="muted-xs" style="white-space:normal;color:var(--warn);">${escHtml(s.error)}</div>` : "";
@@ -538,8 +539,8 @@ function renderSourcesModalTable(sources) {
             ? `<span class="tag tag-neutral">${escHtml(s.scheduleTag || "SCHEDULED")}</span>`
             : `<span class="tag ${s.ok ? "tag-good" : "tag-warn"}">${s.ok ? "OK" : "WARN"}</span>`;
         const hasCounts = typeof s.unique_entries === "number" || typeof s.shared_entries === "number";
-        const countTitle = s.entries_title ? ` title="${escHtml(s.entries_title)}"` : "";
-        const rawHtml = hasCounts ? (s.raw_entries || 0).toLocaleString() : s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString();
+        const countTitle = s.entries_title ? ` title="${escHtml(s.entries_title)}"` : isProbeSrc ? ` title="Total 14d sticky-cache IPs fed into ${escHtml(targetInfo.label)}; the linked .txt file shows only newly queued unmerged IPs."` : "";
+        const rawHtml = (hasCounts ? (s.raw_entries || 0).toLocaleString() : s.builtin ? "curated" : s.scheduled ? "scheduled" : (s.raw_entries || 0).toLocaleString()) + (isProbeSrc && hasCounts ? `<div class="muted-xs" style="font-weight:400;">full cache</div>` : "");
         const uniqHtml = hasCounts ? (typeof s.unique_entries === "number" ? s.unique_entries.toLocaleString() : "—") : "—";
         const sharedHtml = hasCounts ? (typeof s.shared_entries === "number" ? s.shared_entries.toLocaleString() : "—") : "—";
         return `<tr>
