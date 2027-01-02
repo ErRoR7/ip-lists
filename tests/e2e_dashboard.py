@@ -202,12 +202,13 @@ def run_e2e() -> int:
             tip_btn.click()
             page.wait_for_function(
                 "() => document.getElementById('tip-lookup-panel')?.matches(':popover-open') === true"
+                " && document.querySelector(\".help-tip-btn[popovertarget='tip-lookup-panel']\")?.getAttribute('aria-expanded') === 'true'"
             )
-            assert tip_btn.get_attribute("aria-expanded") == "true"
             assert page.get_attribute("#tip-lookup-panel", "role") == "tooltip"
             page.keyboard.press("Escape")
             page.wait_for_function(
-                "() => document.querySelector(\".help-tip-btn[popovertarget='tip-lookup-panel']\")?.getAttribute('aria-expanded') === 'false'"
+                "() => document.getElementById('tip-lookup-panel')?.matches(':popover-open') === false"
+                " && document.querySelector(\".help-tip-btn[popovertarget='tip-lookup-panel']\")?.getAttribute('aria-expanded') === 'false'"
             )
             page.click("#shortcuts-btn")
             page.wait_for_selector("#sources-modal.open")
