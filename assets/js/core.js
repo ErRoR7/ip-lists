@@ -2189,7 +2189,7 @@ document.addEventListener("submit", e => {
 document.addEventListener("change", e => {
   if (!(e.target instanceof Element)) return;
   const id = e.target.id;
-  if (id === "cidr-calc-v6") runCidrCalc();
+  if (id === "cidr-split-select") runCidrCalc();
   else if (id === "cidr-collapse-file") loadCidrCollapseFile(e.target);
   else if (id === "cidr-collapse-force-mask") {
     if (CIDR_COLLAPSE_FILE_TEXT || document.getElementById("cidr-collapse-input")?.value.trim()) runCidrCollapse();
@@ -2197,14 +2197,14 @@ document.addEventListener("change", e => {
   }
   else if (id === "opt-limit-sort") onCustomExcludeInput();
   else if (id === "profile-import-file") importProfilesJson(e.target);
-  else if (id === "out-format" || id === "opt-bare-host") refreshMergedFormat();
+  else if (id === "opt-export-format" || id === "opt-bare-ip") refreshMergedFormat();
 });
 document.addEventListener("input", e => {
   if (!(e.target instanceof Element)) return;
   const id = e.target.id;
   if (id === "cidr-calc-input" || id === "cidr-ov-a" || id === "cidr-ov-b") scheduleCidrDeepLinkSync({ paramsOnly: true });
   else if (id === "cidr-collapse-input") onCidrCollapseInput();
-  else if (id === "opt-custom-excl" || id === "opt-custom-int" || id === "opt-min-prefix" || id === "opt-max-prefix" || id === "opt-limit") onCustomExcludeInput();
+  else if (id === "custom-exclude-input" || id === "custom-intersect-input" || id === "opt-min-prefix" || id === "opt-max-prefix" || id === "opt-limit") onCustomExcludeInput();
   else if (id === "opt-ruleset-name") onRulesetNameInput();
   else if (id === "catalog-search") renderCatalog();
   else if (id === "cidr-collapse-check-input") onCidrCollapseCheckInput(e.target);

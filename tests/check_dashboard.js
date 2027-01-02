@@ -281,6 +281,16 @@ for (const md of fs.readdirSync(path.join(ROOT, "docs")).filter(f => f.endsWith(
   assert(!/\b6[- ]hours?\b/i.test(txt), `Stale 6-hour schedule reference found in docs/${md}`);
 }
 
+// 15. Verify delegated submit/change/input/paste listener IDs in core.js exist in index.html
+const coreSrc = fs.readFileSync(path.join(ROOT, "assets", "js", "core.js"), "utf8");
+const dStart = coreSrc.indexOf("Delegated submit/change/input bindings");
+const dEnd = coreSrc.indexOf("Debounced search inside", dStart);
+assert(dStart >= 0 && dEnd > dStart, "Could not locate delegated listener block in core.js");
+const dynamicListenerIds = new Set(["cidr-collapse-check-input"]);
+const listenerIds = [...new Set([...coreSrc.slice(dStart, dEnd).matchAll(/id === "([^"]+)"/g)].map(m => m[1]))];
+const badListenerIds = listenerIds.filter(id => !dynamicListenerIds.has(id) && !html.includes(`id="${id}"`));
+assert(badListenerIds.length === 0, `Delegated listener IDs missing from index.html: ${badListenerIds.join(", ")}`);
+
 console.log(
   `Dashboard CI check OK: ${scripts.length} scripts, ${blankLinks.length} external links, ` +
   `${ids.length} DOM IDs, ${(manifest.sources || []).length} mapped sources, ${allFormats.length} export formats, ${swAssets.length} SW assets.`
