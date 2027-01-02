@@ -214,7 +214,9 @@ function openDetailModal(title, sub, tagHtml, bodyHtml) {
   document.getElementById("sources-modal-title").textContent = title;
   document.getElementById("sources-modal-sub").textContent = sub;
   document.getElementById("sources-modal-tag").innerHTML = tagHtml || "";
-  document.getElementById("sources-modal-body").innerHTML = bodyHtml;
+  const bodyEl = document.getElementById("sources-modal-body");
+  bodyEl.innerHTML = bodyHtml;
+  if (typeof initHelpTooltips === "function") initHelpTooltips(bodyEl);
   showModal();
 }
 
@@ -936,7 +938,7 @@ async function showVpnIntelligenceModal() {
     : "";
 
   const body = `${backLinks}
-    <div class="group-label" style="margin-bottom:6px;">1. Confidence Tiers</div>
+    <div class="group-label" style="margin-bottom:6px;">1. Confidence Tiers${renderHelpTip("tip-modal-vpn-tiers", "Help for VPN confidence tiers", `<b>Tier A (Verified):</b> official provider relay APIs, OpenVPN/WireGuard bundles, and verified BGP/ASN feeds. <b>Tier B (Observed):</b> rotating DNS hostnames, Certspotter CT, ECS GeoDNS, and <code>Probe_Learned</code> exits filtered against cloud/residential safelists.`)}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${tierCards}</div>
 
     <div class="group-label" style="margin-bottom:6px;">2. Strictly New / Unlisted IPs — Not On Any Existing List (${populatedExports.length} active${emptyExports.length ? ` · ${emptyExports.length} empty` : ""})</div>
@@ -947,7 +949,7 @@ async function showVpnIntelligenceModal() {
     ${emptyExportsNote}
     <div style="height:14px;"></div>
 
-    <div class="group-label" style="margin-bottom:6px;">3. Sticky Rotating-DNS Cache (${sc.ttl_days || 14}-Day TTL · ${Number(sc.ipv4?.total_cached_ips || 0).toLocaleString()} v4 · ${Number(sc.ipv6?.total_cached_ips || 0).toLocaleString()} v6)</div>
+    <div class="group-label" style="margin-bottom:6px;">3. Sticky Rotating-DNS Cache (${sc.ttl_days || 14}-Day TTL · ${Number(sc.ipv4?.total_cached_ips || 0).toLocaleString()} v4 · ${Number(sc.ipv6?.total_cached_ips || 0).toLocaleString()} v6)${renderHelpTip("tip-modal-vpn-sticky", "Help for sticky rotating-DNS cache", `GeoDNS/round-robin VPN hostnames return only a subset of exits on any single query. Retaining observed IPs for <b>14 days</b> (tracking <code>first_seen</code>, <code>last_seen</code>, and <b>Multi-Hit</b> recurrence) keeps coverage stable across refreshes without holding stale IPs forever.`)}</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:14px;">
       <table><thead><tr><th>Source</th><th>Family</th><th>Cached IPs</th><th>Multi-Hit</th><th>Median / Max Age</th></tr></thead><tbody>${scRows || `<tr><td colspan="5" class="muted" style="text-align:center;">Cache populates on the next live refresh.</td></tr>`}</tbody></table>
     </div>
@@ -958,7 +960,7 @@ async function showVpnIntelligenceModal() {
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;"><table><thead><tr><th>Shared ASN</th><th>Org</th><th>IPv4s</th><th>Risk</th></tr></thead><tbody>${shRows || `<tr><td colspan="4" class="muted">—</td></tr>`}</tbody></table></div>
     </div>` : `<div class="muted-sm" style="margin-bottom:14px;">DB-IP Lite classification unavailable on last run.</div>`}
 
-    <div class="group-label" style="margin-bottom:6px;">5. Tier C Dense Clusters — Review Only (Not Auto-Blocked)</div>
+    <div class="group-label" style="margin-bottom:6px;">5. Tier C Dense Clusters — Review Only (Not Auto-Blocked)${renderHelpTip("tip-modal-vpn-tierc", "Help for Tier C review-only clusters", `Highlights dense <code>/24</code> (IPv4) or <code>/48</code> (IPv6) subnets with many observed VPN exits. Kept <b>review-only</b> (never auto-merged into <code>ultimate_vpn_*</code>) so shared-hosting neighbors aren't overblocked.`)}</div>
     <div class="muted-xs" style="margin-bottom:6px;">${escHtml(tc.note || "")}</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:210px;overflow-y:auto;margin-bottom:14px;">
       <table><thead><tr><th>Cluster</th><th>Family</th><th>Exits</th><th>Dominant ASN / Org</th><th>Subnet Risk</th></tr></thead><tbody>${tcRows || `<tr><td colspan="5" class="muted" style="text-align:center;">No clusters above threshold.</td></tr>`}</tbody></table>
@@ -1101,11 +1103,11 @@ async function showListAnalysisModal(listKey) {
 
   const body = `
     ${backBtnHtml}
-    <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)</div>
+    <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)${renderHelpTip("tip-modal-anl-churn", "Help for churn and persistence decay", `Samples a fixed deterministic subset of entries via consistent hashing and tracks what % remains listed after 1, 3, 7, and 14 days. Low retention = fast-rotating IPs (prefer short-TTL challenge/tag); high retention = stable infrastructure.`)}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${horizonCards}</div>
     <div class="muted-xs" style="margin-bottom:14px;">Tracks a deterministic ~${churn.cohort_sample_rate_pct || 0}% cohort (${Number(churn.cohort_sample_size || 0).toLocaleString()} ${escHtml(churn.cohort_unit || unitLbl)}, ${churn.snapshots_collected || 1} daily snapshot${churn.snapshots_collected === 1 ? "" : "s"}). Latest delta: +${Number(churn.latest_added_entries || 0).toLocaleString()} / -${Number(churn.latest_removed_entries || 0).toLocaleString()} CIDRs.</div>
 
-    <div class="group-label" style="margin-bottom:6px;">2. ${isV4 ? "Dense /24 &amp; Mobile/CGNAT Flagging" : "Dense /48 &amp; /32 Prefix Clustering"}</div>
+    <div class="group-label" style="margin-bottom:6px;">2. ${isV4 ? "Dense /24 &amp; Mobile/CGNAT Flagging" : "Dense /48 &amp; /32 Prefix Clustering"}${renderHelpTip("tip-modal-anl-dense", "Help for dense cluster and CGNAT flags", `Flags subnets with many individual hits (<code>≥20</code> in a <code>/24</code>) or carrier-grade NAT (<b>MOBILE/CGNAT</b>). Useful for spotting shared gateways where widening a block to a full <code>/24</code> would cause collateral false positives.`)}</div>
     <div class="muted-xs" style="margin-bottom:6px;">${densityHeadline}</div>
     ${prefSummary ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${prefSummary}</div>` : ""}
     ${denseRows ? `<div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;max-height:200px;overflow-y:auto;margin-bottom:8px;">
@@ -1118,7 +1120,7 @@ async function showListAnalysisModal(listKey) {
     <div class="group-label" style="margin-bottom:6px;">3. Cross-List Overlap Check (${isV4 ? "IPv4" : "IPv6"})</div>
     ${ovHtml}
 
-    <div class="group-label" style="margin-bottom:6px;">4. Network Class Breakdown (DB-IP Lite)</div>
+    <div class="group-label" style="margin-bottom:6px;">4. Network Class Breakdown (DB-IP Lite)${renderHelpTip("tip-modal-anl-netclass", "Help for network class breakdown", `Classifies covering DB-IP Lite ASNs into Broadband ISP, Mobile/Cellular (CGNAT risk), Hosting/Cloud/VPS, Education/Gov/Enterprise, or Unannounced. Helps gauge collateral risk before moving a list from Challenge to Block.`)}</div>
     ${cls.available ? `<div style="display:flex;overflow:hidden;border-radius:4px;border:1px solid var(--border);margin-bottom:8px;">${barSegs}</div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;margin-bottom:14px;">
       <table><thead><tr><th>Network Class</th><th>${escHtml(unitLbl)}</th><th>Share</th><th>Top ASNs</th></tr></thead><tbody>${catRows}</tbody></table>
@@ -1243,7 +1245,7 @@ async function showResidentialAnalysisModal(sourceKey) {
 
   const body = `
     ${backBtnHtml}
-    <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)</div>
+    <div class="group-label" style="margin-bottom:6px;">1. Churn &amp; Persistence Decay (Consistent-Hash Cohort)${renderHelpTip("tip-modal-res-churn", "Help for residential proxy churn", `Residential proxy IPs rotate rapidly across consumer DHCP leases. Use this decay curve to choose short-TTL CAPTCHA/step-up rules rather than permanent firewall blocks.`)}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">${horizonCards}</div>
     <div class="muted-xs" style="margin-bottom:14px;">Tracks a deterministic ~${churn.cohort_sample_rate_pct || 1}% cohort (${Number(churn.cohort_sample_size || 0).toLocaleString()} IPs, ${churn.snapshots_collected || 1} daily snapshot${churn.snapshots_collected === 1 ? "" : "s"}). Latest delta: +${Number(churn.latest_added_entries || 0).toLocaleString()} / -${Number(churn.latest_removed_entries || 0).toLocaleString()} CIDRs.</div>
 
@@ -1267,7 +1269,7 @@ async function showResidentialAnalysisModal(sourceKey) {
       <table><thead><tr><th>Network Class</th><th>IPv4s</th><th>Share</th><th>Top ASNs</th></tr></thead><tbody>${catRows}</tbody></table>
     </div>` : `<div class="muted-sm" style="margin-bottom:14px;">DB-IP Lite classification unavailable on last run.</div>`}
 
-    <div class="group-label" style="margin-bottom:6px;">5. Feed-by-Feed Unique Contribution &amp; Precision</div>
+    <div class="group-label" style="margin-bottom:6px;">5. Feed-by-Feed Unique Contribution &amp; Precision${renderHelpTip("tip-modal-res-feeds", "Help for residential feed precision", `<b>Cleanliness:</b> <code>100% − Hosting Noise %</code> (higher means fewer misclassified VPS/datacenter IPs). <b>Threat Hit:</b> share of IPs independently corroborated by <code>malware_threats_ipv4</code> or <code>bad_bots_ipv4</code>.`)}</div>
     ${feedHtml}
     <div class="muted-xs" style="margin-top:6px;">Cleanliness = 100% − Hosting Noise %. Threat Hit = % also observed in <code>malware_threats_ipv4</code> or <code>bad_bots_ipv4</code>. Updated ${escHtml(d.updated_utc || "")}${d.dbip_vintage ? ` · DB-IP Lite ${escHtml(d.dbip_vintage)}` : ""}.</div>`;
 
@@ -2707,7 +2709,7 @@ function showVpnProviderModal(prov, listName = "ultimate_vpn_ipv4") {
       <button type="button" class="btn btn-xs" data-action="vpn-hosts-browser" data-prov="${escHtml(prov)}">Browse All VPNs</button>
     </div>`;
     body += `<div id="vpn-prov-anl-box" class="muted-xs" style="margin:6px 0 10px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);">Loading ASN &amp; country summary for <b>${escHtml(prov)}</b>…</div>`;
-    body += `<div class="group-label" style="margin:6px 0 4px;">Hostnames &amp; Resolved IPs</div>
+    body += `<div class="group-label" style="margin:6px 0 4px;">Hostnames &amp; Resolved IPs${renderHelpTip("tip-modal-vpn-prov-hosts", "Help for provider hostnames and resolved IPs", `Resolved every 3h via multi-resolver DoH (A + AAAA + strided ECS GeoDNS). <b>First / Last Seen</b> shows rolling observation history; any safe missed IP automatically queues into <code>Probe_Learned</code> and merges into <code>ultimate_vpn_*</code> on the next refresh.`)}</div>
       <div id="vpn-prov-hosts-status" class="muted-sm" style="margin-bottom:6px;">Loading <b>${escHtml(prov)}</b> hostnames and resolved IPs from <code>host_inventory.json</code>…</div>
       <div id="vpn-prov-hosts-browser"></div>`;
     if (Array.isArray(st.dead_hosts) && st.dead_hosts.length > 0) {

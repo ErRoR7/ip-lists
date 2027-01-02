@@ -1531,6 +1531,14 @@ function showShortcutsModal() {
   setModalDeepLink({ modal: "shortcuts" });
 }
 
+const HELP_TIP_ICON_SVG = `<svg class="help-tip-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.75 5.9a2.35 2.35 0 0 1 4.5.8c0 1.4-1.5 1.85-2 2.4-.2.2-.25.45-.25.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><circle cx="8" cy="12.35" r="1.05" fill="currentColor"/></svg>`;
+
+function renderHelpTip(id, label, bodyHtml) {
+  const safeId = escHtml(id);
+  const safeLabel = escHtml(label);
+  return `<button type="button" class="help-tip-btn" interestfor="${safeId}" popovertarget="${safeId}" popovertargetaction="show" aria-label="${safeLabel}">${HELP_TIP_ICON_SVG}</button><div id="${safeId}" class="help-tip-popover" popover="hint">${bodyHtml}</div>`;
+}
+
 let HELP_TOOLTIPS_WIRED = false;
 const HELP_TIP_HOVER_TIMERS = new WeakMap();
 const HELP_TIP_PINNED = new WeakSet();
@@ -1725,6 +1733,7 @@ function showApiExplorerModal() {
   const body = `<div class="muted-sm" style="margin-bottom:12px;">
     Base URL: <code class="mono">${escHtml(API_BASE)}</code> · Zero API key required · Edge-cached 15m (lists auto-refresh every 3h).
     Full reference: <a href="https://github.com/ErRoR7/ip-lists/blob/main/cloudflare/lookup-api/README.md" target="_blank" rel="noopener noreferrer">cloudflare/lookup-api/README.md ↗</a>
+    ${renderHelpTip("tip-modal-api-cache", "Help for API caching and limits", `<b>Edge Caching &amp; Limits:</b><ul><li><b>Upstream fetches:</b> cached 15m at the Cloudflare edge (RIPEstat ASNs cached 6h).</li><li><b><code>X-Cache</code> header:</b> reports <code>HIT</code>/<code>MISS</code> on custom Cloudflare domains; on <code>*.workers.dev</code>, Cloudflare's <code>caches.default</code> is a no-op so it shows <code>MISS</code> while still using edge-cached upstream fetches.</li><li><b><code>/v1/custom</code> cap:</b> up to 40 unique upstream fetches combined across <code>lists</code>, <code>intersect</code>, and <code>excl</code>. Add <code>&amp;stats=1</code> to inspect counts without downloading the full body.</li></ul>`)}
   </div>${cards}`;
 
   openDetailModal(
@@ -1921,6 +1930,9 @@ function jumpToRecentChanges() {
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
+    try {
+      if (document.querySelector(".help-tip-popover:popover-open")) return;
+    } catch (_) {}
     const m = document.getElementById("sources-modal");
     if (m && m.classList.contains("open")) closeSourcesModal();
   }
@@ -2700,7 +2712,7 @@ function renderEnrichment(meta) {
     ? `<div class="muted-xs" style="margin-top:8px;">Enrichment data: ${escHtml(ds.source)} · release ${escHtml(ds.release_tag || "")} · vintage ${escHtml(ds.vintage || "")}. Country is the <b>registered</b> (registry) country of the covering range — not a user location.</div>`
     : "";
   let html = `<div style="margin-top:12px;">
-    <div class="muted-sm"><b>IP Enrichment</b> · ASN match <b>${(typeof e.matched_pct === "number" ? e.matched_pct : 0).toFixed(2)}%</b> of entries</div>
+    <div class="muted-sm"><b>IP Enrichment</b> · ASN match <b>${(typeof e.matched_pct === "number" ? e.matched_pct : 0).toFixed(2)}%</b> of entries${renderHelpTip("tip-modal-enrichment", "Help for IP Enrichment metrics", `<b>Reading Enrichment Tables:</b><ul><li><b>Address Share vs. Entry Share:</b> a single <code>/16</code> outweighs thousands of <code>/32</code>s, so Address Share reflects true IP footprint while Entry Share reflects CIDR count.</li><li><b>ASN match %:</b> allocated-but-unannounced blocks have a registry country but no origin ASN and remain honestly unmatched.</li><li><b>Country:</b> registered (RIR / DB-IP Lite) country of the covering range, not physical server location.</li></ul>`)}</div>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table id="enrich-table-asn">

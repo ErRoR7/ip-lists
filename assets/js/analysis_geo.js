@@ -294,10 +294,11 @@ function showVpnProviderAnalysisModal(prov) {
       <div tabindex="0" role="region" aria-label="Registered countries for ${escHtml(prov)}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table><thead><tr><th>Country</th><th>IPv4</th><th>IPv6</th><th>Share</th></tr></thead><tbody>${ccRows || `<tr><td colspan="4" class="muted" style="text-align:center;">No country data available.</td></tr>`}</tbody></table>
       </div>
-      ${sharedRows ? `<div class="group-label" style="margin:14px 0 6px;">3. Shared IPs with Other VPN Providers (${p.sharedCount.toLocaleString()} total, showing up to ${p.sharedRows.length})</div>
+      ${sharedRows ? `<div class="group-label" style="margin:14px 0 6px;">3. Shared IPs with Other VPN Providers (${p.sharedCount.toLocaleString()} total, showing up to ${p.sharedRows.length})${renderHelpTip("tip-modal-vpn-prov-shared", "Help for shared VPN IPs", `Commercial VPN brands frequently lease bare-metal servers or recycled IP blocks from the same upstream providers (such as Datacamp or M247), so one exit IP can legitimately map to multiple VPN brands over time.`)}</div>
       <div tabindex="0" role="region" aria-label="Shared IPs for ${escHtml(prov)}" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table><thead><tr><th>IP</th><th>Also Used By</th><th>ASN</th><th>CC</th><th>Lookup</th></tr></thead><tbody>${sharedRows}</tbody></table>
       </div>` : ""}`;
+    if (typeof initHelpTooltips === "function") initHelpTooltips(bodyEl);
   }).catch(err => {
     if (seq !== MODAL_RENDER_SEQ) return;
     const bodyEl = document.getElementById("sources-modal-body");
@@ -708,9 +709,10 @@ function showCountryAnalysisModal(code) {
               <table><thead><tr><th>ASN</th><th>Organization</th><th>IPv4 IPs</th><th>Class</th></tr></thead><tbody>${tAsns}</tbody></table>
             </div>` : ""}`;
         }
-        return `<div class="group-label" style="margin-bottom:6px;">4. Cross-List Overlap Check (IPv4)</div>${ovHtml}<div class="group-label" style="margin-bottom:6px;">5. Network Class Breakdown &amp; Top ASNs (DB-IP Lite)</div>${clsHtml}`;
+        return `<div class="group-label" style="margin-bottom:6px;">4. Cross-List Overlap Check (IPv4)${renderHelpTip("tip-modal-country-overlap", "Help for country cross-list overlap", `Shows how much of this country's registered IPv4 space overlaps each published threat, VPN, bot, or datacenter feed. Click any row to open that list's deep analysis.`)}</div>${ovHtml}<div class="group-label" style="margin-bottom:6px;">5. Network Class Breakdown &amp; Top ASNs (DB-IP Lite)</div>${clsHtml}`;
       })()}
     `;
+    if (typeof initHelpTooltips === "function") initHelpTooltips(el);
   }).catch(err => {
     if (seq !== MODAL_RENDER_SEQ) return;
     const el = document.getElementById("country-anl-list-wrap");
@@ -800,7 +802,7 @@ function showVpnAnalysisModal() {
       <div tabindex="0" role="region" aria-label="Top countries across VPN providers" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table><thead><tr><th>Country</th><th>IPv4</th><th>IPv6</th><th>Share</th><th>VPNs</th></tr></thead><tbody>${ccRows}</tbody></table>
       </div>
-      ${sharedRows ? `<div class="group-label" style="margin:14px 0 6px;">3. Shared IPs Across Multiple VPN Providers (${t.sharedIps.toLocaleString()} total, showing top ${Math.min(30, anl.sharedIps.length)})</div>
+      ${sharedRows ? `<div class="group-label" style="margin:14px 0 6px;">3. Shared IPs Across Multiple VPN Providers (${t.sharedIps.toLocaleString()} total, showing top ${Math.min(30, anl.sharedIps.length)})${renderHelpTip("tip-modal-vpn-fleet-shared", "Help for shared VPN IPs across providers", `Commercial VPN brands often rent servers from the same bare-metal hosting providers (e.g. Datacamp, M247), causing IPs to appear under multiple VPN provider host inventories.`)}</div>
       <div tabindex="0" role="region" aria-label="IPs shared by multiple VPN providers" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table><thead><tr><th>IP</th><th>Providers</th><th>ASN</th><th>CC</th><th>Lookup</th></tr></thead><tbody>${sharedRows}</tbody></table>
       </div>` : ""}
@@ -808,6 +810,7 @@ function showVpnAnalysisModal() {
       <div tabindex="0" role="region" aria-label="All VPN providers breakdown" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
         <table><thead><tr><th>Provider</th><th>Hosts</th><th>IPv4</th><th>IPv6</th><th>Top ASN</th><th>Top CC</th><th>Shared</th></tr></thead><tbody>${provRows}</tbody></table>
       </div>`;
+    if (typeof initHelpTooltips === "function") initHelpTooltips(bodyEl);
   }).catch(err => {
     if (seq !== MODAL_RENDER_SEQ) return;
     const bodyEl = document.getElementById("sources-modal-body");
@@ -926,7 +929,7 @@ function showCountriesAnalysisModal() {
     <div tabindex="0" role="region" aria-label="Top countries by IPv6 CIDR entries" class="table-wrap keep-scroll vpn-host-table-wrap" style="border:1px solid var(--border);border-radius:6px;">
       <table><thead><tr><th>Rank</th><th>Country</th><th>IPv6 CIDRs</th><th>Share</th></tr></thead><tbody>${v6Rows}</tbody></table>
     </div>
-    <div class="group-label" style="margin:14px 0 6px;">4. Fragmentation &amp; Contiguity (≥100 IPv4 CIDRs)</div>
+    <div class="group-label" style="margin:14px 0 6px;">4. Fragmentation &amp; Contiguity (≥100 IPv4 CIDRs)${renderHelpTip("tip-modal-country-frag", "Help for fragmentation and contiguity", `Measures <b>average IPv4 addresses per collapsed CIDR</b>. Lower values mean fragmented small prefixes (heavier firewall tables per IP); higher values mean large contiguous RIR allocations.`)}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">
       <div>
         <div class="muted-xs" style="margin-bottom:4px;"><b>Most Fragmented</b> (smallest avg IPs/CIDR)</div>

@@ -135,12 +135,23 @@ def run_e2e() -> int:
             page.click("#btn-diff-merged")
             assert page.input_value("#diff-input-a").strip() != "", "Open in Diff should populate Set A"
 
-            # Verify API Explorer modal deep link (?modal=api)
+            # Verify API Explorer modal deep link (?modal=api) + modal tooltip Escape behavior
             page.goto(f"{base_url}?modal=api", wait_until="networkidle")
             page.wait_for_selector("#sources-modal.open")
             assert "Dynamic Auto-Updating Custom List" in page.inner_text("#sources-modal-body")
             assert "/v1/custom" in page.input_value("#api-path-0")
             assert "/v1/lookup/bulk" in page.input_value("#api-path-2")
+            modal_tip_btn = page.locator("#sources-modal-body .help-tip-btn[popovertarget='tip-modal-api-cache']")
+            modal_tip_btn.click()
+            page.wait_for_function(
+                "() => document.getElementById('tip-modal-api-cache')?.matches(':popover-open') === true"
+                " && document.querySelector(\"#sources-modal-body .help-tip-btn[popovertarget='tip-modal-api-cache']\")?.getAttribute('aria-expanded') === 'true'"
+            )
+            page.keyboard.press("Escape")
+            page.wait_for_function(
+                "() => document.getElementById('tip-modal-api-cache')?.matches(':popover-open') === false"
+            )
+            assert page.locator("#sources-modal.open").count() == 1, "Escape on modal tooltip must not close the modal"
             page.goto(base_url, wait_until="networkidle")
             page.wait_for_selector("#scorecard-tbody tr")
 
